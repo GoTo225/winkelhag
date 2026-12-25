@@ -252,11 +252,6 @@ export const lampL = /*@__PURE__*/ Fn(
 );
 
 // Ohne Wirkung, bis die letzten Dateien umgestellt sind
-export const GL = '';
-export function patch(m) {
-  m.userData.alt = 1;
-  return m;
-}
 const ZF = array([31599, 11415, 29671, 29647, 23497, 31183, 31215, 29257, 31727, 31695].map((v) => int(v)));
 const akz = /*@__PURE__*/ Fn(
   ([h_]) => {
