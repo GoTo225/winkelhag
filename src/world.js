@@ -457,6 +457,7 @@ export class World {
     }
     const n = { key, sig, hh, jk: c.J?.key, mesh, out: g.out, anim: [], pj, lo: c.lo, roh: c.roh };
     if (mesh) fr?.setz(mesh, it, g, this);
+    if (mesh && it.of) mesh.geometry.userData.grob = 2.4; // lange Mauern aus vielen Teilen dürfen fern gröber werden
     for (const a of g.out.anim) {
       const m = a.k === 'wheel' ? new T.Mesh(this.wheelG, this.mat) : a.k === 'teil' ? new T.Mesh(a.g.isBufferGeometry ? a.g : a.g.geometry(), a.m || this.mat) : this.sails(a);
       m.position.set(...a.p);
@@ -513,6 +514,7 @@ export class World {
   raise(n, s, it, c, g, bs, o) {
     const S = FREI[it.t]?.plan(it, g, n) || plan(it, c.J, c, n.mesh.geometry.boundingBox.max.y);
     S.gy = c.h;
+    S.decks ??= []; // Gerüst kommt erst im nächsten Bild, Leute sind schon da
     if (S.pts) strecke(S, g.out.bau, n.mesh.geometry.boundingBox.max.y);
     S.stein = S.pts ? !(it.kind === 'palisade' || it.kind === 'zaun' || it.kind === 'hecke' || it.t === 'jetty') : S.P ? S.P.s.mat === 'stein' : it.t !== 'market' && it.t !== 'inn';
     if (s.calm) S.T *= 0.4;
