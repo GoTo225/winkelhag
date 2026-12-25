@@ -2,6 +2,10 @@
 import * as T from 'three';
 import { hyp, lerp, TAU, vary, rng } from './util.js';
 export const K = { solid: 0, glow: 1, cloth: 2, leaf: 3, fire: 4 };
+// Stoff mit eigenem Angelpunkt (cen) weht wie eine Fahne: fest am Angelpunkt, weiter weg immer stärker.
+// Stoff ohne Angelpunkt und Stoffkörper flattern nur leicht (SOFT).
+// Art 5 = Stoff mit eigenem Gewicht je Ecke (Zufallsteil 0 fest bis .97 frei), 6 = schwingt am Angelpunkt.
+export const SOFT = 7;
 export class Frame {
   constructor(x = 0, y = 0, z = 0, r = 0) {
     this.x = x;
@@ -55,11 +59,10 @@ const F = [
 ];
 export class G {
   constructor(seed = 1) {
-    this.P = [];
-    this.N = [];
-    this.C = [];
-    this.A = [];
-    this.I = [];
+    // je Viereck 34 Zahlen: 4 Ecken, 4 mal Angelpunkt mit Art + Zufall, Normale, Farbe; S = 1 für leicht flatternden Stoff
+    this.D = [new Float32Array(12 * 512), new Float32Array(16 * 512), new Float32Array(6 * 512), new Uint8Array(512)];
+    this.n = 0;
+    this.soft = 0;
     this.r = rng(seed, 77);
     // Schnittregel verbundener Häuser, siehe join.js
     this.cut = null;
@@ -88,7 +91,8 @@ export class G {
     x /= l;
     y /= l;
     z /= l;
-    let flip = false;
+    let flip = false,
+      soft = 0;
     if (cen) {
       const mx = (a[0] + b[0] + c[0] + d[0]) / 4 - cen[0],
         my = (a[1] + b[1] + c[1] + d[1]) / 4 - cen[1],
@@ -99,18 +103,88 @@ export class G {
         y = -y;
         z = -z;
       }
-    } else cen = [(a[0] + c[0]) / 2, (a[1] + c[1]) / 2, (a[2] + c[2]) / 2];
+    } else {
+      cen = [(a[0] + c[0]) / 2, (a[1] + c[1]) / 2, (a[2] + c[2]) / 2];
+      soft = +(k === K.cloth);
+    }
     if (nrm) [x, y, z] = nrm;
     if (w === null) w = this.r() * 0.98;
-    const n = this.P.length / 3;
-    for (const q of [a, b, c, d]) {
-      this.P.push(q[0], q[1], q[2]);
-      this.N.push(x, y, z);
-      this.C.push(col[0], col[1], col[2]);
-      const v = this.piv || cen;
-      this.A.push(v[0], v[1], v[2], k + w);
+    if (this.piv) cen = this.piv;
+    const q = this.n++;
+    if (q >= this.D[3].length)
+      this.D = this.D.map((o) => {
+        const n = new o.constructor(o.length * 2);
+        n.set(o);
+        return n;
+      });
+    if (flip) {
+      const t = b;
+      b = d;
+      d = t;
     }
-    flip ? this.I.push(n, n + 2, n + 1, n, n + 3, n + 2) : this.I.push(n, n + 1, n + 2, n, n + 2, n + 3);
+    const [P, A, M, S] = this.D;
+    let o = q * 12;
+    for (const e of [a, b, c, d]) {
+      P[o++] = e[0];
+      P[o++] = e[1];
+      P[o++] = e[2];
+    }
+    o = q * 16;
+    for (let i = 0; i < 4; i++) {
+      A[o++] = cen[0];
+      A[o++] = cen[1];
+      A[o++] = cen[2];
+      A[o++] = k + w;
+    }
+    o = q * 6;
+    M[o++] = x;
+    M[o++] = y;
+    M[o++] = z;
+    M[o++] = col[0];
+    M[o++] = col[1];
+    M[o++] = col[2];
+    S[q] = this.soft | soft;
+  }
+  // Teile eines anderen Bauplans anhängen
+  add(b) {
+    const w = [12, 16, 6, 1];
+    this.D = this.D.map((o, i) => {
+      const n = new o.constructor(Math.max(512, this.n + b.n) * w[i]);
+      n.set(o.subarray(0, this.n * w[i]));
+      n.set(b.D[i].subarray(0, b.n * w[i]), this.n * w[i]);
+      return n;
+    });
+    this.n += b.n;
+    return this;
+  }
+  // Zugriff wie auf einfache Listen: P, N, C je Ecke 3, A je Ecke 4 Zahlen, I = Index. A lässt sich mit splice überschreiben.
+  get P() {
+    return this.D[0].subarray(0, this.n * 12);
+  }
+  get A() {
+    const a = this.D[1].subarray(0, this.n * 16);
+    a.splice = (i, c, ...v) => {
+      a.set(v, i);
+      this.D[3][i >> 4] = 0;
+    };
+    return a;
+  }
+  get N() {
+    return this.per(0);
+  }
+  get C() {
+    return this.per(3);
+  }
+  per(k) {
+    const a = new Float32Array(this.n * 12),
+      M = this.D[2];
+    for (let i = 0; i < a.length; i++) a[i] = M[((i / 12) | 0) * 6 + k + (i % 3)];
+    return a;
+  }
+  get I() {
+    const a = new Uint32Array(this.n * 6);
+    for (let q = 0; q < this.n; q++) a.set([q * 4, q * 4 + 1, q * 4 + 2, q * 4, q * 4 + 2, q * 4 + 3], q * 6);
+    return a;
   }
   // Lange Teile genau abschneiden, kurze ganz oder gar nicht
   trim(p, col, k, from) {
@@ -151,10 +225,12 @@ export class G {
       c[2] += q[2] / 8;
     }
     w ??= this.r() * 0.98;
+    this.soft = +(k === K.cloth);
     for (let i = from; i < 6; i++) {
       const f = F[i];
       this.quad(p[f[0]], p[f[1]], p[f[2]], p[f[3]], col, k, c, w);
     }
+    this.soft = 0;
   }
   // Trapez auf einer Fläche: unten a0..b0, oben a1..b1
   hq(m, a0, b0, a1, b1, v0, v1, o0, o1, col, k = 0, o2 = o1, bev = 0, from = 0) {
@@ -205,6 +281,7 @@ export class G {
   }
   // Drehkörper
   cyl(f, x, y, z, r0, r1, h, n, col, k = 0, cap = true) {
+    this.soft = +(k === K.cloth);
     const c = f.p(x, y + h / 2, z),
       w = this.r() * 0.98,
       q = (a, r, v) => f.p(x + Math.sin(a) * r, y + v, z + Math.cos(a) * r);
@@ -214,6 +291,7 @@ export class G {
       this.quad(q(a, r0, 0), q(b, r0, 0), q(b, r1, h), q(a, r1, h), col, k, c, w);
       if (cap && r1 > 0.01) this.quad(f.p(x, y + h, z), q(a, r1, h), q((a + b) / 2, r1, h), q(b, r1, h), col, k, c, w);
     }
+    this.soft = 0;
   }
   tube(a, b, r, col, n = 5) {
     const d = [b[0] - a[0], b[1] - a[1], b[2] - a[2]],
@@ -263,6 +341,7 @@ export class G {
     }
   }
   sphere(c, rx, ry, rz, col, k = 0, n = 8, m = 6) {
+    this.soft = +(k === K.cloth);
     const w = this.r() * 0.98,
       q = (i, j) => {
         const a = (i / n) * TAU,
@@ -270,26 +349,85 @@ export class G {
         return [c[0] + Math.sin(b) * Math.cos(a) * rx, c[1] + Math.cos(b) * ry, c[2] + Math.sin(b) * Math.sin(a) * rz];
       };
     for (let j = 0; j < m; j++) for (let i = 0; i < n; i++) this.quad(q(i, j), q(i + 1, j), q(i + 1, j + 1), q(i, j + 1), col, k, c, w);
+    this.soft = 0;
   }
   get empty() {
-    return !this.I.length;
+    return !this.n;
   }
+  // 32 Byte je Ecke. aP = (Angelpunkt - Ecke) / 16, (Art + Zufall) / 8; zurückrechnen mit pivot()
   geometry() {
-    const g = new T.BufferGeometry();
-    g.setAttribute('position', new T.Float32BufferAttribute(this.P, 3));
-    g.setAttribute(
-      'normal',
-      new T.BufferAttribute(
-        Int8Array.from(this.N, (v) => v * 127),
-        3,
-        true,
-      ),
-    );
-    g.setAttribute('color', new T.Float32BufferAttribute(this.C, 3));
-    g.setAttribute('aP', new T.Float32BufferAttribute(this.A, 4));
-    g.setIndex(this.P.length / 3 > 65535 ? new T.Uint32BufferAttribute(this.I, 1) : new T.Uint16BufferAttribute(this.I, 1));
-    g.computeBoundingSphere();
-    g.computeBoundingBox();
+    const g = new T.BufferGeometry(),
+      n = this.n,
+      [DP, DA, DM, DS] = this.D,
+      P = DP.slice(0, n * 12),
+      N = new Int8Array(n * 16),
+      C = new Uint16Array(n * 16),
+      A = new Int16Array(n * 16),
+      I = new (n * 4 > 65535 ? Uint32Array : Uint16Array)(n * 6),
+      H = T.DataUtils.toHalfFloat,
+      one = H(1),
+      l = 32767 / 16,
+      cl = (v) => (v > 32767 ? 32767 : v < -32767 ? -32767 : v);
+    let x0 = 1e9,
+      y0 = 1e9,
+      z0 = 1e9,
+      x1 = -1e9,
+      y1 = -1e9,
+      z1 = -1e9;
+    for (let q = 0; q < n; q++) {
+      const o = q * 6,
+        nx = DM[o] * 127,
+        ny = DM[o + 1] * 127,
+        nz = DM[o + 2] * 127,
+        r = H(DM[o + 3]),
+        v = H(DM[o + 4]),
+        b = H(DM[o + 5]);
+      for (let i = 0; i < 4; i++) {
+        const e = q * 16 + i * 4,
+          t = q * 12 + i * 3,
+          x = P[t],
+          y = P[t + 1],
+          z = P[t + 2];
+        if (x < x0) x0 = x;
+        if (x > x1) x1 = x;
+        if (y < y0) y0 = y;
+        if (y > y1) y1 = y;
+        if (z < z0) z0 = z;
+        if (z > z1) z1 = z;
+        N[e] = nx;
+        N[e + 1] = ny;
+        N[e + 2] = nz;
+        C[e] = r;
+        C[e + 1] = v;
+        C[e + 2] = b;
+        C[e + 3] = one;
+        A[e] = cl((DA[e] - x) * l);
+        A[e + 1] = cl((DA[e + 1] - y) * l);
+        A[e + 2] = cl((DA[e + 2] - z) * l);
+        A[e + 3] = Math.ceil(((DS[q] ? DA[e + 3] - K.cloth + SOFT : DA[e + 3]) * 32767) / 8);
+      }
+      const a = q * 4,
+        i = q * 6;
+      I[i] = I[i + 3] = a;
+      I[i + 1] = a + 1;
+      I[i + 2] = I[i + 4] = a + 2;
+      I[i + 5] = a + 3;
+    }
+    g.setAttribute('position', new T.BufferAttribute(P, 3));
+    g.setAttribute('normal', new T.BufferAttribute(N, 4, true));
+    g.setAttribute('color', new T.Float16BufferAttribute(C, 4));
+    g.setAttribute('aP', new T.BufferAttribute(A, 4, true));
+    g.setIndex(new T.BufferAttribute(I, 1));
+    g.boundingBox = new T.Box3(new T.Vector3(x0, y0, z0), new T.Vector3(x1, y1, z1));
+    const s = (g.boundingSphere = g.boundingBox.getBoundingSphere(new T.Sphere()));
+    s.radius += 0.4;
+    g.userData.n = n;
     return g;
   }
 }
+// Angelpunkt der Ecke v einer fertigen Geometrie
+export const pivot = (g, v) => {
+  const P = g.attributes.position.array,
+    A = g.attributes.aP.array;
+  return [0, 1, 2].map((i) => P[v * 3 + i] + (A[v * 4 + i] * 16) / 32767);
+};

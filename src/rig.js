@@ -17,7 +17,7 @@ export class Rig extends G {
     return this;
   }
   fill() {
-    const n = this.P.length / 3;
+    const n = this.n * 4;
     while (this.B.length < n) this.B.push(this.b);
   }
   // Körper aus Ringen: [y, rx, rz, z, x]
@@ -68,7 +68,7 @@ export class Cast {
     const b = this.n;
     this.n += bones;
     this.L.push([g, b]);
-    this.v += g.P.length / 3;
+    this.v += g.n * 4;
     return b;
   }
   build() {
@@ -78,19 +78,21 @@ export class Cast {
       c = new Float32Array(V * 3),
       a = new Float32Array(V * 2);
     let ni = 0;
-    for (const [g] of this.L) ni += g.I.length;
+    for (const [g] of this.L) ni += g.n * 6;
     const ix = new Uint32Array(ni);
     let v = 0,
       q = 0;
     for (const [g, b] of this.L) {
+      // N, A und I werden bei jedem Zugriff neu gebaut, darum einmal holen
+      const { N, A, I } = g;
       p.set(g.P, v * 3);
       c.set(g.C, v * 3);
       for (let i = 0, m = g.B.length; i < m; i++) {
-        for (let k = 0; k < 3; k++) n[(v + i) * 4 + k] = g.N[i * 3 + k] * 127;
+        for (let k = 0; k < 3; k++) n[(v + i) * 4 + k] = N[i * 3 + k] * 127;
         a[(v + i) * 2] = b + g.B[i];
-        a[(v + i) * 2 + 1] = g.A[i * 4 + 3];
+        a[(v + i) * 2 + 1] = A[i * 4 + 3];
       }
-      for (let i = 0; i < g.I.length; i++) ix[q++] = g.I[i] + v;
+      for (let i = 0; i < I.length; i++) ix[q++] = I[i] + v;
       v += g.B.length;
     }
     this.L = null;

@@ -13,12 +13,36 @@ export const U = {
   uM1: { value: null },
   uM2: { value: null },
   uFlat: { value: 0 },
+  uNz: { value: null },
+  uEye: { value: new T.Vector3() },
+  uLeaf: { value: new T.Vector2(60, 0.25) },
 };
+// Schatten: erst Ecken und Mitte prüfen, nur am Rand weich filtern
+{
+  const C = T.ShaderChunk,
+    f = (s, a, b) => {
+      if (!s.includes(a)) console.warn('Shader anders als erwartet:', a.slice(0, 40));
+      return s.replace(a, b);
+    };
+  let s = f(C.shadowmap_pars_fragment, 'unpackRGBAToDepth( texture2D( depths, uv ) )', 'unpackRGBAToDepth( textureLod( depths, uv, 0. ) )');
+  const i = s.indexOf('SHADOWMAP_TYPE_PCF_SOFT');
+  C.shadowmap_pars_fragment =
+    s.slice(0, i) +
+    f(
+      s.slice(i),
+      'uv -= f * texelSize;',
+      `uv -= f * texelSize;
+float s5=texture2DCompare(shadowMap,uv-texelSize,shadowCoord.z)+texture2DCompare(shadowMap,uv+vec2(2.*dx,-dy),shadowCoord.z)+texture2DCompare(shadowMap,uv+vec2(-dx,2.*dy),shadowCoord.z)+texture2DCompare(shadowMap,uv+2.*texelSize,shadowCoord.z)+texture2DCompare(shadowMap,shadowCoord.xy,shadowCoord.z);
+if(s5<.5)shadow=0.;else if(s5<4.5)`,
+    );
+}
 export const GL = `
-uniform float uTime,uSnow,uWet,uNight,uWind;uniform vec4 uSeason;uniform sampler2D uHt,uM1,uM2;
+uniform float uTime,uSnow,uWet,uNight,uWind;uniform vec4 uSeason;uniform sampler2D uHt,uM1,uM2,uNz;
 float h21(vec2 p){p=fract(p*vec2(123.34,456.21));p+=dot(p,p+45.32);return fract(p.x*p.y);}
 vec2 h22(vec2 p){float n=h21(p);return vec2(n,h21(p+n+3.1));}
-float vn(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(h21(i),h21(i+vec2(1,0)),f.x),mix(h21(i+vec2(0,1)),h21(i+1.),f.x),f.y);}
+float vn(vec2 p){vec2 i=floor(p),f=p-i;return textureLod(uNz,(i+f*f*(3.-2.*f)+.5)/256.,0.).r;}
+float vA(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(h21(i),h21(i+vec2(1,0)),f.x),mix(h21(i+vec2(0,1)),h21(i+1.),f.x),f.y);}
+float fA(vec2 p){return vA(p)*.5+vA(p*2.1+7.)*.3+vA(p*4.3+3.)*.2;}
 float fb(vec2 p){return vn(p)*.5+vn(p*2.1+7.)*.3+vn(p*4.3+3.)*.2;}
 vec2 wuv(vec2 p){return p/${SIZE.toFixed(1)}+.5;}
 float inW(vec2 p){vec2 q=abs(p);return step(max(q.x,q.y),${(SIZE / 2).toFixed(1)});}
@@ -28,7 +52,33 @@ vec3 grassC(vec2 p){float a=fb(p*.045),b=fb(p*.3+20.);
 float snowAt(vec2 p,float up){return clamp(smoothstep(.35,.7,up+(fb(p*.9)-.5)*.5)*uSnow*1.05,0.,1.);}
 vec3 lampL(vec2 p){return inW(p)*texture2D(uM1,wuv(p)).b*vec3(1.9,.92,.32)*uNight;}
 `;
-export function patch(m, { vert = '', vdecl = '', frag = '', fdecl = '', emis = '', key }) {
+// Rauschen einmal in eine Textur backen (r = h21, g = h22.y); vn liest daraus, vA und fA rechnen genau (Wasser, Himmel)
+export function bakeNoise(R) {
+  const t = (U.uNz.rt ??= new T.WebGLRenderTarget(256, 256, {
+      type: T.HalfFloatType,
+      format: T.RGFormat,
+      depthBuffer: false,
+      wrapS: T.RepeatWrapping,
+      wrapT: T.RepeatWrapping,
+    })),
+    m = new T.ShaderMaterial({
+      vertexShader: 'void main(){gl_Position=vec4(position.xy,0.,1.);}',
+      fragmentShader:
+        'float h21(vec2 p){p=fract(p*vec2(123.34,456.21));p+=dot(p,p+45.32);return fract(p.x*p.y);}void main(){vec2 p=floor(gl_FragCoord.xy);p-=256.*step(128.,p);float n=h21(p);gl_FragColor=vec4(n,h21(p+n+3.1),0.,1.);}',
+      depthTest: false,
+    }),
+    q = new T.Mesh(new T.PlaneGeometry(2, 2), m),
+    s = new T.Scene();
+  q.frustumCulled = false;
+  s.add(q);
+  R.setRenderTarget(t);
+  R.render(s, new T.OrthographicCamera());
+  R.setRenderTarget(null);
+  q.geometry.dispose();
+  m.dispose();
+  U.uNz.value = t.texture;
+}
+export function patch(m, { vert = '', vdecl = '', frag = '', fdecl = '', emis = '', nrm = '', key }) {
   m.onBeforeCompile = (s) => {
     Object.assign(s.uniforms, U, m.userData.u || {});
     s.vertexShader = s.vertexShader
@@ -37,14 +87,15 @@ export function patch(m, { vert = '', vdecl = '', frag = '', fdecl = '', emis = 
     s.fragmentShader = s.fragmentShader
       .replace('#include <common>', '#include <common>\n' + GL + fdecl)
       .replace('#include <color_fragment>', '#include <color_fragment>\n' + frag)
-      .replace('#include <normal_fragment_begin>', '#include <normal_fragment_begin>\nnormal=normalize(vNormal);')
+      .replace('#include <normal_fragment_begin>', '#include <normal_fragment_begin>\nnormal=normalize(vNormal);' + nrm)
       .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n' + emis);
   };
   m.customProgramCacheKey = () => key;
   return m;
 }
-const vd = `attribute vec4 aP;varying vec3 vW,vWN,vCen;varying float vK,vR;uniform float uGrow,uBase,uHi;`;
-const grow = `float kd=floor(aP.w),rd=fract(aP.w)/.98;vec3 wn=normal;vec3 piv=aP.xyz;
+const vd = `attribute vec4 aP;varying vec3 vW,vWN,vCen;varying float vK,vR;uniform float uGrow,uBase,uHi;uniform vec2 uLeaf;uniform vec3 uEye;`;
+const grow = `float kw=aP.w*8.,kd=floor(kw),rd=fract(kw)/.98;vec3 wn=normal;vec3 piv=position+aP.xyz*16.;bool soft=kd>6.5,rip=kd>4.5&&kd<5.5,swi=kd>5.5&&!soft;if(kd>4.5)kd=2.;float wt=rd;
+ LEAFLOD
  #ifdef USE_INSTANCING
  float ir=fract(instanceMatrix[3].x*3.17+instanceMatrix[3].z*1.73);rd=fract(rd+ir);
  #else
@@ -56,12 +107,47 @@ const grow = `float kd=floor(aP.w),rd=fract(aP.w)/.98;vec3 wn=normal;vec3 piv=aP
  w0=(instanceMatrix*vec4(transformed,1.)).xyz;wn=mat3(instanceMatrix)*normal;
  #endif
  w0=(modelMatrix*vec4(w0,1.)).xyz;wn=normalize(mat3(modelMatrix)*wn);
- if(kd>1.5&&kd<2.5)transformed+=vec3(sin(uTime*2.6+w0.x*2.+w0.y*1.7),.25*sin(uTime*3.3+w0.x*3.),cos(uTime*2.2+w0.z*2.4+w0.y))*.055*uWind;
+ if(soft)transformed+=vec3(sin(uTime*2.6+w0.x*2.+w0.y*1.7),.25*sin(uTime*3.3+w0.x*3.),cos(uTime*2.2+w0.z*2.4+w0.y))*.055*uWind;
+
+ else if(swi)transformed+=vec3(.8,0.,.6)*sin(uTime*1.7+piv.x+piv.z)*.15*wt*uWind;
+ else if(kd>1.5&&kd<2.5){
+  #ifdef USE_INSTANCING
+  vec3 pw=(modelMatrix*instanceMatrix*vec4(piv,1.)).xyz;
+  #else
+  vec3 pw=(modelMatrix*vec4(piv,1.)).xyz;
+  #endif
+  vec3 fd=w0-pw;float fl=length(fd),f0=pw.x*.9+pw.z*1.1,ph=fl*4.6-uTime*5.4+f0,fa=min(.35,(rip?.3*wt:.24*fl)*uWind)*(.72+.28*sin(uTime*.7+f0*.6));
+  vec3 fn=normalize(vec3(wn.x,wn.y*.3,wn.z)+vec3(1e-4,0.,0.));fn*=dot(fn,vec3(.73,.05,.68))<0.?-1.:1.;
+  vec3 dp=fn*fa*(.74*sin(ph)+.26*sin(ph*1.7-uTime*1.3+1.))+vec3(0.,fa*.16*sin(ph*.6+.8),0.);transformed+=transpose(mat3(modelMatrix))*dp;
+  wn=normalize(fn-fd/max(fl,.01)*fa*(3.4*cos(ph)+2.*cos(ph*1.7-uTime*1.3+1.))*.8);
+  #ifdef CLOTHN
+  vNormal=normalize(mat3(viewMatrix)*wn);
+  #endif
+ }
  if(kd>2.5&&kd<3.5){float bare=(uSeason.w)*DECID;if(rd<bare*.93)transformed=piv;float g=sin(uTime*.9+w0.x*.12+w0.z*.1)*.5+.5;
   transformed+=(vec3(sin(uTime*2.3+rd*40.+w0.x),sin(uTime*1.9+rd*70.),cos(uTime*2.1+rd*50.+w0.z))*.035+vec3(.05,0.,.03)*g)*uWind;}
- if(kd>4.5){float ph=uTime*3.1+aP.x*1.7+aP.z*2.3;transformed+=(kd<5.5?wn*sin(ph-rd*7.)*.24+vec3(0.,sin(ph*.7-rd*4.)*.07,0.):vec3(.8,0.,.6)*sin(uTime*1.7+aP.x+aP.z)*.15)*rd*uWind;kd=2.;}
  if(kd>3.5){float t=uTime*7.+rd*30.;transformed.x+=sin(t)*.05;transformed.y+=(transformed.y-piv.y+.2)*(sin(t*1.3)*.35);}
  vW=w0;vWN=wn;vK=kd;vR=rd;vCen=piv;`;
+// Laub in der Ferne: weniger, dafür größere Blätter. Anteil k fällt stetig mit dem Abstand, darum springt nichts.
+export const leafKeep = (d, [near, min]) => Math.max(min, Math.min(1, Math.pow(near / d, 1.35)));
+const leafV = (k) => ` if(kd>2.5&&kd<3.5||soft){float lk=${k};transformed=piv+(transformed-piv)*pow(lk,-.44)*clamp((lk-rd*.999)*12.+step(.999,lk),0.,1.);}`;
+export function leafDepth(decid) {
+  const m = new T.MeshDepthMaterial({ depthPacking: T.RGBADepthPacking, side: T.DoubleSide });
+  m.onBeforeCompile = (s) => {
+    s.uniforms.uSeason = U.uSeason;
+    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec4 aP;uniform vec4 uSeason;').replace(
+      '#include <begin_vertex>',
+      `#include <begin_vertex>
+ float kw=aP.w*8.,kd=floor(kw),rd=fract(kw)/.98;vec3 piv=position+aP.xyz*16.;bool soft=kd>6.5;${leafV('.38')}
+ #ifdef USE_INSTANCING
+ rd=fract(rd+fract(instanceMatrix[3].x*3.17+instanceMatrix[3].z*1.73));
+ #endif
+ if(kd>2.5&&kd<3.5&&rd<uSeason.w*${(decid * 0.93).toFixed(2)})transformed=piv;`,
+    );
+  };
+  m.customProgramCacheKey = () => 'leafdepth' + decid;
+  return m;
+}
 const colr = `float n1=mix(fb(vec2(vW.x*.9+vW.z*1.1,vW.y*1.2)*1.25),fb(vW.xz*1.7),abs(vWN.y));
  if(vK<.5||vK>1.5&&vK<2.5){diffuseColor.rgb*=.80+.4*n1;
   float gh=vW.y-texture2D(uHt,wuv(vW.xz)).r;float mo=smoothstep(.75,.0,gh+n1*.5-.25)*inW(vW.xz);
@@ -75,15 +161,24 @@ const em = `if(vK>.5&&vK<1.5){float on=step(vR,.86)*smoothstep(vR*.35,vR*.35+.3,
  if(vK>3.5)totalEmissiveRadiance+=diffuseColor.rgb*(2.+uNight*2.);
  totalEmissiveRadiance+=diffuseColor.rgb*lampL(vW.xz+vWN.xz*.8)*.55*smoothstep(5.,.5,vW.y-texture2D(uHt,wuv(vW.xz)).r);
  if(vK>2.5&&vK<3.5)totalEmissiveRadiance+=diffuseColor.rgb*vec3(.10,.11,.04)*(1.-uNight);`;
-export function pieceMat({ grow: gu = null, decid = 1, side = T.DoubleSide } = {}) {
+export function pieceMat({ grow: gu = null, decid = 1, leaf = 0, side = T.DoubleSide } = {}) {
   const m = new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.88, metalness: 0, side, shadowSide: T.DoubleSide });
   m.userData.u = gu || { uGrow: { value: 1 }, uBase: { value: 0 }, uHi: { value: 1 } };
   return patch(m, {
-    vdecl: vd + `varying float vT;\n#define DECID ${decid.toFixed(1)}\n`,
-    vert: grow + 'vT=ir;',
+    vdecl: vd + `varying float vT;\n#define DECID ${decid.toFixed(1)}\n#define CLOTHN\n`,
+    vert: grow.replace(
+        'LEAFLOD',
+        leaf
+          ? '#ifdef USE_INSTANCING\n' +
+              leafV('clamp(pow(uLeaf.x/max(distance((modelMatrix*vec4(instanceMatrix[3].xyz,1.)).xyz,uEye),1.),1.35),uLeaf.y,1.)') +
+              '\n#endif\n'
+          : '',
+      ) + 'vT=ir;',
     fdecl: `varying vec3 vW,vWN,vCen;varying float vK,vR,vT;\n#define DECID ${decid.toFixed(1)}\n`,
     frag: colr,
     emis: em,
-    key: 'piece' + decid,
+    // Rückseiten: Stoff und feste Teile von hinten nicht wie von vorn beleuchten
+    nrm: 'if(vK>1.5&&vK<2.5&&dot(normal,vViewPosition)<0.||vK<.5&&!gl_FrontFacing)normal=-normal;',
+    key: 'piece' + decid + leaf,
   });
 }

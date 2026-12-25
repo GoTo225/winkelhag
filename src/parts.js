@@ -737,7 +737,7 @@ export function coneRoof(g, f, y, R, H, kind, col, r, { fl = 0.12, flag = null, 
       k = Math.max(6, Math.round(c / 0.3)),
       row = vary(r, col, 0.05);
     const dn = poly ? poly * 2 : 14;
-    for (let j = 0; j < dn; j++) g.hq(m, j / dn, (j + 1) / dn, j / dn, (j + 1) / dn, i * h, (i + 1) * h, -0.1, 0, deck, 0, 0, 0, 2);
+    for (let j = 0; j < dn; j++) g.hq(m, j / dn, (j + 1) / dn, j / dn, (j + 1) / dn, i * h, (i + 1) * h, -0.1, 0, deck, 0, 0, 0, 1);
     for (let j = 0; j < k; j++) {
       const a = (j + (i % 2) * 0.5) / k,
         b = a + 1 / k;

@@ -3,7 +3,10 @@ import { U, GL, SIZE, WL, patch } from './shade.js';
 import { fbm, clamp, lerp, smooth, hyp, rng, TAU } from './util.js';
 export const N = 289,
   PLAY = 60;
-const S = SIZE / (N - 1);
+const S = SIZE / (N - 1),
+  FR = new T.Frustum(),
+  M4 = new T.Matrix4(),
+  BX = new T.Box3();
 export const base = (x, z) => {
   const r = hyp(x, z),
     e = smooth(56, 92, r);
@@ -15,27 +18,70 @@ export const base = (x, z) => {
     smooth(90, 260, r) * fbm(x * 0.008, z * 0.008 + 7) * 34
   );
 };
+// Gitter in Kacheln zerlegen, je Kachel Index in mehreren Feinheiten. Der Rand bleibt immer fein, darum gibt es keine Risse.
+// Gezeichnet wird über geometry.groups: nur sichtbare Kacheln, ferne gröber.
+function tiles(g, V, n, levels, skip = () => false) {
+  const ix = [],
+    T_ = [],
+    c = (V - 1) / n,
+    P = g.attributes.position.array;
+  for (let J = 0; J < n; J++)
+    for (let I = 0; I < n; I++) {
+      const at = (i, j) => (J * c + j) * V + I * c + i,
+        lv = [];
+      for (const s of levels) {
+        const start = ix.length,
+          m = s === 1 ? 0 : s,
+          quad = (a, b, d, e) => !skip(a, b, d, e) && ix.push(a, d, b, b, d, e);
+        for (let j = m; j < c - m; j += s) for (let i = m; i < c - m; i += s) quad(at(i, j), at(i + s, j), at(i, j + s), at(i + s, j + s));
+        if (m)
+          for (let e = 0; e < 4; e++) {
+            const o = (u, v) => (e === 0 ? at(u, v) : e === 1 ? at(c - v, u) : e === 2 ? at(c - u, c - v) : at(v, c - u)),
+              q = (u) => clamp(Math.round(u / s) * s, s, c - s);
+            for (let u = 0; u < c; u++) {
+              const a = q(u),
+                b = q(u + 1);
+              ix.push(o(u, 0), o(a, s), o(u + 1, 0));
+              if (a !== b) ix.push(o(u + 1, 0), o(a, s), o(b, s));
+            }
+          }
+        lv.push([start, ix.length - start]);
+      }
+      if (!lv[0][1]) continue;
+      const a = at(0, 0) * 3,
+        b = at(c, c) * 3;
+      T_.push({ lv, box: new T.Box3(new T.Vector3(P[a], -4, P[a + 2]), new T.Vector3(P[b], 16, P[b + 2])), at });
+    }
+  g.setIndex(ix);
+  const fit = (t) => {
+    let lo = 1e9,
+      hi = -1e9;
+    for (let j = 0; j <= c; j++)
+      for (let i = 0; i <= c; i++) {
+        const y = P[t.at(i, j) * 3 + 1];
+        if (y < lo) lo = y;
+        if (y > hi) hi = y;
+      }
+    t.box.min.y = lo;
+    t.box.max.y = hi;
+  };
+  return { list: T_, fit };
+}
 export class Terrain {
   constructor(scene) {
     this.H = new Float32Array(N * N);
     this.reset();
     const g = new T.BufferGeometry(),
-      p = new Float32Array(N * N * 3),
-      ix = [];
+      p = new Float32Array(N * N * 3);
     for (let j = 0; j < N; j++)
       for (let i = 0; i < N; i++) {
         const k = (j * N + i) * 3;
         p[k] = i * S - SIZE / 2;
         p[k + 2] = j * S - SIZE / 2;
       }
-    for (let j = 0; j < N - 1; j++)
-      for (let i = 0; i < N - 1; i++) {
-        const a = j * N + i;
-        ix.push(a, a + N, a + 1, a + 1, a + N, a + N + 1);
-      }
     g.setAttribute('position', new T.BufferAttribute(p, 3));
     g.setAttribute('normal', new T.BufferAttribute(new Float32Array(N * N * 3), 3));
-    g.setIndex(ix);
+    this.tl = tiles(g, N, 8, [1, 2, 4]);
     this.tex = new T.DataTexture(this.H, N, N, T.RedFormat, T.FloatType);
     this.tex.minFilter = this.tex.magFilter = T.LinearFilter;
     U.uHt.value = this.tex;
@@ -69,11 +115,11 @@ export class Terrain {
  c=mix(c,dirt*.75,smoothstep(.25,.75,m1.g+(n-.5)*.5)*.8);
  float so=smoothstep(.4,.6,m2.g+(n-.5)*.15);c=mix(c,vec3(.155,.092,.05)*(.7+.6*n3),so);
  float pe=smoothstep(.36,.60,m1.r+(n-.5)*.42);
- vec2 q=p*1.55+fb(p*.8)*.35,iq=floor(q),fq=fract(q);float d1=9.,d2=9.,id=0.;for(int j=-1;j<=1;j++)for(int i=-1;i<=1;i++){vec2 o=vec2(float(i),float(j)),r=o+h22(iq+o)*.8+.1-fq;float d=dot(r,r);if(d<d1){d2=d1;d1=d;id=h21(iq+o+9.);}else if(d<d2)d2=d;}
+ if(pe>.002){vec2 q=p*1.55+fb(p*.8)*.35,iq=floor(q),fq=fract(q),io=vec2(0.);float d1=9.,d2=9.;for(int j=-1;j<=1;j++)for(int i=-1;i<=1;i++){vec2 o=vec2(float(i),float(j)),r=o+textureLod(uNz,(iq+o+.5)/256.,0.).rg*.8+.1-fq;float d=dot(r,r);if(d<d1){d2=d1;d1=d;io=o;}else if(d<d2)d2=d;}float id=textureLod(uNz,(iq+io+9.5)/256.,0.).r;
  float ed=sqrt(d2)-sqrt(d1);vec3 st=mix(vec3(.30,.265,.22),vec3(.50,.45,.375),id)*(.85+.3*n3);st*=.72+.28*smoothstep(.02,.35,ed);
  vec3 joint=mix(dirt*.75,grassC(p)*.7,smoothstep(.45,.7,n));
  vec3 cob=mix(joint,st,smoothstep(.05,.13,ed));vec3 dp=dirt*(1.05+.25*sin(n3*6.));dp=mix(dp,st,step(.80,id)*smoothstep(.12,.2,ed)*.7);
- c=mix(c,mix(dp,cob,smoothstep(.3,.7,m2.r)),pe);
+ c=mix(c,mix(dp,cob,smoothstep(.3,.7,m2.r)),pe);}
  c*=1.-uWet*.35*(.4+pe*.6);
  float pud=uWet*pe*smoothstep(.56,.66,fb(p*.7+3.));
  float sn=snowAt(p,up)*(1.-pe*.72*smoothstep(.3,.6,n+.12))*(1.-smoothstep(.1,-.1,vW.y-(${WL.toFixed(2)})));c=mix(c,vec3(.80,.86,.95)*(.93+.07*n3),sn);
@@ -89,7 +135,8 @@ export class Terrain {
         '#include <roughnessmap_fragment>\nroughnessFactor=mix(roughnessFactor,.12,pud);',
       );
     };
-    this.mesh = new T.Mesh(g, mat);
+    this.mesh = new T.Mesh(g, [mat]);
+    this.mesh.renderOrder = 1; // nach den Häusern, spart verdeckte Bildpunkte
     this.mesh.receiveShadow = true;
     this.mesh.frustumCulled = false;
     scene.add(this.mesh);
@@ -103,7 +150,11 @@ export class Terrain {
       op.setY(i, r < 71 ? -9 : base(x, z) - (r < 78 ? 0.35 : 0));
     }
     o.computeVertexNormals();
-    const om = new T.Mesh(o, mat);
+    this.tf = tiles(o, 151, 10, [1], (...q) => q.every((i) => Math.max(Math.abs(op.getX(i)), Math.abs(op.getZ(i))) < 71));
+    this.tf.list.forEach(this.tf.fit);
+    const om = (this.far = new T.Mesh(o, [mat]));
+    om.renderOrder = 1;
+    om.frustumCulled = false;
     om.receiveShadow = false;
     scene.add(om);
     this.water(scene);
@@ -152,6 +203,7 @@ export class Terrain {
         wet = true;
         break;
       }
+    for (const t of this.tl.list) if (t.box.max.x >= x0 - 1 && t.box.min.x <= x1 + 1 && t.box.max.z >= z0 - 1 && t.box.min.z <= z1 + 1) this.tl.fit(t);
     this.wet = wet;
     this.wmesh.visible = wet;
     g.attributes.position.needsUpdate = g.attributes.normal.needsUpdate = true;
@@ -200,7 +252,7 @@ export class Terrain {
         fragmentShader:
           GL +
           `varying vec3 vW;varying vec4 vR;uniform sampler2D uR;uniform vec3 uSun,uSunC,uSky,fogColor;uniform float fogDensity;
- float rip(vec2 p){return fb(p*.9+vec2(uTime*.18,uTime*.11))+.5*fb(p*2.3-vec2(uTime*.22,-uTime*.16));}
+ float rip(vec2 p){return fA(p*.9+vec2(uTime*.18,uTime*.11))+.5*fA(p*2.3-vec2(uTime*.22,-uTime*.16));}
  void main(){vec2 p=vW.xz;float dep=vW.y-texture2D(uHt,wuv(p)).r;if(dep<-.02)discard;float e=.12,a=rip(p),dx=rip(p+vec2(e,0))-a,dz=rip(p+vec2(0,e))-a;
  float ice=smoothstep(.75,1.,uSnow);vec3 n=normalize(vec3(-dx*.55*(1.-ice*.9),1.,-dz*.55*(1.-ice*.9)));
  #ifdef RAIN
@@ -249,6 +301,7 @@ export class Terrain {
           g.boundingSphere = new T.Sphere(new T.Vector3(cx, 2, cz), cs * 0.8 + 4);
           const m = new T.Mesh(g, mat);
           m.receiveShadow = true;
+          m.renderOrder = 0.5;
           m.userData = { n: a.length / 4, cx, cz };
           scene.add(m);
           this.chunks.push(m);
@@ -280,7 +333,7 @@ export class Terrain {
       ),
     );
     bl.setIndex(I);
-    const vd = 'attribute vec4 iP;varying vec3 vC;varying float vY;varying vec2 vX;';
+    const vd = 'uniform vec3 uEye;attribute vec4 iP;varying vec3 vC;varying float vY;varying vec2 vX;';
     const common = `vec2 q=iP.xy;vec4 m1=texture2D(uM1,wuv(q)),m2=texture2D(uM2,wuv(q));float gy=texture2D(uHt,wuv(q)).r;vec2 e=vec2(.5,0.);float sl=abs(texture2D(uHt,wuv(q+e.xy)).r-gy)+abs(texture2D(uHt,wuv(q+e.yx)).r-gy);
  float keep=step(m1.r,.30+iP.z*.14)*step(m1.g,.25+iP.z*.25)*step(m2.g,.3)*step(${(WL + 0.22).toFixed(2)}+iP.z*.15,gy)*step(sl,.62);`;
     const wind = `float gu=fb(q*.07-uTime*vec2(.35,.22));vec2 wd=vec2(.8,.5)*(gu-.32)*1.1*uWind+vec2(sin(uTime*2.7+iP.w*30.),cos(uTime*2.3+iP.z*30.))*.05*uWind;`;
@@ -291,7 +344,7 @@ export class Terrain {
         common +
         wind +
         `
- float tall=.24+.42*smoothstep(.42,.75,fb(q*.13+9.))+.1*iP.w;tall*=keep*(1.-uSnow*.62)*(1.-smoothstep(.0,.3,m1.g)*.4);float y=transformed.y;float an=iP.z*6.28;transformed.xz=mat2(cos(an),-sin(an),sin(an),cos(an))*transformed.xz*(keep*(1.+.5*iP.w));
+ float tall=.24+.42*smoothstep(.42,.75,fb(q*.13+9.))+.1*iP.w;tall*=keep*(1.-uSnow*.62)*(1.-smoothstep(.0,.3,m1.g)*.4);float y=transformed.y;float an=iP.z*6.28;transformed.xz=mat2(cos(an),-sin(an),sin(an),cos(an))*transformed.xz*(keep*(1.+.5*iP.w)*(1.+.7*smoothstep(50.,120.,distance(vec3(q.x,gy,q.y),uEye))));
  transformed.y=y*tall;transformed.xz+=wd*y*y*tall;transformed+=vec3(q.x,gy-.02,q.y);vY=y;vX=q;vC=grassC(q)*(.66+.62*y)*(.86+.3*iP.w);vC=mix(vC,vC*vec3(1.35,1.18,.7),step(.8,iP.w)*y*.7);`,
       fdecl: 'varying vec3 vC;varying float vY;varying vec2 vX;',
       frag: 'diffuseColor.rgb=mix(vC,vec3(.80,.86,.95),uSnow*smoothstep(.2,.8,vY)*.8)*(1.-uWet*.22);',
@@ -338,10 +391,34 @@ export class Terrain {
     });
     mk(fl, 650, this.fm);
   }
-  lod(cam, q) {
+  // Sichtbare Kacheln und Grasdichte; q = Grasmenge, wl = Wasserhöhe, wenn gespiegelt wird
+  lod(cam, q, wl = null, near = 70) {
+    FR.setFromProjectionMatrix(M4.multiplyMatrices(cam.projectionMatrix, M4.copy(cam.matrixWorld).invert()));
+    this.lake = false; // Wasser im Bild?
+    for (const [m, l] of [
+      [this.mesh, this.tl.list],
+      [this.far, this.tf.list],
+    ]) {
+      const g = m.geometry;
+      g.clearGroups();
+      for (const t of l) {
+        if (FR.intersectsBox(t.box)) this.lake ||= t.box.min.y < WL;
+        else {
+          if (wl === null) continue;
+          BX.copy(t.box);
+          BX.min.y = 2 * wl - t.box.max.y;
+          BX.max.y = 2 * wl - t.box.min.y;
+          if (!FR.intersectsBox(BX)) continue;
+        }
+        // Ufer bleiben länger fein, sonst franst die Wasserlinie aus
+        const d = t.box.distanceToPoint(cam.position) / (t.box.min.y < WL + 0.1 ? 2.5 : 1);
+        g.addGroup(...(t.lv[d < near ? 0 : d < near * 1.8 ? 1 : 2] || t.lv[0]), 0);
+      }
+    }
+    cam = cam.position;
     for (const m of this.chunks) {
       const d = hyp(cam.x - m.userData.cx, cam.y, cam.z - m.userData.cz);
-      m.geometry.instanceCount = Math.ceil(m.userData.n * q * clamp(1.35 - d / 115, 0.28, 1));
+      m.geometry.instanceCount = Math.ceil(m.userData.n * q * clamp(1.35 - d / 115, 0.2, 1));
     }
   }
 }

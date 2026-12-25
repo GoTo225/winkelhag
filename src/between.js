@@ -173,6 +173,7 @@ export class Between {
     if (!m.mesh) return;
     this.W.s.remove(m.mesh);
     m.mesh.geometry.dispose();
+    m.mesh.geometry.userData.gone = true;
   }
   // Lücke zwischen zwei Häusern vermessen und eine Lösung wählen
   link(A, B) {

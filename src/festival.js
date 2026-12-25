@@ -108,9 +108,10 @@ export class Festival {
     this.lit = [];
     // Bewegung je Ecke: Schwingen der Leine, Flattern, Phase
     const tag = (f) => {
-      while (S.length < g.P.length) {
+      const P = g.P;
+      while (S.length < P.length) {
         const i = S.length;
-        S.push(...f(g.P[i], g.P[i + 1], g.P[i + 2], (i / 3) | 0));
+        S.push(...f(P[i], P[i + 1], P[i + 2], (i / 3) | 0));
       }
     };
     const still = () => [0, 0, 0];
@@ -448,7 +449,8 @@ export class Festival {
     const b = g.geometry();
     b.deleteAttribute('aP');
     b.setAttribute('aS', new T.Float32BufferAttribute(S, 3));
-    b.setAttribute('aK', new T.Float32BufferAttribute(Float32Array.from({ length: g.A.length / 4 }, (_, i) => Math.floor(g.A[i * 4 + 3])), 1));
+    const A = g.A;
+    b.setAttribute('aK', new T.Float32BufferAttribute(Float32Array.from({ length: A.length / 4 }, (_, i) => Math.floor(A[i * 4 + 3])), 1));
     const m = new T.Mesh(b, this.mat);
     m.castShadow = m.receiveShadow = true;
     m.frustumCulled = false;

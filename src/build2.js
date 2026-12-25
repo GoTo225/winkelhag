@@ -39,7 +39,9 @@ export function cloth(g, at, nu, nv, col, anchor, wf, kind = RIPPLE) {
 }
 // Alles ab Ecke from schwingt um den Punkt h
 function swing(g, from, h, len, s = 1) {
-  for (let i = from; i < g.P.length / 3; i++) g.A.splice(i * 4, 4, h[0], h[1], h[2], SWING + 0.97 * clamp(((h[1] - g.P[i * 3 + 1]) / len) * s));
+  const P = g.P,
+    A = g.A;
+  for (let i = from; i < P.length / 3; i++) A.splice(i * 4, 4, h[0], h[1], h[2], SWING + 0.97 * clamp(((h[1] - P[i * 3 + 1]) / len) * s));
 }
 export function flag(g, f, x, y, z, c, r, { h = 1.7, l = 1.2, w = 0.6, pole = true } = {}) {
   if (pole) {

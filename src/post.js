@@ -25,13 +25,13 @@ export class Post {
         toneMapped: false,
       });
     this.mAO = M(
-      `uniform sampler2D tD;uniform mat4 iP;uniform mat4 P;uniform vec2 px;
- vec3 vp(vec2 u){vec4 p=iP*vec4(vec3(u,texture2D(tD,u).r)*2.-1.,1.);return p.xyz/p.w;}
+      `uniform sampler2D tD;uniform mat4 iP;uniform mat4 P;uniform vec2 px;uniform float n_;
+ vec3 vp(vec2 u){vec4 p=iP*vec4(vec3(u,textureLod(tD,u,0.).r)*2.-1.,1.);return p.xyz/p.w;}
  void main(){float d=texture2D(tD,v).r;if(d>=.99999){gl_FragColor=vec4(1.);return;}vec3 p=vp(v);
  vec3 r=vp(v+vec2(px.x,0.))-p,l=p-vp(v-vec2(px.x,0.)),t=vp(v+vec2(0.,px.y))-p,b=p-vp(v-vec2(0.,px.y));vec3 n=normalize(cross(abs(r.z)<abs(l.z)?r:l,abs(t.z)<abs(b.z)?t:b));
- float a=fract(52.9829189*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715))))*6.283,occ=0.;for(int i=0;i<14;i++){float k=(float(i)+.5)/14.;float R=(k<.5?.55:1.7)*sqrt(k)*P[1][1]*.5/max(-p.z,.1);a+=2.399963;vec2 u=v+vec2(cos(a)*px.y/px.x*0.+cos(a)*px.x/px.y,sin(a))*min(R,.16);vec3 s=vp(u)-p;float l2=dot(s,s);occ+=max(dot(s,n)-.03-.0012*-p.z,0.)/(l2+.12)*smoothstep(3.2,.8,sqrt(l2));}
- gl_FragColor=vec4(clamp(1.-occ*.125,0.,1.));}`,
-      { tD: { value: null }, iP: { value: null }, P: { value: null }, px: { value: new T.Vector2() } },
+ float a=fract(52.9829189*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715))))*6.283,occ=0.;for(int i=0;i<14;i++){if(float(i)>=n_)break;float k=(float(i)+.5)/n_;float R=(k<.5?.55:1.7)*sqrt(k)*P[1][1]*.5/max(-p.z,.1);a+=2.399963;vec2 u=v+vec2(cos(a)*px.y/px.x*0.+cos(a)*px.x/px.y,sin(a))*min(R,.16);vec3 s=vp(u)-p;float l2=dot(s,s);occ+=max(dot(s,n)-.03-.0012*-p.z,0.)/(l2+.12)*smoothstep(3.2,.8,sqrt(l2));}
+ gl_FragColor=vec4(clamp(1.-occ*1.75/n_,0.,1.));}`,
+      { tD: { value: null }, iP: { value: null }, P: { value: null }, px: { value: new T.Vector2() }, n_: { value: 14 } },
     );
     this.mBl = M(
       `uniform sampler2D t,tD;uniform vec2 px;uniform mat4 iP;float z(vec2 u){vec4 p=iP*vec4(0.,0.,texture2D(tD,u).r*2.-1.,1.);return -p.z/p.w;}void main(){float s=0.,w=0.,c=z(v);for(int j=-2;j<2;j++)for(int i=-2;i<2;i++){vec2 u=v+(vec2(float(i),float(j))+.5)*px;float k=max(.001,1.-abs(z(u)-c)*2.5/(1.+c*.03));s+=texture2D(t,u).r*k;w+=k;}gl_FragColor=vec4(s/w);}`,
@@ -90,7 +90,7 @@ export class Post {
     this.r.setRenderTarget(t);
     this.r.render(this.sc, this.cam);
   }
-  render(sc, cam, { foc, dof, night, ao = true, t = 0 }) {
+  render(sc, cam, { foc, dof, night, ao = true, aoN = 14, t = 0 }) {
     const r = this.r,
       D = this.main.depthTexture,
       iP = cam.projectionMatrixInverse;
@@ -99,6 +99,7 @@ export class Post {
     const sh = r.shadowMap.autoUpdate;
     const u = this.mAO.uniforms;
     if (ao) {
+      u.n_.value = aoN;
       u.tD.value = D;
       u.iP.value = iP;
       u.P.value = cam.projectionMatrix;
