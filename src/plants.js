@@ -31,7 +31,7 @@ import {
   vec4,
 } from 'three/tsl';
 import { U, WL, SIZE, fb, h21, lampL } from './shade.js';
-import { ort, wind, vC, vX, vY } from './gras.js';
+import { ort, wind, vC, vL, vX, vY } from './gras.js';
 import { verbaut } from './land.js';
 import { seaAt } from './sea.js';
 import { amWerk } from './land.js';
@@ -464,6 +464,7 @@ const staudenEcke = (rock, a, b, c) => {
   }
   t.addAssign(a.xyz);
   vX.assign(a.xz);
+  vL.assign(lampL(a.xz));
   vY.assign(y);
   if (rock) vC.assign(pc.rgb.mul(c.rgb).mul(mix(0.55, 1, smoothstep(-0.6, -0.28, t.y)).mul(mix(0.62, 1, smoothstep(-0.7, 0.5, y)))));
   else {
@@ -511,7 +512,7 @@ function werkstoff(id, o, rock, gesiebt) {
     );
     return vec4(c, 1);
   })();
-  m.emissiveNode = diffuseColor.rgb.mul(rock ? lampL(vX) : lampL(vX).add(uNight.oneMinus().mul(0.05)));
+  m.emissiveNode = diffuseColor.rgb.mul(rock ? vL : vL.add(uNight.oneMinus().mul(0.05)));
   m.normalNode = cameraViewMatrix.mul(vec4(vN, 0)).xyz.normalize();
   return m;
 }

@@ -37,6 +37,7 @@ const { uTime, uSeason, uSnow, uWet, uNight, uWind, uHt, uM1, uM2, uEye } = U;
 export const vC = varyingProperty('vec3', 'vC'),
   vY = varyingProperty('float', 'vY'),
   vX = varyingProperty('vec2', 'vX'),
+  vL = varyingProperty('vec3', 'vL'), // Lampenlicht, für die ganze Pflanze gleich
   oben = cameraViewMatrix.mul(vec4(0, 1, 0, 0)).xyz; // Halme bekommen Licht wie der Boden, auf dem sie stehen
 // Was am Ort q gilt. keep: hier darf etwas wachsen
 export const ort = (q, iP) => {
@@ -190,7 +191,7 @@ const grasEcke = (a, b, c, p) => {
   const y = p.y.toConst(),
     xz = dreh(b.z, p.xz).mul(b.w).add(b.xy.mul(y).mul(y));
   vY.assign(y);
-  vX.assign(a.xz);
+  vL.assign(lampL(a.xz));
   vC.assign(c.rgb.mul(mix(vec3(0.58, 0.66, 0.72), vec3(1.26, 1.24, 1.08), y)));
   vC.assign(mix(vC, vC.mul(vec3(1.42, 1.22, 0.85)), c.w.mul(y)));
   return vec3(xz.x.add(a.x), y.mul(a.w).add(a.y), xz.y.add(a.z));
@@ -200,7 +201,7 @@ const blumenEcke = (a, b, c, p) => {
     part = normalGeometry.x,
     oben = step(0.9, y),
     t = vec3(0).toVar();
-  vX.assign(a.xz);
+  vL.assign(lampL(a.xz));
   If(b.w.greaterThan(0.5), () => {
     const xz = dreh(b.w.sub(1), p.xz).mul(a.w).mul(oben).toConst();
     t.assign(vec3(xz.x, y.sub(1).mul(oben).mul(c.w), xz.y));
@@ -220,11 +221,11 @@ const licht = (m, name) => {
   m.name = name;
   if (name.startsWith('gras')) {
     m.colorNode = Fn(() => vec4(mix(vC, vec3(0.8, 0.86, 0.95), uSnow.mul(smoothstep(-0.3, 0.6, vY)).mul(0.85)).mul(uWet.mul(0.22).oneMinus()), 1))();
-    m.emissiveNode = diffuseColor.rgb.mul(lampL(vX).add(vec3(0.06, 0.055, 0.02).mul(vY).mul(uNight.oneMinus())));
+    m.emissiveNode = diffuseColor.rgb.mul(vL.add(vec3(0.06, 0.055, 0.02).mul(vY).mul(uNight.oneMinus())));
     m.normalNode = oben;
   } else {
     m.colorNode = vec4(vC, 1);
-    m.emissiveNode = diffuseColor.rgb.mul(lampL(vX).add(uNight.oneMinus().mul(0.12)));
+    m.emissiveNode = diffuseColor.rgb.mul(vL.add(uNight.oneMinus().mul(0.12)));
     m.normalNode = cameraViewMatrix.mul(vec4(normalGeometry, 0)).xyz.normalize();
   }
   return m;
@@ -267,7 +268,7 @@ function fein(H) {
     Q = [],
     I = [],
     L = H.map((h) => ({ ...h, alt: 1 }));
-  for (let b = 0; b < 5; b++) {
+  for (let b = 0; b < 4; b++) {
     const a = r() * TAU,
       R = 0.06 + r() * 0.2,
       e = 0.1 + r() * 0.16;
@@ -317,8 +318,8 @@ const C = 8,
   GRAS = 3008, // je Kachel, durch 64 teilbar wie die Gruppen der Rechenschritte
   BLUME = 640,
   NAH = [13, 24], // Meter: ganz fein bis Fernform
-  RASTER = 0.3, // zusätzliche Büschel vor der Kamera, je Feld eins
-  FELD = 160;
+  RASTER = 0.33, // zusätzliche Büschel vor der Kamera, je Feld eins
+  FELD = 144;
 // Mögliche Orte: x, z und zwei Zufallszahlen, Kachel für Kachel
 const orte = (r, n) => {
   const a = new Float32Array(C * C * n * 4);
