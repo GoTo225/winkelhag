@@ -344,6 +344,7 @@ export function kran(g, f, seed, { pic = false, big = 1, tc = null, dach = null 
     const put = (h, x, y, z) => {
       for (const D of [0, 1])
         for (let i = 0, A = h.D[D], st = D ? 4 : 3; i < h.n * (D ? 16 : 12); i += st) [A[i], A[i + 1], A[i + 2]] = f.p(A[i] * k + x, A[i + 1] * k + y, A[i + 2] * k + z);
+      for (let i = 0, A = h.D[2]; i < h.n * 6; i += 6) [A[i], A[i + 2]] = [A[i] * f.c + A[i + 2] * f.s, A[i + 2] * f.c - A[i] * f.s];
       g.add(h);
     };
     put(rad, 1.02 * k, y0 + 1.2 * k, -0.25 * k);
