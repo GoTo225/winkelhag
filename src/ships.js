@@ -170,9 +170,8 @@ const kinds = (S, c, h) => {
         if (w.length < 5 && !a.on) return;
         f.seekarte();
         const lu = w.map((q) => f.karte.luft(q.x, q.z)).filter((v) => v > 0.8),
-          eng = lu.length ? Math.min(...lu) : 0,
-          end = Math.max(1.4, Math.min(f.karte.luft(...a.raw[0]), f.karte.luft(...a.raw.at(-1)))),
-          L = clamp(Math.min(eng * 3.4, end * 2.3, w.length * 0.6) + a.dl, a.k ? ART[a.k].L[0] : 2.9, a.k ? ART[a.k].L[1] : 20),
+          eng = lu.sort((a, b) => a - b)[(lu.length * 0.45) | 0] || 0,
+          L = clamp(Math.min(eng * 2.1, w.length * 0.6, 10.5 + (a.it.seed % 5)) + a.dl, a.k ? ART[a.k].L[0] : 2.9, a.k ? ART[a.k].L[1] : 20),
           k = a.k || waehl(L, a.v + (a.it.seed % 2));
         Object.assign(a.it, { pts: s, k, d: Math.round(clamp(L, ...ART[k].L) * 2) / 2 });
         a.it.w = breite(k, a.it.d);

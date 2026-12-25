@@ -223,6 +223,7 @@ export class World {
         const p = w.J?.get(b.id);
         return p ? solid(p, x, y, z, 0.05) : inside(b, x, z, 0.05) && y < T.h(b.x, b.z) + topOf(b);
       });
+    c.belegt = (x, z) => this.schiffe?.belegt(x, z);
     c.free = (x, z, m = 0.15, self) =>
       !bs.some((b) => inside(b, x, z, m + 0.15)) &&
       !w.pathNear(x, z, m, self) &&

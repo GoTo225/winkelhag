@@ -2668,6 +2668,7 @@ export function jetty(it, ctx) {
       else P.lantern(g, { at: (u, v, o) => A.p(u, v, -rs * o) }, 0, 1.85, t);
     }
   }
+  if (headW) g.out.kopf = [HX.p(hw * 0.6, 0, 0), HX.p(headL - hw * 0.6, 0, 0)].flatMap((p) => [p[0], p[2]]).concat(hw + 0.2);
   // Boote dort, wo es tief genug ist
   const used = [];
   let nb = 0;
@@ -2684,6 +2685,7 @@ export function jetty(it, ctx) {
     if (P0.some((p) => hyp(p.x - F.x, p.z - F.z) < W / 2 + 0.85) || [-1.7, 1.7].some((x) => ((p) => P0.some((k) => hyp(k.x - p[0], k.z - p[2]) < W / 2 + 0.6))(F.p(x, 0, 0)))) continue;
     used.push([o, s]);
     nb++;
+    if (ctx.belegt?.(F.x, F.z)) continue; // hier liegt ein Schiff
     const B = new Frame(F.x, WL + 0.12, F.z, F.r + (e.is(0.5) ? Math.PI : 0) + e.r(-0.1, 0.1));
     boatAt(g, B, e, deep);
     const a = pos(clamp(s + 1.2, 0.2, L - 0.2), o * (W / 2 + 0.05)).p(0, 0.15, 0),

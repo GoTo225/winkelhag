@@ -340,7 +340,7 @@ export function tuch(s) {
       if (f) p = add3(p, [Math.sin(w) * rr, -R * (1 - k) - Math.cos(w) * rr, 0]);
       return p;
     }
-    bz = s.b * Math.cos((e * Math.PI) / 2) ** 0.8 * Math.sin(Math.PI * clamp(q * 0.72 + 0.1)) * Math.sqrt(k) * 1.02 + s.b * 0.28 * q * k;
+    bz = s.b * 1.45 * Math.cos((e * Math.PI) / 2) ** 0.8 * Math.sin(Math.PI * clamp(q * 0.72 + 0.1)) * Math.sqrt(k) * 1.02 + s.b * 0.28 * q * k;
     const w = lerp(s.wy, s.wf, q),
       foot = 0.07 * s.h * q * (1 - e * e) * k; // Unterliek hebt sich in der Mitte
     let x = e * w,

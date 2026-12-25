@@ -103,14 +103,26 @@ export class Flotte {
     let L = it.d,
       k = it.k,
       B = breite(k, L),
-      ring = rund(it.pts),
-      w = this.karte.route(it.pts, B / 2 + 0.5, ring);
+      ring = rund(it.pts);
+    const E = this.lage(st),
+      kai = [null, null],
+      // Anfang und Ende dorthin, wo es wenden kann; liegt dort ein Kai oder Steg, macht es später fest
+      ziele = () =>
+        it.pts.map((p, i) => {
+          const e = i === 0 ? 0 : i === it.pts.length - 1 ? 1 : -1;
+          if (ring || e < 0) return p;
+          const o = it.pts[e ? i - 1 : 1],
+            q = platz(E, { x: p[0], z: p[1], a: Math.atan2(p[0] - o[0], p[1] - o[1]), L, k }, { weit: 0.4 });
+          kai[e] = q?.b ? q : null;
+          return this.karte.nah(p[0], p[1], L * 0.45 + 0.2, q?.b ? 9 : 7) || p;
+        });
+    let w = this.karte.route(ziele(), B / 2 + 0.5, ring);
     // zu schmal: kleineres Schiff
     for (let i = 0; i < 4 && L > 3 && (!w || w.some((p) => this.karte.luft(...p) < B / 2 + 0.05)); i++) {
       L = Math.max(2.9, L * 0.75);
       k = artFuer(L, k);
       B = breite(k, L);
-      w = this.karte.route(it.pts, B / 2 + 0.5, ring);
+      w = this.karte.route(ziele(), B / 2 + 0.5, ring);
     }
     if (!w || w.length < 4) {
       // kein Weg: am Anfang liegen
@@ -132,16 +144,9 @@ export class Flotte {
         return [p[0] - ((b[1] - a[1]) / h) * o, p[1] + ((b[0] - a[0]) / h) * o];
       });
     const P = ring ? [w, w] : [spur(w, 1), spur(w.slice().reverse(), 1)];
-    const E = this.lage(st),
-      wo = (l) => {
-        const p = l.at(-1),
-          q = auf(l, l.length - 2.5);
-        return platz(E, { x: p[0], z: p[1], a: Math.atan2(p[0] - q[0], p[1] - q[1]), L, k }, { weit: 0.5 });
-      },
-      en = ring ? [] : P.map(wo);
     // wenden kann es nur, wo genug Platz ist. Fähren fahren einfach zurück
     const kehr = k !== 'faehre' && (ring || P.every((l) => this.karte.luft(...l.at(-1)) > L * 0.42));
-    Object.assign(st, { P, L, k, B, ring, kehr, en: en.map((p) => (p?.b ? p : null)), trocken: false, b: null, heim: null, da: true });
+    Object.assign(st, { P, L, k, B, ring, kehr, en: ring ? [] : [kai[1], kai[0]], trocken: false, b: null, heim: null, da: true });
     if (st.neu || this.busy) {
       const p = this.pose(st, 0, 0);
       Object.assign(st, { d: 0, s: 0, x: p[0], z: p[1], a: p[2], st: 'warte', wait: 1.2, ziel: p });
@@ -348,6 +353,34 @@ export class Flotte {
       ex: w.g,
     };
   }
+  // Liegt oder landet hier ein Schiff? Dann lässt der Steg seine kleinen Boote weg
+  belegt(x, z) {
+    return (this.lieg || []).some(([k]) => {
+      const e = k[2] - k[0],
+        f = k[3] - k[1],
+        t = clamp(((x - k[0]) * e + (z - k[1]) * f) / (e * e + f * f || 1));
+      return hyp(x - k[0] - e * t, z - k[1] - f * t) < k[4] + 1.6;
+    });
+  }
+  raeumen() {
+    if (this.busy) return;
+    const l = [];
+    for (const st of this.M.values()) {
+      if (!st.da || st.trocken) continue;
+      if (st.P) for (const p of st.en || []) p && l.push([kapsel(p.x, p.z, p.a, st.L, st.B), p.b.id]);
+      else if (st.b) l.push([kapsel(...(st.ziel || [st.x, st.z, st.a]), st.L, st.B), st.b.id]);
+    }
+    const v = l.map(([k, id]) => id + ':' + k.map((q) => q.toFixed(1))).join();
+    if (v === (this.lv ?? '')) return;
+    const ids = new Set([...(this.lieg || []), ...l].map((q) => q[1]));
+    this.lv = v;
+    this.lieg = l;
+    for (const id of ids) {
+      const n = this.W.M.get(id);
+      if (n) n.key = '';
+    }
+    this.W.sync();
+  }
   // Nähe eines Schiffs, für die kleinen Boote
   nah(x, z, m = 2.2) {
     for (const o of this.M.values()) {
@@ -381,6 +414,7 @@ export class Flotte {
       L = W.items.filter((i) => i.t === 'ship');
     if (this.M.size) for (const [id, st] of this.M) if (!W.byId?.has(id) || !L.includes(st.it)) if (!W.get(id)) this.M.delete(id);
     if (!L.length) {
+      this.raeumen();
       if (this.C) this.C.mesh.visible = false;
       if (this.kiel) this.kiel.visible = false;
       return;
@@ -409,6 +443,7 @@ export class Flotte {
       this.tuecher(st, dt);
     }
     if (sync) W.sync();
+    this.raeumen();
     this.boote(dt);
     this.leute(t, dt, env);
     this.schaum(t, dt);
@@ -937,7 +972,7 @@ export class Flotte {
         polygonOffsetUnits: -2,
         uniforms: { ...U },
         vertexShader: `${GL}attribute vec2 aA;varying vec2 q,a;void main(){q=position.xy;a=aA;gl_Position=projectionMatrix*viewMatrix*vec4(q.x,${(WL + 0.025).toFixed(3)},q.y,1.);}`,
-        fragmentShader: `${GL}varying vec2 q,a;void main(){float n=vn(q*5.5+vec2(uTime*.35,-uTime*.25))*.6+vn(q*12.-uTime*.5)*.4,e=1.-a.y*a.y;float k=smoothstep(.62-.5*a.x*e,.86-.42*a.x*e,n)*smoothstep(0.,.25,e)*clamp(a.x*2.2,0.,1.);if(k<.01)discard;gl_FragColor=vec4(vec3(.74,.81,.80)*(1.-.86*uNight)*.78,k*.85);}`,
+        fragmentShader: `${GL}uniform vec3 uEye;varying vec2 q,a;void main(){float n=vn(q*3.4+vec2(uTime*.3,-uTime*.2))*.6+vn(q*8.-uTime*.4)*.4,e=1.-a.y*a.y,d=distance(uEye.xz,q);float k=(smoothstep(.66-.5*a.x*e,.98-.42*a.x*e,n)*.8+.3*a.x*e)*smoothstep(0.,.3,e)*clamp(a.x*2.,0.,1.);k*=mix(1.,.75,smoothstep(20.,70.,d));if(k<.01)discard;gl_FragColor=vec4(vec3(.74,.81,.80)*(1.-.86*uNight)*.78,k*.85);}`,
       }),
     );
     this.kiel.frustumCulled = false;

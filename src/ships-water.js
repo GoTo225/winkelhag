@@ -30,6 +30,8 @@ export const kapsel = (x, z, a, L, B) => {
 export function sperren(W) {
   const l = [];
   for (const it of W.items) {
+    const kopf = it.t === 'jetty' && W.M?.get(it.id)?.out.kopf;
+    if (kopf) l.push(kopf);
     if (it.t === 'jetty' && it.pts?.length > 1) for (let i = 1; i < it.pts.length; i++) l.push([it.pts[i - 1][0], it.pts[i - 1][1], it.pts[i][0], it.pts[i][1], it.w / 2 + 0.2]);
     else if (FOOT[it.t] && W.T.h(it.x, it.z) < WL) l.push([it.x, it.z, it.x, it.z, it.r || Math.max(it.w, it.d) / 2]);
   }
