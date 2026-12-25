@@ -53,7 +53,7 @@ const scene = new T.Scene(),
 // ---------- Einstellungen und Umgebung ----------
 const Q = {
   hoch: { px: 1.5, s: 4, g: 1, ao: true, dof: 1, sh: 4096, n: 2, w: 2, lod: 0.7, leaf: [80, 0.45] },
-  mittel: { px: 1, s: 4, g: 0.6, ao: true, dof: 1, sh: 2048, n: 4, w: 3, lod: 0.9, leaf: [60, 0.35] },
+  mittel: { px: 1, s: 4, g: 0.6, ao: true, dof: 1, sh: 2048, n: 4, w: 3, aoN: 9, lod: 0.9, leaf: [60, 0.35] },
   flott: { px: 0.8, s: 0, g: 0.22, ao: false, dof: 0, sh: 2048, n: 8, w: 6, lod: 1.2, leaf: [36, 0.22] },
 };
 const E = { t: 16.6, run: false, season: 1, wx: 0, q: 'hoch', ...store.get('env') };
@@ -1437,7 +1437,7 @@ const rcam = new T.PerspectiveCamera(),
   clip = new T.Vector4(),
   qv = new T.Vector4();
 function mirror() {
-  if (!ter.wmesh.visible) return;
+  if (!ter.wmesh.visible || !ter.lake) return;
   rcam.copy(cam, false);
   const e = cam.matrixWorld.elements;
   const m = new T.Matrix4().set(1, 0, 0, 0, 0, -1, 0, 2 * WL, 0, 0, 1, 0, 0, 0, 0, 1);
@@ -1565,7 +1565,7 @@ function frame(ms, once) {
     }
   }
   if (sm || fr % curQ.n === 0 || once || act) R.shadowMap.needsUpdate = true;
-  W.nat.view(cam, curQ.leaf, ter.wmesh.visible ? WL : null);
+  W.nat.view(cam, curQ.leaf, ter.wmesh.visible && ter.lake ? WL : null);
   if (lodNew || fr % 90 === 0) {
     lodNew = false;
     lod.scan(scene);
@@ -1577,10 +1577,10 @@ function frame(ms, once) {
   lod.k = window.__g.k ?? curQ.lod;
   lod.shadow = (sky.l.shadow.camera.right * 2) / curQ.sh;
   R.info.reset();
-  lod.px = tan / ter.refl.height;
+  lod.px = (tan / ter.refl.height) * 2; // im gekräuselten Wasser reicht grob
   if (fr % curQ.w === 0 || once) mirror();
   lod.px = tan / post.h;
-  post.render(scene, cam, { foc: view.d, dof: curQ.dof * (once || view.d < 120 ? 1 : 0.4), night: U.uNight.value, ao: curQ.ao, t: time });
+  post.render(scene, cam, { foc: view.d, dof: curQ.dof * (once || view.d < 120 ? 1 : 0.4), night: U.uNight.value, ao: curQ.ao, aoN: curQ.aoN || 14, t: time });
   placeHandles();
   window.__g.calls = R.info.render.calls;
   window.__g.tris = R.info.render.triangles;

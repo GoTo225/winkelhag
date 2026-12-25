@@ -394,6 +394,7 @@ export class Terrain {
   // Sichtbare Kacheln und Grasdichte; q = Grasmenge, wl = Wasserhöhe, wenn gespiegelt wird
   lod(cam, q, wl = null, near = 70) {
     FR.setFromProjectionMatrix(M4.multiplyMatrices(cam.projectionMatrix, M4.copy(cam.matrixWorld).invert()));
+    this.lake = false; // Wasser im Bild?
     for (const [m, l] of [
       [this.mesh, this.tl.list],
       [this.far, this.tf.list],
@@ -401,7 +402,8 @@ export class Terrain {
       const g = m.geometry;
       g.clearGroups();
       for (const t of l) {
-        if (!FR.intersectsBox(t.box)) {
+        if (FR.intersectsBox(t.box)) this.lake ||= t.box.min.y < WL;
+        else {
           if (wl === null) continue;
           BX.copy(t.box);
           BX.min.y = 2 * wl - t.box.max.y;
