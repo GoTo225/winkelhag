@@ -1,13 +1,13 @@
 // Das Fleet selbst: Kaimauern in den Lücken und an den Enden, Seitenfleete, hohe Stege von Speicher zu Speicher, Schuten.
 import { WL } from './shade.js';
-import { rng, vary, lerp, clamp, TAU, mixc, hex, hyp } from './util.js';
+import { rng, vary, lerp, TAU, hyp } from './util.js';
 import { phase } from './geo.js';
 import * as H from './harbor-parts.js';
 import { kaimauer, linie, farbe } from './harbor-build.js';
 import { natur, boden, auf } from './harbor-ground.js';
-import { lauf, bloecke, arme, seiten, vorn, breit, hoeheY, FLACH, TIEFE } from './speicher-plan.js';
+import { lauf, bloecke, arme, schuten, seiten, vorn, hoeheY, TIEFE } from './speicher-plan.js';
 import { EG, OG, KUPFER } from './speicher-haus.js';
-const { P, PAL, IRON, G, Frame, K, bar, ROPE, holz, mini } = H;
+const { P, PAL, G, Frame, bar, holz, mini } = H;
 // Schute: flacher Kahn mit Ladung, schaukelt sacht
 function schute(g, x, z, a, r) {
   const b = new G(r.i(1e6)),
@@ -84,7 +84,6 @@ export function fleet(it, ctx) {
     F = lauf(it),
     y = hoeheY(it),
     o0 = vorn(it),
-    r = R(1),
     st = farbe({ mat: it.km || R(2).p(['ziegel', 'stein', 'ziegel']) }, (...a) => R(3, ...a)),
     BL = bloecke(it, F.L),
     AR = arme(it, F),
@@ -128,11 +127,6 @@ export function fleet(it, ctx) {
       dreh = Math.sign(q.dx * q.tz - q.dz * q.tx) || 1; // liegt +t rechts oder links der Richtung
     for (const s of [-1, 1]) mauer([p(a, s * q.h), p((a + q.l) / 2, s * q.h), p(q.l, s * q.h)], -s * dreh * -1, 60 + i * 4 + s, { poller: [2, q.l - a - 1] });
     mauer([p(q.l, -q.h), p(q.l, 0), p(q.l, q.h)], dreh, 63 + i * 4, { tritte: [q.h] });
-    phase((g) => {
-      const k = R(30, i),
-        c = p(q.l0 + 4 + k() * 3, (k.i(2) ? 1 : -1) * (q.h - 1.15));
-      schute(g, c[0], c[1], Math.atan2(q.dx, q.dz) + (k.i(2) ? Math.PI : 0), k);
-    }, 2)(g);
   });
   if (!it.ufer) {
     // Kopf: Mauer quer, außer das Fleet läuft in offenes Wasser
@@ -152,17 +146,8 @@ export function fleet(it, ctx) {
       if (s > F.L - 1) continue;
       hochsteg(g, auf(F, s, -o0 + 0.15), auf(F, s, o0 - 0.15), y + EG + OG * art - OG + 0.12, art, R(50, Math.round(s * 10)));
     }
-    // Schuten vor den Speichern
     phase((g) => {
-      for (let i = 0, s = 6; s < F.L - 4; i++, s += 11) {
-        const k = R(60, i);
-        if (!k.is(0.72)) continue;
-        const u = s + k.r(-2, 2);
-        if (BL.some((b) => b.da && Math.abs(b.m - u) < b.w / 2 + 3)) continue;
-        const e = k.i(2) ? 1 : -1,
-          p = auf(F, u, e * (o0 - 1.75));
-        schute(g, p.x, p.z, Math.atan2(p.tx, p.tz) + (k.i(2) ? Math.PI : 0), k);
-      }
+      for (const q of schuten(it, F)) schute(g, q.x, q.z, q.a, q.r);
     }, 2)(g);
   }
   // Hof hinter den Speichern: Fässer und Kisten an den Mauern der Gasse
@@ -177,6 +162,5 @@ export function fleet(it, ctx) {
   }, 2)(g);
   g.out.bau = { hw: 0.4, H: 0.9, deck: y };
   g.out.top = y + 1;
-  void [mixc, hex, clamp, IRON, K, ROPE, FLACH, breit, r];
   return g;
 }

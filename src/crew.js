@@ -130,7 +130,7 @@ export class Crew {
         P = S.pts,
         q = P[clamp(Math.round((c / Math.max(S.L, 0.1)) * (P.length - 1)), 0, P.length - 1)],
         nb = (o) => [q.x - q.tz * w.e * o, q.z + q.tx * w.e * o];
-      if (w.job === 'traegt') {
+      if (w.job === 'traegt' && S.lagers.length) {
         const b = S.lagers.find((l) => l.k === w.k) || S.lagers[w.i % S.lagers.length],
           m = nb(S.hw + 0.7),
           p = w.n % 2 ? m : [b.p[0] * 0.85 + m[0] * 0.15, b.p[2] * 0.85 + m[1] * 0.15],
@@ -151,7 +151,7 @@ export class Crew {
     if (w.job === 'traegt' || !w.m) {
       // zwischen Lager und Wand
       const b = S.lager || f.p(0, 0, S.hd + 2.2),
-        m = S.sides[0],
+        m = S.sides.find((m) => ((p) => h(p[0], p[2]) > WL)(f.p(...m.at(m.L * 0.5, 0, m.oo + 0.45)))) || S.sides[0], // nicht ins Wasser
         q = m ? f.p(...m.at(m.L * 0.5 + ((w.n % 3) - 1) * m.L * 0.25, 0, m.oo + 0.45)) : f.p(S.hw * 0.5, 0, S.hd + 0.8),
         p = w.n % 2 ? q : [b[0] * 0.8 + q[0] * 0.2, 0, b[2] * 0.8 + q[2] * 0.2];
       return [p[0], h(p[0], p[2]), p[2], Math.atan2(f.x - p[0], f.z - p[2])];
@@ -161,11 +161,14 @@ export class Crew {
       if (s.t > d.a && s.t < d.b) j = i;
     });
     L = w.m.at(w.u, 0, j < 0 ? 0.62 : 0.52);
+    // vor der Wand ist Wasser und das Gerüst steht noch nicht: drinnen auf dem Boden
+    const nass = j < 0 && ((p) => h(p[0], p[2]) < WL - 0.1)(f.p(...L));
+    if (nass) L = w.m.at(w.u, 0, -0.9);
     const p = f.p(...L),
-      q = f.p(...w.m.at(w.u, 0, -1));
+      q = f.p(...w.m.at(w.u, 0, -2));
     a = Math.atan2(q[0] - p[0], q[2] - p[2]);
     w.up = j >= 0;
-    return [p[0], j < 0 ? h(p[0], p[2]) : S.y0 + S.decks[j].y, p[2], a];
+    return [p[0], nass ? S.y0 + 0.05 : j < 0 ? h(p[0], p[2]) : S.y0 + S.decks[j].y, p[2], a];
   }
   work(w, t, dt) {
     const { C, W } = this,

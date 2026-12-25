@@ -3,7 +3,7 @@
 import { WL } from './shade.js';
 import { rng, clamp, hyp, lerp, smooth, sample, inside, FOOT } from './util.js';
 import { PRESS, natur, kante, auf, lot } from './harbor-ground.js';
-import { HAFEN, MEHR } from './harbor-plan.js';
+import { HAFEN, MEHR, NASS } from './harbor-plan.js';
 export const TIEFE = 11.3, // so tief sind die Speicher höchstens
   GASSE = 2.8,
   FLACH = TIEFE + GASSE + 2.2, // ebener Grund hinter der Kante
@@ -79,7 +79,8 @@ function waende(it, b, e) {
   for (const w of g) l.push(l.at(-1) + ((b.b - b.a) * w) / T);
   return l;
 }
-function rast(it, L) {
+// Länge, bei der gerade eine Hauswand endet
+export function rast(it, L) {
   let k = 0;
   for (const b of folge(it)) {
     if (b.a > L) break;
@@ -159,6 +160,51 @@ export function plaetze(it, F = lauf(it)) {
   }
   return out;
 }
+// Schuten: feste Plätze vor den Speichern und in den Seitenfleeten
+export function schuten(it, F = lauf(it)) {
+  if (it.ufer) return [];
+  const o0 = vorn(it),
+    BL = bloecke(it, F.L),
+    l = arme(it, F).map((q) => {
+      const r = rng(it.seed, 88, q.b.i),
+        v = q.l0 + 4 + r() * 3,
+        s = (r.i(2) ? 1 : -1) * (q.h - 1.15);
+      return { x: q.x + q.dx * v + q.tx * s, z: q.z + q.dz * v + q.tz * s, a: Math.atan2(q.dx, q.dz) + (r.i(2) ? Math.PI : 0), r };
+    });
+  for (let i = 0, s = 6; s < F.L - 4; i++, s += 11) {
+    const r = rng(it.seed, 89, i),
+      u = s + r.r(-2, 2),
+      e = r.i(2) ? 1 : -1;
+    if (!r.is(0.62) || BL.some((b) => b.da && Math.abs(b.m - u) < b.w / 2 + 3)) continue;
+    const p = auf(F, u, e * (o0 - 1.75));
+    l.push({ x: p.x, z: p.z, a: Math.atan2(p.tx, p.tz) + (r.i(2) ? Math.PI : 0), r, s: u, e });
+  }
+  return l;
+}
+NASS.sperre.push((W, l) => {
+  for (const it of W.items) {
+    if (it.t !== 'fleet' || it.pts.length < 2 || it.ufer) continue;
+    const F = lauf(it);
+    for (const q of schuten(it, F)) for (const k of [-1.8, 0, 1.8]) l.push({ x: q.x + Math.sin(q.a) * k, z: q.z + Math.cos(q.a) * k, r: 1 });
+    // Podeste und Streichpfähle vor den Häusern
+    for (const e of [1, -1]) for (let s = 1; s < F.L; s += 1.3) ((p) => l.push({ x: p.x, z: p.z, r: 0.6 }))(auf(F, s, e * (vorn(it) - 0.45)));
+  }
+});
+// Wo keine Schute liegt, kann ein kleines Schiff festmachen
+NASS.liege.push((W, l) => {
+  for (const it of W.items) {
+    if (it.t !== 'fleet' || it.pts.length < 2 || it.ufer) continue;
+    const F = lauf(it),
+      S = schuten(it, F);
+    for (const e of [1, -1])
+      for (const b of bloecke(it, F.L))
+        for (let s = b.a + 4; s < Math.min(b.b, F.L) - 3.5; s += 8) {
+          if (S.some((q) => q.e === e && Math.abs(q.s - s) < 6.6)) continue;
+          const p = auf(F, s, e * (vorn(it) - 1.1));
+          l.push({ x: p.x, z: p.z, rot: Math.atan2(p.tx, p.tz), len: 7.4, id: it.id + ':f' + (e > 0 ? 'a' : 'b') + Math.round(s), side: -e, y: hoeheY(it) });
+        }
+  }
+});
 // Wege: Gassen hinter den Speichern, Kopfstraßen an den Enden, Brücken
 function wege(it, F) {
   const l = [],
@@ -266,7 +312,7 @@ export function pflege(W) {
 PRESS.fleet = (it, Y, Z, each) => {
   const F = lauf(it),
     y = hoeheY(it),
-    h = breit(it) / 2,
+    h = vorn(it),
     R = h + FLACH + REACH,
     P = F.pts,
     X = P.map((p) => p.x),
@@ -292,15 +338,19 @@ PRESS.fleet = (it, Y, Z, each) => {
       dx = x - p.x,
       dz = z - p.z,
       u = p.s + dx * p.tx + dz * p.tz,
-      o = Math.abs(-dx * p.tz + dz * p.tx),
+      q0 = -dx * p.tz + dz * p.tx,
+      o = it.ufer ? q0 * F.k : Math.abs(q0) - h, // so weit hinter der Kante, davor negativ
       e = Math.max(0, -u, u - F.L),
       n = Y[a];
     let t;
     // gegraben wird bis knapp hinter die Mauer, sonst schaut die Böschung davor heraus
-    if (o < h + 0.4 && (e < 0.4 || kopf[u < 0 ? 0 : 1])) t = Math.min(n, lerp(WL - 1.5, n, smooth(0.5, 4, e)));
+    if (it.ufer && o < 0.4) {
+      // davor offenes Wasser wie am Kai, das andere Ufer bleibt stehen
+      t = n < WL - 0.12 || o > -1.6 ? Math.min(n, lerp(WL - 1.5, n, Math.max(smooth(1.5, 4.2, -o), smooth(0, 2, e)))) : n;
+    } else if (o < 0.4 && (e < 0.4 || kopf[u < 0 ? 0 : 1])) t = Math.min(n, lerp(WL - 1.5, n, smooth(0.5, 4, e)));
     else {
       // Grund hinter der Kante, zur Wiese hin weich auslaufend
-      const w = Math.max(smooth(h + FLACH - 0.5, h + FLACH + Math.min(2.4 + 1.7 * Math.abs(n - y), REACH - 1), o), smooth(5, 5 + Math.min(2 + 1.5 * Math.abs(n - y), 6), e));
+      const w = Math.max(smooth(FLACH - 0.5, FLACH + Math.min(2.4 + 1.7 * Math.abs(n - y), REACH - 1), o), smooth(5, 5 + Math.min(2 + 1.5 * Math.abs(n - y), 6), e));
       t = lerp(y - 0.07, n, w);
     }
     for (const q of AR) {

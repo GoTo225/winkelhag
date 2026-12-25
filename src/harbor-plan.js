@@ -140,6 +140,7 @@ export function tend(W) {
 // Bäume und Gras weichen Kai und Werft
 let DECK = [],
   WERK = [];
+export const NASS = { liege: [], sperre: [] }; // Liegeplätze und Hindernisse anderer Bereiche: (W, l) => void
 export const MEHR = []; // weitere Flächen anderer Bereiche: (x, z) => belegt?
 export const deckt = (x, z) =>
   MEHR.some((f) => f(x, z)) ||
@@ -259,6 +260,7 @@ export function berths(W) {
       }
     }
   }
+  for (const f of NASS.liege) f(W, l);
   return l;
 }
 // Was im Wasser steht und Schiffen im Weg ist: Kreise {x, z, r}. Stege, Molen, Slipanlagen, Wassertreppen, Leuchttürme
@@ -291,5 +293,6 @@ export function sperre(W) {
       }
     }
   }
+  for (const f of NASS.sperre) f(W, l);
   return l;
 }

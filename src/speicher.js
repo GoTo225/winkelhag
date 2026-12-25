@@ -1,13 +1,13 @@
 // Speicherstadt: ein Zug ergibt ein Fleet mit Speichern auf beiden Seiten. Werkzeuge, Auswahl und Griffe.
 // speicher-plan.js stellt auf und formt den Grund, speicher-haus.js baut die Häuser, speicher-fleet.js das Wasser dazwischen
 import { FOOT, clamp, hyp, rng } from './util.js';
-import { kante, auf } from './harbor-ground.js';
+import { auf } from './harbor-ground.js';
 import { kaiW } from './harbor-build.js';
 import { ufer, linieVon, stueck, kaiAn } from './harbor.js';
 import * as R from './row.js';
 import { speicher, ZIEGEL } from './speicher-haus.js';
 import { fleet } from './speicher-fleet.js';
-import { lauf, breit, hoeheY, vorn } from './speicher-plan.js';
+import { lauf, rast, breit, hoeheY, vorn } from './speicher-plan.js';
 Object.assign(FOOT, { speicher: 1 });
 const KURZ = 13, // kürzer wird kein Fleet
   zahl = (n, a, b) => n + ' ' + (n === 1 ? a : b);
@@ -95,7 +95,9 @@ function kinds(S, c, h) {
         }
         if (Math.abs(b.s) < KURZ - 4 || Math.abs(b.s - a.s) < 0.5 || now - a.z < 45) return;
         a.s = b.s;
-        a.it.pts = stueck(a.l, b.s);
+        a.it.pts = stueck(a.l, Math.sign(b.s) * rast(a.it, Math.abs(b.s)));
+        if (a.it.pts.join() === a.k) return;
+        a.k = a.it.pts.join();
         return zeig(e, a);
       }
       if (now - a.z < 45) return;
@@ -309,4 +311,3 @@ export const SPEICHER = {
     speicher: (it) => zahl(it.h, 'Boden', 'Böden'),
   },
 };
-void kante;
