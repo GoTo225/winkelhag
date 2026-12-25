@@ -127,6 +127,9 @@ function stoff(Bt) {
   })();
   return m;
 }
+const FR = new T.Frustum(),
+  MX = new T.Matrix4(),
+  SCHER = 1.05; // etwas Luft für leicht schiefe Knochen
 export class Cast {
   constructor(scene) {
     this.s = scene;
@@ -154,7 +157,16 @@ export class Cast {
     const ix = new Uint32Array(ni);
     let v = 0,
       q = 0;
-    for (const [g, b] of this.L) {
+    // je Figur ein Zeichenauftrag: Anzahl, 1, erster Index, 0, 0
+    const auf = new Uint32Array(this.L.length * 5);
+    this.r = new Float32Array(this.n); // Reichweite der Ecken je Knochen
+    this.F = this.L.map(([g, b], i) => {
+      auf[i * 5] = g.n * 6;
+      auf[i * 5 + 1] = 1;
+      return { b, e: this.L[i + 1]?.[1] ?? this.n, da: false, x: 0, y: 0, z: 0, r: 0 };
+    });
+    for (const [fi, [g, b]] of this.L.entries()) {
+      auf[fi * 5 + 2] = q;
       // N, A und I werden bei jedem Zugriff neu gebaut, darum einmal holen
       const { N, A, I } = g;
       p.set(g.P, v * 3);
@@ -162,6 +174,7 @@ export class Cast {
       for (let i = 0, m = g.B.length; i < m; i++) {
         for (let k = 0; k < 3; k++) n[(v + i) * 4 + k] = N[i * 3 + k] * 127;
         a[(v + i) * 2] = b + g.B[i];
+        this.r[b + g.B[i]] = Math.max(this.r[b + g.B[i]], Math.sqrt(g.P[i * 3] ** 2 + g.P[i * 3 + 1] ** 2 + g.P[i * 3 + 2] ** 2));
         a[(v + i) * 2 + 1] = A[i * 4 + 3];
       }
       for (let i = 0; i < I.length; i++) ix[q++] = I[i] + v;
@@ -179,10 +192,67 @@ export class Cast {
     this.mesh = new T.Mesh(g, stoff(storage(this.a, 'vec4').setPBO(true).toReadOnly()));
     this.mesh.castShadow = this.mesh.receiveShadow = true;
     this.mesh.frustumCulled = false;
+    this.auf = new T.IndirectStorageBufferAttribute(auf, 5);
+    this.mesh.onBeforeRender = (R, _, cam) => this.wahl(R, cam);
     this.s.add(this.mesh);
     return this;
   }
+  // Nur zeichnen, wer da ist und im Bild steht, je Durchgang neu (Bild, Schatten, Spiegel). Die Aufträge selbst ändern sich nie.
+  wahl(R, cam) {
+    const g = this.mesh.geometry;
+    if (this.alle || !R.backend.isWebGPUBackend) return void g.setIndirect(null);
+    if (!g.indirect) g.setIndirect(this.auf);
+    const l = (this.off ??= []),
+      P = FR.setFromProjectionMatrix(MX.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse), cam.coordinateSystem, cam.reversedDepth).planes;
+    l.length = 0;
+    for (let i = 0; i < this.F.length; i++) {
+      const f = this.F[i];
+      if (!f.da) continue;
+      let k = 0;
+      while (k < 6 && P[k].normal.x * f.x + P[k].normal.y * f.y + P[k].normal.z * f.z + P[k].constant > -f.r) k++;
+      if (k === 6) l.push(i * 20);
+    }
+    g.indirectOffset = l;
+  }
+  // Kugel um jede Figur aus ihren Knochen
+  hulle() {
+    const M = this.M;
+    for (const f of this.F) {
+      let x0 = 1e9,
+        y0 = 1e9,
+        z0 = 1e9,
+        x1 = -1e9,
+        y1 = -1e9,
+        z1 = -1e9;
+      for (let b = f.b; b < f.e; b++) {
+        const o = b * 12,
+          s = Math.max(
+            M[o] ** 2 + M[o + 4] ** 2 + M[o + 8] ** 2,
+            M[o + 1] ** 2 + M[o + 5] ** 2 + M[o + 9] ** 2,
+            M[o + 2] ** 2 + M[o + 6] ** 2 + M[o + 10] ** 2,
+          );
+        if (s === 0) continue;
+        const r = Math.sqrt(s) * this.r[b] * SCHER + 0.05,
+          x = M[o + 3],
+          y = M[o + 7],
+          z = M[o + 11];
+        if (x - r < x0) x0 = x - r;
+        if (y - r < y0) y0 = y - r;
+        if (z - r < z0) z0 = z - r;
+        if (x + r > x1) x1 = x + r;
+        if (y + r > y1) y1 = y + r;
+        if (z + r > z1) z1 = z + r;
+      }
+      if ((f.da = x1 >= x0)) {
+        f.x = (x0 + x1) / 2;
+        f.y = (y0 + y1) / 2;
+        f.z = (z0 + z1) / 2;
+        f.r = hyp(x1 - x0, y1 - y0, z1 - z0) / 2;
+      }
+    }
+  }
   flush() {
+    this.hulle();
     this.a.needsUpdate = true;
   }
   // der Rückweg auf WebGL 2 tauscht das Feld aus, darum immer frisch holen
