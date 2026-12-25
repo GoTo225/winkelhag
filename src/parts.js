@@ -210,7 +210,7 @@ const flower = (g, m, u, v, o, r) => {
     K.cloth,
   );
 };
-export function win(g, m0, u, v, w, h, r, { kind = 'rect', frame, paint = null, box = false, lit = null, sh = kind === 'rect' ? 0 : 0.075 } = {}) {
+export function win(g, m0, u, v, w, h, r, { kind = 'rect', cols = 2, frame, paint = null, box = false, lit = null, sh = kind === 'rect' ? 0 : 0.075 } = {}) {
   const glow = K.glow,
     m = sh ? { ...m0, at: (a, b, o) => m0.at(a, b, o > 0 ? o + sh : o) } : m0;
   const id = lit ?? r() * 0.98,
@@ -225,7 +225,11 @@ export function win(g, m0, u, v, w, h, r, { kind = 'rect', frame, paint = null, 
     for (const s of [-1, 1]) g.hx(m, u + (s * w) / 2 - t / 2, u + (s * w) / 2 + t / 2, v - 0.04, v + h + 0.04, -0.02, 0.1, f);
     g.hx(m, u - w / 2 - 0.1, u + w / 2 + 0.1, v + h, v + h + t * 1.3, -0.02, 0.13, f);
     g.hx(m, u - w / 2 - 0.12, u + w / 2 + 0.12, v - t * 1.3, v, -0.02, 0.17, f);
-    g.hx(m, u - 0.022, u + 0.022, v, v + h, 0.02, 0.07, f);
+    for (let i = 1; i < cols; i++) {
+      const x = u - w / 2 + (w * i) / cols,
+        q = cols > 2 ? 0.045 : 0.022;
+      g.hx(m, x - q, x + q, v, v + h, 0.02, 0.07, f);
+    }
     const n = h > 1 ? 3 : 2;
     for (let i = 1; i < n; i++) g.hx(m, u - w / 2, u + w / 2, v + (h * i) / n - 0.018, v + (h * i) / n + 0.018, 0.02, 0.06, f);
   } else if (kind === 'arch') {
@@ -666,13 +670,58 @@ export function gableRoof(
     X,
   };
 }
-export function coneRoof(g, f, y, R, H, kind, col, r, { fl = 0.12, flag = null } = {}) {
+// Vieleck statt Kreis: Faktor für den Radius beim Winkel a
+export const eck = (a, n) => {
+  if (!n) return 1;
+  const s = TAU / n,
+    b = (((a % s) + s) % s) - s / 2;
+  return (Math.cos(s / 2) / Math.cos(b)) * 1.05;
+};
+export const polyMap = (f, r0, r1, H, y = 0, n = 0) => {
+  const m = roundMap(f, r0, r1, H, y);
+  if (!n) return m;
+  return {
+    ...m,
+    at: (u, v, o) => {
+      const a = u / r0,
+        r = lerp(r0, r1, v / H) * eck(a, n) + o;
+      return f.p(Math.sin(a) * r, y + v, Math.cos(a) * r);
+    },
+  };
+};
+// Haube aus gedrehtem Profil [Radius, Höhe] (Zwiebel, Glocke), mit Schindelreihen
+export function dome(g, f, y, prof, col, r, n = 12) {
+  for (let i = 0; i < prof.length - 1; i++) {
+    const [r0, y0] = prof[i],
+      [r1, y1] = prof[i + 1],
+      row = vary(r, col, 0.06),
+      off = i % 2 ? 0.5 : 0,
+      q = (a, R, v) => f.p(Math.sin((a / n) * TAU) * R, y + v, Math.cos((a / n) * TAU) * R),
+      c = f.p(0, y + (y0 + y1) / 2 - (r1 > r0 ? -0.3 : 0.3), 0);
+    for (let j = 0; j < n; j++) g.quad(q(j + off, r0 + 0.03, y0), q(j + 1 + off, r0 + 0.03, y0), q(j + 1 + off, r1, y1), q(j + off, r1, y1), vary(r, row, 0.2), 0, c);
+  }
+  const [, t] = prof.at(-1);
+  g.cyl(f, 0, y + t - 0.1, 0, 0.09, 0.04, 0.5, 6, IRON);
+  g.sphere(f.p(0, y + t + 0.45, 0), 0.11, 0.11, 0.11, GOLD, 0, 6, 4);
+}
+// Wetterfahne mit Hahn
+export function vane(g, f, x, y, z, r) {
+  const a = r() * 6,
+    q = f.sub(x, y, z, a);
+  g.cyl(q, 0, -0.2, 0, 0.03, 0.02, 1.1, 5, IRON);
+  g.box(q, 0, 0.5, 0, 0.75, 0.035, 0.035, IRON);
+  g.box(q, 0.36, 0.43, 0, 0.14, 0.17, 0.02, GOLD);
+  g.sphere(q.p(0, 1.02, 0), 0.17, 0.12, 0.03, GOLD, 0, 7, 5);
+  g.sphere(q.p(0.15, 1.16, 0), 0.07, 0.08, 0.03, GOLD, 0, 6, 4);
+  for (let i = 0; i < 3; i++) g.sphere(q.p(-0.17 - i * 0.03, 1.06 + i * 0.07, 0), 0.1, 0.05, 0.02, GOLD, 0, 5, 4);
+}
+export function coneRoof(g, f, y, R, H, kind, col, r, { fl = 0.12, flag = null, poly = 0 } = {}) {
   const S = hyp(R, H),
     m = {
       at: (u, v, o) => {
         const t = v / S,
           a = u * TAU,
-          q = R * (1 - t) * (1 - fl * Math.sin(Math.PI * t)) + (o * H) / S;
+          q = R * (1 - t) * (1 - fl * Math.sin(Math.PI * t)) * eck(a, poly) + (o * H) / S;
         return f.p(Math.sin(a) * q, y + H * t + (o * R) / S, Math.cos(a) * q);
       },
     };
@@ -686,7 +735,8 @@ export function coneRoof(g, f, y, R, H, kind, col, r, { fl = 0.12, flag = null }
       c = TAU * R * (1 - t),
       k = Math.max(6, Math.round(c / 0.3)),
       row = vary(r, col, 0.05);
-    for (let j = 0; j < 14; j++) g.hq(m, j / 14, (j + 1) / 14, j / 14, (j + 1) / 14, i * h, (i + 1) * h, -0.1, 0, deck, 0, 0, 0, 2);
+    const dn = poly ? poly * 2 : 14;
+    for (let j = 0; j < dn; j++) g.hq(m, j / dn, (j + 1) / dn, j / dn, (j + 1) / dn, i * h, (i + 1) * h, -0.1, 0, deck, 0, 0, 0, 2);
     for (let j = 0; j < k; j++) {
       const a = (j + (i % 2) * 0.5) / k,
         b = a + 1 / k;
@@ -751,7 +801,7 @@ export function banner(g, f, x, y, z, c, h = 1.5, l = 1.15) {
     }
   g.sphere(f.p(x, y + h + 0.04, z), 0.06, 0.06, 0.06, GOLD, 0, 5, 4);
 }
-export function battle(g, m, L, v, r, c, { w = 0.62, h = 0.68, t = 0.38, gap = 0.5, out = 0.12, both = false } = {}) {
+export function battle(g, m, L, v, r, c, { w = 0.62, h = 0.68, t = 0.38, gap = 0.5, out = 0.12, both = false, form = 0 } = {}) {
   const n = Math.max(2, Math.round(L / (w + gap))),
     s = L / n;
   stone(g, m, L, v - 0.32, v, [], c, r, { t: t, row: 0.32, len: 0.6, seg: m.round ? 0.9 : 9 });
@@ -765,10 +815,64 @@ export function battle(g, m, L, v, r, c, { w = 0.62, h = 0.68, t = 0.38, gap = 0
     const a = i * s + (s - w) / 2;
     g.brick(m, a, a + w, v + 0.3, v + 0.3 + h * 0.5, -t + 0.1, out, vary(r, c, 0.16));
     g.hx(m, a, a + w, v + 0.3, v + 0.3 + h, -t + 0.12, out - 0.02, vary(r, c, 0.16));
-    g.hq(m, a - 0.05, a + w + 0.05, a - 0.02, a + w + 0.02, v + 0.3 + h, v + 0.42 + h, -t + 0.07, out + 0.05, vary(r, c, 0.12));
+    merlon(g, m, a, w, v + 0.3 + h, -t + 0.12, out - 0.02, vary(r, c, 0.12), form);
   }
 }
+// Aufsatz einer Zinne: 0 Platte, 1 Spitze, 2 Schwalbenschwanz, 3 rund
+export function merlon(g, m, a, w, v, o0, o1, c, form) {
+  if (form === 1) g.hq(m, a - 0.04, a + w + 0.04, a + w * 0.42, a + w * 0.58, v, v + w * 0.55, o0 - 0.04, o1 + 0.04, c);
+  else if (form === 2) {
+    g.hq(m, a, a + w * 0.5, a - 0.03, a + w * 0.22, v, v + 0.34, o0, o1, c);
+    g.hq(m, a + w * 0.5, a + w, a + w * 0.78, a + w + 0.03, v, v + 0.34, o0, o1, c);
+  } else if (form === 3) {
+    const R = w / 2;
+    for (let i = 0; i < 5; i++) {
+      const p = (k, o) => m.at(a + R - Math.cos((k / 5) * Math.PI) * R, v + Math.sin((k / 5) * Math.PI) * R * 0.75, o),
+        b = (o) => m.at(a + R, v - 0.05, o);
+      g.hex8([b(o0), p(i, o0), p(i + 1, o0), b(o0), b(o1), p(i, o1), p(i + 1, o1), b(o1)], c);
+    }
+  } else g.hq(m, a - 0.05, a + w + 0.05, a - 0.02, a + w + 0.02, v, v + 0.12, o0 - 0.05, o1 + 0.07, c);
+}
 export function chimney(g, f, x, y0, z, h, r, c) {
+  const k = rng((x * 97) | 0, (h * 131) | 0).i(5);
+  if (k === 1) {
+    // schlank mit Dächlein
+    for (let y = 0; y < h + 0.2; y += 0.27) g.box(f, x + r() * 0.02, y0 + y, z + r() * 0.02, 0.52, 0.26, 0.52, vary(r, c, 0.2));
+    g.box(f, x, y0 + h + 0.2, z, 0.68, 0.09, 0.68, vary(r, PAL.stone[1], 0.1));
+    for (const [a, b] of [
+      [-1, -1],
+      [1, -1],
+      [-1, 1],
+      [1, 1],
+    ])
+      g.box(f, x + a * 0.22, y0 + h + 0.29, z + b * 0.22, 0.1, 0.24, 0.1, vary(r, c, 0.15));
+    const q = f.sub(x, y0 + h + 0.53, z);
+    g.cyl(q, 0, 0, 0, 0.55, 0.02, 0.36, 4, vary(r, PAL.ziegel[1], 0.12));
+    g.out.smoke.push(f.p(x, y0 + h + 0.8, z));
+    return;
+  }
+  if (k === 2) {
+    // runder Feldsteinkamin
+    for (let y = 0, i = 0; y < h; y += 0.24, i++)
+      for (let j = 0; j < 7; j++) {
+        const a = ((j + (i % 2) * 0.5) / 7) * TAU;
+        g.box(f.sub(x + Math.sin(a) * 0.25, y0 + y, z + Math.cos(a) * 0.25, a), 0, 0, 0, 0.27, 0.23, 0.22, vary(r, PAL.stone[2], 0.2));
+      }
+    g.cyl(f, x, y0 + h, z, 0.44, 0.4, 0.12, 9, vary(r, PAL.stone[1], 0.1));
+    g.cyl(f, x, y0 + h + 0.12, z, 0.2, 0.15, 0.4, 8, vary(r, PAL.ziegel[2], 0.15));
+    g.out.smoke.push(f.p(x, y0 + h + 0.55, z));
+    return;
+  }
+  if (k === 3) {
+    // breiter Kamin mit drei Tonröhren und Absatz
+    for (let y = 0; y < h; y += 0.26)
+      for (const a of [-0.36, 0, 0.36]) g.box(f, x + a + r() * 0.02, y0 + y, z + r() * 0.02, 0.37, 0.25, 0.56, vary(r, c, 0.2));
+    g.box(f, x, y0 + h * 0.62, z, 1.2, 0.1, 0.68, vary(r, c, 0.1));
+    g.box(f, x, y0 + h, z, 1.24, 0.12, 0.72, vary(r, PAL.stone[1], 0.1));
+    for (const s of [-0.36, 0, 0.36]) g.cyl(f, x + s, y0 + h + 0.12, z, 0.12, 0.09, 0.3 + 0.1 * r(), 7, vary(r, PAL.ziegel[0], 0.15));
+    g.out.smoke.push(f.p(x, y0 + h + 0.5, z));
+    return;
+  }
   for (let y = 0; y < h; y += 0.26)
     for (const [a, b] of [
       [-0.17, -0.14],
