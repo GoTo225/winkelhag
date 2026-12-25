@@ -354,7 +354,8 @@ export function roof(g, f, o, k = 1) {
   const s = { ov: 0.45, ox: 0.4, sag: 0, ...o };
   for (const n of ['L', 'D', 'y', 'ov', 'ox', 'sag']) s[n] /= k;
   const q = P.gableRoof(g, k === 1 ? f : sf(f, k), s);
-  return { ridge: q.ridge * k, H: q.H * k, at: (x, z) => q.at(x / k, z / k) * k };
+  // re: halbe Länge des Firsts, Walme ziehen ihn ein
+  return { re: Math.max(0, (s.L / 2 - (s.hip === 1 ? 0.85 : s.hip ? 0.42 : 0) * (s.D + s.ov)) * k), ridge: q.ridge * k, H: q.H * k, at: (x, z) => q.at(x / k, z / k) * k };
 }
 const tiles = (g, m, S, lim, kind, c, r, k = 1) =>
   P.tiles(g, { at: (u, v, o) => m.at(u * k, v * k, o * k) }, S / k, (v) => lim(v * k).map((x) => x / k), kind, c, r);
@@ -2159,7 +2160,7 @@ export function market(it, ctx) {
     pyramid(g, A, s + 0.28, y + 1.46, hh, st, R(8), 1, 0.25);
     finial(g, A, 0, y + 1.46 + hh, 0, q, st);
     top = y + 1.6 + hh;
-  } else for (const s of [-1, 1]) if (q.is(0.7)) flag(g, f, s * L * (n ? 0.5 : 0.42), (n ? RF.ridge : RF.ridge) - 0.1, 0, st.pt, R(9, s + 1), { h: 1.3 });
+  } else for (const s of RF.re > 0.8 ? [-1, 1] : [1]) if (q.is(0.7)) flag(g, f, s * Math.max(0, RF.re - 0.15), RF.ridge - 0.1, 0, st.pt, R(9, s + 1), { h: 1.3 });
   // Stände unter dem Dach
   const t = R(20),
     cx = Math.max(1, Math.floor((L - 0.6) / 2.6));

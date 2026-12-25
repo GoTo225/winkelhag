@@ -76,6 +76,7 @@ export class Between {
     this.M = new Map();
     this.ways = [];
     this.yards = [];
+    this.C = new Map();
   }
   // Freie Stelle: kein Bau, Weg, Baum, Feld, Kleinteil
   free(x, z, m = 0.2, skip = null) {
@@ -111,7 +112,17 @@ export class Between {
     this.ways = [];
     this.yards = [];
     const near = (x, z, R) => all.filter((o) => (o.pts ? o.pts.some((p, i) => i && segD(o.pts[i - 1], p, x, z) < R + 1) : hyp(o.x - x, o.z - z) < R + (o.r && FOOT[o.t] ? o.r : o.w ? hyp(o.w, o.d) / 2 : 0)));
-    const cnt = new Map();
+    const cnt = new Map(),
+      J = new Map(all.map((o) => [o, JSON.stringify(o)])),
+      C = new Map(),
+      // Nur neu messen, wenn sich in der Nähe etwas geändert hat
+      memo = (k, own, fn) => {
+        const sig = own.map((b) => W.M.get(b.id)?.key).join() + this.near.map((o) => J.get(o)).join(),
+          o = this.C.get(k),
+          c = o?.sig === sig ? o : { sig, v: fn() };
+        C.set(k, c);
+        return c.v;
+      };
     for (let i = 0; i < bs.length; i++)
       for (let j = i + 1; j < bs.length; j++) {
         let [A, B] = [bs[i], bs[j]];
@@ -121,7 +132,7 @@ export class Between {
         if (D > 24 || D > hyp(...half(A)) + hyp(...half(B)) + 6.2) continue;
         if ((cnt.get(A) || 0) > 2 || (cnt.get(B) || 0) > 2) continue;
         this.near = near((A.x + B.x) / 2, (A.z + B.z) / 2, D / 2 + 5);
-        const l = this.link(A, B);
+        const l = memo(A.id + ':' + B.id, [A, B], () => this.link(A, B));
         if (!l) continue;
         cnt.set(A, (cnt.get(A) || 0) + 1);
         cnt.set(B, (cnt.get(B) || 0) + 1);
@@ -129,9 +140,11 @@ export class Between {
       }
     for (const b of bs) {
       this.near = near(b.x, b.z, 9);
-      const e = this.edge(b);
-      if (e) want.set('e' + b.id, e);
+      const e = memo('e' + b.id, [b], () => this.edge(b));
+      if (e.way) this.ways.push(e.way);
+      if (e.key) want.set('e' + b.id, e);
     }
+    this.C = C;
     for (const [k, m] of this.M)
       if (want.get(k)?.key !== m.key) {
         this.drop(m);
@@ -281,11 +294,12 @@ export class Between {
         : ['garten', 'garten', 'leine'];
     let kind = q.p(kinds);
     if (dz.length && (kind === 'bau' || kind === 'schuppen' || kind === 'gang')) kind = 'mauer';
-    const L = { A, B, F, gap, gy, sf, zf, a: top.a, b: top.b, len, gm, st, R, dz, kind };
+    const pave = sf && kind !== 'zaun' && kind !== 'schuppen' && (narrow || R(3).is(0.45));
+    const L = { A, B, F, gap, gy, sf, zf, a: top.a, b: top.b, len, gm, st, R, dz, kind, pave };
     return {
       seed,
       key: kind + id.join('|') + top.a.toFixed(1) + top.b.toFixed(1) + sf + dz.map((d) => d.map((v) => v.toFixed(1))).join(),
-      yard: { F, a: top.a, b: top.b, g0: gap(top.a), g1: gap(top.b), pave: sf && kind !== 'zaun' && kind !== 'schuppen' && (narrow || R(3).is(0.45)) },
+      yard: { F, a: top.a, b: top.b, g0: gap(top.a), g1: gap(top.b), pave },
       build: (g) => this.fill(g, L),
     };
   }
@@ -343,7 +357,7 @@ export class Between {
     } else if (kind === 'garten' && q.is(0.6))
       for (const z of [L.a + 0.15, L.b - 0.15]) if (q.is(0.75)) this.fence(g, this.across(L, z), 0.9, null, st, q, 1);
     // Trittsteine durch das Tor nach hinten
-    if (sf && gm > 1.6 && kind !== 'schuppen') {
+    if (sf && gm > 1.6 && !L.pave && kind !== 'schuppen') {
       const x0 = sf < 0 ? m.L - 0.12 - gu : gu - 0.12;
       for (let z = 0.5; z < len - 0.4; z += q.r(0.55, 0.75)) {
         const Z = zf - s * z,
@@ -538,6 +552,7 @@ export class Between {
   }
   // Blumen und Kräuter am Mauerfuß, Pfad von der Tür zur Straße
   edge(b) {
+    let way = null;
     const W = this.W,
       door = W.M.get(b.id)?.out.door;
     if (door) {
@@ -553,12 +568,12 @@ export class Between {
           pts.push({ x, z });
           if (W.T.h(x, z) < WL + 0.15 || (t < 0.99 && this.near.some((o) => o !== b && FOOT[o.t] && o.t !== 'market' && inside(o, x, z, 0)))) ok = false;
         }
-        if (ok) this.ways.push({ pts, w: b.t === 'church' || b.t === 'keep' ? 1.9 : 1.15, cob: s.p.it.cob !== 0 });
+        if (ok) way = { pts, w: b.t === 'church' || b.t === 'keep' ? 1.9 : 1.15, cob: s.p.it.cob !== 0 };
       }
     }
-    if (b.r || b.t === 'abbey' || b.t === 'inn' || b.t === 'smithy') return null;
+    if (b.r || b.t === 'abbey' || b.t === 'inn' || b.t === 'smithy') return { way };
     const r0 = rng(b.seed, 61);
-    if (!r0.is(0.72)) return null;
+    if (!r0.is(0.72)) return { way };
     const [hw, hd] = half(b),
       f = new Frame(b.x, 0, b.z, b.rot || 0),
       S = [wallMap(f, -hw, hd, hw, hd), wallMap(f, hw, hd, hw, -hd), wallMap(f, hw, -hd, -hw, -hd), wallMap(f, -hw, -hd, -hw, hd)],
@@ -579,8 +594,9 @@ export class Between {
         spots.push([p[0], y, p[2], k, c, fc, r.r(0.75, 1.25)]);
       }
     });
-    if (spots.length < 3) return null;
+    if (spots.length < 3) return { way };
     return {
+      way,
       seed: b.seed,
       key: spots.map((s) => s[0].toFixed(1) + s[1].toFixed(1) + s[2].toFixed(1)).join(),
       build: (g) => {
