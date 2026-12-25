@@ -2,7 +2,7 @@
 // Wege auf den Stegen und die Farbe des Bodens. Rechnet nur, zeichnet nichts.
 import { WL } from './shade.js';
 import { rng, clamp, hyp, sample, inside, FOOT } from './util.js';
-import { kante, auf, lot, kaiY, natur, boden, flach } from './harbor-ground.js';
+import { kante, auf, lot, kaiY, natur, boden, flach, moleW, moleY } from './harbor-ground.js';
 import { teilung, kaiW, steg, kopf } from './harbor-build.js';
 const TIEF = WL - 0.55; // so tief muss es sein, damit ein Schiff schwimmt
 const rund = (v) => Math.round(v * 100) / 100;
@@ -61,7 +61,7 @@ function platz(W, it, o) {
     b = Math.max(b, h);
     if (W.pathNear(x, z, 0.1)) return false;
   }
-  if (a < WL + 0.05 || b > kaiY(it) + 3.2) return false;
+  if (a < WL + 0.05 || b > kaiY(it) + 5.5) return false;
   const R = hyp(o.w, o.d) / 2;
   for (const q of W.items) {
     if (q.an?.id === it.id || q.x === undefined || !(FOOT[q.t] || q.t === 'field')) continue;
@@ -107,11 +107,17 @@ export function tend(W) {
   // Der Kai ist weg: seine Stege auch, die Speicher bleiben stehen
   for (const l of alle.values()) for (const o of l) o.t === 'anleger' ? W.del(o) : delete o.an;
   // Wege über das Wasser für die Leute
-  const s = W.items.filter((i) => i.t === 'anleger' && i.pts.length > 1),
+  const s = W.items.filter((i) => (i.t === 'anleger' || i.t === 'mole') && i.pts.length > 1),
     k = JSON.stringify(s) + (W.T.yv || 0);
   if (k !== nr || !W.stege) {
     nr = k;
     W.stege = s.flatMap((i) => {
+      if (i.t === 'mole') {
+        const p = sample(i.pts, 0.5);
+        for (const a of p) a.y = Math.max(moleY + 0.02, boden(a.x, a.z));
+        p.br = [[0, p.length - 1]];
+        return [{ w: moleW(i) - 1, pts: p }];
+      }
       const p = steg(i),
         e = p.at(-1),
         h = kopf(i, e.s),
@@ -246,6 +252,38 @@ export function berths(W) {
         if (len < 3.8) continue;
         const [x, z] = seite(u * (W2 + 0.1), (v0 - 0.3) / 2);
         l.push({ x, z, rot, len: rund(len), id: it.id + ':' + (u > 0 ? 'r' : 'l'), side: -u, y: e.y });
+      }
+    }
+  }
+  return l;
+}
+// Was im Wasser steht und Schiffen im Weg ist: Kreise {x, z, r}. Stege, Molen, Slipanlagen, Wassertreppen, Leuchttürme
+export function sperre(W) {
+  const l = [],
+    add = (x, z, r) => l.push({ x: rund(x), z: rund(z), r: rund(r) });
+  for (const it of W.items) {
+    if (it.pts && it.pts.length < 2) continue;
+    if (it.t === 'anleger') {
+      const P = steg(it),
+        e = P.at(-1),
+        r = (it.w || 2.2) / 2,
+        h = kopf(it, e.s);
+      for (let i = 0; i < P.length; i += 2) add(P[i].x, P[i].z, r);
+      if (h) for (let n = Math.ceil((h.b - h.a) / 1.2), i = 0; i <= n; i++) {
+        const u = clamp(h.a + (i / n) * (h.b - h.a), h.a + h.d / 2, h.b - h.d / 2);
+        add(e.x + e.tz * u + (e.tx * h.d) / 2, e.z - e.tx * u + (e.tz * h.d) / 2, h.d / 2);
+      }
+    } else if (it.t === 'mole') for (const p of sample(it.pts, 1.5)) add(p.x, p.z, moleW(it) / 2 + 1.8);
+    else if (it.t === 'leuchtturm') add(it.x, it.z, it.r + 1.2);
+    else if (it.t === 'werft') {
+      const c = Math.cos(it.rot),
+        s = Math.sin(it.rot);
+      for (let v = 0; v <= it.d / 2; v += 1.5) for (const u of [-it.w / 4, it.w / 4]) add(it.x + u * c + v * s, it.z - u * s + v * c, it.w / 4 + 0.2);
+    } else if (it.t === 'kai') {
+      const F = kante(it);
+      for (const z of teilung(it, F.L)) if (z.tritt) {
+        const p = auf(F, z.s, -0.7);
+        add(p.x, p.z, 0.9);
       }
     }
   }

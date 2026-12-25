@@ -226,7 +226,8 @@ function wall(it, Z, each) {
       const e = hyp(x - p.x, z - p.z);
       if (e < R && !(B.get(a) < e)) B.set(a, e);
     });
-  for (const [a, e] of B) Z[a] = Math.max(Z[a], e < w ? moleY - 0.08 : moleY - 0.1 - (e - w) * 1.05);
+  // der Damm bleibt knapp unter Wasser, zu sehen sind nur die Steine
+  for (const [a, e] of B) Z[a] = Math.max(Z[a], WL - 0.75 - Math.max(0, e - w) * 0.8);
 }
 function ramp(it, Z, each, b) {
   const c = Math.cos(it.rot || 0),

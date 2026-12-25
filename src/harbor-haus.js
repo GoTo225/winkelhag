@@ -164,7 +164,7 @@ const strahlM = () =>
     vertexShader:
       'attribute float q;varying float vq,vf;varying vec3 vw;void main(){vq=q;vec4 w=modelMatrix*vec4(position,1.);vw=w.xyz;vec3 n=normalize(mat3(modelMatrix)*normal);vf=abs(dot(n,normalize(cameraPosition-w.xyz)));gl_Position=projectionMatrix*viewMatrix*w;}',
     fragmentShader:
-      'uniform float uNight,uTime;varying float vq,vf;varying vec3 vw;void main(){float d=pow(1.-vq,1.9)*smoothstep(0.,.02,vq);float m=.85+.15*sin(vw.x*.35+vw.z*.27+uTime*.25);gl_FragColor=vec4(vec3(1.,.83,.5)*d*pow(vf,1.7)*m*.34*uNight,1.);}',
+      'uniform float uNight,uTime;varying float vq,vf;varying vec3 vw;void main(){float d=pow(max(1.-vq,0.),1.9)*smoothstep(0.,.02,vq);float m=.85+.15*sin(vw.x*.35+vw.z*.27+uTime*.25);gl_FragColor=vec4(vec3(1.,.83,.5)*d*pow(max(vf,0.),1.7)*m*.6*uNight,1.);}',
   }));
 const licht = (seed) => (me, t, dt, e) => {
   const p = me.userData.p;
@@ -372,13 +372,13 @@ export function werft(it, ctx) {
       mini.barrel(g, T0.sub(-0.1, 0, -1.1), r);
       obst.push([T0.x, T0.z, 0.6, T0.y]);
       const p = T0.p(0.8, 0, 0.3);
-      platz.push({ k: 'steh', x: p[0], z: p[2], a: f.r - Math.PI / 2 });
+      platz.push({ k: 'stand', x: p[0], z: p[2], a: f.r - Math.PI / 2 });
     }
     H.waren(g, bo(-w / 2 + 0.8, -d / 2 + 1.4).sub(0, 0, 0, Math.PI / 2), R(12), 0.3);
     H.laterne(g, sf.sub(sl / 2 - 0.1, 0, -sb - 0.02, Math.PI), r, 2.3);
     for (const [x, v, a] of [[xb + B + 1.4, v0 - 0.6, -Math.PI / 2], [xb - B - 1.2, v0 + 1.1, Math.PI / 2]]) {
       const p = f.p(x, 0, v);
-      platz.push({ k: 'werk', x: p[0], z: p[2], a: f.r + a });
+      platz.push({ k: 'holz', x: p[0], z: p[2], a: f.r + a });
     }
   }, 2)(g);
   g.out.top = hoehe(-d / 2) + 5.2;

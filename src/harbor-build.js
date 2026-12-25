@@ -274,7 +274,7 @@ export function kai(it, ctx) {
         H.fischstand(g, f, q);
         for (const x of [-0.7, 0, 0.7]) ((a) => obst.push([a[0], a[2], 0.75, a[1]]))(f.p(x, 0, 0));
         const v = f.p(0.1, 0, -0.95);
-        platz.push({ k: 'steh', x: v[0], z: v[2], a: f.r });
+        platz.push({ k: 'stand', x: v[0], z: v[2], a: f.r });
         for (const x of [-0.6, 0.5]) {
           const c = f.p(x, 0, 1.35);
           platz.push({ k: 'markt', x: c[0], z: c[2], a: f.r + Math.PI });
@@ -283,7 +283,7 @@ export function kai(it, ctx) {
         H.netzgestell(g, f, q);
         for (const x of [-0.8, 0.8]) ((a) => obst.push([a[0], a[2], 0.6, a[1]]))(f.p(x, 0, 0));
         const c = f.p(0.4, 0, 1.0);
-        platz.push({ k: 'steh', x: c[0], z: c[2], a: f.r + Math.PI });
+        platz.push({ k: 'stand', x: c[0], z: c[2], a: f.r + Math.PI });
       } else if (k === 3) {
         mini.bench(g, f, q);
         H.korb(g, f.sub(1.2, 0, 0.1), q);
@@ -304,6 +304,7 @@ export function kai(it, ctx) {
       const q = rng(it.seed, 62, i),
         a = at(s, -1.95),
         f = new Frame(a[0], WL + 0.02, a[2], fr(s, 0).r + Math.PI / 2 + (q.is(0.5) ? Math.PI : 0) + q.r(-0.08, 0.08));
+      if (ctx.belegt?.(f.x, f.z)) continue; // hier liegt ein Schiff
       H.boot(g, f, q);
       const b = m.at(s + 1.6, 0.05, -0.4),
         [c, e] = [f.p(0, 0.5, 1.5), f.p(0, 0.5, -1.5)];
@@ -590,6 +591,14 @@ export function mole(it, ctx) {
     },
     ton = (r, v) => (v < WL + 0.2 ? mixc(P.stoneC(r, st.sc, 0.7), NASS[r.i(3)], 0.5) : P.stoneC(r, st.sc, 1));
   steinig(g, () => {
+    // Kern, damit man nirgends hindurchsieht
+    const kern = mixc(st.sc, PAL.stone[1], 0.6).map((v) => v * 0.55);
+    for (let s = 0; s < L - 0.2; s += 0.8) {
+      const b = Math.min(L, s + 0.8),
+        p = [];
+      for (const [v, o] of [[-1.7, w / 2 + 0.9], [-0.3, w / 2 - 0.1]]) for (const [u, e] of [[s, -1], [b, -1], [b, 1], [s, 1]]) ((q) => p.push([q[0], y + v, q[1]]))(at(u, e * o));
+      g.hex8(p, kern);
+    }
     // Brocken in Lagen: unten groß, oben kleiner
     for (let k = 0; k < 4; k++) {
       const o = w / 2 - 0.25 + k * 0.72,
