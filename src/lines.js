@@ -1,58 +1,479 @@
 // Linien: Wege (mit Brücken, Stufen, Laternen) und Mauern, Palisaden, Zäune, Hecken (mit Toren, wo Wege kreuzen)
-import{G,Frame,K,roundMap,boxMap,wallMap}from'./geo.js';import{hex,vary,rng,lerp,clamp,TAU,mixc,hyp,sample,smooth}from'./util.js';import*as P from'./parts.js';import{mini,DECO}from'./props.js';import{WL}from'./shade.js';
-const{PAL,IRON}=P;
-export const curve=(pts,ys,st)=>{const n=pts.length,L=pts[n-1].s;return{L,at:(u,v,o)=>{let i=clamp(Math.floor(u/st),0,n-2);while(i<n-2&&pts[i+1].s<u)i++;const a=pts[i],b=pts[i+1],t=(u-a.s)/((b.s-a.s)||1),tx=lerp(a.tx,b.tx,clamp(t)),tz=lerp(a.tz,b.tz,clamp(t)),l=hyp(tx,tz)||1;
-  return[lerp(a.x,b.x,t)-tz/l*o,lerp(ys[i],ys[i+1],t)+v,lerp(a.z,b.z,t)+tx/l*o]}}};
+import { G, Frame, K, roundMap, boxMap, wallMap } from './geo.js';
+import { hex, vary, rng, lerp, clamp, TAU, mixc, hyp, sample, smooth } from './util.js';
+import * as P from './parts.js';
+import { mini, DECO } from './props.js';
+import { WL } from './shade.js';
+const { PAL, IRON } = P;
+export const curve = (pts, ys, st) => {
+  const n = pts.length,
+    L = pts[n - 1].s;
+  return {
+    L,
+    at: (u, v, o) => {
+      let i = clamp(Math.floor(u / st), 0, n - 2);
+      while (i < n - 2 && pts[i + 1].s < u) i++;
+      const a = pts[i],
+        b = pts[i + 1],
+        t = (u - a.s) / (b.s - a.s || 1),
+        tx = lerp(a.tx, b.tx, clamp(t)),
+        tz = lerp(a.tz, b.tz, clamp(t)),
+        l = hyp(tx, tz) || 1;
+      return [lerp(a.x, b.x, t) - (tz / l) * o, lerp(ys[i], ys[i + 1], t) + v, lerp(a.z, b.z, t) + (tx / l) * o];
+    },
+  };
+};
 // Höhe des Wegs inkl. Brücken: wird auch von den Leuten benutzt
-export function pathHeights(it,h){const p=sample(it.pts,.5),gy=p.map(q=>h(q.x,q.z)),wet=gy.map(y=>y<WL+.12),br=[];let i=0;while(i<p.length){if(!wet[i]){i++;continue}let j=i;while(j<p.length-1&&(wet[j+1]||wet[Math.min(p.length-1,j+3)]))j++;const a=Math.max(0,i-4),b=Math.min(p.length-1,j+4);if(b>a+2)br.push([a,b]);i=j+5}
-  const ys=[...gy];for(const[a,b]of br){const l=p[b].s-p[a].s,ya=Math.max(gy[a],WL+.35),yb=Math.max(gy[b],WL+.35),ar=Math.min(1.7,.35+l*.085);for(let k=a;k<=b;k++){const t=(k-a)/(b-a);ys[k]=lerp(ya,yb,t)+Math.sin(Math.PI*t)*ar}}
-  p.forEach((q,k)=>q.y=ys[k]);p.br=br;p.gy=gy;return p}
-export function path(it,ctx){const g=new G(it.seed),r=rng(it.seed,1),p=ctx.self,m=curve(p,p.map(q=>q.y),.5),W=it.w,sc=PAL.stone[r.i(5)],lt=mixc(sc,PAL.plaster[3],.2),wood=W<1.7,tc=PAL.timber[r.i(5)];
-  for(const[a,b]of p.br){const s0=p[a].s,s1=p[b].s,L=s1-s0,hw=W/2+.15;
-    if(wood){for(let u=s0;u<s1;u+=.26)g.hx(m,u+.012,u+.248,-.1,.03+r()*.03,-hw,hw,vary(r,PAL.wood[r.i(4)],.15));for(let u=s0+.3;u<s1;u+=1.7)for(const e of[-1,1]){g.hx(m,u-.07,u+.07,-3,1.05,e*hw-.07,e*hw+.07,vary(r,tc,.12))}for(const e of[-1,1])for(const y of[.5,.95])for(let u=s0+.3;u<s1-1.7;u+=1.7)g.hx(m,u,u+1.7,y,y+.08,e*hw-.03,e*hw+.03,vary(r,tc,.12));continue}
-    const n=Math.max(1,Math.round(L/6.5)),al=L/n;for(let u=s0;u<s1-.05;u+=.3){const w=Math.min(.3,s1-u),c=u+w/2-s0,t=((c/al)%1)*2-1,q=m.at(u+w/2,0,0),pier=Math.abs(t)>.84,top=q[1],bot=pier?-3.4:Math.min(top-.32,WL-.25+Math.sqrt(1-(t/.86)**2)*Math.max(.3,top-WL-.15)),d=bot-top;
-      for(const e of[-1,1]){let v=d;while(v<-.02){const h=Math.min(.32,-v);g.brick(e>0?m:m,u+.008,u+w-.008,v+.008,v+h-.006,e>0?hw-.4:-hw+.4,e*(hw+.03+r()*.05),vary(r,v===d&&!pier?lt:sc,.2));v+=.32}}
-      g.hx(m,u,u+w,d,-.03,-hw+.05,hw-.05,sc.map(x=>x*.5));for(let o=-hw+.2;o<hw-.2;o+=.42)g.hx(m,u+.015,u+w-.015,-.05,.03+r()*.03,o,Math.min(hw-.2,o+.4),vary(r,lt,.2));
-      for(const e of[-1,1]){g.hx(m,u+.006,u+w-.006,0,.62+r()*.03,e*hw-.13,e*hw+.13,vary(r,sc,.18))}}
-    for(let u=s0;u<s1-.1;u+=.75)for(const e of[-1,1])g.hx(m,u+.01,Math.min(s1,u+.74),.62,.78,e*hw-.19,e*hw+.19,vary(r,lt,.15));
-    for(let k=0;k<=n;k++)for(const e of[-1,1]){const u=clamp(s0+k*al,s0+.2,s1-.2);g.hx(m,u-.24,u+.24,-3,1.0,e*hw-.24,e*hw+.26,vary(r,sc,.12));g.hx(m,u-.3,u+.3,1,1.13,e*hw-.3,e*hw+.32,vary(r,lt,.1));if((k===0||k===n)&&W>2.2){const q=m.at(u,1.13,e*hw);g.box(new Frame(...q),0,0,0,.2,.28,.2,hex(0xffc868),K.glow);g.cyl(new Frame(...q),0,.28,0,.2,.02,.16,4,IRON,0,false);ctx&&g.out.lamps.push([q[0],q[2],4])}}}
-  const inBr=s=>p.br.some(([a,b])=>s>p[a].s-.3&&s<p[b].s+.3);
+export function pathHeights(it, h) {
+  const p = sample(it.pts, 0.5),
+    gy = p.map((q) => h(q.x, q.z)),
+    wet = gy.map((y) => y < WL + 0.12),
+    br = [];
+  let i = 0;
+  while (i < p.length) {
+    if (!wet[i]) {
+      i++;
+      continue;
+    }
+    let j = i;
+    while (j < p.length - 1 && (wet[j + 1] || wet[Math.min(p.length - 1, j + 3)])) j++;
+    const a = Math.max(0, i - 4),
+      b = Math.min(p.length - 1, j + 4);
+    if (b > a + 2) br.push([a, b]);
+    i = j + 5;
+  }
+  const ys = [...gy];
+  for (const [a, b] of br) {
+    const l = p[b].s - p[a].s,
+      ya = Math.max(gy[a], WL + 0.35),
+      yb = Math.max(gy[b], WL + 0.35),
+      ar = Math.min(1.7, 0.35 + l * 0.085);
+    for (let k = a; k <= b; k++) {
+      const t = (k - a) / (b - a);
+      ys[k] = lerp(ya, yb, t) + Math.sin(Math.PI * t) * ar;
+    }
+  }
+  p.forEach((q, k) => (q.y = ys[k]));
+  p.br = br;
+  p.gy = gy;
+  return p;
+}
+export function path(it, ctx) {
+  const g = new G(it.seed),
+    r = rng(it.seed, 1),
+    p = ctx.self,
+    m = curve(
+      p,
+      p.map((q) => q.y),
+      0.5,
+    ),
+    W = it.w,
+    sc = PAL.stone[r.i(5)],
+    lt = mixc(sc, PAL.plaster[3], 0.2),
+    wood = W < 1.7,
+    tc = PAL.timber[r.i(5)];
+  for (const [a, b] of p.br) {
+    const s0 = p[a].s,
+      s1 = p[b].s,
+      L = s1 - s0,
+      hw = W / 2 + 0.15;
+    if (wood) {
+      for (let u = s0; u < s1; u += 0.26) g.hx(m, u + 0.012, u + 0.248, -0.1, 0.03 + r() * 0.03, -hw, hw, vary(r, PAL.wood[r.i(4)], 0.15));
+      for (let u = s0 + 0.3; u < s1; u += 1.7)
+        for (const e of [-1, 1]) {
+          g.hx(m, u - 0.07, u + 0.07, -3, 1.05, e * hw - 0.07, e * hw + 0.07, vary(r, tc, 0.12));
+        }
+      for (const e of [-1, 1])
+        for (const y of [0.5, 0.95])
+          for (let u = s0 + 0.3; u < s1 - 1.7; u += 1.7) g.hx(m, u, u + 1.7, y, y + 0.08, e * hw - 0.03, e * hw + 0.03, vary(r, tc, 0.12));
+      continue;
+    }
+    const n = Math.max(1, Math.round(L / 6.5)),
+      al = L / n;
+    for (let u = s0; u < s1 - 0.05; u += 0.3) {
+      const w = Math.min(0.3, s1 - u),
+        c = u + w / 2 - s0,
+        t = ((c / al) % 1) * 2 - 1,
+        q = m.at(u + w / 2, 0, 0),
+        pier = Math.abs(t) > 0.84,
+        top = q[1],
+        bot = pier ? -3.4 : Math.min(top - 0.32, WL - 0.25 + Math.sqrt(1 - (t / 0.86) ** 2) * Math.max(0.3, top - WL - 0.15)),
+        d = bot - top;
+      for (const e of [-1, 1]) {
+        let v = d;
+        while (v < -0.02) {
+          const h = Math.min(0.32, -v);
+          g.brick(
+            e > 0 ? m : m,
+            u + 0.008,
+            u + w - 0.008,
+            v + 0.008,
+            v + h - 0.006,
+            e > 0 ? hw - 0.4 : -hw + 0.4,
+            e * (hw + 0.03 + r() * 0.05),
+            vary(r, v === d && !pier ? lt : sc, 0.2),
+          );
+          v += 0.32;
+        }
+      }
+      g.hx(
+        m,
+        u,
+        u + w,
+        d,
+        -0.03,
+        -hw + 0.05,
+        hw - 0.05,
+        sc.map((x) => x * 0.5),
+      );
+      for (let o = -hw + 0.2; o < hw - 0.2; o += 0.42)
+        g.hx(m, u + 0.015, u + w - 0.015, -0.05, 0.03 + r() * 0.03, o, Math.min(hw - 0.2, o + 0.4), vary(r, lt, 0.2));
+      for (const e of [-1, 1]) {
+        g.hx(m, u + 0.006, u + w - 0.006, 0, 0.62 + r() * 0.03, e * hw - 0.13, e * hw + 0.13, vary(r, sc, 0.18));
+      }
+    }
+    for (let u = s0; u < s1 - 0.1; u += 0.75)
+      for (const e of [-1, 1]) g.hx(m, u + 0.01, Math.min(s1, u + 0.74), 0.62, 0.78, e * hw - 0.19, e * hw + 0.19, vary(r, lt, 0.15));
+    for (let k = 0; k <= n; k++)
+      for (const e of [-1, 1]) {
+        const u = clamp(s0 + k * al, s0 + 0.2, s1 - 0.2);
+        g.hx(m, u - 0.24, u + 0.24, -3, 1.0, e * hw - 0.24, e * hw + 0.26, vary(r, sc, 0.12));
+        g.hx(m, u - 0.3, u + 0.3, 1, 1.13, e * hw - 0.3, e * hw + 0.32, vary(r, lt, 0.1));
+        if ((k === 0 || k === n) && W > 2.2) {
+          const q = m.at(u, 1.13, e * hw);
+          g.box(new Frame(...q), 0, 0, 0, 0.2, 0.28, 0.2, hex(0xffc868), K.glow);
+          g.cyl(new Frame(...q), 0, 0.28, 0, 0.2, 0.02, 0.16, 4, IRON, 0, false);
+          ctx && g.out.lamps.push([q[0], q[2], 4]);
+        }
+      }
+  }
+  const inBr = (s) => p.br.some(([a, b]) => s > p[a].s - 0.3 && s < p[b].s + 0.3);
   // Randsteine, Stufen, Laternen
-  for(const e of[-1,1])for(let u=.2;u<m.L;u+=r.r(.45,1.5)){if(inBr(u))continue;const o=e*(W/2+r.r(-.06,.16)),q=m.at(u,0,o);if(!ctx.free(q[0],q[2],-.4,it.id))continue;const s=r.r(.1,.24)*(it.cob===0?.8:1);g.sphere([q[0],ctx.h(q[0],q[2])+s*.15,q[2]],s*1.2,s*.7,s,vary(r,PAL.stone[r.i(5)],.2),0,6,4)}
-  for(let i=1;i<p.length-1;i++){const sl=(p[i+1].y-p[i-1].y)/(p[i+1].s-p[i-1].s);if(Math.abs(sl)<.36||inBr(p[i].s))continue;const y=Math.max(p[i].y,(p[i+1].y+p[i].y)/2,(p[i-1].y+p[i].y)/2)-p[i].y;g.brick({...m,at:(u,v,o)=>{const a=m.at(p[i].s,0,0);const b=m.at(u,0,o);return[b[0],a[1]+v,b[2]]}},p[i].s-.27,p[i].s+.27,-.5,y+.06,-W/2,W/2,vary(r,lt,.14))}
-  if(W>=2.2&&it.cob!==0)for(let u=5,e=1;u<m.L-3;u+=13,e=-e){if(inBr(u))continue;const q=m.at(u,0,e*(W/2+.45)),b=m.at(u,0,0);if(ctx.free(q[0],q[2],.1))DECO.lamp(g,new Frame(q[0],ctx.h(q[0],q[2]),q[2],Math.atan2(b[0]-q[0],b[2]-q[2])-Math.PI/2),rng(it.seed,5))}
-  return g}
-export function wall(it,ctx){const g=new G(it.seed),r=rng(it.seed,1),k=it.kind||'mauer',closed=hyp(it.pts[0][0]-it.pts.at(-1)[0],it.pts[0][1]-it.pts.at(-1)[1])<.1,p=sample(it.pts,.5),raw=p.map(q=>Math.max(ctx.h(q.x,q.z),WL-.1)),ys=raw.map((_,i)=>{let s=0,n=0;for(let j=-3;j<=3;j++){const q=raw[clamp(i+j,0,raw.length-1)];s+=q;n++}return s/n}),m=curve(p,ys,.5),H=it.h||2,sc=PAL.stone[r.i(5)],lt=mixc(sc,PAL.plaster[3],.25);
+  for (const e of [-1, 1])
+    for (let u = 0.2; u < m.L; u += r.r(0.45, 1.5)) {
+      if (inBr(u)) continue;
+      const o = e * (W / 2 + r.r(-0.06, 0.16)),
+        q = m.at(u, 0, o);
+      if (!ctx.free(q[0], q[2], -0.4, it.id)) continue;
+      const s = r.r(0.1, 0.24) * (it.cob === 0 ? 0.8 : 1);
+      g.sphere([q[0], ctx.h(q[0], q[2]) + s * 0.15, q[2]], s * 1.2, s * 0.7, s, vary(r, PAL.stone[r.i(5)], 0.2), 0, 6, 4);
+    }
+  for (let i = 1; i < p.length - 1; i++) {
+    const sl = (p[i + 1].y - p[i - 1].y) / (p[i + 1].s - p[i - 1].s);
+    if (Math.abs(sl) < 0.36 || inBr(p[i].s)) continue;
+    const y = Math.max(p[i].y, (p[i + 1].y + p[i].y) / 2, (p[i - 1].y + p[i].y) / 2) - p[i].y;
+    g.brick(
+      {
+        ...m,
+        at: (u, v, o) => {
+          const a = m.at(p[i].s, 0, 0);
+          const b = m.at(u, 0, o);
+          return [b[0], a[1] + v, b[2]];
+        },
+      },
+      p[i].s - 0.27,
+      p[i].s + 0.27,
+      -0.5,
+      y + 0.06,
+      -W / 2,
+      W / 2,
+      vary(r, lt, 0.14),
+    );
+  }
+  if (W >= 2.2 && it.cob !== 0)
+    for (let u = 5, e = 1; u < m.L - 3; u += 13, e = -e) {
+      if (inBr(u)) continue;
+      const q = m.at(u, 0, e * (W / 2 + 0.45)),
+        b = m.at(u, 0, 0);
+      if (ctx.free(q[0], q[2], 0.1))
+        DECO.lamp(g, new Frame(q[0], ctx.h(q[0], q[2]), q[2], Math.atan2(b[0] - q[0], b[2] - q[2]) - Math.PI / 2), rng(it.seed, 5));
+    }
+  return g;
+}
+export function wall(it, ctx) {
+  const g = new G(it.seed),
+    r = rng(it.seed, 1),
+    k = it.kind || 'mauer',
+    closed = hyp(it.pts[0][0] - it.pts.at(-1)[0], it.pts[0][1] - it.pts.at(-1)[1]) < 0.1,
+    p = sample(it.pts, 0.5),
+    raw = p.map((q) => Math.max(ctx.h(q.x, q.z), WL - 0.1)),
+    ys = raw.map((_, i) => {
+      let s = 0,
+        n = 0;
+      for (let j = -3; j <= 3; j++) {
+        const q = raw[clamp(i + j, 0, raw.length - 1)];
+        s += q;
+        n++;
+      }
+      return s / n;
+    }),
+    m = curve(p, ys, 0.5),
+    H = it.h || 2,
+    sc = PAL.stone[r.i(5)],
+    lt = mixc(sc, PAL.plaster[3], 0.25);
   // Kreuzungen mit Wegen und Wasser
-  const op=[];for(const w of ctx.paths){let last=-9;w.pts.forEach((q,j)=>{const n=w.pts[j+1];if(!n)return;for(let i=0;i<p.length-1;i++){const a=p[i],b=p[i+1],d=(b.x-a.x)*(n.z-q.z)-(b.z-a.z)*(n.x-q.x);if(Math.abs(d)<1e-6)continue;const t=((q.x-a.x)*(n.z-q.z)-(q.z-a.z)*(n.x-q.x))/d,s=((q.x-a.x)*(b.z-a.z)-(q.z-a.z)*(b.x-a.x))/d;if(t>=0&&t<1&&s>=0&&s<1){const u=lerp(a.s,b.s,t);if(Math.abs(u-last)>2){const sn=Math.abs(a.tx*q.tz-a.tz*q.tx);op.push({u,w:clamp((w.w+.5)/Math.max(.55,sn),1.5,5),dy:q.y-m.at(u,0,0)[1]});last=u}}}})}
-  const gate=op.filter((o,i)=>op.findIndex(q=>Math.abs(q.u-o.u)<2.5)===i),wet=[];for(let u=1.5;u<m.L-1;u+=2.8){const q=m.at(u,0,0);if(ctx.h(q[0],q[2])<WL-.25)wet.push({u,v:-.6,w:1.7,h:1.7,arch:true})}
-  const cut=(u,pad=0)=>gate.some(o=>Math.abs(o.u-u)<o.w/2+pad),blocked=u=>{const q=m.at(u,.8,0);return ctx.hit(q[0],q[1],q[2])};
-  if(k==='mauer'){const big=H>=3.4,T=big?.42:.22,ops=[...wet];for(const o of gate){const gh=Math.min(3.1,o.w*.55+1.7)+Math.max(0,o.dy);o.tall=H>=2.7;o.gh=gh;ops.push(o.tall?{u:o.u,v:-1,w:o.w,h:Math.min(gh,H-.45)+1,arch:true}:{u:o.u,v:-2,w:o.w,h:H+3})}
-    P.stone(g,m,m.L,-.9,H,ops,sc,r,{t:T,both:true,seg:.7,len:.5,row:.29});
-    for(const o of gate){const R=o.w/2;if(o.tall){const top=Math.min(o.gh,H-.45),sp=top-R;for(const e of[-1,1]){g.arc(m,o.u,sp,R,R+.36,0,Math.PI,11,e*(T-.2),e*(T+.14),()=>vary(r,lt,.15));for(const s of[-1,1])for(let v=-.5,i=0;v<sp-.1;v+=.4,i++)g.brick(m,o.u+s*R+(s<0?-(i%2?.28:.44):0),o.u+s*R+(s>0?(i%2?.28:.44):0),v,Math.min(sp,v+.39),e*(T-.1),e*(T+.13),vary(r,lt,.15))}
-          if(big){gatehouse(g,m,o,H,T,r,sc,lt,it,ctx)}for(const s of[-1,1]){const u=o.u+s*(R+.45);for(const e of[-1,1])P.lantern(g,{at:(a,v,q)=>m.at(a,v,e*(T+q))},u,1.7,r)}
-          // offene Torflügel
-          for(const s of[-1,1]){const M={at:(a,v,q)=>m.at(o.u+s*(R-.08+q*-1),v,T+a)};P.boards(g,M,R*.95,-.1,Math.max(1.2,sp+R*.5),[],PAL.wood[1],r);for(const v of[.4,1.6])g.hx(M,.02,R*.9,v,v+.1,.03,.07,IRON)}}
-        else for(const s of[-1,1]){const u=o.u+s*(R+.2);g.hx(m,u-.34,u+.34,-.8,H+.45,-T-.16,T+.16,vary(r,lt,.1));for(let v=0;v<H+.3;v+=.36)for(const e of[-1,1])g.brick(m,u-.36,u+.36,v,v+.34,e*T,e*(T+.2),vary(r,sc,.16));g.hx(m,u-.44,u+.44,H+.45,H+.6,-T-.26,T+.26,vary(r,lt,.1));const q=m.at(u,H+.75,0);g.sphere([q[0],q[1]+.06,q[2]],.24,.24,.24,vary(r,lt,.1),0,8,6)}}
-    const solid=(a,b)=>!cut((a+b)/2,H>=2.7?-99:.05);
-    if(big){for(let u=0;u<m.L;u+=.6){const b=Math.min(m.L,u+.6);g.hx(m,u,b,H,H+.12,-T-.2,T+.2,vary(r,lt,.12));for(const e of[-1,1]){g.hx(m,u+.02,b-.02,H+.12,H+.42,e*(T+.02),e*(T+.2),vary(r,sc,.15))}}
-      for(let u=.25;u<m.L-.5;u+=1.1)for(const e of[-1,1]){g.hx(m,u,u+.6,H+.42,H+1.02,e*(T-.02),e*(T+.2),vary(r,sc,.16));g.hx(m,u-.04,u+.64,H+1.02,H+1.13,e*(T-.06),e*(T+.25),vary(r,lt,.12))}
-      for(let u=1;u<m.L-1;u+=3.3)if(!cut(u,1))for(const e of[-1,1]){const q=m.at(u,1.5,e*(T+.6));if(!ctx.hit(...q))P.win(g,{at:(a,v,o)=>m.at(a,v,e*(T+o))},u,H*.52,.4,.75,r,{kind:'slit',frame:lt,lit:.97})}
+  const op = [];
+  for (const w of ctx.paths) {
+    let last = -9;
+    w.pts.forEach((q, j) => {
+      const n = w.pts[j + 1];
+      if (!n) return;
+      for (let i = 0; i < p.length - 1; i++) {
+        const a = p[i],
+          b = p[i + 1],
+          d = (b.x - a.x) * (n.z - q.z) - (b.z - a.z) * (n.x - q.x);
+        if (Math.abs(d) < 1e-6) continue;
+        const t = ((q.x - a.x) * (n.z - q.z) - (q.z - a.z) * (n.x - q.x)) / d,
+          s = ((q.x - a.x) * (b.z - a.z) - (q.z - a.z) * (b.x - a.x)) / d;
+        if (t >= 0 && t < 1 && s >= 0 && s < 1) {
+          const u = lerp(a.s, b.s, t);
+          if (Math.abs(u - last) > 2) {
+            const sn = Math.abs(a.tx * q.tz - a.tz * q.tx);
+            op.push({ u, w: clamp((w.w + 0.5) / Math.max(0.55, sn), 1.5, 5), dy: q.y - m.at(u, 0, 0)[1] });
+            last = u;
+          }
+        }
+      }
+    });
+  }
+  const gate = op.filter((o, i) => op.findIndex((q) => Math.abs(q.u - o.u) < 2.5) === i),
+    wet = [];
+  for (let u = 1.5; u < m.L - 1; u += 2.8) {
+    const q = m.at(u, 0, 0);
+    if (ctx.h(q[0], q[2]) < WL - 0.25) wet.push({ u, v: -0.6, w: 1.7, h: 1.7, arch: true });
+  }
+  const cut = (u, pad = 0) => gate.some((o) => Math.abs(o.u - u) < o.w / 2 + pad),
+    blocked = (u) => {
+      const q = m.at(u, 0.8, 0);
+      return ctx.hit(q[0], q[1], q[2]);
+    };
+  if (k === 'mauer') {
+    const big = H >= 3.4,
+      T = big ? 0.42 : 0.22,
+      ops = [...wet];
+    for (const o of gate) {
+      const gh = Math.min(3.1, o.w * 0.55 + 1.7) + Math.max(0, o.dy);
+      o.tall = H >= 2.7;
+      o.gh = gh;
+      ops.push(o.tall ? { u: o.u, v: -1, w: o.w, h: Math.min(gh, H - 0.45) + 1, arch: true } : { u: o.u, v: -2, w: o.w, h: H + 3 });
+    }
+    P.stone(g, m, m.L, -0.9, H, ops, sc, r, { t: T, both: true, seg: 0.7, len: 0.5, row: 0.29 });
+    for (const o of gate) {
+      const R = o.w / 2;
+      if (o.tall) {
+        const top = Math.min(o.gh, H - 0.45),
+          sp = top - R;
+        for (const e of [-1, 1]) {
+          g.arc(m, o.u, sp, R, R + 0.36, 0, Math.PI, 11, e * (T - 0.2), e * (T + 0.14), () => vary(r, lt, 0.15));
+          for (const s of [-1, 1])
+            for (let v = -0.5, i = 0; v < sp - 0.1; v += 0.4, i++)
+              g.brick(
+                m,
+                o.u + s * R + (s < 0 ? -(i % 2 ? 0.28 : 0.44) : 0),
+                o.u + s * R + (s > 0 ? (i % 2 ? 0.28 : 0.44) : 0),
+                v,
+                Math.min(sp, v + 0.39),
+                e * (T - 0.1),
+                e * (T + 0.13),
+                vary(r, lt, 0.15),
+              );
+        }
+        if (big) {
+          gatehouse(g, m, o, H, T, r, sc, lt, it, ctx);
+        }
+        for (const s of [-1, 1]) {
+          const u = o.u + s * (R + 0.45);
+          for (const e of [-1, 1]) P.lantern(g, { at: (a, v, q) => m.at(a, v, e * (T + q)) }, u, 1.7, r);
+        }
+        // offene Torflügel
+        for (const s of [-1, 1]) {
+          const M = { at: (a, v, q) => m.at(o.u + s * (R - 0.08 + q * -1), v, T + a) };
+          P.boards(g, M, R * 0.95, -0.1, Math.max(1.2, sp + R * 0.5), [], PAL.wood[1], r);
+          for (const v of [0.4, 1.6]) g.hx(M, 0.02, R * 0.9, v, v + 0.1, 0.03, 0.07, IRON);
+        }
+      } else
+        for (const s of [-1, 1]) {
+          const u = o.u + s * (R + 0.2);
+          g.hx(m, u - 0.34, u + 0.34, -0.8, H + 0.45, -T - 0.16, T + 0.16, vary(r, lt, 0.1));
+          for (let v = 0; v < H + 0.3; v += 0.36)
+            for (const e of [-1, 1]) g.brick(m, u - 0.36, u + 0.36, v, v + 0.34, e * T, e * (T + 0.2), vary(r, sc, 0.16));
+          g.hx(m, u - 0.44, u + 0.44, H + 0.45, H + 0.6, -T - 0.26, T + 0.26, vary(r, lt, 0.1));
+          const q = m.at(u, H + 0.75, 0);
+          g.sphere([q[0], q[1] + 0.06, q[2]], 0.24, 0.24, 0.24, vary(r, lt, 0.1), 0, 8, 6);
+        }
+    }
+    const solid = (a, b) => !cut((a + b) / 2, H >= 2.7 ? -99 : 0.05);
+    if (big) {
+      for (let u = 0; u < m.L; u += 0.6) {
+        const b = Math.min(m.L, u + 0.6);
+        g.hx(m, u, b, H, H + 0.12, -T - 0.2, T + 0.2, vary(r, lt, 0.12));
+        for (const e of [-1, 1]) {
+          g.hx(m, u + 0.02, b - 0.02, H + 0.12, H + 0.42, e * (T + 0.02), e * (T + 0.2), vary(r, sc, 0.15));
+        }
+      }
+      for (let u = 0.25; u < m.L - 0.5; u += 1.1)
+        for (const e of [-1, 1]) {
+          g.hx(m, u, u + 0.6, H + 0.42, H + 1.02, e * (T - 0.02), e * (T + 0.2), vary(r, sc, 0.16));
+          g.hx(m, u - 0.04, u + 0.64, H + 1.02, H + 1.13, e * (T - 0.06), e * (T + 0.25), vary(r, lt, 0.12));
+        }
+      for (let u = 1; u < m.L - 1; u += 3.3)
+        if (!cut(u, 1))
+          for (const e of [-1, 1]) {
+            const q = m.at(u, 1.5, e * (T + 0.6));
+            if (!ctx.hit(...q))
+              P.win(g, { at: (a, v, o) => m.at(a, v, e * (T + o)) }, u, H * 0.52, 0.4, 0.75, r, { kind: 'slit', frame: lt, lit: 0.97 });
+          }
       // Türmchen an Enden und scharfen Ecken
-      const pts=[];if(!closed)pts.push(0,m.L);for(let i=3;i<p.length-3;i++){const a=p[i-3],b=p[i+3],c=a.tx*b.tx+a.tz*b.tz;if(c<.72&&!pts.some(u=>Math.abs(u-p[i].s)<6))pts.push(p[i].s)}if(closed&&!cut(0,3))pts.push(0);
-      for(const u of pts){if(cut(u,2)||blocked(u))continue;const q=m.at(u,0,0),f=new Frame(q[0],q[1],q[2]),R=1.25,h=H+1.5+(u*7%3)*.5,rm=roundMap(f,R*1.08,R,h),t=rng(it.seed,u|0);P.stone(g,rm,rm.L,-1.4,h,[],sc,t,{seg:.8,row:.3});for(let i=0;i<4;i++)P.win(g,rm,(i+.5)*rm.L/4,h-1.6,.4,.85,t,{kind:'slit',frame:lt});
-        if(it.seed%2){const b=roundMap(f,R+.1,R+.1,1,h);P.battle(g,b,b.L,.3,t,sc,{w:.45,gap:.35,h:.5,t:.3});P.banner(g,f,0,h,0,PAL.paint[it.seed%7],2.4,1)}else P.coneRoof(g,f,h-.05,R+.45,2.5,'ziegel',PAL.ziegel[it.seed%5],t)}}
-    else for(let u=0;u<m.L-.05;){const w=Math.min(r.r(.4,.75),m.L-u);if(solid(u,u+w)&&!(H<2.7&&cut(u+w/2,.1)))g.hq(m,u+.01,u+w-.01,u+.01,u+w-.01,H,H+.14+r()*.05,-T-.1,T+.1,vary(r,lt,.18));u+=w}
-    for(let u=1.2,i=0;u<m.L-1;u+=4.2,i++){const q=rng(it.seed,i,8);if(!q.is(.4)||cut(u,1.4))continue;const a=u-1,L=Math.min(2.6,m.L-a),e=q.is(.5)?1:-1;P.ivy(g,{at:(x,v,o)=>m.at(a+(e>0?x:L-x),v,e*(T+o))},L,H*.95,q,q.is(.3))}}
-  else if(k==='palisade'){for(let u=0;u<m.L;u+=.3){if(cut(u,.05)||ctx.hit(...m.at(u,.8,0)))continue;const q=m.at(u,-.6,r.r(-.04,.04)),h=H*r.r(.92,1.08)+.6,f=new Frame(...q),c=vary(r,PAL.wood[r.i(4)],.2);g.cyl(f,0,0,0,.16,.14,h,6,c,0,false);g.cyl(f,0,h,0,.14,.01,.32,6,mixc(c,PAL.plaster[1],.3),0,false)}
-    for(const v of[H*.3,H*.75])for(let u=0;u<m.L-.1;u+=.8)if(!cut(u+.4,.3))g.hx(m,u,Math.min(m.L,u+.8),v,v+.12,.13,.22,vary(r,PAL.timber[1],.15));
-    for(const o of gate){for(const s of[-1,1]){const q=m.at(o.u+s*(o.w/2+.15),-.8,0),f=new Frame(...q);g.cyl(f,0,0,0,.24,.21,H+2.4,8,PAL.timber[1]);P.lantern(g,m,o.u+s*(o.w/2+.15),1.7,r)}g.hx(m,o.u-o.w/2-.6,o.u+o.w/2+.6,H+1,H+1.25,-.14,.14,PAL.timber[0]);for(let i=0;i<4;i++){const u=o.u-o.w*.36+i*o.w*.24;g.sphere(m.at(u,H+.85,.16),.16,.19,.05,PAL.paint[(it.seed+i)%7],0,7,5)}}}
-  else if(k==='zaun'){const st=r.i(3);for(let u=0;u<m.L;u+=st===0?1.6:.42){if(cut(u,.1)||blocked(u))continue;if(st===0){g.hx(m,u-.06,u+.06,-.4,1.1,-.06,.06,vary(r,PAL.wood[1],.2));if(u+1.6<=m.L&&!cut(u+.8,.75)&&!cut(u+1.6,.1))for(const v of[.35,.62,.88])g.beam(m,u-.1,v+r.r(-.04,.04),u+1.7,v+r.r(-.04,.04),.09,-.03,.03,vary(r,PAL.wood[3],.2))}
-        else{const h=1+.06*Math.sin(u*5)+r()*.07,c=st===1?PAL.plaster[3]:PAL.wood[2];g.hq(m,u-.09,u+.09,u-.09,u+.09,-.1,h,-.025,.025,vary(r,c,.12));g.hq(m,u-.09,u+.09,u-.01,u+.01,h,h+.14,-.025,.025,vary(r,c,.12));if(u+.42<=m.L&&!cut(u+.42,.1))for(const v of[.3,.78])g.hx(m,u,u+.42,v,v+.07,-.06,-.025,vary(r,c,.12))}}
-    for(const o of gate)for(const s of[-1,1])g.hx(m,o.u+s*(o.w/2+.1)-.1,o.u+s*(o.w/2+.1)+.1,-.4,1.45,-.1,.1,PAL.timber[1])}
-  else{const c=[hex(0x3f6b22),hex(0x557a2c),hex(0x35602a)][r.i(3)],h=Math.min(H,2.2),fl=r.is(.4);for(let u=.2;u<m.L;u+=.36){if(cut(u,.4)||blocked(u))continue;for(let v=.3;v<h;v+=.42)g.puff(m.at(u,v,0),.4,15,c,.24,.95);if(fl)for(let i=0;i<3;i++)g.leaf(m.at(u+r.r(-.3,.3),r.r(.3,h),r.is(.5)?.44:-.44),.15,[0,1,0],P.FLOWERS[it.seed%5],K.cloth)}
-    for(const o of gate){for(let i=0;i<13;i++){const a=i/12*Math.PI,R=o.w/2+.35;g.puff(m.at(o.u+Math.cos(a)*R,h*.75+Math.sin(a)*R*.95,0),.36,20,c,.22);if(i%2)for(let j=0;j<4;j++)g.leaf(m.at(o.u+Math.cos(a)*R+r.r(-.2,.2),h*.75+Math.sin(a)*R*.95+r.r(-.2,.2),r.is(.5)?.36:-.36),.17,[0,1,0],P.FLOWERS[(it.seed+1)%5],K.cloth)}}}
-  return g}
-function gatehouse(g,m,o,H,T,r,sc,lt,it,ctx){const q=rng(it.seed,o.u|0,4),a=m.at(o.u-.3,0,0),b=m.at(o.u+.3,0,0),f=new Frame((a[0]+b[0])/2,(a[1]+b[1])/2,(a[2]+b[2])/2,-Math.atan2(b[2]-a[2],b[0]-a[0])),w=o.w/2+.9,d=1.25,h=2.3,tc=PAL.timber[q.i(5)],pc=PAL.plaster[q.i(8)],sd=[wallMap(f,-w,d,w,d,H),wallMap(f,w,d,w,-d,H),wallMap(f,w,-d,-w,-d,H),wallMap(f,-w,-d,-w,d,H)],k=q.is(.5);
-  sd.forEach((s,i)=>{for(let u=.2;u<s.L;u+=.6)g.hx(s,u-.08,u+.08,-.3,0,-.5,.03,vary(q,tc,.1));const n=Math.max(1,Math.round(s.L/1.6)),bays=[...Array(n)].map((_,j)=>({w:s.L/n,u:(j+.5)*s.L/n,blank:i%2===1,sill:.8}));if(k){P.plaster(g,s,s.L,0,h,[],pc,q);P.timber(g,s,s.L,h,bays,tc,q,it.seed%4)}else P.stone(g,s,s.L,0,h,[],sc,q);for(const b of bays)if(!b.blank)P.win(g,s,b.u,.85,.65,.95,q,{kind:k?'rect':'arch',frame:k?tc:lt})});
-  const rk=q.p(['ziegel','schiefer','schindel']);P.gableRoof(g,f,{L:2*w,D:d,y:H+h,p:1.25,kind:rk,col:PAL[rk][q.i(5)],mat:k?'fach':'stein',pc:k?pc:sc,tc,seed:it.seed,hip:q.p([0,.5,1])});P.banner(g,f,-w*.5,H+h+1.3,0,PAL.paint[q.i(7)],1.8,1)}
+      const pts = [];
+      if (!closed) pts.push(0, m.L);
+      for (let i = 3; i < p.length - 3; i++) {
+        const a = p[i - 3],
+          b = p[i + 3],
+          c = a.tx * b.tx + a.tz * b.tz;
+        if (c < 0.72 && !pts.some((u) => Math.abs(u - p[i].s) < 6)) pts.push(p[i].s);
+      }
+      if (closed && !cut(0, 3)) pts.push(0);
+      for (const u of pts) {
+        if (cut(u, 2) || blocked(u)) continue;
+        const q = m.at(u, 0, 0),
+          f = new Frame(q[0], q[1], q[2]),
+          R = 1.25,
+          h = H + 1.5 + ((u * 7) % 3) * 0.5,
+          rm = roundMap(f, R * 1.08, R, h),
+          t = rng(it.seed, u | 0);
+        P.stone(g, rm, rm.L, -1.4, h, [], sc, t, { seg: 0.8, row: 0.3 });
+        for (let i = 0; i < 4; i++) P.win(g, rm, ((i + 0.5) * rm.L) / 4, h - 1.6, 0.4, 0.85, t, { kind: 'slit', frame: lt });
+        if (it.seed % 2) {
+          const b = roundMap(f, R + 0.1, R + 0.1, 1, h);
+          P.battle(g, b, b.L, 0.3, t, sc, { w: 0.45, gap: 0.35, h: 0.5, t: 0.3 });
+          P.banner(g, f, 0, h, 0, PAL.paint[it.seed % 7], 2.4, 1);
+        } else P.coneRoof(g, f, h - 0.05, R + 0.45, 2.5, 'ziegel', PAL.ziegel[it.seed % 5], t);
+      }
+    } else
+      for (let u = 0; u < m.L - 0.05;) {
+        const w = Math.min(r.r(0.4, 0.75), m.L - u);
+        if (solid(u, u + w) && !(H < 2.7 && cut(u + w / 2, 0.1)))
+          g.hq(m, u + 0.01, u + w - 0.01, u + 0.01, u + w - 0.01, H, H + 0.14 + r() * 0.05, -T - 0.1, T + 0.1, vary(r, lt, 0.18));
+        u += w;
+      }
+    for (let u = 1.2, i = 0; u < m.L - 1; u += 4.2, i++) {
+      const q = rng(it.seed, i, 8);
+      if (!q.is(0.4) || cut(u, 1.4)) continue;
+      const a = u - 1,
+        L = Math.min(2.6, m.L - a),
+        e = q.is(0.5) ? 1 : -1;
+      P.ivy(g, { at: (x, v, o) => m.at(a + (e > 0 ? x : L - x), v, e * (T + o)) }, L, H * 0.95, q, q.is(0.3));
+    }
+  } else if (k === 'palisade') {
+    for (let u = 0; u < m.L; u += 0.3) {
+      if (cut(u, 0.05) || ctx.hit(...m.at(u, 0.8, 0))) continue;
+      const q = m.at(u, -0.6, r.r(-0.04, 0.04)),
+        h = H * r.r(0.92, 1.08) + 0.6,
+        f = new Frame(...q),
+        c = vary(r, PAL.wood[r.i(4)], 0.2);
+      g.cyl(f, 0, 0, 0, 0.16, 0.14, h, 6, c, 0, false);
+      g.cyl(f, 0, h, 0, 0.14, 0.01, 0.32, 6, mixc(c, PAL.plaster[1], 0.3), 0, false);
+    }
+    for (const v of [H * 0.3, H * 0.75])
+      for (let u = 0; u < m.L - 0.1; u += 0.8)
+        if (!cut(u + 0.4, 0.3)) g.hx(m, u, Math.min(m.L, u + 0.8), v, v + 0.12, 0.13, 0.22, vary(r, PAL.timber[1], 0.15));
+    for (const o of gate) {
+      for (const s of [-1, 1]) {
+        const q = m.at(o.u + s * (o.w / 2 + 0.15), -0.8, 0),
+          f = new Frame(...q);
+        g.cyl(f, 0, 0, 0, 0.24, 0.21, H + 2.4, 8, PAL.timber[1]);
+        P.lantern(g, m, o.u + s * (o.w / 2 + 0.15), 1.7, r);
+      }
+      g.hx(m, o.u - o.w / 2 - 0.6, o.u + o.w / 2 + 0.6, H + 1, H + 1.25, -0.14, 0.14, PAL.timber[0]);
+      for (let i = 0; i < 4; i++) {
+        const u = o.u - o.w * 0.36 + i * o.w * 0.24;
+        g.sphere(m.at(u, H + 0.85, 0.16), 0.16, 0.19, 0.05, PAL.paint[(it.seed + i) % 7], 0, 7, 5);
+      }
+    }
+  } else if (k === 'zaun') {
+    const st = r.i(3);
+    for (let u = 0; u < m.L; u += st === 0 ? 1.6 : 0.42) {
+      if (cut(u, 0.1) || blocked(u)) continue;
+      if (st === 0) {
+        g.hx(m, u - 0.06, u + 0.06, -0.4, 1.1, -0.06, 0.06, vary(r, PAL.wood[1], 0.2));
+        if (u + 1.6 <= m.L && !cut(u + 0.8, 0.75) && !cut(u + 1.6, 0.1))
+          for (const v of [0.35, 0.62, 0.88])
+            g.beam(m, u - 0.1, v + r.r(-0.04, 0.04), u + 1.7, v + r.r(-0.04, 0.04), 0.09, -0.03, 0.03, vary(r, PAL.wood[3], 0.2));
+      } else {
+        const h = 1 + 0.06 * Math.sin(u * 5) + r() * 0.07,
+          c = st === 1 ? PAL.plaster[3] : PAL.wood[2];
+        g.hq(m, u - 0.09, u + 0.09, u - 0.09, u + 0.09, -0.1, h, -0.025, 0.025, vary(r, c, 0.12));
+        g.hq(m, u - 0.09, u + 0.09, u - 0.01, u + 0.01, h, h + 0.14, -0.025, 0.025, vary(r, c, 0.12));
+        if (u + 0.42 <= m.L && !cut(u + 0.42, 0.1)) for (const v of [0.3, 0.78]) g.hx(m, u, u + 0.42, v, v + 0.07, -0.06, -0.025, vary(r, c, 0.12));
+      }
+    }
+    for (const o of gate)
+      for (const s of [-1, 1]) g.hx(m, o.u + s * (o.w / 2 + 0.1) - 0.1, o.u + s * (o.w / 2 + 0.1) + 0.1, -0.4, 1.45, -0.1, 0.1, PAL.timber[1]);
+  } else {
+    const c = [hex(0x3f6b22), hex(0x557a2c), hex(0x35602a)][r.i(3)],
+      h = Math.min(H, 2.2),
+      fl = r.is(0.4);
+    for (let u = 0.2; u < m.L; u += 0.36) {
+      if (cut(u, 0.4) || blocked(u)) continue;
+      for (let v = 0.3; v < h; v += 0.42) g.puff(m.at(u, v, 0), 0.4, 15, c, 0.24, 0.95);
+      if (fl)
+        for (let i = 0; i < 3; i++)
+          g.leaf(m.at(u + r.r(-0.3, 0.3), r.r(0.3, h), r.is(0.5) ? 0.44 : -0.44), 0.15, [0, 1, 0], P.FLOWERS[it.seed % 5], K.cloth);
+    }
+    for (const o of gate) {
+      for (let i = 0; i < 13; i++) {
+        const a = (i / 12) * Math.PI,
+          R = o.w / 2 + 0.35;
+        g.puff(m.at(o.u + Math.cos(a) * R, h * 0.75 + Math.sin(a) * R * 0.95, 0), 0.36, 20, c, 0.22);
+        if (i % 2)
+          for (let j = 0; j < 4; j++)
+            g.leaf(
+              m.at(o.u + Math.cos(a) * R + r.r(-0.2, 0.2), h * 0.75 + Math.sin(a) * R * 0.95 + r.r(-0.2, 0.2), r.is(0.5) ? 0.36 : -0.36),
+              0.17,
+              [0, 1, 0],
+              P.FLOWERS[(it.seed + 1) % 5],
+              K.cloth,
+            );
+      }
+    }
+  }
+  return g;
+}
+function gatehouse(g, m, o, H, T, r, sc, lt, it, ctx) {
+  const q = rng(it.seed, o.u | 0, 4),
+    a = m.at(o.u - 0.3, 0, 0),
+    b = m.at(o.u + 0.3, 0, 0),
+    f = new Frame((a[0] + b[0]) / 2, (a[1] + b[1]) / 2, (a[2] + b[2]) / 2, -Math.atan2(b[2] - a[2], b[0] - a[0])),
+    w = o.w / 2 + 0.9,
+    d = 1.25,
+    h = 2.3,
+    tc = PAL.timber[q.i(5)],
+    pc = PAL.plaster[q.i(8)],
+    sd = [wallMap(f, -w, d, w, d, H), wallMap(f, w, d, w, -d, H), wallMap(f, w, -d, -w, -d, H), wallMap(f, -w, -d, -w, d, H)],
+    k = q.is(0.5);
+  sd.forEach((s, i) => {
+    for (let u = 0.2; u < s.L; u += 0.6) g.hx(s, u - 0.08, u + 0.08, -0.3, 0, -0.5, 0.03, vary(q, tc, 0.1));
+    const n = Math.max(1, Math.round(s.L / 1.6)),
+      bays = [...Array(n)].map((_, j) => ({ w: s.L / n, u: ((j + 0.5) * s.L) / n, blank: i % 2 === 1, sill: 0.8 }));
+    if (k) {
+      P.plaster(g, s, s.L, 0, h, [], pc, q);
+      P.timber(g, s, s.L, h, bays, tc, q, it.seed % 4);
+    } else P.stone(g, s, s.L, 0, h, [], sc, q);
+    for (const b of bays) if (!b.blank) P.win(g, s, b.u, 0.85, 0.65, 0.95, q, { kind: k ? 'rect' : 'arch', frame: k ? tc : lt });
+  });
+  const rk = q.p(['ziegel', 'schiefer', 'schindel']);
+  P.gableRoof(g, f, {
+    L: 2 * w,
+    D: d,
+    y: H + h,
+    p: 1.25,
+    kind: rk,
+    col: PAL[rk][q.i(5)],
+    mat: k ? 'fach' : 'stein',
+    pc: k ? pc : sc,
+    tc,
+    seed: it.seed,
+    hip: q.p([0, 0.5, 1]),
+  });
+  P.banner(g, f, -w * 0.5, H + h + 1.3, 0, PAL.paint[q.i(7)], 1.8, 1);
+}

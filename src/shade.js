@@ -1,27 +1,50 @@
 // Gemeinsame Uniforms und Shader-Bausteine: Jahreszeit, Wind, Schnee, Nässe, Lampenlicht am Boden.
-import*as T from'three';
-export const SIZE=144,WL=-.5;
-export const U={uTime:{value:0},uSeason:{value:new T.Vector4(0,1,0,0)},uSnow:{value:0},uWet:{value:0},uNight:{value:0},uWind:{value:1},uHt:{value:null},uM1:{value:null},uM2:{value:null},uFlat:{value:0}};
-export const GL=`
+import * as T from 'three';
+export const SIZE = 144,
+  WL = -0.5;
+export const U = {
+  uTime: { value: 0 },
+  uSeason: { value: new T.Vector4(0, 1, 0, 0) },
+  uSnow: { value: 0 },
+  uWet: { value: 0 },
+  uNight: { value: 0 },
+  uWind: { value: 1 },
+  uHt: { value: null },
+  uM1: { value: null },
+  uM2: { value: null },
+  uFlat: { value: 0 },
+};
+export const GL = `
 uniform float uTime,uSnow,uWet,uNight,uWind;uniform vec4 uSeason;uniform sampler2D uHt,uM1,uM2;
 float h21(vec2 p){p=fract(p*vec2(123.34,456.21));p+=dot(p,p+45.32);return fract(p.x*p.y);}
 vec2 h22(vec2 p){float n=h21(p);return vec2(n,h21(p+n+3.1));}
 float vn(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(h21(i),h21(i+vec2(1,0)),f.x),mix(h21(i+vec2(0,1)),h21(i+1.),f.x),f.y);}
 float fb(vec2 p){return vn(p)*.5+vn(p*2.1+7.)*.3+vn(p*4.3+3.)*.2;}
 vec2 wuv(vec2 p){return p/${SIZE.toFixed(1)}+.5;}
-float inW(vec2 p){vec2 q=abs(p);return step(max(q.x,q.y),${(SIZE/2).toFixed(1)});}
+float inW(vec2 p){vec2 q=abs(p);return step(max(q.x,q.y),${(SIZE / 2).toFixed(1)});}
 vec3 grassC(vec2 p){float a=fb(p*.045),b=fb(p*.3+20.);
  vec3 su=mix(vec3(.095,.200,.045),vec3(.215,.305,.075),smoothstep(.3,.7,a)),sp=mix(vec3(.10,.29,.045),vec3(.25,.43,.085),smoothstep(.3,.7,a)),au=mix(vec3(.25,.225,.05),vec3(.42,.27,.07),smoothstep(.3,.7,a)),wi=vec3(.28,.28,.15);
  return(su*uSeason.y+sp*uSeason.x+au*uSeason.z+wi*uSeason.w)*(.78+.44*b);}
 float snowAt(vec2 p,float up){return clamp(smoothstep(.35,.7,up+(fb(p*.9)-.5)*.5)*uSnow*1.05,0.,1.);}
 vec3 lampL(vec2 p){return inW(p)*texture2D(uM1,wuv(p)).b*vec3(1.9,.92,.32)*uNight;}
 `;
-export function patch(m,{vert='',vdecl='',frag='',fdecl='',emis='',key}){m.onBeforeCompile=s=>{Object.assign(s.uniforms,U,m.userData.u||{});
-  s.vertexShader=s.vertexShader.replace('#include <common>','#include <common>\n'+GL+vdecl).replace('#include <begin_vertex>','#include <begin_vertex>\n'+vert);
-  s.fragmentShader=s.fragmentShader.replace('#include <common>','#include <common>\n'+GL+fdecl).replace('#include <color_fragment>','#include <color_fragment>\n'+frag).replace('#include <normal_fragment_begin>','#include <normal_fragment_begin>\nnormal=normalize(vNormal);').replace('#include <emissivemap_fragment>','#include <emissivemap_fragment>\n'+emis)};
-  m.customProgramCacheKey=()=>key;return m}
-const vd=`attribute vec4 aP;varying vec3 vW,vWN,vCen;varying float vK,vR;uniform float uGrow,uBase,uHi;`;
-const grow=`float kd=floor(aP.w),rd=fract(aP.w)/.98;vec3 wn=normal;vec3 piv=aP.xyz;
+export function patch(m, { vert = '', vdecl = '', frag = '', fdecl = '', emis = '', key }) {
+  m.onBeforeCompile = (s) => {
+    Object.assign(s.uniforms, U, m.userData.u || {});
+    s.vertexShader = s.vertexShader
+      .replace('#include <common>', '#include <common>\n' + GL + vdecl)
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\n' + vert);
+    s.fragmentShader = s.fragmentShader
+      .replace('#include <common>', '#include <common>\n' + GL + fdecl)
+      .replace('#include <color_fragment>', '#include <color_fragment>\n' + frag)
+      .replace('#include <normal_fragment_begin>', '#include <normal_fragment_begin>\nnormal=normalize(vNormal);')
+      .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n' + emis);
+  };
+  m.customProgramCacheKey = () => key;
+  return m;
+}
+const vd = `attribute vec4 aP;varying vec3 vW,vWN,vCen;varying float vK,vR;uniform float uGrow,uBase,uHi;`;
+const grow = `float kd=floor(aP.w),rd=fract(aP.w)/.98;vec3 wn=normal;vec3 piv=aP.xyz;
  #ifdef USE_INSTANCING
  float ir=fract(instanceMatrix[3].x*3.17+instanceMatrix[3].z*1.73);rd=fract(rd+ir);
  #else
@@ -38,7 +61,7 @@ const grow=`float kd=floor(aP.w),rd=fract(aP.w)/.98;vec3 wn=normal;vec3 piv=aP.x
   transformed+=(vec3(sin(uTime*2.3+rd*40.+w0.x),sin(uTime*1.9+rd*70.),cos(uTime*2.1+rd*50.+w0.z))*.035+vec3(.05,0.,.03)*g)*uWind;}
  if(kd>3.5){float t=uTime*7.+rd*30.;transformed.x+=sin(t)*.05;transformed.y+=(transformed.y-piv.y+.2)*(sin(t*1.3)*.35);}
  vW=w0;vWN=wn;vK=kd;vR=rd;vCen=piv;`;
-const colr=`float n1=mix(fb(vec2(vW.x*.9+vW.z*1.1,vW.y*1.2)*1.25),fb(vW.xz*1.7),abs(vWN.y));
+const colr = `float n1=mix(fb(vec2(vW.x*.9+vW.z*1.1,vW.y*1.2)*1.25),fb(vW.xz*1.7),abs(vWN.y));
  if(vK<.5||vK>1.5&&vK<2.5){diffuseColor.rgb*=.80+.4*n1;
   float gh=vW.y-texture2D(uHt,wuv(vW.xz)).r;float mo=smoothstep(.75,.0,gh+n1*.5-.25)*inW(vW.xz);
   diffuseColor.rgb=mix(diffuseColor.rgb,diffuseColor.rgb*vec3(.62,.66,.42),mo*.75);
@@ -47,10 +70,19 @@ const colr=`float n1=mix(fb(vec2(vW.x*.9+vW.z*1.1,vW.y*1.2)*1.25),fb(vW.xz*1.7),
   vec3 au=mix(vec3(.62,.13,.025),vec3(.80,.46,.05),fract(vR*3.7+vT*2.7))*(l*3.4+.12);if(vT>.72)au=mix(au,c,.6);
   c=mix(c,au,uSeason.z*gr);c=mix(c,c*vec3(1.05,1.22,.9),uSeason.x*gr);diffuseColor.rgb=c;}
  float sn=vK>.5&&vK<1.5||vK>3.5?0.:snowAt(vW.xz,vWN.y-(vK>2.5?.12:0.));diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.80,.86,.95),sn);`;
-const em=`if(vK>.5&&vK<1.5){float on=step(vR,.86)*smoothstep(vR*.35,vR*.35+.3,uNight);float fl=.88+.12*sin(uTime*(3.+vR*5.)+vR*60.);totalEmissiveRadiance+=vec3(2.6,1.25,.38)*on*fl;}
+const em = `if(vK>.5&&vK<1.5){float on=step(vR,.86)*smoothstep(vR*.35,vR*.35+.3,uNight);float fl=.88+.12*sin(uTime*(3.+vR*5.)+vR*60.);totalEmissiveRadiance+=vec3(2.6,1.25,.38)*on*fl;}
  if(vK>3.5)totalEmissiveRadiance+=diffuseColor.rgb*(2.+uNight*2.);
  totalEmissiveRadiance+=diffuseColor.rgb*lampL(vW.xz+vWN.xz*.8)*.55*smoothstep(5.,.5,vW.y-texture2D(uHt,wuv(vW.xz)).r);
  if(vK>2.5&&vK<3.5)totalEmissiveRadiance+=diffuseColor.rgb*vec3(.10,.11,.04)*(1.-uNight);`;
-export function pieceMat({grow:gu=null,decid=1,side=T.DoubleSide}={}){const m=new T.MeshStandardMaterial({vertexColors:true,roughness:.88,metalness:0,side,shadowSide:T.DoubleSide});
-  m.userData.u=gu||{uGrow:{value:1},uBase:{value:0},uHi:{value:1}};
-  return patch(m,{vdecl:vd+`varying float vT;\n#define DECID ${decid.toFixed(1)}\n`,vert:grow+'vT=ir;',fdecl:`varying vec3 vW,vWN,vCen;varying float vK,vR,vT;\n#define DECID ${decid.toFixed(1)}\n`,frag:colr,emis:em,key:'piece'+decid})}
+export function pieceMat({ grow: gu = null, decid = 1, side = T.DoubleSide } = {}) {
+  const m = new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.88, metalness: 0, side, shadowSide: T.DoubleSide });
+  m.userData.u = gu || { uGrow: { value: 1 }, uBase: { value: 0 }, uHi: { value: 1 } };
+  return patch(m, {
+    vdecl: vd + `varying float vT;\n#define DECID ${decid.toFixed(1)}\n`,
+    vert: grow + 'vT=ir;',
+    fdecl: `varying vec3 vW,vWN,vCen;varying float vK,vR,vT;\n#define DECID ${decid.toFixed(1)}\n`,
+    frag: colr,
+    emis: em,
+    key: 'piece' + decid,
+  });
+}
