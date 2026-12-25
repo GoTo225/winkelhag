@@ -1461,8 +1461,11 @@ function frame(ms, once) {
   }
   if (booting) {
     const n = W.queue.length;
+    // erst zeigen, wenn die Grafikkarte alle Programme übersetzt hat und es flüssig läuft, sonst stockt das erste Bild
+    glatt = n || raw > 90 ? 0 : glatt + 1;
+    leer = n ? 0 : leer || ms;
     $('#load i').style.width = clamp(1 - n / (boot0 || 1), 0.05) * 100 + '%';
-    if (!n) {
+    if (!n && (glatt > 8 || ms - leer > 9000)) {
       booting = false;
       $('#load').classList.add('off');
       if (tour) gui.start();
@@ -1486,7 +1489,9 @@ const newVillage = (seed) => {
   build(seed);
   save();
 };
-let slow = 0,
+let glatt = 0, // flüssige Bilder in Folge beim Laden
+  leer = 0, // seit wann alles gebaut ist
+  slow = 0,
   autoQ = E.q,
   pace = [],
   paceMs = 0,
