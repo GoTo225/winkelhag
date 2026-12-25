@@ -158,7 +158,7 @@ export class Life {
     }
     const note = !e.k && Math.random() < 0.4;
     for (let i = 0; i < (note ? 2 : 1); i++)
-      this.fx.put(note ? 10 : 9, e.x + i * 0.3, best.top + 0.42 + i * 0.12, e.z, i * 0.12, 0.75, 0, 1.7, note ? 0.19 : 0.23, note ? [0.98, 0.78, 0.3] : [0.92, 0.2, 0.13], i * 0.22, 0, true);
+      this.fx.put(note ? 10 : 9, e.x + i * 0.3, best.top + 0.42 + i * 0.12, e.z, i * 0.12, 0.75, 0, 1.7, note ? 0.19 : 0.23, note ? [0.85, 0.5, 0.08] : [0.72, 0.075, 0.04], i * 0.22, 0, true);
     return e;
   }
   // kleiner Freudenhüpfer: hebt alle Knochen der Figur

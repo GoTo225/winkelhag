@@ -124,26 +124,26 @@ void main(){q=position.xy;r=iR.w;sh=1.;float t=uTime,a=uA;vec3 p;vec4 e;float s=
  if(uM==0){vec3 B=vec3(44.,0.,44.);p=wrap(iR.xyz*B+wv*t*.16+vec3(sin(t*.21+r*30.),0.,cos(t*.17+r*50.))*1.3,B);float g=surf(p.xz);p.y=g+.25+iR.y*iR.y*8.5+sin(t*.3+r*40.)*.35;
   float su=sunAt(p);if(su<.05){gl_Position=OFF;return;}vec3 V=normalize(p-cameraPosition);
   float gl=pow(.5+.5*sin(t*(.7+r*1.6)+r*90.),5.);a*=su*(.10+.9*gl)*(.45+.9*pow(max(0.,dot(V,uDir)),3.))*smoothstep(3.,8.,distance(p,cameraPosition));e=viewMatrix*vec4(p,1.);s=.022+.02*iR.x;float m=-e.z*uPx*1.5;a*=min(1.,s/m*1.8);s=max(s,m);e.xy+=q*s;al=uSunC*(r<.3?vec3(1.,.92,.45):vec3(1.,.93,.78));}
- else if(uM==1){vec3 B=vec3(46.,0.,46.);p=wrap(iR.xyz*B+wv*t*.42+vec3(sin(t*.4+r*20.),0.,cos(t*.33+r*30.))*.9,B);p.y=surf(p.xz)+.5+mod(iR.y*5.+sin(t*.23+r*50.)*1.3+t*.03,5.5);e=viewMatrix*vec4(p,1.);s=max(.10+.04*iR.x,-e.z*uPx*2.2);float R=sin(t*.9+r*30.)*.35;e.xy+=mat2(cos(R),sin(R),-sin(R),cos(R))*q*s;al=lit(p,.9)*vec3(1.05,1.02,.95);a*=smoothstep(2.5,6.,-e.z);}
+ else if(uM==1){vec3 B=vec3(46.,0.,46.);p=wrap(iR.xyz*B+wv*t*.42+vec3(sin(t*.4+r*20.),0.,cos(t*.33+r*30.))*.9,B);p.y=surf(p.xz)+.5+mod(iR.y*5.+sin(t*.23+r*50.)*1.3+t*.03,5.5);e=viewMatrix*vec4(p,1.);s=max(.065+.03*iR.x,-e.z*uPx*2.);float R=sin(t*.9+r*30.)*.35;e.xy+=mat2(cos(R),sin(R),-sin(R),cos(R))*q*s;al=lit(p,.9)*vec3(1.05,1.02,.95);a*=smoothstep(2.5,6.,-e.z);}
  else if(uM==2||uM==3){vec3 B=vec3(50.,0.,50.);float T=9.+6.*iR.y,cy=t/T+r,f=fract(cy);p=wrap(vec3(iR.x+hs(floor(cy)+r*9.),0.,iR.z+hs(floor(cy)*1.7+r*5.))*B+wv*f*T*.55+vec3(sin(t*1.3+r*20.),0.,cos(t*1.1+r*30.))*.55,B);
   p.y=surf(p.xz)+mix(8.5,.05,f);s=uM==2?.10:.065;s*=smoothstep(0.,.08,f)*smoothstep(1.,.96,f);float w=t*(1.6+r*2.2)+r*40.;vec3 n=normalize(vec3(sin(w)*1.1,cos(w*.7),cos(w*.8+r*6.)));s=max(s,distance(p,cameraPosition)*uPx*step(.001,s)*1.1);fly(w*.6,n,p,s,e);}
  else if(uM==8||uM==9){
   // iT = Krone (Ort, Höhe, Halbmesser), iR = Zufall
   float T=uM==8?46.+20.*iR.y:30.,cy=t/T+r,i=floor(cy),f=fract(cy)*T;vec3 h=h3(i*3.7+r*97.+iR.x*31.);float an=h.x*6.283,R=iT.w*sqrt(h.y);
-  vec2 o=iT.xz+vec2(cos(an),sin(an))*R;float y0=gnd(iT.xz)+iT.y*(.75+.35*h.z);float fall=(uM==8?4.5:6.)+3.*h.z;vec2 dr=normalize(wv.xz)*(1.2+2.6*h.x)*uWind;vec2 en=o+dr;float g=surf(en);
+  vec2 o=iT.xz+vec2(cos(an),sin(an))*R;float y0=gnd(iT.xz)+iT.y*(.75+.35*h.z);float fall=(uM==8?4.5:6.)+3.*h.z;vec2 dr=normalize(wv.xz)*(.5+1.9*h.x)*uWind;vec2 en=o+dr;float g=surf(en);
   float u=clamp(f/fall,0.,1.);p=vec3(mix(o,en,u)+vec2(sin(f*2.1+r*30.),cos(f*1.7+r*20.))*.38*sin(u*3.14),0.).xzy;p.y=mix(y0,g+.035,u*u*.4+u*.6);s=(uM==8?.115:.07)*(.75+.5*iR.z);
   vec3 n;float w=f*(2.2+r*2.)+r*40.;vec3 rest=vec3(0.,1.,0.);vec4 ro=roof(en);
   if(ro.a>.5&&ro.x>g-.05)rest=normalize(vec3(ro.y,sqrt(max(.05,1.-ro.y*ro.y-ro.z*ro.z)),ro.z));
   else if(g<=${(WL + 0.001).toFixed(3)}){p.xz+=vec2(.05,.03)*max(0.,f-fall);p.y+=.012*sin(t*1.4+r*9.);if(gnd(p.xz)>${(WL - 0.05).toFixed(2)})s=0.;}
-  else{float ee=.4;rest=normalize(vec3(gnd(en-vec2(ee,0.))-gnd(en+vec2(ee,0.)),2.*ee,gnd(en-vec2(0.,ee))-gnd(en+vec2(0.,ee))));}
+  else{vec2 um=wuv(en);if(textureLod(uM1,um,0.).r<.3&&textureLod(uM1,um,0.).g<.3&&textureLod(uM2,um,0.).g<.3)g+=.10+.20*h.y;float ee=.4;rest=normalize(vec3(gnd(en-vec2(ee,0.))-gnd(en+vec2(ee,0.)),2.*ee,gnd(en-vec2(0.,ee))-gnd(en+vec2(0.,ee))));p.y=mix(y0,g+.035,u*u*.4+u*.6);}
   n=normalize(mix(vec3(sin(w)*1.1,cos(w*.7),cos(w*.8+r*6.)),rest,smoothstep(.9,1.,u)));p+=rest*.03*step(1.,u);
   s*=smoothstep(0.,.6,f)*smoothstep(T,T-2.5,f);s=max(s,distance(p,cameraPosition)*uPx*step(.001,s)*1.1);fly(mix(w*.6,r*30.,step(1.,u)),n,p,s,e);}
- else if(uM==4){vec3 B=vec3(52.,24.,52.);float z=pow(iR.w,3.),v=.75+z*1.1;p=wrap(iR.xyz*B+wv*t*.45+vec3(sin(t*.7+r*20.),0.,cos(t*.6+r*30.))*(.35+.5*(1.-z)),B);p.y=uC.y-4.+mod(iR.y*B.y-t*v,B.y);float g=surf(p.xz);if(p.y<g){gl_Position=OFF;return;}e=viewMatrix*vec4(p,1.);s=.018+.05*z;float m=-e.z*uPx;a*=min(1.,s/m*1.5)*smoothstep(4.,11.,-e.z)*(.55+.4*z);s=max(s,m);e.xy+=q*s;al=lit(p,.6)*1.05;}
+ else if(uM==4){vec3 B=vec3(52.,24.,52.);float z=pow(iR.w,3.),v=.75+z*1.1;p=wrap(iR.xyz*B+wv*t*.45+vec3(sin(t*.7+r*20.),0.,cos(t*.6+r*30.))*(.35+.5*(1.-z)),B);p.y=uC.y-4.+mod(iR.y*B.y-t*v,B.y);float g=surf(p.xz);if(p.y<g){gl_Position=OFF;return;}e=viewMatrix*vec4(p,1.);s=.026+.062*z;float m=-e.z*uPx*1.35;a*=min(1.,s/m*1.9)*smoothstep(4.,11.,-e.z)*(.72+.28*z);s=max(s,m);e.xy+=q*s;al=lit(p,.7)*1.25;}
  else if(uM==5){vec3 B=vec3(38.,0.,38.);p=wrap(iR.xyz*B,B);p.y=surf(p.xz)+.05;float su=sunAt(p+vec3(0.,.1,0.));if(su<.05||p.y<${(WL + 0.1).toFixed(2)}){gl_Position=OFF;return;}vec3 V=normalize(cameraPosition-p),H=normalize(V+uDir),n=normalize(h3(r*77.+iR.x)-.5+vec3(0.,.35,0.));
   float g=pow(max(0.,dot(H,n)),26.)+pow(.5+.5*sin(t*1.1+r*200.+dot(V,vec3(60.,40.,50.))),30.)*.5;a*=su*g;if(a<.02){gl_Position=OFF;return;}e=viewMatrix*vec4(p,1.);s=max(.035,-e.z*uPx*2.2);e.xy+=q*s;al=uSunC*vec3(.85,.95,1.15);}
- else if(uM==6){vec3 B=vec3(50.,26.,50.);float v=17.+7.*r;p=wrap(iR.xyz*B+wv*1.3*t,B);p.y=uC.y-4.+mod(iR.y*B.y-t*v,B.y);float g=surf(p.xz);if(p.y<g){gl_Position=OFF;return;}vec3 d=normalize(vec3(wv.x*1.3,-v,wv.z*1.3));float L=min(.42+.3*r,p.y-g);e=viewMatrix*vec4(p,1.);vec3 dv=(viewMatrix*vec4(d,0.)).xyz;vec2 sd=normalize(vec2(dv.y,-dv.x)+1e-5);float w=max(.0045,-e.z*uPx*.55);e.xyz-=dv*L*(q.y*.5+.5);e.xy+=sd*q.x*w;a*=smoothstep(3.,14.,-e.z)*(.45+.55*r);al=uAmb*1.25+uSunC*.25;}
+ else if(uM==6){vec3 B=vec3(50.,26.,50.);float v=17.+7.*r;p=wrap(iR.xyz*B+wv*1.3*t,B);p.y=uC.y-4.+mod(iR.y*B.y-t*v,B.y);float g=surf(p.xz);if(p.y<g){gl_Position=OFF;return;}vec3 d=normalize(vec3(wv.x*1.3,-v,wv.z*1.3));float L=min(.6+.4*r,p.y-g);e=viewMatrix*vec4(p,1.);vec3 dv=(viewMatrix*vec4(d,0.)).xyz;vec2 sd=normalize(vec2(dv.y,-dv.x)+1e-5);float w=max(.006,-e.z*uPx*.72);e.xyz-=dv*L*(q.y*.5+.5);e.xy+=sd*q.x*w;a*=smoothstep(3.,14.,-e.z)*(.45+.55*r);al=uAmb*1.5+uSunC*.4+.05;}
  else{float T=.32+.2*r,cy=t/T+r*7.,i=floor(cy),u=fract(cy);vec3 B=vec3(44.,0.,44.);p=wrap(h3(mod(i,997.)*1.31+r*77.+iR.x*13.)*B,B);p.y=surf(p.xz);bool wa=p.y<=${(WL + 0.001).toFixed(3)};e=viewMatrix*vec4(p,1.);float D=-e.z;
-  if(wa){s=.05+.26*u;e=viewMatrix*vec4(p+vec3(q.x*s,.02,q.y*s),1.);a*=(1.-u)*.8;r=2.;}else{s=max(.075+.05*iR.y,D*uPx*2.);e.xy+=vec2(q.x,q.y*.8+.7)*s;a*=smoothstep(60.,20.,D);r=u;}al=uAmb*1.35+uSunC*.4;}
+  if(wa){s=.05+.26*u;e=viewMatrix*vec4(p+vec3(q.x*s,.02,q.y*s),1.);a*=(1.-u)*.8;r=2.;}else{s=max(.06+.05*iR.y,D*uPx*2.4);e.xy+=vec2(q.x,q.y*.8+.7)*s;a*=smoothstep(60.,22.,D)*smoothstep(8.,16.,D);r=u;}al=uAmb*1.35+uSunC*.4;}
  // Farben der festen Teilchen
  if(uM==2||uM==8)al=(r<.34?vec3(.62,.13,.03):r<.62?vec3(.80,.33,.04):r<.86?vec3(.85,.55,.08):vec3(.38,.19,.06))*lit(p,.9);
  if(uM==3||uM==9)al=(r<.5?vec3(.93,.66,.74):vec3(.95,.86,.86))*lit(p,.9);
@@ -152,12 +152,12 @@ const A_F =
   FX +
   `uniform int uM;varying vec2 q;varying vec4 c;varying float r,sh;void main(){float d=length(q),a=c.a,add=0.;vec3 o=c.rgb*sh;
  if(uM==0){a*=smoothstep(1.,.1,d);add=.55;}
- else if(uM==1){float an=atan(q.x,q.y);float up=step(-.15,q.y);float f=smoothstep(1.,.75,d)*(pow(abs(cos(an*7.)),9.)*.75+.12)*smoothstep(.05,.3,d)*up;f=max(f,smoothstep(.055,.02,abs(q.x))*step(-.62,q.y)*step(q.y,.05));float b=smoothstep(.13,.07,length((q+vec2(0.,.7))*vec2(1.,.6)));a*=max(f*.95,b);o=mix(o,o*vec3(.5,.36,.2),b);}
+ else if(uM==1){float an=atan(q.x,q.y);float up=step(-.15,q.y);float f=smoothstep(1.,.75,d)*(pow(abs(cos(an*9.)),14.)*.7+.08)*smoothstep(.05,.3,d)*up;f=max(f,smoothstep(.055,.02,abs(q.x))*step(-.62,q.y)*step(q.y,.05));float b=smoothstep(.13,.07,length((q+vec2(0.,.7))*vec2(1.,.6)));a*=max(f*.95,b);o=mix(o,o*vec3(.5,.36,.2),b);}
  else if(uM==2||uM==8){float w=.66*(1.-q.y*q.y)*(1.-.3*q.y);if(abs(q.x)>w)discard;o*=(abs(q.x)<.06?.72:1.)*(q.x>0.?1.1:.88);}
  else if(uM==3||uM==9){float w=.8*sqrt(max(0.,1.-q.y*q.y))*(.75+.35*q.y);if(abs(q.x)>w)discard;o*=.86+.2*q.y;}
  else if(uM==4)a*=smoothstep(1.,.25,d);
  else if(uM==5){float f=max(0.,1.-d);a*=min(1.,exp(-abs(q.x*q.y)*50.)*f*f*1.5+exp(-d*d*24.));o*=1.6;add=1.;}
- else if(uM==6)a*=(1.-abs(q.x))*(.35+.65*(q.y*.5+.5))*.34;
+ else if(uM==6)a*=(1.-abs(q.x))*(.35+.65*(q.y*.5+.5))*.56;
  else{if(r>1.)a*=smoothstep(.22,0.,abs(d-.76))*.5;else{vec2 p=q;float s=0.;for(int i=-1;i<=1;i++){float x=float(i)*r*.75,y=-.75+(1.7-abs(float(i))*.5)*r*(1.-r)*2.1;s+=smoothstep(.2*(1.2-r),.03,length(p-vec2(x,y)));}s+=smoothstep(.16,0.,abs(length((p+vec2(0.,.75))*vec2(1.,2.4))-r*.9))*.6*(1.-r);a*=min(1.,s)*.6*(1.-r*r);}}
  if(a<.004)discard;gl_FragColor=vec4(o*a,a*(1.-add));}`;
 // ---------- Am Ort: 0 Schmetterling, 1 Biene, 2 Libelle, 3 Glühwürmchen, 4 sein Schein, 5 Falter, 6 Funken, 7 Schmiedefunken, 8 Traufe ----------
@@ -174,7 +174,7 @@ void main(){q=position.xy;k=int(iA.w+.5);r=iB.x;u=0.;float t=uTime,am=uK[k];c=ve
   float m=smoothstep(0.,.8,f);vec3 p=mix(a,b,m);p.y+=sin(m*3.14)*.7;p+=vec3(sin(t*6.+r*20.),sin(t*7.3+r*40.),cos(t*5.1+r*60.))*.09;vec4 e=viewMatrix*vec4(p,1.);vec2 d=(viewMatrix*vec4(b-a,0.)).xy;float s=max(.075,-e.z*uPx*2.2);if(d.x<0.)q.x=-q.x;e.xy+=position.xy*s;c.rgb=lit(p,.8);gl_Position=projectionMatrix*e;}
  else if(k==2){float T=1.5+1.3*r,cy=t/T+r*9.,i=floor(cy),f=fract(cy),m=smoothstep(0.,.42,f);vec3 a=spot(i,iB.y),b=spot(i+1.,iB.y);vec3 p=mix(a,b,m);p.y=max(${WL.toFixed(2)},gnd(p.xz))+.35+.55*mix(hs(i+r),hs(i+1.+r),m)+.05*sin(t*3.+r*9.);float an=t*.25+r*20.;vec3 d=mix(b-a,vec3(cos(an),0.,sin(an)),smoothstep(.4,.7,f));d.y=0.;wings(p,normalize(d+vec3(.001)),.12+.38*sin(t*70.+r*9.),iB.w);}
  else if(k==3||k==4){vec3 p=iA.xyz+vec3(sin(t*.23+r*40.)*1.7+sin(t*.61+r*17.)*.55,0.,cos(t*.19+r*60.)*1.7+cos(t*.53+r*23.)*.55);float g=surf(p.xz);p.y=g+.35+iB.z+.32*sin(t*.47+r*31.)+.12*sin(t*1.3+r*50.);float P=3.2+3.*fract(r*13.),v=fract(t/P+r*5.);float pu=smoothstep(0.,.18,v)*smoothstep(.72,.28,v);if(pu<.01){gl_Position=OFF;return;}
-  c.a=pu;if(k==3){vec4 e=viewMatrix*vec4(p,1.);e.xy+=q*max(.17,-e.z*uPx*5.);gl_Position=projectionMatrix*e;}else{float R=1.15;vec2 z=p.xz+q*R;if(roof(p.xz).a>.5){gl_Position=OFF;return;}vec3 w=vec3(z.x,gnd(z)+.17,z.y);gl_Position=projectionMatrix*viewMatrix*vec4(w,1.);}}
+  c.a=pu;if(k==3){vec4 e=viewMatrix*vec4(p,1.);e.xy+=q*max(.17,-e.z*uPx*5.);gl_Position=projectionMatrix*e;}else{float R=1.15;vec2 z=p.xz+q*R;if(roof(p.xz).a>.5){gl_Position=OFF;return;}vec3 w=vec3(z.x,max(gnd(z),${WL.toFixed(2)})+.17,z.y);gl_Position=projectionMatrix*viewMatrix*vec4(w,1.);}}
  else if(k==5){float w=t*(1.3+r)*1.6+r*40.;float R=.17+.3*pow(.5+.5*sin(t*.7+r*30.),2.);vec3 p=iA.xyz+vec3(cos(w)*R,sin(w*1.31+r*9.)*.2+.05,sin(w)*R)+vec3(sin(t*9.+r*7.),sin(t*11.),cos(t*8.+r*5.))*.03;vec3 d=normalize(vec3(-sin(w),.35,cos(w)));wings(p,d,sin(t*31.+r*60.),iB.w);c.rgb+=vec3(1.5,.95,.42)*uNight*.8;}
  else if(k==6){float T=1.5+1.4*r,cy=t/T+r*9.,i=mod(floor(cy),997.);u=fract(cy);vec3 h=h3(i*2.7+r*60.);vec3 p=iA.xyz+vec3((h.x-.5)*.5+sin(u*7.+r*30.)*.16*u,u*(1.1+1.5*h.y),(h.z-.5)*.5+cos(u*6.+r*20.)*.16*u)+vec3(.8,0.,.5)*uWind*u*u*.55;vec4 e=viewMatrix*vec4(p,1.);float s=max(.028*(1.-.5*u),-e.z*uPx*1.3);e.xy+=q*vec2(1.,1.5)*s;c.a=smoothstep(1.,.35,u)*step(.25,h.y);gl_Position=projectionMatrix*e;}
  else if(k==7){float T=1.35,cy=t/T+iB.y,i=mod(floor(cy),997.);u=fract(cy)*T/.62;if(u>1.||hs(i+iB.y*9.)<.3){gl_Position=OFF;return;}vec3 h=h3(i*2.7+r*60.);float a=h.x*6.283;vec3 v=vec3(cos(a)*(.6+1.5*h.y),1.2+1.9*h.z,sin(a)*(.6+1.5*h.y));float m=u*.62;vec3 p=iA.xyz+v*m;p.y-=4.4*m*m;vec4 e=viewMatrix*vec4(p,1.);vec2 d=normalize((viewMatrix*vec4(v-vec3(0.,8.8*m,0.),0.)).xy+1e-4);float s=max(.014,-e.z*uPx*.9);e.xy+=(vec2(d.y,-d.x)*q.x+d*q.y*3.2)*s;c.a=1.-u*u;gl_Position=projectionMatrix*e;}
@@ -374,15 +374,15 @@ export class Fx {
     const o = (j * N + i) * 4;
     return this.top[o + 3] > 0.5 ? Math.max(g, this.top[o]) : g;
   }
-  dust(x, z, nx, nz, s = 0.4, wait = 0, c = DUST, a = 0.34) {
+  dust(x, z, nx, nz, s = 0.4, wait = 0, c = DUST, a = 0.5) {
     const v = 0.5 + RN() * 0.7;
-    this.put(0, x, this.ground(x, z) + 0.12, z, nx * v, 0.12 + RN() * 0.25, nz * v, 0.7 + RN() * 0.5, s * (0.7 + RN() * 0.6), c, wait, a);
+    this.put(0, x + nx * 0.15, this.ground(x, z) + 0.3, z + nz * 0.15, nx * v, 0.2 + RN() * 0.35, nz * v, 0.75 + RN() * 0.5, s * (0.7 + RN() * 0.6), c, wait, a);
   }
   // Woraus ein Bau besteht: [Art, Größe, Farbe]
   stuff(it) {
-    const stone = () => [1, 0.055, pick(PAL.stone)],
-      wood = () => [2, 0.075, pick(PAL.wood).map((v) => v * 1.35)],
-      straw = () => [3, 0.13, pick(PAL.stroh).map((v) => v * 1.2)],
+    const stone = () => [1, 0.085, pick(PAL.stone)],
+      wood = () => [2, 0.105, pick(PAL.wood).map((v) => v * 1.35)],
+      straw = () => [3, 0.17, pick(PAL.stroh).map((v) => v * 1.2)],
       t = it.t;
     if (t === 'wall') return it.kind === 'hecke' ? [5, 0.09, pick(LEAFC)] : it.kind === 'mauer' || !it.kind ? stone() : wood();
     if (t === 'path') return it.cob ? stone() : [1, 0.04, EARTH];
@@ -455,8 +455,8 @@ export class Fx {
         continue;
       }
       if (RN() < n) this.dust(x, z, nx, nz, it.t === 'deco' ? 0.24 : 0.42, w);
-      if (RN() < n * 0.9) this.bit(it, x, this.ground(x, z) + 0.2 + RN() * Math.min(h, 2.4), z, nx, nz, RN() * 0.6);
-      if (RN() < Math.min(0.5, 9 / R.length)) this.star(x + nx * 0.2, this.ground(x, z) + 0.3 + RN() * h * 0.9, z + nz * 0.2, 0.45 + RN() * 0.6);
+      if (RN() < n * 1.2) this.bit(it, x + nx * 0.2, this.ground(x, z) + 0.3 + RN() * Math.min(h, 2.4), z, nx, nz, RN() * 0.6);
+      if (RN() < Math.min(0.7, 20 / R.length)) this.star(x + nx * 0.35, this.ground(x, z) + 0.3 + RN() * h * 0.9, z + nz * 0.35, 0.3 + RN() * 0.9, 0.17);
     }
   }
   // Bau fertig aufgezogen oder umgestellt: nur ein leiser Abschluss
@@ -478,8 +478,8 @@ export class Fx {
       const k = it.pts ? 1 : RN(),
         cx = it.pts ? x : lerp(it.x, x, k),
         cz = it.pts ? z : lerp(it.z, z, k);
-      this.put(0, cx, this.ground(cx, cz) + 0.15 + RN() * h * 0.5, cz, nx * 0.7, 0.35 + RN() * 0.4, nz * 0.7, 0.75 + RN() * 0.5, Math.min(0.75, 0.3 + h * 0.08), DUST, RN() * 0.12, 0.42);
-      if (RN() < 0.8) this.bit(it, cx, this.ground(cx, cz) + RN() * h * 0.6, cz, nx * 0.6, nz * 0.6);
+      this.put(0, cx, this.ground(cx, cz) + 0.15 + RN() * h * 0.3, cz, nx * 0.7, 0.35 + RN() * 0.4, nz * 0.7, 0.6 + RN() * 0.4, Math.min(0.62, 0.3 + h * 0.06), DUST, RN() * 0.1, 0.36);
+      if (RN() < 1) this.bit(it, cx, this.ground(cx, cz) + RN() * h * 0.6, cz, nx * 0.6, nz * 0.6);
     }
   }
   splash(x, z, n = 4, wait = 0) {
@@ -870,11 +870,13 @@ export class Fx {
     this.fall.forEach((m, j) => {
       const iT = [],
         iR = [],
-        L = j ? cr.filter((t) => /^obst/.test(t.k)) : cr,
-        n = L.length ? Math.min((j ? 260 : 620) * k, L.length * (j ? 16 : 7)) : 0;
-      for (let i = 0; i < n; i++) {
-        const t = L[i % L.length],
-          b = W.nat.g[t.k].boundingBox;
+        L = (j ? cr.filter((t) => /^obst/.test(t.k)) : cr).sort((a, b) => !!b.id - !!a.id),
+        max = (j ? 400 : 1000) * k;
+      // eigene Bäume zuerst und reichlich, der Waldrand bekommt den Rest
+      const own = L.filter((t) => t.id).length,
+        per = clamp((max * 0.8) / Math.max(1, own), 5, 34);
+      for (const t of L) for (let i = 0; i < (t.id ? per : 5) && iR.length < max * 4; i++) {
+        const b = W.nat.g[t.k].boundingBox;
         iT.push(t.x, b.max.y * t.s * 0.8, t.z, Math.min(2.2, b.max.x) * t.s);
         iR.push(r(), r(), r(), r());
       }
