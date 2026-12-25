@@ -919,4 +919,3 @@ export function bild(k, seed = 5, x = {}) {
   for (const [q, v] of g.nv) g.nv.set(q, v.map((a) => (turn((a = [...a]), 0), a)));
   return g;
 }
-export { segelwerk };

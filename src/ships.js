@@ -1,9 +1,8 @@
 // Schiffe und Boote: vom Ruderboot bis zur Karavelle, zum Aufziehen, Ändern und Fahrenlassen
 import { WL } from './shade.js';
-import { hyp, clamp, vary, sample } from './util.js';
-import { G } from './geo.js';
+import { hyp, clamp, sample } from './util.js';
 import { schiff, bild, ART, breite, SEGEL, MUSTER, LADUNG, ZEICHEN, stil } from './ships-model.js';
-import { Flotte, rund } from './ships-life.js';
+import { Flotte } from './ships-life.js';
 import { platz, artFuer } from './ships-water.js';
 let F = null; // die Flotte dieser Welt
 const flotte = (W) => (F?.W === W ? F : (F = new Flotte(W))),
@@ -171,7 +170,7 @@ const kinds = (S, c, h) => {
         f.seekarte();
         const lu = w.map((q) => f.karte.luft(q.x, q.z)).filter((v) => v > 0.8),
           eng = lu.sort((a, b) => a - b)[(lu.length * 0.45) | 0] || 0,
-          L = clamp(Math.min(eng * 2.1, w.length * 0.6, 10.5 + (a.it.seed % 5)) + a.dl, a.k ? ART[a.k].L[0] : 2.9, a.k ? ART[a.k].L[1] : 20),
+          L = clamp(Math.min(eng * 1.6, w.length * 0.6, 10.5 + (a.it.seed % 5)) + a.dl, a.k ? ART[a.k].L[0] : 2.9, a.k ? ART[a.k].L[1] : 20),
           k = a.k || waehl(L, a.v + (a.it.seed % 2));
         Object.assign(a.it, { pts: s, k, d: Math.round(clamp(L, ...ART[k].L) * 2) / 2 });
         a.it.w = breite(k, a.it.d);
@@ -232,8 +231,7 @@ const tool = (name, k, seed, d, demo = 'M-60 24L70-22') => ({ name, kind: 'schif
 export const SHIPS = {
   build: {
     ship(it, c) {
-      const f = flotte(c.W || F?.W || { items: [], paths: [], T: { h: () => -9 } });
-      void f;
+      flotte(c.W || F?.W || { items: [], paths: [], T: { h: () => -9 } });
       const o = c.W ? ort(it) : { k: it.k, L: it.d };
       const g = schiff({ ...it, k: o.k, d: o.L }, { roh: c.roh, stand: c.bau && c.W?.M.get(it.id)?.roh });
       g.out.roh = c.roh;
@@ -272,7 +270,6 @@ export const SHIPS = {
       }
       if (it.k === 'lang' || it.k === 'karavelle') chips('bu', [[null, 'Zufall'], ['drache', 'Drache'], ['pferd', 'Pferd'], ['schwan', 'Schwan'], ['ohne', 'Ohne']], 'Figur am Bug');
       chips('la', [[null, 'Zufall'], ...Object.entries(LADUNG)], 'Ladung');
-      void s;
     },
   },
   handles: {
@@ -323,4 +320,3 @@ export const SHIPS = {
     return f;
   },
 };
-export { G, vary, rund };

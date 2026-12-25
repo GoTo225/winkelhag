@@ -1,9 +1,9 @@
 // Kleine Werft auf dem Wasser: Flöße, Helling, Gerüst und Material, solange ein Schiff gebaut wird.
 import * as T from 'three';
 import { K } from './geo.js';
-import { hex, rng, vary, lerp, clamp, TAU, hyp } from './util.js';
+import { hex, rng, vary, lerp, clamp, TAU } from './util.js';
 import { IRON } from './parts.js';
-import { Werft, Z0, add3, dark } from './ships-hull.js';
+import { Werft, Z0, dark } from './ships-hull.js';
 const FRISCH = [0xd8b27a, 0xcaa268, 0xe0be8a, 0xbf9660].map(hex),
   ti = (t) => Math.max(1, Math.round((t + 20) * 250)),
   mo = (ty, du) => ty * 4096 + Math.round(du * 100);
@@ -147,4 +147,3 @@ export function werft(H, D, seiten, seed, hoch, mastH) {
   }
   return { g, jobs };
 }
-export { add3, hyp };

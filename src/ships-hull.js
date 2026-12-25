@@ -300,10 +300,8 @@ export function kastell(g, H, r, o) {
       wand(A, B, y1(a) - 0.05, y1(b) - 0.05, y1(a) + wall * 0.62, y1(b) + wall * 0.62, n, at + 0.1, c2);
       const k = Math.max(1, Math.round(l / 0.78));
       for (let i = 0; i < k; i++) {
-        const u = (i + 0.5) / k,
-          w = (0.42 * 0.78) / l / (0.78 / (l / k)) ;
+        const u = (i + 0.5) / k;
         g.wann(at + 0.14 + 0.02 * r(), 6, 0.35).balken(F(u - (0.24 / l), wall * 0.8), F(u + (0.24 / l), wall * 0.8), 0.075, wall * 0.42, vary(r, c2, 0.12));
-        void w;
       }
     } else {
       const k = Math.max(1, Math.round(l / 0.36));

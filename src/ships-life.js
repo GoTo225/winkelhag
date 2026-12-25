@@ -25,6 +25,7 @@ const auf = (P, s) => {
     b = P[i + 1];
   return [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t];
 };
+const IM_WEG = new Set(['jetty', 'path', 'kai', 'anleger', 'mole', 'werft', 'leuchtturm']);
 export class Flotte {
   constructor(W) {
     this.W = W;
@@ -318,7 +319,6 @@ export class Flotte {
     m.position.set(st.x, y, st.z);
     m.rotation.set(nick, st.a, roll);
     m.scale.setScalar(st.L / st.Lq);
-    void it;
   }
   eis(st) {
     return U.uSnow.value > 0.8 && seaAt(st.x, st.z) < 4;
@@ -392,7 +392,7 @@ export class Flotte {
   // ---------- Bewegung je Bild ----------
   build() {
     // Gelände oder Nachbarn haben sich geändert: passt noch alles?
-    const v = [this.W.tv, this.W.lv, sea.nr].join() + JSON.stringify(this.W.items.filter((i) => i.t === 'jetty' || i.t === 'path' || i.t === 'kai').map((i) => i.pts || i.id));
+    const v = [this.W.tv, this.W.lv, sea.nr].join() + JSON.stringify(this.W.items.filter((i) => IM_WEG.has(i.t)).map((i) => [i.pts || [i.x, i.z, i.rot], i.w]));
     if (v === this.bv) return;
     const erst = this.bv === undefined;
     this.bv = v;
@@ -551,7 +551,7 @@ export class Flotte {
           c = Math.cos(o.a),
           u = dx * s + dz * c,
           v = dx * c - dz * s,
-          g = o.B / 2 + 1.5 - Math.abs(v);
+          g = o.B / 2 + (o.fertig === false ? 3.6 : 1.5) - Math.abs(v); // am Bau liegen Flöße daneben
         if (!o.da || Math.abs(u) > o.L / 2 + 2.2 || g < 0) continue;
         const e = (v < 0 ? -1 : 1) * Math.min(g, dt * 1.6),
           x = b.x + c * e,
@@ -862,7 +862,7 @@ export class Flotte {
       if (st.b && (st.st === 'liegt' || st.st === 'warte')) {
         const b = st.b,
           H = st.H,
-          e = Math.sin(st.a) * b.nx * 0 + (b.nx * Math.cos(st.a) - b.nz * Math.sin(st.a)) > 0 ? -1 : 1, // Seite zum Kai
+          e = b.nx * Math.cos(st.a) - b.nz * Math.sin(st.a) > 0 ? -1 : 1, // Seite zum Kai
           kante = (z, y, o) => {
             // Punkt auf der Kante neben Schiffslänge z
             const p = this.pt(st, [0, 0, z], U_),
@@ -893,7 +893,6 @@ export class Flotte {
     for (; r < this.riem.length; r++) C.hide(this.riem[r]);
     for (; l < this.lein.length; l++) C.hide(this.lein[l]);
     for (; g < this.steg.length; g++) C.hide(this.steg[g]);
-    void env;
   }
   // ---------- Schaum am Rumpf und Kielwasser ----------
   schaum(t, dt) {
@@ -1019,4 +1018,3 @@ export class Flotte {
     this.life.parts.push(this.kiel);
   }
 }
-export { schiff, stil, plaetze, sanft };
