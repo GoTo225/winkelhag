@@ -215,7 +215,7 @@ vec3 schup(vec2 q,vec2 s,float ru,vec3 c,float px){vec2 g=q/s;float r=floor(g.y)
  float id=h21(vec2(floor(g.x+mod(r,2.)*.5),r)+17.),av=smoothstep(.02,.07,px),o2=ru*(1.-sqrt(max(0.,1.-4.*x*x)))*.55;
  float sh=mix(smoothstep(0.,.30,y-o2)*.3+.7,.9,av)*mix(1.-.35*smoothstep(.72,1.,y),.92,av),ga=mix(smoothstep(.5,.5-.05-px/s.x,abs(x))*.3+.7,.93,av);
  return c*(.84+.36*id)*sh*ga;}
-vec3 gefach(float m,vec3 c,vec2 q,vec2 p,vec2 h,float hs,float px){
+vec3 gefach(float m,vec3 c,vec3 z,vec2 q,vec2 p,vec2 h,float hs,float px){
  float ph=h21(floor(vCen.xz*7.)+floor(vCen.y*5.)),b=min(h.x-abs(p.x),h.y-abs(p.y)),k=0.,k2=0.,fd=1.-.75*smoothstep(.015,.06,px);
  vec3 a1=akz(hs*3.7),a2=akz(hs*3.7+.4);
 
@@ -223,7 +223,7 @@ vec3 gefach(float m,vec3 c,vec2 q,vec2 p,vec2 h,float hs,float px){
   float an=ph*3.;vec2 bq=mat2(cos(an),sin(an),-sin(an),cos(an))*q;
   c*=mix(vec3(1.04,1.,.93),vec3(.95,.985,1.03),fract(ph*5.))*(.955+.09*ph)*(.93+.14*vn(bq*vec2(2.2,8.)));
   c*=mix(vec3(.90,.87,.80),vec3(1.),smoothstep(-.02,.16,b));
-  if(m>32.5&&m<33.5){float t=vn(q*1.9+3.)*.62+vn(q*6.3)*.28+vn(q*17.)*.1,g=.36+.12*ph;if(t<g+.05){vec3 z=mauer(q,0.,mix(vec3(.36,.17,.11),vec3(.42,.30,.18),step(.5,hs)),hs,px);c=mix(z*.95,c*mix(.72,1.,smoothstep(g,g+.05,t)),smoothstep(g-.006-px,g+.006,t));}}
+  if(m>32.5&&m<33.5){float t=vn(q*1.9+3.)*.62+vn(q*6.3)*.28+vn(q*17.)*.1,g=.36+.12*ph;c=mix(z*.95,c*mix(.72,1.,smoothstep(g,g+.05,t)),smoothstep(g-.006-px,g+.006,t));}
   float ls=fract(hs*7.3);
   if(ls<.62&&m<33.5&&min(h.x,h.y)>.16){k=ed(abs(b-.075)-.009,px*.7)*step(.02,b);if(ls<.2)k=max(k,ed(abs(b-.115)-.005,px*.7));c=mix(c,a1,k*.62*fd);}
   else if(m>39.5){
@@ -234,9 +234,7 @@ vec3 gefach(float m,vec3 c,vec2 q,vec2 p,vec2 h,float hs,float px){
   else if(m<42.5){k=ed(r-.62-.30*pow(abs(cos(a*6.)),1.6),w)*step(.44,r)+ed(r-.36,w);k2=ed(abs(r-.40)-.02,w);}
   else if(m<43.5){float x=p.x/.34,y=p.y-.07*sin(x*3.1416),s=abs(fract(x)-.5),sg=mod(floor(x),2.)*2.-1.;vec2 l=vec2((fract(x)-.5)*.34,p.y+sg*.10);k=ed(abs(y)-.010,px*.7);k=max(k,ed(length(l*vec2(1.,1.9-sg*l.x*6.))-.062,px*.7));k*=step(.05,b);k2=ed(length(vec2(s*.34-.17,p.y-sg*.02))-.022,px*.7)*step(.05,b);}
   else if(m<44.5){float d=abs(p.x)/h.x+abs(p.y)/h.y,e=px/min(h.x,h.y);k=ed(abs(d-.80)-.045,e)+ed(d-.22,e);k2=ed(abs(d-.55)-.025,e);}
-  else if(m<45.5){vec2 t=u*1.05-vec2(0.,.12);t.y-=.55*sqrt(abs(t.x)+.02)-.1;k=ed(length(t)-.52,w);k2=ed(max(abs(u.x)-.035,abs(u.y+.62)-.3),w)+ed(length(vec2(abs(u.x)-.2,(u.y+.66-abs(u.x)*.8)*2.4))-.17,w);}
-  else if(m<46.5){float z=abs(fract(p.x/.24)-.5)*.24,y=p.y+h.y*.45;k=ed(abs(y-z)-.018,px*.7)+ed(abs(p.y-h.y*.45+z)-.018,px*.7);k*=step(.05,b);k2=ed(abs(p.y)-.008,px*.7)*step(.05,b);}
-  else{vec2 g=p/.17;float rr=floor(g.y);g.x+=mod(rr,2.)*.5;vec2 f=fract(g)-vec2(.5,0.);k=ed(abs(length(f)-.46)-.05,px/.17)*.5*step(.05,b);}
+  else{vec2 t=u*1.05-vec2(0.,.12);t.y-=.55*sqrt(abs(t.x)+.02)-.1;k=ed(length(t)-.52,w);k2=ed(max(abs(u.x)-.035,abs(u.y+.62)-.3),w)+ed(length(vec2(abs(u.x)-.2,(u.y+.66-abs(u.x)*.8)*2.4))-.17,w);}
   c=mix(mix(c,a1,min(k,1.)*.62*fd),a2,min(k2,1.)*.62*fd);}
   return c;}
 vec3 fries(float m,vec3 c,vec2 q,vec2 p,vec2 h,float hs,float px){
@@ -268,8 +266,10 @@ vec3 laden(float m,vec3 c,vec2 q,vec2 p,vec2 h,float hs,float px){
 vec3 muster(float m,vec3 c,float hs,float lu,float lv,float px){
  vec3 tq=normalize(vec3(vWN.z,0.,-vWN.x)+1e-5);
  vec2 q=vec2(dot(vW,tq)+hs*13.,vW.y+hs*5.),p=vec2(dot(vW-vCen,tq),vW.y-vCen.y),h=.5*vec2(lu,lv);
- if(m<47.5)c=gefach(m,c,q,p,h,hs,px);
- else if(m<52.5)c=mauer(q,m-48.,c,hs,px);
+ bool w=m>32.5&&m<33.5;vec3 z=c;
+ if(w||m>47.5&&m<52.5)z=mauer(q,w?0.:m-48.,w?mix(vec3(.36,.17,.11),vec3(.42,.30,.18),step(.5,hs)):c,hs,px);
+ if(m<47.5)c=gefach(m,c,z,q,p,h,hs,px);
+ else if(m<52.5)c=z;
  else if(m<53.5)c=bruch(q,c,px);
  else if(m<63.5)c=fries(m,c,q,p,h,hs,px);
  else if(m<65.5){float k,fd=1.-.75*smoothstep(.015,.06,px);
@@ -376,8 +376,8 @@ export function pieceMat({ grow: gu = null, decid = 1, leaf = 0, bloom = 0, side
               '\n#endif\n'
           : '',
       ) + 'vT=ir;',
-    fdecl: `varying vec3 vW,vWN,vCen;varying float vK,vR,vT,vM;varying vec2 vQ;\n#define DECID ${decid.toFixed(1)}\n` + must,
-    frag: colr,
+    fdecl: `varying vec3 vW,vWN,vCen;varying float vK,vR,vT,vM;varying vec2 vQ;\n#define DECID ${decid.toFixed(1)}\n` + (leaf ? '' : must),
+    frag: leaf ? colr.replace(/else if\(vM>31\.5[^\n]*/, '') : colr, // Bäume brauchen keine Hausmuster
     emis: em,
     // Rückseiten: Stoff und feste Teile von hinten nicht wie von vorn beleuchten
     nrm: 'normal=normalize(normal+mat3(viewMatrix)*bvN);if(vK>1.5&&vK<2.5&&dot(normal,vViewPosition)<0.||vK<.5&&!gl_FrontFacing)normal=-normal;',

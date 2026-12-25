@@ -7,7 +7,7 @@ export const K = { solid: 0, glow: 1, cloth: 2, leaf: 3, fire: 4 };
 // Art 5 = Stoff mit eigenem Gewicht je Ecke (Zufallsteil 0 fest bis .97 frei), 6 = schwingt am Angelpunkt.
 export const SOFT = 7;
 // Werkstoff je Viereck (Farbe.a, siehe shade.js): 0 glatt, sonst weiche Kanten und eigene Malerei
-// Ab 32 malt der Shader Muster: feld Gefach mit Begleitstrich (feld + 1 abgeplatzt), zier + 0..7 Ornamente, verband + 0..4 Ziegel
+// Ab 32 malt der Shader Muster: feld Gefach mit Begleitstrich (feld + 1 abgeplatzt), zier + 0..5 Ornamente, verband + 0..4 Ziegel
 // (Läufer, Fischgrat, Flecht, schräg, Zickzack), bruch Steine, fries + 0..6 Zierbänder, quader gemalte Ecksteine links und rechts,
 // laden + 0..6 Fensterläden, ziffer + 0..9, schuppe Wandschindeln, schiefer, stuelp waagerechte Bretter
 export const M = { box: 1, stone: 2, wood: 3, putz: 4, tile: 5, biber: 6, spitz: 7, pfanne: 8, raute: 20, blei: 21, klar: 22, feld: 32, zier: 40, verband: 48, bruch: 53, fries: 56, quader: 64, laden: 68, ziffer: 76, schuppe: 88, schiefer: 89, stuelp: 90, tuch: 1024 };
