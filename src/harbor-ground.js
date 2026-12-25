@@ -189,14 +189,26 @@ function deck(it, Y, Z, each) {
     y = kaiY(it),
     w = flach(it),
     R = w + REACH,
-    B = new Map();
-  for (const p of F.pts)
-    each([p.x - R, p.z - R, p.x + R, p.z + R], (a, x, z) => {
-      const e = (x - p.x) ** 2 + (z - p.z) ** 2,
-        o = B.get(a);
-      if (e < R * R && (!o || e < o[0])) B.set(a, [e, p, x, z]);
-    });
-  for (const [a, [, p, x, z]] of B) {
+    P = F.pts,
+    n4 = P.length - 1,
+    X = P.map((p) => p.x),
+    V = P.map((p) => p.z),
+    A = (l, f) => l.reduce((a, v) => f(a, v));
+  each([A(X, Math.min) - R, A(V, Math.min) - R, A(X, Math.max) + R, A(V, Math.max) + R], (a, x, z) => {
+    // nächster Punkt der Kante, erst grob, dann genau
+    let m = 1e9,
+      i = 0;
+    for (let k = 0; k <= n4; k += 4) {
+      const e = (x - X[k]) ** 2 + (z - V[k]) ** 2;
+      if (e < m) [m, i] = [e, k];
+    }
+    if (m > (R + 1) ** 2) return;
+    for (let k = Math.max(0, i - 3), e = Math.min(n4, i + 3); k <= e; k++) {
+      const q = (x - X[k]) ** 2 + (z - V[k]) ** 2;
+      if (q < m) [m, i] = [q, k];
+    }
+    if (m > R * R) return;
+    const p = P[i];
     const dx = x - p.x,
       dz = z - p.z,
       u = p.s + dx * p.tx + dz * p.tz,
@@ -214,7 +226,7 @@ function deck(it, Y, Z, each) {
       // das andere Ufer bleibt stehen
       if (n < WL - 0.12 || o > -1.6) Z[a] = Math.min(n, lerp(WL - DEEP, n, t));
     }
-  }
+  });
 }
 // Steinschüttung quer durchs Wasser
 function wall(it, Z, each) {
