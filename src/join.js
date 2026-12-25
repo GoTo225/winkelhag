@@ -28,7 +28,7 @@ export function look(it) {
     it.roof ||
     (barn
       ? r.p(['stroh', 'ziegel', 'schindel'])
-      : r.p(n > 2 ? ['ziegel', 'ziegel', 'schiefer', 'schindel', 'schindel'] : ['ziegel', 'ziegel', 'schiefer', 'schiefer', 'stroh', 'stroh', 'schindel']));
+      : r.p(n > 2 ? ['ziegel', 'ziegel', 'schiefer', 'schindel', 'schindel'] : ['ziegel', 'ziegel', 'schiefer', 'schiefer', 'stroh', 'schindel', 'schiefer']));
   const q = R(40),
     s = {
       mat,
@@ -74,7 +74,7 @@ function inherit(it, s, o, po, part) {
   s.tc = o.tc;
   s.sc = o.sc;
   const r = rng(it.seed, 60);
-  if (!it.roof && it.t === po.t && !(o.rk === 'stroh' && it.h > 2) && r.is(0.4)) {
+  if (!it.roof && it.t === po.t && !(o.rk === 'stroh' && it.h > 2) && r.is(0.22)) {
     if (s.rk === 'stroh' || o.rk === 'stroh') s.p = o.p;
     s.rk = o.rk;
     // gleiche Deckung, aber deutlich anderer Ton als nebenan
