@@ -12,7 +12,7 @@ export function ruhig(R) {
   const N = R._nodes,
     B = R.backend,
     alt = N?.needsRefresh;
-  if (!B?.isWebGPUBackend || typeof alt !== 'function' || alt.length !== 1 || typeof N.getNodeFrameForRender !== 'function' || ART?.FULL === undefined || ART.NONE === undefined) return;
+  if (!B?.isWebGPUBackend || typeof alt !== 'function' || alt.length !== 1 || typeof N.getNodeFrameForRender !== 'function' || typeof R._attributes?.disposeVersion !== 'number' || ART?.FULL === undefined || ART.NONE === undefined) return;
   const O = new WeakMap(), // je Renderobjekt der letzte Stand
     S = new WeakMap(), // je Shader: Durchgang und Texturen
     F = new WeakMap(); // Werkstoff ist ruhig
@@ -40,7 +40,7 @@ export function ruhig(R) {
       e = o.matrixWorld.elements;
     let z = O.get(ro),
       neu = !z;
-    if (neu) O.set(ro, (z = { a: [], v: [], e: new Float64Array(16), m: -1, n: -1 }));
+    if (neu) O.set(ro, (z = { a: [], v: [], e: new Float64Array(16), m: -1, n: -1, d: -1 }));
     let i = 0;
     const pruef = (a) => {
       const v = a ? (a.isInterleavedBufferAttribute ? a.data.version : a.version) : 0;
@@ -60,6 +60,11 @@ export function ruhig(R) {
         z.e[k] = e[k];
         neu = true;
       }
+    // Freigegebene Puffer können geteilt sein, dann müssen sie neu entstehen
+    if (z.d !== R._attributes.disposeVersion) {
+      z.d = R._attributes.disposeVersion;
+      neu = true;
+    }
     if (z.m !== m.version) {
       z.m = m.version;
       neu = true;

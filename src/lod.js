@@ -59,15 +59,17 @@ export class Lod {
     this.sc.matrixWorldAutoUpdate = false;
     const me = this;
     this.before = function (r, s, c, g) {
-      g.setDrawRange(0, me.count(g, this, c));
+      if (!me.imSchatten) g.setDrawRange(0, me.count(g, this, c));
     };
     // Der Schattendurchlauf läuft mitten im ersten Zeichenaufruf des Bildes, darum danach zurückstellen
     this.beforeShadow = function (r, o, c, sc, g) {
       me.kept = g.drawRange.count;
       g.setDrawRange(0, me.enough(g, me.shadow));
+      me.imSchatten = true; // three ruft gleich noch onBeforeRender mit der Sonnenkamera, die stünde viel zu weit weg
     };
     this.afterShadow = function (r, o, c, sc, g) {
       g.setDrawRange(0, me.kept);
+      me.imSchatten = false;
     };
   }
   // Bild, Zähler und Rechenschritte entstehen erst beim ersten Bauwerk
