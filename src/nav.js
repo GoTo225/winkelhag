@@ -1,6 +1,7 @@
 // Wegenetz als Raster: wo kann man gehen, fahren, rudern? Dazu eine Wegsuche, die sich über mehrere Bilder verteilt.
 import { rectSides, Frame } from './geo.js';
 import { WL } from './shade.js';
+import { gestaut } from './land.js';
 import { hyp, clamp, half, FOOT, inside, sample } from './util.js';
 export const CS = 0.5,
   NN = 268,
@@ -92,7 +93,7 @@ export class Nav {
           const k = j * NN + i,
             r = cc(i) ** 2 + cc(j) ** 2;
           g[k] = r > 65 * 65 || e[k] < WL + 0.1 || Math.abs(e[k + 1] - e[k - 1]) + Math.abs(e[k + NN] - e[k - NN]) > 1.7 ? 0 : 26;
-          w[k] = e[k] < WL - 0.42 && r < 63 * 63 ? 200 : 0;
+          w[k] = e[k] < WL - 0.42 && r < 63 * 63 && !gestaut(cc(i), cc(j)) ? 200 : 0;
         }
     }
     c.set(this.g0);
@@ -128,7 +129,7 @@ export class Nav {
     const core = (k, m) => pi[k] >= 0 && pd[k] < ways[pi[k]].w / 2 - m;
     // Gebäude, Mauern, Felder, Einzelstücke, Bäume
     this.fields = [];
-    for (const it of W.items) {
+    for (const it of W.all) {
       const m = W.M.get(it.id);
       if (FOOT[it.t]) {
         const r = it.r || hyp(it.w, it.d) / 2,
@@ -202,6 +203,11 @@ export class Nav {
             if (m.out.dam) this.wd[k] = 0;
           }
         });
+    // hochgezogene Zugbrücken
+    for (const [x, z, r] of W.sperre || [])
+      box(x - r, z - r, x + r, z + r, (k, a, b) => {
+        if (hyp(a - x, b - z) < r) solid[k] = 1;
+      });
     for (const p of W.paths) {
       const m = W.M.get(p.id);
       for (const [x, z] of m?.out?.lamps || []) {

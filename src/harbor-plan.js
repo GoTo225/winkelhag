@@ -87,6 +87,7 @@ export function tend(W) {
       } else da.set(o.an.i, o);
     }
     alle.delete(it.id);
+    if (W.still) continue;
     if (!it.sp && !it.an && !da.size) continue;
     for (const k of it.kids || []) if (!da.has(k) && !it.weg?.includes(k)) (it.weg ??= []).push(k);
     const will = wunsch(W, it, da);

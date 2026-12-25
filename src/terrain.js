@@ -282,14 +282,17 @@ export class Terrain {
     this.moved = [a, b, c, e];
     return this.mv ? 1 : 2;
   }
-  h(x, z) {
+  // Höhe, zu der das Gelände gerade erst hingleitet
+  hz(x, z) {
+    return this.h(x, z, this.Z);
+  }
+  h(x, z, H = this.H) {
     const u = clamp((x + SIZE / 2) / S, 0, N - 1.001),
       v = clamp((z + SIZE / 2) / S, 0, N - 1.001),
       i = u | 0,
       j = v | 0,
       f = u - i,
       g = v - j,
-      H = this.H,
       a = j * N + i;
     return lerp(lerp(H[a], H[a + 1], f), lerp(H[a + N], H[a + N + 1], f), g);
   }
