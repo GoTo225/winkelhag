@@ -1,6 +1,6 @@
 // Linien: Wege (mit Brücken, Stufen, Laternen) und Mauern, Palisaden, Zäune, Hecken (mit Toren, wo Wege kreuzen)
 import { G, Frame, K, roundMap, boxMap, wallMap } from './geo.js';
-import { hex, vary, rng, lerp, clamp, TAU, mixc, hyp, sample, smooth } from './util.js';
+import { hex, vary, rng, lerp, clamp, TAU, mixc, hyp, sample, smooth, inside } from './util.js';
 import * as P from './parts.js';
 import { mini, DECO } from './props.js';
 import { WL } from './shade.js';
@@ -190,8 +190,38 @@ export function path(it, ctx) {
     }
   return g;
 }
-export function wall(it, ctx) {
-  const g = new G(it.seed),
+// Offene Mauerenden wachsen bis zum nächsten Gebäude oder zur nächsten Mauer (höchstens 1,7 m)
+function dock(it, ctx) {
+  const pts = it.pts.map((p) => [...p]),
+    done = [false, false],
+    near = ctx.ws || [];
+  for (const e of [0, 1]) {
+    const a = e ? pts.at(-1) : pts[0],
+      b = e ? pts.at(-2) : pts[1],
+      dir = Math.atan2(a[0] - b[0], a[1] - b[1]);
+    let best = null;
+    for (const da of [0, 0.35, -0.35, 0.8, -0.8, 1.3, -1.3])
+      for (let t = 0; t <= 1.7 && (!best || t + Math.abs(da) * 0.4 < best.c); t += 0.12) {
+        const x = a[0] + Math.sin(dir + da) * t,
+          z = a[1] + Math.cos(dir + da) * t,
+          bd = (ctx.bs || []).some((o) => inside(o, x, z, 0)),
+          wl = !bd && near.some((w) => (w.it.kind || 'mauer') !== 'hecke' && w.pts.some((q) => hyp(q.x - x, q.z - z) < 0.42));
+        if (bd || wl) {
+          const u = t + (bd ? 0.3 : 0.2);
+          best = { c: t + Math.abs(da) * 0.4, p: [a[0] + Math.sin(dir + da) * u, a[1] + Math.cos(dir + da) * u], t, bd };
+        }
+      }
+    if (!best) continue;
+    done[e] = true;
+    if (best.t > 0.05) e ? pts.push(best.p) : pts.unshift(best.p);
+  }
+  return [pts, done];
+}
+export function wall(it0, ctx) {
+  const shut = hyp(it0.pts[0][0] - it0.pts.at(-1)[0], it0.pts[0][1] - it0.pts.at(-1)[1]) < 0.1,
+    [dp, docked] = shut ? [it0.pts, [false, false]] : dock(it0, ctx),
+    it = { ...it0, pts: dp },
+    g = new G(it.seed),
     r = rng(it.seed, 1),
     k = it.kind || 'mauer',
     closed = hyp(it.pts[0][0] - it.pts.at(-1)[0], it.pts[0][1] - it.pts.at(-1)[1]) < 0.1,
@@ -302,30 +332,40 @@ export function wall(it, ctx) {
           g.sphere([q[0], q[1] + 0.06, q[2]], 0.24, 0.24, 0.24, vary(r, lt, 0.1), 0, 8, 6);
         }
     }
+    let ivyBad = () => false;
     const solid = (a, b) => !cut((a + b) / 2, H >= 2.7 ? -99 : 0.05);
     if (big) {
+      const form = rng(it.seed, 40).i(4),
+        st = stairs(g, m, it, ctx, { H, T, sc, lt, cut, blocked, closed }),
+        hole = (u, e) => st.some((s) => s.e === e && u > s.a && u < s.b);
+      ivyBad = (e, a, b) => st.some((s) => s.e === e && b > s.lo && a < s.hi);
       for (let u = 0; u < m.L; u += 0.6) {
         const b = Math.min(m.L, u + 0.6);
         g.hx(m, u, b, H, H + 0.12, -T - 0.2, T + 0.2, vary(r, lt, 0.12));
         for (const e of [-1, 1]) {
+          if (hole((u + b) / 2, e)) continue;
           g.hx(m, u + 0.02, b - 0.02, H + 0.12, H + 0.42, e * (T + 0.02), e * (T + 0.2), vary(r, sc, 0.15));
         }
       }
       for (let u = 0.25; u < m.L - 0.5; u += 1.1)
         for (const e of [-1, 1]) {
+          if (hole(u + 0.3, e)) continue;
           g.hx(m, u, u + 0.6, H + 0.42, H + 1.02, e * (T - 0.02), e * (T + 0.2), vary(r, sc, 0.16));
-          g.hx(m, u - 0.04, u + 0.64, H + 1.02, H + 1.13, e * (T - 0.06), e * (T + 0.25), vary(r, lt, 0.12));
+          P.merlon(g, m, u, 0.6, H + 1.02, Math.min(e * T, e * (T + 0.19)), Math.max(e * T, e * (T + 0.19)), vary(r, lt, 0.12), form);
         }
       for (let u = 1; u < m.L - 1; u += 3.3)
         if (!cut(u, 1))
           for (const e of [-1, 1]) {
             const q = m.at(u, 1.5, e * (T + 0.6));
-            if (!ctx.hit(...q))
+            if (!ctx.hit(...q) && !st.some((s) => s.e === e && u > s.lo - 0.4 && u < s.hi + 0.4))
               P.win(g, { at: (a, v, o) => m.at(a, v, e * (T + o)) }, u, H * 0.52, 0.4, 0.75, r, { kind: 'slit', frame: lt, lit: 0.97 });
           }
       // Türmchen an Enden und scharfen Ecken
       const pts = [];
-      if (!closed) pts.push(0, m.L);
+      if (!closed) {
+        if (!docked[0]) pts.push(0);
+        if (!docked[1]) pts.push(m.L);
+      }
       for (let i = 3; i < p.length - 3; i++) {
         const a = p[i - 3],
           b = p[i + 3],
@@ -334,20 +374,25 @@ export function wall(it, ctx) {
       }
       if (closed && !cut(0, 3)) pts.push(0);
       for (const u of pts) {
-        if (cut(u, 2) || blocked(u)) continue;
+        if (cut(u, 2) || blocked(u) || st.some((s) => u > s.lo - 1.4 && u < s.hi + 1.4)) continue;
+        const kd = (rng(it.seed, 41).i(4) + (rng(it.seed, u | 0, 42).is(0.3) ? 1 : 0)) % 4;
+        if (kd === 3) {
+          wallTower(g, m, u, H, it, ctx, sc, lt);
+          continue;
+        }
         const q = m.at(u, 0, 0),
           f = new Frame(q[0], q[1], q[2]),
           R = 1.25,
           h = H + 1.5 + ((u * 7) % 3) * 0.5,
-          rm = roundMap(f, R * 1.08, R, h),
+          rm = P.polyMap(f, R * 1.08, R, h, 0, kd === 2 ? 8 : 0),
           t = rng(it.seed, u | 0);
         P.stone(g, rm, rm.L, -1.4, h, [], sc, t, { seg: 0.8, row: 0.3 });
         for (let i = 0; i < 4; i++) P.win(g, rm, ((i + 0.5) * rm.L) / 4, h - 1.6, 0.4, 0.85, t, { kind: 'slit', frame: lt });
         if (it.seed % 2) {
           const b = roundMap(f, R + 0.1, R + 0.1, 1, h);
-          P.battle(g, b, b.L, 0.3, t, sc, { w: 0.45, gap: 0.35, h: 0.5, t: 0.3 });
+          P.battle(g, b, b.L, 0.3, t, sc, { w: 0.45, gap: 0.35, h: 0.5, t: 0.3, form });
           P.banner(g, f, 0, h, 0, PAL.paint[it.seed % 7], 2.4, 1);
-        } else P.coneRoof(g, f, h - 0.05, R + 0.45, 2.5, 'ziegel', PAL.ziegel[it.seed % 5], t);
+        } else P.coneRoof(g, f, h - 0.05, R + 0.45, t.r(2, 3.2), 'ziegel', PAL.ziegel[it.seed % 5], t, { poly: kd === 2 ? 8 : 0, fl: t.p([0.1, 0.28]), flag: t.is(0.3) ? PAL.paint[it.seed % 7] : null });
       }
     } else
       for (let u = 0; u < m.L - 0.05;) {
@@ -362,6 +407,7 @@ export function wall(it, ctx) {
       const a = u - 1,
         L = Math.min(2.6, m.L - a),
         e = q.is(0.5) ? 1 : -1;
+      if (big && ivyBad(e, a, a + L)) continue;
       P.ivy(g, { at: (x, v, o) => m.at(a + (e > 0 ? x : L - x), v, e * (T + o)) }, L, H * 0.95, q, q.is(0.3));
     }
   } else if (k === 'palisade') {
@@ -439,7 +485,141 @@ export function wall(it, ctx) {
   }
   return g;
 }
+// Treppe an der Innenseite hinauf zum Wehrgang
+function stairs(g, m, it, ctx, { H, T, sc, lt, cut, blocked, closed }) {
+  const out = [],
+    q = rng(it.seed, 43),
+    n = m.L > 34 ? 2 : m.L > 11 ? 1 : 0,
+    step = 0.27,
+    rise = 0.235,
+    N = Math.ceil((H + 0.12) / rise),
+    len = N * step;
+  // innen: bei Ringen die Seite des Mittelpunkts, sonst dort, wo Häuser stehen
+  let cx = 0,
+    cz = 0;
+  const l = closed ? it.pts.map((p) => ({ x: p[0], z: p[1] })) : (ctx.bs || []).length ? ctx.bs : [{ x: 0, z: 0 }];
+  for (const b of l) {
+    cx += b.x / l.length;
+    cz += b.z / l.length;
+  }
+  const W0 = T + 0.2,
+    W1 = T + 1.25;
+  for (let k = 0; k < n; k++)
+    for (let i = 0; i < 14; i++) {
+      const u = lerp(2.6, m.L - 2.6 - len, clamp((k + 0.5) / n + (q() - 0.5) * (i / 14) * 1.2)),
+        d = q.is(0.5) ? 1 : -1,
+        c = m.at(u + len / 2, 0, 0),
+        c1 = m.at(u + len / 2, 0, 1),
+        e = (cx - c[0]) * (c1[0] - c[0]) + (cz - c[2]) * (c1[2] - c[2]) > 0 ? 1 : -1;
+      if (u < 2.4 || u + len > m.L - 2.4 || out.some((s) => Math.abs(s.lo - u) < 12)) continue;
+      const a = m.at(u, 0, 0),
+        b = m.at(u + len, 0, 0),
+        L = hyp(b[0] - a[0], b[2] - a[2]);
+      if (L < len * 0.985) continue;
+      let ok = true;
+      for (let j = -2; j <= 9 && ok; j++) {
+        const v = u + (len * j) / 7;
+        if (cut(v, 0.9) || blocked(v)) ok = false;
+        for (const w of [W0 + 0.3, W1 + 0.3]) {
+          const p = m.at(v, 0, e * w);
+          if (ctx.h(p[0], p[2]) < WL + 0.1 || !(ctx.free0 || ctx.free)(p[0], p[2], 0.05, it.id) || Math.abs(ctx.h(p[0], p[2]) - p[1]) > 1.2) ok = false;
+        }
+      }
+      if (!ok) continue;
+      const at = (j) => (d > 0 ? u + j * step : u + len - j * step);
+      for (let j = 0; j < N; j++) {
+        const x0 = Math.min(at(j), at(j + 1)),
+          v = (j + 1) * rise;
+        g.brick(m, x0 + 0.005, x0 + step - 0.005, v - rise * 1.02, v, ...(e > 0 ? [W0 - 0.1, W1 + 0.04] : [-W1 - 0.04, -W0 + 0.1]), vary(q, lt, 0.14));
+        for (let w = -1.2; w < v - rise; w += 0.36) g.brick(m, x0 + 0.004, x0 + step - 0.004, w, Math.min(v - rise, w + 0.35), e * (W0 - 0.1), e * (W1 - 0.02 + q() * 0.04), vary(q, sc, 0.18));
+      }
+      // Handlauf
+      for (let j = 1; j < N; j += 4) g.hx(m, at(j + 0.5) - 0.05, at(j + 0.5) + 0.05, (j + 1) * rise - 0.05, (j + 1) * rise + 0.85, e * W1 - 0.1, e * W1, PAL.timber[1]);
+      g.beam(m, at(0.8), 2 * rise + 0.62, at(N - 0.2), N * rise + 0.85, 0.09, e * W1 - 0.1, e * W1, PAL.timber[1]);
+      // Absatz oben
+      const t0 = Math.min(at(N), at(N) + d * 1.1),
+        t1 = t0 + 1.1;
+      g.hx(m, t0, t1, H - 0.02, H + 0.12, e * (W0 - 0.2), e * W1, vary(q, PAL.wood[0], 0.1));
+      for (const x of [t0 + 0.1, t1 - 0.1]) {
+        g.tube(m.at(x, H - 1.1, e * W0), m.at(x, H - 0.02, e * (W1 - 0.15)), 0.06, PAL.timber[1], 4);
+        g.hx(m, x - 0.05, x + 0.05, H + 0.1, H + 1, e * W1 - 0.1, e * W1, PAL.timber[1]);
+      }
+      g.hx(m, t0, t1, H + 0.9, H + 0.99, e * W1 - 0.1, e * W1, PAL.timber[1]);
+      out.push({ e, lo: Math.min(u, t0), hi: Math.max(u + len, t1), a: t0 - 0.35, b: t1 + 0.35 });
+      break;
+    }
+  return out;
+}
+// Viereckiger Mauerturm mit Fachwerkstube oder Walmdach
+function wallTower(g, m, u, H, it, ctx, sc, lt) {
+  const t = rng(it.seed, u | 0, 44),
+    a = m.at(clamp(u - 0.3, 0, m.L), 0, 0),
+    b = m.at(clamp(u + 0.3, 0, m.L), 0, 0),
+    f = new Frame((a[0] + b[0]) / 2, (a[1] + b[1]) / 2, (a[2] + b[2]) / 2, -Math.atan2(b[2] - a[2], b[0] - a[0])),
+    w = 1.3,
+    h = H + t.p([0.9, 1.4, 2]),
+    tc = PAL.timber[t.i(5)],
+    pc = PAL.plaster[t.i(8)],
+    S = (w, y) => [wallMap(f, -w, w, w, w, y), wallMap(f, w, w, w, -w, y), wallMap(f, w, -w, -w, -w, y), wallMap(f, -w, -w, -w, w, y)];
+  for (const s of S(w, 0)) {
+    P.stone(g, s, s.L, -1.4, h, [], sc, t, { row: 0.32 });
+    for (const x of [0, s.L]) for (let v = -0.4, i = 0; v < h - 0.2; v += 0.42, i++) g.brick(s, x ? x - (i % 2 ? 0.45 : 0.28) : -0.1, x ? x + 0.1 : i % 2 ? 0.28 : 0.45, v, v + 0.41, -0.05, 0.12, vary(t, lt, 0.1));
+    P.win(g, s, s.L / 2, h - 1.5, 0.4, 0.8, t, { kind: 'slit', frame: lt });
+  }
+  const w2 = w + 0.28;
+  for (const s of S(w2, h)) {
+    for (let x = 0.2; x < s.L; x += 0.55) g.hx(s, x - 0.07, x + 0.07, -0.25, 0, -0.5, 0.03, tc);
+    P.plaster(g, s, s.L, 0, 1.75, [], pc, t);
+    P.timber(g, s, s.L, 1.75, [0, 1].map((i) => ({ w: s.L / 2, blank: i === 1, sill: 0.62 })), tc, t, it.seed % 8);
+    P.win(g, s, s.L * 0.25, 0.68, 0.6, 0.72, t, { frame: tc });
+  }
+  const rk = t.p(['ziegel', 'ziegel', 'schindel', 'schiefer']);
+  P.gableRoof(g, f, { L: 2 * w2, D: w2, y: h + 1.75, p: t.r(1.1, 1.6), ov: 0.4, ox: 0.35, kind: rk, col: PAL[rk][it.seed % 5], mat: 'fach', pc, tc, seed: it.seed, hip: t.p([1, 1, 0.5, 0]), winr: 0 });
+}
+// Torbau aus zwei Rundtürmen mit Wehrgang dazwischen
+function twinGate(g, m, o, H, T, it, sc, lt, q) {
+  const pt = PAL.paint[q.i(7)],
+    rk = q.p(['ziegel', 'schiefer']),
+    rc = PAL[rk][q.i(5)],
+    form = q.i(4),
+    poly = q.p([0, 0, 8]),
+    cone = q.is(0.65),
+    R = 1.35;
+  for (const s of [-1, 1]) {
+    const p = m.at(o.u + s * (o.w / 2 + R + 0.12), 0, 0),
+      f = new Frame(p[0], p[1], p[2]),
+      h = H + 2.1 + (s > 0 ? q.p([0, 0.6]) : 0),
+      rm = P.polyMap(f, R * 1.06, R, h, 0, poly);
+    P.stone(g, rm, rm.L, -1.4, h, [], sc, q, { seg: 0.8, row: 0.3 });
+    for (let i = 0; i < 6; i++) P.win(g, rm, ((i + 0.5) * rm.L) / 6, i % 2 ? h - 1.6 : H * 0.45, 0.4, 0.85, q, { kind: 'slit', frame: lt });
+    if (cone) P.coneRoof(g, f, h - 0.05, R + 0.45, R * 2.3, rk, rc, q, { poly, flag: pt });
+    else {
+      const b = P.polyMap(f, R + 0.1, R + 0.1, 1, h, poly);
+      P.battle(g, b, b.L, 0.3, q, sc, { w: 0.45, gap: 0.35, h: 0.5, t: 0.3, form });
+      P.banner(g, f, 0, h, 0, pt, 2.6, 1.2);
+    }
+  }
+  // Wappentuch und Fallgatter
+  const w = o.w / 2 - 0.1,
+    top = Math.min(o.gh, H - 0.45);
+  for (const e of [-1, 1]) {
+    for (let i = 0; i < 5; i++) {
+      const v = H - 0.05 - i * 0.2,
+        c = m.at(o.u, H, e * (T + 0.24));
+      g.quad(m.at(o.u - 0.42, v - 0.2, e * (T + 0.24)), m.at(o.u + 0.42, v - 0.2, e * (T + 0.24)), m.at(o.u + 0.42, v, e * (T + 0.24)), m.at(o.u - 0.42, v, e * (T + 0.24)), i === 2 ? P.GOLD : pt, K.cloth, c, 0.2);
+    }
+  }
+  for (let i = 0; i <= 6; i++) {
+    const x = o.u - w + (2 * w * i) / 6,
+      a = (x - o.u) / (o.w / 2),
+      hi = top - o.w / 2 + Math.sqrt(Math.max(0, 1 - a * a)) * (o.w / 2);
+    g.hx(m, x - 0.035, x + 0.035, top - 0.75, Math.max(top - 0.7, hi), -0.05, 0.05, IRON);
+  }
+  g.hx(m, o.u - w * 0.9, o.u + w * 0.9, top - 0.6, top - 0.53, -0.06, 0.06, IRON);
+}
 function gatehouse(g, m, o, H, T, r, sc, lt, it, ctx) {
+  const gq = rng(it.seed, o.u | 0, 45);
+  if (gq.is(0.45)) return twinGate(g, m, o, H, T, it, sc, lt, gq);
   const q = rng(it.seed, o.u | 0, 4),
     a = m.at(o.u - 0.3, 0, 0),
     b = m.at(o.u + 0.3, 0, 0),
@@ -450,14 +630,15 @@ function gatehouse(g, m, o, H, T, r, sc, lt, it, ctx) {
     tc = PAL.timber[q.i(5)],
     pc = PAL.plaster[q.i(8)],
     sd = [wallMap(f, -w, d, w, d, H), wallMap(f, w, d, w, -d, H), wallMap(f, w, -d, -w, -d, H), wallMap(f, -w, -d, -w, d, H)],
-    k = q.is(0.5);
+    k = q.is(0.6),
+    bs = q.i(8);
   sd.forEach((s, i) => {
     for (let u = 0.2; u < s.L; u += 0.6) g.hx(s, u - 0.08, u + 0.08, -0.3, 0, -0.5, 0.03, vary(q, tc, 0.1));
     const n = Math.max(1, Math.round(s.L / 1.6)),
       bays = [...Array(n)].map((_, j) => ({ w: s.L / n, u: ((j + 0.5) * s.L) / n, blank: i % 2 === 1, sill: 0.8 }));
     if (k) {
       P.plaster(g, s, s.L, 0, h, [], pc, q);
-      P.timber(g, s, s.L, h, bays, tc, q, it.seed % 4);
+      P.timber(g, s, s.L, h, bays, tc, q, bs);
     } else P.stone(g, s, s.L, 0, h, [], sc, q);
     for (const b of bays) if (!b.blank) P.win(g, s, b.u, 0.85, 0.65, 0.95, q, { kind: k ? 'rect' : 'arch', frame: k ? tc : lt });
   });
@@ -473,7 +654,10 @@ function gatehouse(g, m, o, H, T, r, sc, lt, it, ctx) {
     pc: k ? pc : sc,
     tc,
     seed: it.seed,
-    hip: q.p([0, 0.5, 1]),
+    hip: q.p([0, 0, 0.5, 1]),
+    gable: k ? q.p([0, 2, 3]) : 1,
+    ox: k ? 0.4 : 0.03,
+    style: bs,
   });
   P.banner(g, f, -w * 0.5, H + h + 1.3, 0, PAL.paint[q.i(7)], 1.8, 1);
 }

@@ -113,6 +113,8 @@ export class World {
         av = l.reduce((a, b) => a + b) / l.length;
       c.y0 = FOOT[it.t] ? Math.max(av * 0.45 + mx * 0.55, WL + 0.45) : l[0];
     }
+    c.bs = bs;
+    c.ws = ws;
     c.J = this.J?.get(it.id);
     if (c.J) c.y0 = c.J.y0;
     c.hit = (x, y, z) =>
@@ -197,7 +199,7 @@ export class World {
   make({ it, key, nb }) {
     const bs = nb.filter((o) => FOOT[o.t]),
       ps = this.paths.filter((p) => (p.id === it.id ? false : nb.some((o) => o.id === p.id))),
-      ws = nb.filter((o) => o.t === 'wall' && o.pts.length > 1).map((o) => ({ pts: sample(o.pts, 0.7) }));
+      ws = nb.filter((o) => o.t === 'wall' && o.pts.length > 1).map((o) => ({ pts: sample(o.pts, 0.7), it: o }));
     const c = this.ctx(it, bs, ws, ps);
     if (it.t === 'path') {
       c.self = this.paths.find((p) => p.id === it.id)?.pts;

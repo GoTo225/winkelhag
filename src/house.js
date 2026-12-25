@@ -284,6 +284,7 @@ export function house(it, ctx) {
     occ[door.s].push({ u: door.u, v: 0, w: 1.7, h: 2.6 });
     if (ctx.street(...[m.at(door.u, 0, 1)].flatMap((a) => [a[0], a[2]])) && n > 1) trade(g, m, door.u, sd, R(16), { tc, wc, pt }, ctx);
   }
+  hillside(g, PL, S0, ctx, door, gs, frei, avoid, { sc, tc, wc, pt }, R);
   if (barn && door) {
     const s = door ? door.s : 0,
       m = S0[s],
@@ -448,7 +449,10 @@ export function house(it, ctx) {
   // Anbau
   if (!barn && R(44).is(0.38) && L > 4) {
     const t = R(45),
-      s = [2, 0, 1, 3].find((s) => s !== door?.s && s !== wheel && [0.15, 0.5, 0.85].every((t) => frei(s, S0[s].L * t, 1, 0, 2)) && !acc.pass.some((a) => a.s === s) && !ctx.near(S0[s].at(S0[s].L / 2, 0, 1.4)));
+      s = [2, 0, 1, 3].find((s) => s !== door?.s && s !== wheel && [0.15, 0.5, 0.85].every((t) => frei(s, S0[s].L * t, 1, 0, 2)) && [0.15, 0.85].every((t) => {
+        const p = S0[s].at(S0[s].L * t, 0, 1.5);
+        return Math.abs(ctx.y0 - ctx.h(p[0], p[2])) < 1.05;
+      }) && !acc.pass.some((a) => a.s === s) && !ctx.near(S0[s].at(S0[s].L / 2, 0, 1.4)));
     if (s !== undefined) {
       const m = S0[s],
         w = Math.min(m.L - 0.6, t.r(2.2, 3.6)),
@@ -512,6 +516,74 @@ export function house(it, ctx) {
   g.out.door = door && S0[door.s].at(door.u, 0, 1);
   g.out.top = ctx.y0 + RF.ridge;
   return g;
+}
+// Am Hang: Kellertür oder Kellerfenster im hohen Sockel, Stufen zur Haustür
+function hillside(g, PL, S0, ctx, door, gs, frei, avoid, { sc, tc, wc, pt }, R) {
+  const lt = mixc(sc, PAL.plaster[3], 0.25),
+    fall = (m, u, o = 0.45) => {
+      const p = m.at(u, 0, o);
+      return ctx.y0 - Math.max(ctx.h(p[0], p[2]), -0.45);
+    };
+  if (door) {
+    const m = S0[door.s],
+      d = fall(m, door.u, 0.9),
+      q = R(66);
+    if (d > 0.42) {
+      const w = PL.barn ? 2.8 : 1.5,
+        n = Math.ceil(d / 0.2),
+        far = 0.75 + n * 0.29,
+        ok = (u, o) => {
+          const p = m.at(u, 0.2, o);
+          return !ctx.hit(...p) && ctx.h(p[0], p[2]) > -0.4;
+        },
+        out = ok(door.u, far) && ok(door.u, far * 0.6) && (n < 9 || PL.barn),
+        sd = door.u > m.L / 2 ? -1 : 1,
+        M = out ? { at: (a, v, o) => m.at(door.u + o, v, 0.72 + a) } : { at: (a, v, o) => m.at(door.u + sd * (w / 2 + a), v, 0.52 + o) },
+        hw = out ? w / 2 : 0.45;
+      // Podest, dann Stufen nach vorn oder an der Wand entlang
+      for (let v = -d - 0.7; v < -0.16; v += 0.32)
+        for (let u = -w / 2; u < w / 2 - 0.01; u += w / 3) g.brick({ at: (a, b, o) => m.at(door.u + a, b, o) }, u + 0.006, u + w / 3 - 0.006, v, Math.min(-0.14, v + 0.31), 0, out ? 0.74 : 0.97, vary(q, sc, 0.16));
+      g.hx(m, door.u - w / 2 - 0.05, door.u + w / 2 + 0.05, -0.15, -0.03, 0, out ? 0.79 : 1.02, vary(q, lt, 0.1));
+      for (let i = 0; i < n; i++) {
+        const v = -0.03 - (i + 1) * (d / n);
+        g.brick(M, i * 0.29, (i + 1) * 0.29 + 0.02, v - 0.17, v, -hw, hw, vary(q, lt, 0.13));
+        g.hx(M, i * 0.29, (i + 1) * 0.29, -d - 0.9, v - 0.16, -hw + 0.05, hw - 0.05, vary(q, sc, 0.14));
+      }
+      if (d > 0.9) {
+        // Geländer
+        const e0 = out ? [-1, 1] : [1];
+        for (const e of e0) {
+          for (const i of [0, n * 0.5, n - 0.5]) {
+            const v = -0.03 - (i + 0.5) * (d / n);
+            g.hx(M, i * 0.29 + 0.05, i * 0.29 + 0.13, v - 0.1, v + 0.85, e * hw - 0.09, e * hw - 0.01, tc);
+          }
+          g.beam(M, 0.02, 0.78, n * 0.29, -d + 0.78, 0.08, e * hw - 0.09, e * hw - 0.01, tc);
+        }
+      }
+      avoid.push({ s: door.s, u: door.u + (out ? 0 : (sd * far) / 2), w: out ? w : far + w });
+    }
+  }
+  for (let s = 0; s < 4; s++) {
+    if (gs[s]) continue;
+    const m = S0[s],
+      q = R(67, s);
+    let b = null;
+    for (const t of [0.25, 0.5, 0.75, 0.38, 0.62]) {
+      const u = m.L * t,
+        d = fall(m, u);
+      if (avoid.some((a) => a.s === s && Math.abs(a.u - u) < a.w / 2 + 0.75) || !frei(s, u, 1.2, -d, 1)) continue;
+      if (!b || d > b.d + 0.12) b = { u, d };
+    }
+    if (!b || b.d < 0.72) continue;
+    const F = { ...m, at: (u, v, o) => m.at(u, v, o + 0.12) };
+    if (b.d > 1.35 && b.u > 0.9 && b.u < m.L - 0.9) {
+      const h = Math.min(1.75, b.d - 0.1);
+      P.door(g, F, b.u, q, { w: 0.9, h, paint: q.is(0.5) ? wc : pt, frame: tc, stoneC: lt, arch: true, v: -b.d + 0.04, step: false });
+      const p = m.at(b.u + 0.95, 0, 0.6);
+      if (ctx.free(p[0], p[2])) mini.barrel(g, new Frame(p[0], ctx.h(p[0], p[2]), p[2]), q);
+      avoid.push({ s, u: b.u, w: 1.6 });
+    } else P.win(g, F, b.u, -b.d * 0.5 - 0.12, 0.5, 0.42, q, { kind: 'arch', frame: lt });
+  }
 }
 // Wände des Zwischenstücks zum Nachbarn: Durchgang, Pforte oder schmale Front, oben Fachwerk oder Stein wie das Haus
 function joinWalls(g, PL, ctx, S0, c, R) {

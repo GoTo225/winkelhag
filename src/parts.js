@@ -506,7 +506,7 @@ export function gableRoof(
       // Freigespärre vor dem Giebel
       const x = s * (xe - 0.08),
         v = H * 0.62,
-        w = W * (1 - 0.62) - 0.22;
+        w = W * 0.33 - 0.2;
       g.box(f, x, ye + v - 0.08, 0, 0.13, 0.15, 2 * w, tc);
       g.box(f, x, ye + v - 0.5, 0, 0.13, H - v + 0.35, 0.13, tc);
       for (const z of [-1, 1]) g.tube(f.p(x, ye + v, z * w * 0.1), f.p(x, ye + H * 0.86, z * W * 0.13), 0.05, tc, 4);
