@@ -19,7 +19,6 @@ export class Crew {
     this.noise = [];
     this.calm = matchMedia('(prefers-reduced-motion: reduce)');
   }
-  // erst anlegen, wenn die erste Baustelle droht
   make() {
     const C = (this.C = new Cast(this.W.s)),
       holz = hex(0xc79c62),
@@ -54,9 +53,16 @@ export class Crew {
   }
   tick(t, dt) {
     const act = [];
-    for (const s of this.W.sites.values()) if (s.S && !s.S.pts && !s.calm && s.t > 0.1 && s.t < s.T + 0.9) act.push(s);
-    if (!act.length && !this.busy) return;
-    if (!this.C) this.make();
+    for (const s of this.W.sites.values()) if (s.S?.sides && !s.S.pts && !s.calm && s.t > 0.1 && s.t < s.T + 0.9) act.push(s);
+    // gleich beim Start einmal unsichtbar klein zeichnen, sonst ruckelt die erste Baustelle
+    if (!this.C) {
+      this.make();
+      this.C.flush();
+      this.C.mesh.visible = true;
+      this.warm = t + 1.5;
+    }
+    if (!act.length && !this.busy && t < this.warm) return;
+    if (!act.length && !this.busy) return void (this.C.mesh.visible = false);
     const { L, C } = this,
       per = clamp(Math.floor(L.length / Math.max(1, act.length)), 1, 4);
     let on = false;

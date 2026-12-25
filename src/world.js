@@ -109,6 +109,7 @@ export class World {
     this.draft = new Set(); // Häuser, die gerade gezogen werden: stehen nur im Rohbau
     this.sites = new Map(); // laufende Baustellen: Beginn, Dauer, Bauplan
     this.pool = [];
+    this.todo = [];
     this.crew = new Crew(this);
   }
   // Baustelle für frisch gezogene Bauten, in dieser Reihenfolge entlang der Straße. step: Sekunden Versatz
@@ -129,7 +130,7 @@ export class World {
     const n = this.M.get(id);
     this.sites.delete(id);
     if (!n) return;
-    n.bau = null;
+    n.bau = n.todo = null;
     this.clear(n);
   }
   clear(n) {
@@ -309,11 +310,11 @@ export class World {
       else
         for (let i = 0; i <= 4; i++)
           for (let j = 0; j <= 4; j++) hh += this.T.h(b[0] + ((b[2] - b[0]) * i) / 4, b[1] + ((b[3] - b[1]) * j) / 4).toFixed(1);
-      const sig = J.get(it.id) + nb.map((o) => J.get(o.id)).join() + (this.J.get(it.id)?.key ?? '') + (this.draft.has(it.id) ? 'roh' : ''),
-        key = sig + hh,
+      const sig = J.get(it.id) + nb.map((o) => J.get(o.id)).join() + (this.draft.has(it.id) ? 'roh' : ''),
+        key = sig + hh + (this.J.get(it.id)?.key ?? ''),
         m = this.M.get(it.id);
       if (m && m.key === key) continue;
-      const job = { it, key, sig, nb, act: it === act };
+      const job = { it, key, sig, hh, nb, act: it === act };
       if (this.draft.has(it.id)) this.shell(job);
       else if (it === act) this.glide(m, it) || this.make(job);
       else {
@@ -385,7 +386,7 @@ export class World {
     g.u.uLit.value = 1;
     this.wear(n.mesh, g);
   }
-  make({ it, key, sig, nb, act }) {
+  make({ it, key, sig, hh, nb, act }) {
     const t0 = performance.now();
     if (this.late === it) this.late = null;
     const bs = nb.filter((o) => FOOT[o.t]),
@@ -412,7 +413,7 @@ export class World {
       mesh.userData.id = it.id;
       this.s.add(mesh);
     }
-    const n = { key, sig, jk: c.J?.key, mesh, out: g.out, anim: [] };
+    const n = { key, sig, hh, jk: c.J?.key, mesh, out: g.out, anim: [] };
     for (const a of g.out.anim) {
       const m = a.k === 'wheel' ? new T.Mesh(this.wheelG, this.mat) : this.sails(a);
       m.position.set(...a.p);
@@ -432,11 +433,11 @@ export class World {
     }
     n.grow = null;
     n.h = it.h;
-    if (s && mesh) this.raise(n, s, it, c, g, bs);
+    if (s && mesh) this.raise(n, s, it, c, g, bs, o);
     else if (!o || o.roh) n.grow = this.now;
     else if (o.grow !== null && !o.new) n.grow = o.grow;
     // nur das Gelände hat sich bewegt: still austauschen
-    else if (o.sig === sig && o.grow === null) n.grow = null;
+    else if (o.sig === sig && o.hh !== hh && o.grow === null) n.grow = null;
     else if (o.mesh && mesh) {
       const f = fresh(o.mesh.geometry, mesh.geometry, o.new, !act || o.h !== it.h);
       if (f) {
@@ -459,7 +460,7 @@ export class World {
     this.on('built', it, n);
   }
   // Baustelle einrichten oder nach einer Änderung anpassen, die Uhr läuft weiter
-  raise(n, s, it, c, g, bs) {
+  raise(n, s, it, c, g, bs, o) {
     const S = plan(it, c.J, c, n.mesh.geometry.boundingBox.max.y);
     S.gy = c.h;
     S.stein = S.P ? S.P.s.mat === 'stein' : it.t !== 'market' && it.t !== 'inn';
@@ -482,13 +483,34 @@ export class World {
     u.uHf.value.set(S.round ? -1 : S.hw, S.hd, c.y0);
     this.wear(n.mesh, m);
     n.mesh.frustumCulled = false;
-    const e = works(S, true, this.env(c, bs, s)).g;
+    // Gerüst und Lager folgen im nächsten Bild, so lange bleibt der gezogene Rohbau stehen
+    if (o?.roh && o.mesh) {
+      this.wear(o.mesh, null);
+      n.ex = o.mesh;
+      o.mesh = null;
+    }
+    n.todo = () => this.extras(n, s, S, m, this.env(c, bs, s));
+    if (!o?.roh) this.finish(n);
+    else this.todo.push(n);
+  }
+  finish(n) {
+    const f = n.todo;
+    n.todo = null;
+    f?.();
+  }
+  extras(n, s, S, m, env) {
+    const e = works(S, true, env).g;
+    if (n.ex) {
+      this.s.remove(n.ex);
+      n.ex.geometry.dispose();
+      n.ex = null;
+    }
     if (e.empty) return;
     const geo = e.geometry();
     geo.setAttribute('aS', e.aS());
     n.ex = new T.Mesh(geo, m.m);
     n.ex.userData.bau = true;
-    n.ex.userData.id = it.id;
+    n.ex.userData.id = s.id;
     n.ex.customDepthMaterial = m.d;
     n.ex.castShadow = n.ex.receiveShadow = true;
     n.ex.frustumCulled = false;
@@ -522,7 +544,7 @@ export class World {
     if (s.t > s.T + AFTER) this.close(s.id);
   }
   drop(m) {
-    m.bau = null;
+    m.bau = m.todo = null;
     this.clear(m);
     if (m.mesh) {
       this.s.remove(m.mesh);
@@ -537,7 +559,10 @@ export class World {
   tick(now, dt, budget = 9) {
     this.now = now;
     const t0 = performance.now();
-    while (this.queue.length && performance.now() - t0 < budget) this.make(this.queue.shift());
+    // Gerüste und neue Häuser nicht im selben Bild, das hält die Bilder kurz
+    const ex = this.todo.length;
+    while (this.todo.length && performance.now() - t0 < budget) this.finish(this.todo.shift());
+    while (!ex && this.queue.length && performance.now() - t0 < budget) this.make(this.queue.shift());
     if (this.late && t0 - (this.M.get(this.late.id)?.t ?? 0) > 120) {
       const it = this.late;
       this.late = null;
