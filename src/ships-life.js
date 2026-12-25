@@ -338,8 +338,6 @@ export class Flotte {
     st.jobs = w.jobs;
     st.wk = k;
     st.fertig = false;
-    const e = Math.sin(st.a) * st.L * 0.4,
-      f = Math.cos(st.a) * st.L * 0.4;
     return {
       it,
       T: D,
@@ -347,8 +345,6 @@ export class Flotte {
       hw: g.out.B / 2,
       hd: g.out.L / 2,
       y0: 0,
-      sides: [],
-      pts: [{ x: st.x - e, z: st.z - f, tx: Math.sin(st.a), tz: Math.cos(st.a) }, { x: st.x + e, z: st.z + f, tx: Math.sin(st.a), tz: Math.cos(st.a) }],
       aS: plan(g, D),
       ex: w.g,
     };
