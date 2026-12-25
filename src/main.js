@@ -10,6 +10,7 @@ import { Sound } from './audio.js';
 import { village } from './gen.js';
 import { treeG, TREES } from './nature.js';
 import { BAU, TURM, HELM, CHOR, FORM, GLAS, MOTIV } from './church.js';
+import { magic } from './magic.js';
 import { menu, NAMES, PANEL } from './extra.js';
 import { DECOS } from './props.js';
 import { PAL } from './parts.js';
@@ -532,6 +533,7 @@ $('#sub').onclick = (e) => {
   if (b?.id === 'snap') return inp.toggleSnap();
   if (b) {
     subI[tool.id] = +b.dataset.i;
+    zauber?.hand.show(cur());
     inp.stale();
     bar();
   }
@@ -556,7 +558,10 @@ const setTool = (t, again) => {
   inp.stale();
   select(null);
   bar();
-  if (!gui.on) hint((document.body.classList.contains('touch') && FINGER[t.id]) || t.hint);
+  if (!gui.on) {
+    zauber?.hand.show(cur());
+    hint((document.body.classList.contains('touch') && FINGER[t.id]) || t.hint);
+  }
 };
 // ---------- Kopfzeile, Umgebung ----------
 const SYS = [
@@ -1049,6 +1054,7 @@ cursor.renderOrder = 9;
 scene.add(cursor);
 // ---------- Eingabe, Dörfer, Hilfe: siehe input.js, villages.js, guide.js, photo.js ----------
 const soon = []; // läuft, sobald das Dorf steht
+let zauber;
 const inp = input({
   cv,
   cam,
@@ -1378,6 +1384,7 @@ function frame(ms, once) {
   const mv = W.tick(time, dt, booting ? 26 : 8);
   life.fx.k = curQ.g;
   life.tick(time, dt, cam, view, env, inp.act);
+  (zauber ??= magic({ W, ter, life, snd, inp, cur, view })).tick(dt);
   if (fr % 6 === 0) snd.tick(env, time, cam, view, life);
   ter.lod(cam, curQ.g, ter.wmesh.visible ? WL : null, curQ.leaf[0]);
   const br = once ? null : inp.brush();
