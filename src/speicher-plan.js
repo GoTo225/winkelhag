@@ -306,6 +306,8 @@ PRESS.fleet = (it, Y, Z, each) => {
     for (const q of AR) {
       const v = (x - q.x) * q.dx + (z - q.z) * q.dz,
         s = Math.abs((x - q.x) * q.tx + (z - q.z) * q.tz);
+      // auch um das Ende des Seitenfleets ist der Grund eben
+      if (v > q.l0 && v < q.l + 7 && s < q.h + 7) t = lerp(y - 0.07, t, Math.max(smooth(q.l + 2, q.l + 7, v), smooth(q.h + 2, q.h + 7, s)));
       if (v > 0 && v < q.l + 0.4 && s < q.h + 0.4) t = Math.min(t, WL - 1.4);
     }
     Z[a] = t;

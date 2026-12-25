@@ -660,7 +660,20 @@ export function works(S, full, env) {
   g.mk = M.wood;
   // Laufradkran für Großes
   if (big) {
-    const b = place(1.5, 2.7);
+    let b = place(1.5, 2.7);
+    // am Fleet steht er auf einem Floß im Wasser, aber nicht vor jedem Haus
+    if (!b && it.t === 'speicher' && it.an?.i[1] !== 'b' && it.seed % 3 === 0) {
+      const L = mk(0).at(hwT, 0, 3.1),
+        p = w3(L);
+      if (env.h(p[0], p[2]) < WL - 0.8) {
+        b = { p: [p[0], WL + 0.2, p[2]], h: WL + 0.2, R: 1.5, s: 0, L };
+        const F = new Frame(p[0], WL - 0.12, p[2], S.f.r);
+        for (let i = 0; i < 8; i++) {
+          g.on(D * 0.03 + i * 0.05, POP, 0.4, D * 0.93, WEG);
+          g.box(F, 0, i % 2 ? 0 : 0.01, -1.4 + i * 0.4, 3.4, 0.32, 0.37, vary(r, r.p(POLE), 0.14));
+        }
+      }
+    }
     if (b) kran(g, S, r, kit, b, [-b.L[0], -b.L[2]], D * 0.06, D * 0.885, Math.min(S.eave + 2.4, 13), woody);
   }
   // Balkenstapel
