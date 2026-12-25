@@ -90,7 +90,7 @@ export class Crew {
       job = (S.kran ? ['kran', 'oben', 'traegt', 'unten', 'oben'] : S.bock ? ['oben', 'traegt', 'saegt', 'oben2'] : ['oben', 'traegt', 'oben2', 'oben3']).find((j) => !had.includes(j)) || 'oben4';
     Object.assign(w, { site: s, job, sc: 0, nx: 0, v: 0, hit: 0, n: 0, lv: -1 });
     w.m = S.sides.length ? S.sides[({ oben: 0, oben2: 1, oben3: 2 }[job] ?? 3) % S.sides.length] : null;
-    w.u = w.m ? rr(0.3, w.m.L - 0.3) : 0;
+    w.u = w.m ? w.m.L * ({ oben: 0.3, oben2: 0.7, oben3: 0.5 }[job] ?? 0.85) : 0;
     w.tu = w.u;
     const p = this.spot(w);
     [w.x, w.y, w.z] = p;
@@ -135,12 +135,14 @@ export class Crew {
       z = w.s,
       p = s.t / s.T,
       done = p > 0.955;
-    w.sc = Math.min(1, w.sc + dt * 3.5);
+    if (this.W.sites.get(s.id) === s && s.t < s.T + 0.9) w.sc = Math.min(1, w.sc + dt * 3.5);
     // Wandplatz wechseln
     if (w.m && !done && t > w.nx && w.job !== 'traegt') {
       w.nx = t + rr(1.4, 2.8);
-      const i = (RN() * w.m.us.length) | 0;
-      if (w.m.fr[i]) w.tu = clamp(w.m.us[i] + rr(-0.6, 0.6), 0.2, w.m.L - 0.2);
+      const i = (RN() * w.m.us.length) | 0,
+        u = clamp(w.m.us[i] + rr(-0.6, 0.6), 0.2, w.m.L - 0.2);
+      // nicht dorthin, wo schon einer steht
+      if (w.m.fr[i] && !this.L.some((o) => o !== w && o.site === s && o.m === w.m && Math.abs(o.tu - u) < 0.9)) w.tu = u;
     }
     if (w.m) {
       const d = w.tu - w.u,

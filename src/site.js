@@ -46,7 +46,8 @@ export function plan(it, P, c, top) {
   } else {
     const h = Math.max(1.2, top - c.y0),
       r = it.r && !it.w ? it.r : 0,
-      e = it.t === 'tower' || it.t === 'keep' ? h * 0.86 : it.t === 'mill' ? it.h * 2.5 : it.t === 'church' ? Math.min(h, 2.6 + it.h * 0.9) : it.t === 'inn' ? it.h * 2.6 : Math.min(h * 0.6, 5.5),
+      // nicht aus der fertigen Höhe, damit der Rohbau beim Loslassen stehen bleibt
+      e = { tower: it.h * 2.6, keep: Math.max(2, it.h) * 2.7, mill: it.h * 2.5, church: 2.6 + it.h * 0.9, inn: it.h * 2.6, abbey: it.h * 2.6, market: 3, smithy: 2.8 }[it.t] || Math.min(h * 0.6, 5.5),
       n = Math.max(1, Math.round(e / 2.6));
     Object.assign(S, { round: r, f: new Frame(it.x, c.y0, it.z, it.rot || 0), hw: r || (it.w || 1.4) / 2, hd: r || (it.d || 1.4) / 2, eave: e, ridge: h });
     S.lv = [...Array(n)].map((_, k) => ({ y: (k * e) / n, h: e / n, hw: S.hw, hd: S.hd }));
@@ -172,8 +173,8 @@ export function stages(g, S) {
           const r = Math.floor(clamp((y - S.eave + 0.45) / (S.ridge - S.eave + 0.4)) * slope),
             u = clamp((lx + hx1) / (hx + hx1));
           t = D * (0.66 + (0.2 * (r + (r % 2 ? 1 - u : u) * 0.9 - (mk ? 0 : 0.35))) / (slope + 1));
-          ty = mk ? ZIEGEL : FALL;
-          du = mk ? 0.36 : 0.3;
+          ty = mk ? ZIEGEL : SEITE;
+          du = mk ? 0.36 : 0.26;
         }
       } else if (y > S.eave + 0.12) {
         // Gauben, Türmchen
@@ -355,7 +356,8 @@ export function works(S, full, env) {
     const W = P.W,
       x0 = -endX(P, 1) - P.ox * 0.5,
       x1 = endX(P, 0) + P.ox * 0.5,
-      ry = (x, z) => roofY(P, x, z) - y0 - 0.2 * hyp(1, P.p),
+      sag = P.s.sag * Math.min(1, P.L / 8),
+      ry = (x, z) => roofY(P, x, z) - y0 - 0.2 * hyp(1, P.p) - sag * Math.max(0, Math.cos(((x / x1) * Math.PI) / 2)) * (1 - Math.abs(z) / W),
       tm = (x) => {
         const i = x > 0 ? 0 : 1,
           h = P.hips[i];
@@ -374,13 +376,16 @@ export function works(S, full, env) {
           bar(q(0.02), q(t * 0.5), w, fr());
           bar(q(t * 0.5), q(t * 0.985), w, fr());
         }
-        if (t > 0.72) bar([x, P.eave + P.H * 0.5, -W * 0.45], [x, P.eave + P.H * 0.5, W * 0.45], w * 0.8, fr());
+        if (t > 0.72) {
+          const y = ry(x, W * 0.42) + 0.02;
+          bar([x, y, -W * 0.4], [x, y, W * 0.4], w * 0.8, fr());
+        }
       },
       N = Math.max(2, Math.round((x1 - x0) / 1.35));
     g.on(null, POP, 1, D * 0.9, WEG);
     for (let i = 0; i <= N; i++) sp(lerp(x0 + 0.06, x1 - 0.06, i / N), 0.13);
     const e = [0, 1].map((i) => (P.hips[i] ? endX(P, i) + P.ox - hipE(P, P.hips[i]) : i ? -x0 : x1)),
-      rg = P.ye + P.H - 0.2 * hyp(1, P.p);
+      rg = P.ye + P.H - 0.2 * hyp(1, P.p) - sag * 0.7;
     bar([-e[1], rg, 0], [e[0], rg, 0], 0.15, fr());
     for (const i of [0, 1])
       if (P.hips[i])

@@ -135,7 +135,7 @@ export class World {
       n.ex = null;
     }
     if (n.gm && !n.bau) {
-      this.pool.push(n.gm);
+      this.back(n.gm);
       n.gm = null;
     }
   }
@@ -145,6 +145,10 @@ export class World {
     if (g) return g;
     const u = bauU();
     return { u, m: pieceMat({ bau: u }), d: bauDepth(u) };
+  }
+  back(g) {
+    if (this.pool.length < 24) this.pool.push(g);
+    else (g.m.dispose(), g.d.dispose());
   }
   wear(mesh, g) {
     mesh.material = g ? g.m : this.mat;
@@ -451,6 +455,9 @@ export class World {
     s.T = S.T;
     s.dy = 0;
     n.bau = s;
+    // die Tür zählt erst, wenn das Haus steht
+    n.door = n.out.door;
+    n.out.door = null;
     n.mesh.geometry.setAttribute('aS', stages(g, S));
     const m = (n.gm = this.mats()),
       u = m.u;
@@ -489,6 +496,7 @@ export class World {
     }
     if (!s.done && s.t >= s.T) {
       s.done = true;
+      n.out.door = n.door;
       this.wear(n.mesh, null);
       n.mesh.frustumCulled = true;
       this.masks();
@@ -545,7 +553,7 @@ export class World {
         if (!n.new) u.uPop.value.z = Math.min(1, t / n.dur);
         if (t >= n.dur) {
           this.wear(n.mesh, null);
-          this.pool.push(n.gm);
+          this.back(n.gm);
           n.gm = n.grow = n.new = null;
         }
       }
