@@ -4,7 +4,7 @@
 import { M } from './geo.js';
 import { rng, clamp, mixc, vary, hyp, lerp } from './util.js';
 import * as P from './parts.js';
-import { solid, roofY, loc } from './join.js';
+import { solid, roofY, loc, endX } from './join.js';
 const { PAL, stoneC } = P;
 // Zufall eines Hauspaars, von beiden Seiten gleich
 const paar = (a, b, ...k) => rng(Math.min(a.seed, b.seed), Math.max(a.seed, b.seed), ...k);
@@ -195,7 +195,8 @@ export function kehle(PL) {
     for (const [O, q] of L) {
       const [x, z] = loc(O, p[0], p[2]),
         d = Math.abs(p[1] - roofY(O, x, z));
-      if (d < 0.62) {
+      // roofY kennt am Giebel kein Ende
+      if (d < 0.62 && Math.abs(x) < endX(O, x > 0 ? 0 : 1) + 0.15) {
         // Zufall aus dem Ort, damit nichts springt, wenn sich nur der Schnitt ändert
         const w = Math.sin(p[0] * 91.7 + p[2] * 47.3 + p[1] * 13.1) * 4375.5;
         if (w - Math.floor(w) > d / 0.62 + 0.18) return vary(q, O.s.rc, 0.14);
