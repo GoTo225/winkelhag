@@ -178,7 +178,7 @@ export class Life {
           'attribute vec4 iG;varying vec2 q;varying float s;void main(){q=position.xy;s=iG.x+iG.y;vec2 p=iG.xy+q*iG.z;float y=max(texture2D(uHt,wuv(p)).r,iG.w-1.6)+.07;gl_Position=projectionMatrix*viewMatrix*vec4(p.x,y,p.y,1.);}',
         fragmentShader:
           GL +
-          'varying vec2 q;varying float s;void main(){float d=length(q);float k=pow(max(0.,1.-d),2.2);gl_FragColor=vec4(vec3(1.,.5,.17)*k*.3*uNight*(.92+.08*sin(uTime*6.+s)),1.);}',
+          'varying vec2 q;varying float s;void main(){float d=length(q);float k=pow(max(0.,1.-d),2.2);gl_FragColor=vec4(vec3(1.,.5,.17)*k*.3*uNight*(1.-.4*uSnow)*(.92+.08*sin(uTime*6.+s)),1.);}',
       }),
     );
     m.frustumCulled = false;
@@ -187,6 +187,7 @@ export class Life {
     return m;
   }
   crowd(t, dt, env) {
+    dt = Math.max(dt, 1e-3);
     const now = performance.now(),
       sig = this.W.items.length + this.W.tv * 1e4;
     // auch reines Löschen und Graben ändert, wo man gehen kann
@@ -194,11 +195,12 @@ export class Life {
       this.sig = sig;
       this.need = now + 300;
     }
-    if (this.need && now > this.need) {
+    if (this.need && now > this.need && !this.W.queue.length) {
       this.need = 0;
       this.nav.build();
       this.wheels.build();
       this.people.build();
+      this.beasts.boats = this.wheels.boats;
       this.beasts.build(this.people);
       this.fest.build();
       this.people.ready = true;

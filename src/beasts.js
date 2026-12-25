@@ -487,7 +487,7 @@ export class Beasts {
         let ok = i < n;
         if (ok && b.on) {
           if (k === 'ente' || k === 'schwan') ok = nav.wd[nav.k(b.x, b.z)] >= 4;
-          else if (k === 'katze') ok = !b.pl || (this.perch.get(b.pl.id)?.key === W.M.get(b.pl.id)?.key && !!W.M.get(b.pl.id));
+          else if (k === 'katze') ok = !b.pl ? !b.none && nav.free(b.x, b.z) : (this.perch.get(b.pl.id)?.key === W.M.get(b.pl.id)?.key && !!W.M.get(b.pl.id));
           else if (k !== 'hund') ok = nav.free(b.x, b.z) && (!C[k] || hyp(b.x - C[k].x, b.z - C[k].z) < C[k].R + 5);
           if (!ok) b.on = false;
         }
@@ -502,6 +502,7 @@ export class Beasts {
       k = b.k;
     let x, z;
     b.pl = null;
+    b.none = false;
     if (k === 'katze') return void this.jobs.push(() => this.roost(b, i));
     for (let j = 0; j < 40; j++) {
       if (k === 'ente' || k === 'schwan') {
@@ -545,7 +546,7 @@ export class Beasts {
       }
       b.x = x;
       b.z = z;
-      b.a = Math.random() * TAU;
+      b.a = b.ta = Math.random() * TAU;
       b.t = Math.random() * 6;
       b.md = 'gras';
       b.on = true;
@@ -568,7 +569,7 @@ export class Beasts {
       const h = this.hens[i % Math.max(1, this.hens.length)],
         e = h && this.nav.near(h.x + rr(-6, 6), h.z + rr(-6, 6), 8);
       if (!e) return;
-      Object.assign(b, { x: e[0], z: e[1], h: { x: e[0], z: e[1], R: 4 }, on: true, md: 'gras', t: 2 });
+      Object.assign(b, { x: e[0], z: e[1], h: { x: e[0], z: e[1], R: 4 }, on: true, md: 'gras', t: 2, none: !l.length });
       return;
     }
     for (let n = 0; n < 4; n++) {
@@ -911,6 +912,25 @@ export class Beasts {
       }
       if (b.kid) b.md = 'geh';
     }
+    // Booten Platz machen
+    for (const o of this.boats || [])
+      if (o.on) {
+        const dx = b.x - o.x,
+          dz = b.z - o.z,
+          d = hyp(dx, dz),
+          R = 1.35 + 0.35 * S;
+        if (d > R) continue;
+        const w = Math.atan2(dx, dz);
+        b.ta = w;
+        v = Math.max(v, 0.7);
+        const m = Math.min(1, (R - d) * 2) * dt * 1.1,
+          x = b.x + Math.sin(w) * m,
+          z = b.z + Math.cos(w) * m;
+        if (nav.wd[nav.k(x, z)] >= min) {
+          b.x = x;
+          b.z = z;
+        }
+      }
     b.v = lerp(b.v || 0, v, Math.min(1, dt * 1.5));
     this.face(b, b.ta, dt, 1.4);
     const L = 0.35 * S,
