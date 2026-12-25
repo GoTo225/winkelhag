@@ -282,6 +282,12 @@ export class People {
       this.games.push({ x, z, R: 4.6, kids: [], it: null, k: this.games.length % 2 ? 'ball' : 'fangen', t: 0, ball: null });
     }
     this.wander = [];
+    // auf Plätzen trifft man sich
+    for (const q of W.items)
+      if (q.t === 'platz') for (let i = 0; i < q.r * 2; i++) {
+        const e = nav.near(q.x + rr(-0.7, 0.7) * q.r, q.z + rr(-0.7, 0.7) * q.r, 2);
+        if (e) this.wander.push(e);
+      }
     W.paths.forEach((p) => p.pts.forEach((s, i) => i % 6 === 3 && nav.free(s.x, s.z) && hyp(s.x, s.z) < 52 && this.wander.push([s.x, s.z])));
     if (!this.wander.length) for (const d of this.doors) for (let i = 0; i < 4; i++) {
       const e = nav.near(d.x + rr(-9, 9), d.z + rr(-9, 9), 3);

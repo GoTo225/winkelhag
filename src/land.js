@@ -226,6 +226,7 @@ export function landAt(items, p, h, hills = true) {
     if (it.t === 'river' && it.pts.length > 1 && h < WL + 0.08) for (const q of sample(it.pts, 0.8)) d = Math.min(d, hyp(q.x - p.x, q.z - p.z) / (it.w * 0.75));
     else if (it.t === 'sea' && h < WL + 0.08 && seaAt(p.x, p.z) > 0) d = 0.95;
     else if (it.t === 'lake' && h < WL + 0.08) d = hyp(it.x - p.x, it.z - p.z) / (it.r * 1.25);
+    else if (it.t === 'platz') d = hyp(it.x - p.x, it.z - p.z) / it.r;
     else if (it.t === 'hill' && hills && h > WL) d = 0.4 + hyp(it.x - p.x, it.z - p.z) / it.r;
     if (d < 1 && (!b || d < b.d)) b = { d, it };
   }
