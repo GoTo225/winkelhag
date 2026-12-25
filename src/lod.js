@@ -11,10 +11,12 @@ import {
   atomicStore,
   attribute,
   float,
+  frontFacing,
   globalId,
   instanceIndex,
   max,
   positionGeometry,
+  select,
   storage,
   texture,
   textureLoad,
@@ -103,6 +105,7 @@ export class Lod {
     this.cnt = buf(CNT);
     this.top = buf(MAX);
     this.hole = buf(MAX);
+    this.back = buf(MAX);
     // Blickrichtungen: rechts, oben, zur Kamera
     const ax = [[], [], []];
     for (const [a, e] of VIEWS) {
@@ -118,7 +121,7 @@ export class Lod {
       m = (this.mat = new T.NodeMaterial()),
       i = instanceIndex.add(u.first),
       d = positionGeometry.sub(u.mid),
-      // Flächennummer in 24 Bit, darüber die Helligkeit
+      // Flächennummer in 24 Bit, darüber die Helligkeit, ganz oben: von hinten gesehen
       id = varying(
         vertexIndex
           .div(4)
@@ -129,7 +132,7 @@ export class Lod {
                 .rgb.dot(vec3(0.3, 0.6, 0.1))
                 .sqrt()
                 .saturate()
-                .mul(255),
+                .mul(127),
             ).shiftLeft(24),
           ),
         'vId',
@@ -156,13 +159,14 @@ export class Lod {
     })();
     m.fragmentNode = Fn(() => {
       y.lessThan(u.low).discard();
-      return this.gpu ? id : float(id.bitAnd(0xffffff));
+      return this.gpu ? id.bitOr(select(frontFacing, uint(0x80000000), uint(0))) : float(id.bitAnd(0xffffff));
     })();
     this.me = new T.Mesh(new T.BufferGeometry(), m);
     this.me.frustumCulled = this.me.matrixAutoUpdate = false;
     this.sc.add(this.me);
     if (!this.gpu) return;
     const cnt = storage(this.cnt, 'uint', CNT).toAtomic(),
+      back = storage(this.back, 'uint', MAX).toAtomic(),
       [a, b] = this.rt.map((r) => texture(r.texture)),
       [za, zb] = this.rt.map((r) => texture(r.depthTexture)),
       // jeder Bildpunkt zählt für seine Fläche
@@ -174,7 +178,10 @@ export class Lod {
           If(q.greaterThan(0), () => {
             const t = p.y.div(u.s).mul(u.cols).add(p.x.div(u.s)),
               hit = () => void atomicAdd(cnt.element(t.mul(u.step).add(q.sub(1))), 1);
-            if (!gap) return hit();
+            if (!gap) {
+              If(A.shiftRight(31).equal(1), () => void atomicAdd(back.element(q.sub(1)), 1));
+              return hit();
+            }
             // Lücke: ohne die Fläche sähe man weit dahinter, ins Leere oder auf etwas deutlich Helleres (dunkle Fugen stören nicht)
             const B = textureLoad(b, p).r.toVar(),
               o = B.bitAnd(0xffffff).toVar();
@@ -183,7 +190,7 @@ export class Lod {
                 o
                   .equal(0)
                   .or(textureLoad(zb, p).r.sub(textureLoad(za, p).r).greaterThan(u.far))
-                  .or(float(B.shiftRight(24)).greaterThan(float(A.shiftRight(24)).mul(1.25))),
+                  .or(float(B.shiftRight(24).bitAnd(127)).greaterThan(float(A.shiftRight(24).bitAnd(127)).mul(1.25))),
               ),
               hit,
             );
@@ -194,7 +201,8 @@ export class Lod {
         Fn(() => {
           const i = instanceIndex,
             e = storage(to, 'uint', MAX).element(i),
-            v = e.mul(uint(1).sub(u.fresh)).toVar();
+            alt = e.mul(uint(1).sub(u.fresh)).toVar(),
+            v = alt.bitAnd(0x7fffffff).toVar();
           If(i.lessThan(u.n), () => {
             Loop({ start: uint(0), end: u.tiles, type: 'uint', condition: '<' }, ({ i: t }) => {
               const c = cnt.element(t.mul(u.step).add(i)),
@@ -202,6 +210,10 @@ export class Lod {
               v.assign(gap ? v.add(x) : max(v, x));
               atomicStore(c, 0);
             });
+            if (!gap) {
+              v.assign(v.bitOr(select(atomicLoad(back.element(i)).greaterThan(2), uint(0x80000000), alt.bitAnd(uint(0x80000000)))));
+              atomicStore(back.element(i), 0);
+            }
             e.assign(v);
           });
         })().computeKernel([64]);
@@ -340,10 +352,14 @@ export class Lod {
       .then((a) => {
         if (g.userData.gone) return;
         if (j.two) j.hole = a;
-        else j.max = a;
+        else {
+          if (this.gpu) j.back = Uint8Array.from(a, (v) => v >>> 31); // Rückseite zu sehen, braucht haus.js
+          j.max = a.map((v) => v & 0x7fffffff);
+        }
         this.sort(j);
         j.ok = true;
         if (j.two || !this.gpu) {
+          if (this.gpu) j.mm = Uint16Array.from(j.max, (v) => Math.min(4095, v)); // Größe je Fläche, ebenfalls für haus.js
           j.max = j.px = null;
           this.jobs = this.jobs.filter((o) => o !== j);
         } else {

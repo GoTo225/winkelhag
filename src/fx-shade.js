@@ -476,7 +476,7 @@ export const burstMat = () => {
         o.mulAssign(q.y.mul(0.25).add(0.9));
       })
         .ElseIf(k.equal(1), () => {
-          const e = abs(q.mul(mat2(0.96, 0.28, -0.28, 0.96))).toConst();
+          const e = abs(vec2(q.dot(vec2(0.96, 0.28)), q.dot(vec2(-0.28, 0.96)))).toConst();
           const f = max(e.x.mul(sd.mul(0.3).add(1)), e.y.mul(float(1.2).sub(sd.mul(0.3))))
             .add(min(e.x, e.y).mul(0.35))
             .toVar();
@@ -553,7 +553,7 @@ export const burstMat = () => {
         })
         .Else(() => {
           const p = q.sub(vec2(-0.28, -0.52)).toVar();
-          p.assign(mat2(0.92, 0.38, -0.38, 0.92).mul(p));
+          p.assign(vec2(p.dot(vec2(0.92, -0.38)), p.dot(vec2(0.38, 0.92))));
           const f = length(p.mul(vec2(1, 1.4)))
             .sub(0.34)
             .toVar();
