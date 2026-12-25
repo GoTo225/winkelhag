@@ -8,6 +8,7 @@ import { clamp, lerp, hyp, TAU, FOOT, inside, local, sample } from './util.js';
 import { align, dock, stretch, corner, wallEnd } from './snap.js';
 import { makeHandles, shift } from './handles.js';
 import { Overlay } from './overlay.js';
+import * as R from './row.js';
 const m1 = (v) => (Math.round(v * 10) / 10).toLocaleString('de-DE');
 const seed = () => (Math.random() * 1e6) | 0;
 export function input(c) {
@@ -160,6 +161,157 @@ export function input(c) {
         }
     return b || (t === 'wall' && wallEnd(W, p)) || p;
   };
+  // ---------- Häuserzeile ----------
+  const turnUp = (x, z) => x * Math.sin(view.a) + z * Math.cos(view.a) >= 0; // schaut zur Kamera
+  function rowStart(p, t) {
+    const a = { kind: 'row', t, p0: p, k: 0, h: t.o.h || 2, plot: R.plots(seed(), t.o), my: new Map(), ids: new Set(), raw: [[p.x, p.z]], flip: 1 };
+    if (t.road) {
+      const s = snapEnd(p, 'path');
+      a.raw = [[s.x, s.z]];
+      a.road = { ...t.road, pts: a.raw.map((q) => [...q]), seed: seed() };
+      return a;
+    }
+    if (!S.snapping()) return a;
+    const c = R.frontCorner(W, p);
+    if (c) {
+      a.raw = [[c.x, c.z]];
+      a.at = c;
+    }
+    a.st = R.street(W, c || p);
+    return a;
+  }
+  // Bauflucht von der Startstelle bis zur Maus
+  const rowLines = (a, p) => {
+    if (a.road) {
+      const l = R.curve(a.raw);
+      return [1, -1].map((k) => ({ line: R.beside(l, a.road.w / 2 + R.STREET, k), k: -k }));
+    }
+    if (a.st) {
+      const { q, k } = a.st,
+        l = R.beside(q.pts, q.w / 2 + R.STREET, k * a.flip),
+        i = R.nearest(l, a.raw[0].length ? { x: a.raw[0][0], z: a.raw[0][1] } : a.p0),
+        j = R.nearest(l, p),
+        s = i <= j ? l.slice(i, j + 1) : l.slice(j, i + 1).reverse();
+      return s.length > 1 ? [{ line: s, k: (i <= j ? -k : k) * a.flip, own: q.id }] : [];
+    }
+    const l = R.curve(a.raw);
+    if (l.length < 2) return [];
+    // Vorderseiten zur Kamera, beim Weiterbauen wie das Haus daneben
+    if (!a.k) {
+      const m = l[Math.min(l.length - 1, 16)],
+        x = -(m.z - l[0].z),
+        z = m.x - l[0].x;
+      a.k = (a.at ? x * Math.sin(a.at.rot) + z * Math.cos(a.at.rot) >= 0 : turnUp(x, z)) ? 1 : -1;
+    }
+    return [{ line: l, k: a.k * a.flip }];
+  };
+  function rowDrag(e, p) {
+    const a = S.act;
+    // von der Straße weg gezogen: freie Zeile
+    if (a.st && !a.on) {
+      const s = a.st.q.pts[a.st.i],
+        dx = p.x - a.raw[0][0],
+        dz = p.z - a.raw[0][1],
+        l = hyp(dx, dz);
+      if (l < 2.5) return;
+      if (Math.abs(dx * s.tx + dz * s.tz) / l < 0.55) a.st = null;
+    }
+    if (!a.st) {
+      if (e.shiftKey) {
+        if (!straight(a, p)) return;
+      } else {
+        if (a.sq) {
+          a.sq = null;
+          a.raw.at(-1)[2] = 1;
+        }
+        // zurückgezogen: die Zeile wird wieder kürzer
+        const n = a.raw.length;
+        if (n > 4) {
+          let m = n - 1,
+            b = hyp(p.x - a.raw[m][0], p.z - a.raw[m][1]);
+          for (let i = 0; i < n - 1; i++) {
+            const d = hyp(p.x - a.raw[i][0], p.z - a.raw[i][1]);
+            if (d < b - 0.01 && d < 3.2) {
+              b = d;
+              m = i;
+            }
+          }
+          if (m < n - 2) a.raw.length = Math.max(1, m + 1);
+        }
+        const l = a.raw.at(-1);
+        if (hyp(p.x - l[0], p.z - l[1]) >= 1.1) a.raw.push([p.x, p.z]);
+        else if (n === a.raw.length) return;
+      }
+    }
+    a.p = p;
+    rowBuild(e);
+  }
+  function rowBuild(e) {
+    const a = S.act,
+      p = a.p;
+    if (!p) return;
+    let fresh = false;
+    if (a.road) {
+      if (a.raw.length < 2) return;
+      a.road.pts = a.raw.map((q) => [...q]);
+      if (!a.on) {
+        W.add(a.road);
+        a.ids.add(a.road.id);
+      }
+    }
+    const want = new Map(),
+      done = [];
+    rowLines(a, p).forEach(({ line, k, own }, s) => {
+      const l = R.lots(W, line, k, { plot: s ? (i) => a.plot(i + 50) : a.plot, o: a.t.o, h: a.h, mine: a.ids, own, done });
+      done.push(...l);
+      l.forEach((it, i) => want.set(s * 100 + i, it));
+    });
+    let last = null;
+    for (const [k, it] of a.my)
+      if (!want.has(k)) {
+        W.del(it);
+        W.draft.delete(it.id);
+        a.ids.delete(it.id);
+        a.my.delete(k);
+        fresh = true;
+      }
+    for (const [k, n] of want) {
+      let it = a.my.get(k);
+      if (!it) {
+        it = W.add(n);
+        a.my.set(k, it);
+        a.ids.add(it.id);
+        W.draft.add(it.id);
+        fresh = true;
+        snd.clack(3, 0.9 + (a.my.size % 5) * 0.08);
+      } else Object.assign(it, n);
+      last = it;
+    }
+    if (!a.on && (a.my.size || a.road)) a.on = true;
+    const now = performance.now(),
+      full = fresh || now - lastSync > 150;
+    if (full) lastSync = now;
+    W.sync(a.road || last, full);
+    const n = a.my.size;
+    S.dim(n ? (n === 1 ? '1 Haus' : n + ' Häuser') : '', e);
+  }
+  function rowEnd(a) {
+    if (!a.my.size) {
+      c.revert();
+      hint('Halte die Maustaste gedrückt und zieh eine Linie. Daraus wird eine Häuserzeile.');
+      return;
+    }
+    if (a.road) a.road.pts = smoothLine(a.raw);
+    W.sync();
+    // Baustellen wandern die Straße entlang, bei zwei Seiten abwechselnd
+    const l = [...a.my].sort((p, q) => (p[0] % 100) - (q[0] % 100) || p[0] - q[0]).map((q) => q[1].id);
+    W.site(l, clamp(7 / l.length, 0.35, 0.9));
+    snd.clack(7);
+    c.save();
+    if (!rowTold) hint('Zieh an der Ecke des letzten Hauses weiter, dann wächst die Zeile. Rechtsklick wählt ein Haus aus.', 7000);
+    rowTold = true;
+  }
+  let rowTold = false;
   const top = (it) => (it.t === 'field' || it.t === 'deco' ? 0 : it.t === 'barn' ? 3.4 : it.h * 2.6);
   S.stale = () => (next = ghost = hover = rest = null);
   const isMouse = () => S.ptr && S.ptr.pointerType !== 'touch';
@@ -171,10 +323,19 @@ export function input(c) {
     ghost = null;
     if (rest && S.ptr && hyp(S.ptr.clientX - rest[0], S.ptr.clientY - rest[1]) > 24) rest = null;
     if (!a && !S.hd && !rest && isMouse() && !c.photo.on) {
-      if (t && ['box', 'round', 'spot', 'line'].includes(t.kind)) {
+      if (t && ['box', 'round', 'spot', 'line', 'row'].includes(t.kind)) {
         const p = ground(S.ptr);
         if (p && !p.out) {
-          if (t.kind === 'line') {
+          if (t.kind === 'row') {
+            const s = t.road ? snapEnd(p, 'path') : (S.snapping() && R.frontCorner(W, p)) || p;
+            ov.ring(s === p ? 'ghost' : 'dock', s.x, s.z, t.road ? t.road.w / 2 : 0.6);
+            const q = !t.road && S.snapping() && R.street(W, s);
+            if (q) {
+              const l = R.beside(q.q.pts, q.q.w / 2 + R.STREET, q.k),
+                i = R.nearest(l, s);
+              ov.line('dock', l.slice(Math.max(0, i - 14), i + 15).map((v) => [v.x, v.z]));
+            }
+          } else if (t.kind === 'line') {
             const s = snapEnd(p, t.o.t);
             ov.ring(s === p ? 'ghost' : 'dock', s.x, s.z, Math.max(0.5, (t.o.w || 0.8) / 2));
           } else {
@@ -193,6 +354,7 @@ export function input(c) {
       }
     }
     if (a?.it && a.on) ov.shape('ghost', a.it, 0);
+    if (a?.kind === 'row') for (const it of a.my.values()) ov.shape('ghost', it, 0);
     if (!c.photo.on) for (const it of c.group) ov.shape('sel', it);
     if (a?.kind || S.hd || ghost) for (const l of S.docks) ov.line('dock', l);
     ov.end();
@@ -214,6 +376,7 @@ export function input(c) {
     S.act = null;
     S.docks = [];
     S.dim(null);
+    W.draft.clear();
     if (a?.kind && a.kind !== 'arm') c.revert();
   };
   addEventListener(
@@ -239,7 +402,7 @@ export function input(c) {
     if (pts.size > 2) return;
     if (e.button === 2 || e.button === 1) {
       if (S.act) return;
-      S.act = { cam: e.button === 1 || e.shiftKey ? 'pan' : 'orb', x: e.clientX, y: e.clientY };
+      S.act = { cam: e.button === 1 || e.shiftKey ? 'pan' : 'orb', x: e.clientX, y: e.clientY, m: 0, right: e.button === 2 };
       return;
     }
     if (e.button) return;
@@ -254,6 +417,14 @@ export function input(c) {
         if (p) {
           c.mark();
           S.act = { kind: 'move', p0: p, x: e.clientX, y: e.clientY, dead: touch ? 9 : 4 };
+          return;
+        }
+      }
+      // Bauwerk direkt anfassen und schieben, ohne es vorher zu wählen
+      if (it && !it.pts && !touch && !e.shiftKey) {
+        const p = ground(e);
+        if (p) {
+          S.act = { kind: 'move', p0: p, x: e.clientX, y: e.clientY, dead: 7, take: it };
           return;
         }
       }
@@ -294,7 +465,8 @@ export function input(c) {
     }
     c.select(null);
     c.mark();
-    if (t.kind === 'box') {
+    if (t.kind === 'row') S.act = rowStart(p, t);
+    else if (t.kind === 'box') {
       const n = nextFor(t),
         rot = S.snapping() ? align(W, p, view) : view.a,
         it = { ...t.o, rot, x: p.x, z: p.z, w: MIN[t.o.t] || 2.6, d: MIN[t.o.t] || 2.6, h: n.h, seed: n.seed };
@@ -436,6 +608,7 @@ export function input(c) {
       const dx = e.clientX - a.x,
         dy = e.clientY - a.y;
       a.m = (a.m || 0) + Math.abs(dx) + Math.abs(dy);
+      if (a.right && a.m <= 5) return;
       a.x = e.clientX;
       a.y = e.clientY;
       if (a.m > (a.dead || 4) || a.click === undefined) a.cam === 'pan' ? pan(dx, dy) : orbit(dx, dy);
@@ -452,8 +625,19 @@ export function input(c) {
   function drag(e) {
     const a = S.act;
     if (a.kind === 'del') return erase(e);
+    // rechte Taste beim Ziehen: Zeile auf die andere Seite, Haus neu würfeln
+    const two = (e.buttons & 2) > 0;
+    if (two && !a.two) {
+      if (a.kind === 'row' && !a.road) a.flip *= -1;
+      else if (a.kind === 'row') a.plot = R.plots(seed(), a.t.o);
+      else if (a.on && a.it?.seed !== undefined && a.kind !== 'line') a.it.seed = seed();
+      snd.clack(4, 1.2);
+      if (a.kind === 'row') rowBuild(e);
+    }
+    a.two = two;
     const p = ground(e);
     if (!p) return;
+    if (a.kind === 'row') return rowDrag(e, p);
     const it = a.it,
       now = performance.now();
     if (a.kind === 'box') {
@@ -461,8 +645,8 @@ export function input(c) {
       if (!a.on && hyp(lx, lz) < 1.2) return;
       if (!a.on) {
         a.on = true;
-        W.add(it);
-        if (a.wing) W.add(a.wing);
+        W.draft.add(W.add(it).id);
+        if (a.wing) W.draft.add(W.add(a.wing).id);
         next = null;
       }
       const m = MIN[it.t] || 2.6,
@@ -481,7 +665,7 @@ export function input(c) {
       if (!a.on && d < 0.8) return;
       if (!a.on) {
         a.on = true;
-        W.add(it);
+        W.draft.add(W.add(it).id);
         next = null;
       }
       it.r = clamp(d, 1.2, 4.5);
@@ -513,6 +697,10 @@ export function input(c) {
     } else if (a.kind === 'move') {
       if (!a.st) {
         if (hyp(e.clientX - a.x, e.clientY - a.y) < a.dead) return;
+        if (a.take) {
+          c.select(a.take);
+          c.mark();
+        }
         a.st = S.grab();
       }
       S.move(a.st, p.x - a.p0.x, p.z - a.p0.z);
@@ -590,6 +778,15 @@ export function input(c) {
     S.dim(null);
     if (!a) return;
     if (a.cam) {
+      if (a.right) {
+        if (a.m <= 5 && !c.photo.on) {
+          // Rechtsklick: das Ding unter der Maus wählen, daneben zurück zum Auswählen
+          const it = pick(e, true);
+          if (c.tool.id !== 'sel') c.setTool(c.TOOLS[0]);
+          c.select(it);
+        }
+        return;
+      }
       if (a.click === 'foto') {
         if (a.m <= 6) c.photo.focus(e);
       } else if (a.click !== undefined && a.m <= (a.dead || 4)) {
@@ -598,7 +795,13 @@ export function input(c) {
       }
       return;
     }
+    if (a.take && !a.st) {
+      aim(e);
+      if (!c.pet(rc)) c.select(a.take);
+      return;
+    }
     rest = [e.clientX, e.clientY];
+    if (a.kind === 'row') return rowEnd(a);
     let it = a.it;
     if (a.kind === 'box' && !a.on) {
       it = placed(a.p0, a.t);
@@ -629,6 +832,7 @@ export function input(c) {
     W.sync(it);
     if (['box', 'round', 'line'].includes(a.kind)) {
       next = null;
+      W.site(a.wing ? [it.id, a.wing.id] : [it.id]);
       snd.clack(7);
       c.save();
       c.select(it);
@@ -645,7 +849,14 @@ export function input(c) {
     'wheel',
     (e) => {
       e.preventDefault();
-      if (S.act?.on && S.act.it.h && FOOT[S.act.it.t]) {
+      if (S.act?.kind === 'row') {
+        S.act.h = clamp(S.act.h - Math.sign(e.deltaY), 1, 5);
+        rowBuild(e);
+        S.dim('Etwa ' + (S.act.h === 1 ? '1 Stockwerk' : S.act.h + ' Stockwerke'), e);
+        snd.clack(2);
+        return;
+      }
+      if (S.act?.on && S.act.it?.h && FOOT[S.act.it.t]) {
         S.act.it.h = clamp(S.act.it.h - Math.sign(e.deltaY), 1, 6);
         if (S.act.wing) S.act.wing.h = S.act.it.h;
         W.sync(S.act.it, false);

@@ -202,8 +202,14 @@ const TOOLS = [
       ['Strohdach', { t: 'house', roof: 'stroh', h: 1 }, 6.4, 4.8],
       ['Scheune', { t: 'barn', h: 1 }, 7.5, 5.5],
       ['Winkelhaus', { t: 'house', h: 2 }, 8.4, 8, 1],
-    ].map((a) => ({ name: a[0], kind: 'box', o: a[1], w: a[2], d: a[3], ell: a[4] })),
-    hint: 'Zieh auf der Wiese ein Haus auf. Mausrad beim Ziehen: Stockwerke.',
+    ]
+      .map((a) => ({ name: a[0], kind: 'box', o: a[1], w: a[2], d: a[3], ell: a[4] }))
+      .concat([
+        { name: 'Häuserzeile', kind: 'row', o: { t: 'house' } },
+        { name: 'Fachwerkzeile', kind: 'row', o: { t: 'house', mat: 'fach' } },
+        { name: 'Straßenzug', kind: 'row', o: { t: 'house' }, road: { t: 'path', w: 3, cob: 1 } },
+      ]),
+    hint: 'Zieh ein Haus auf oder mit der Zeile gleich eine ganze Straße. Mausrad beim Ziehen: Stockwerke.',
   },
   {
     id: 'burg',
@@ -398,6 +404,13 @@ function thumbs() {
         }
       }
       try {
+        if (e.kind === 'row') {
+          const l = [0, 1, 2].map((i) => ({ ...it, id: i + 1, seed: [61, 12, 33][i] + (e.o.mat ? 7 : 0), w: 4.6, d: 5.4, h: [2, 3, 2][i], x: (i - 1) * 4.6, z: 0 })),
+            J = joins(l, () => 0),
+            g = l.map((i) => buildAny(i, { ...f, J: J.get(i.id) }));
+          e.img = shot(g[0].add(g[1]).add(g[2]));
+          continue;
+        }
         if (e.ell) {
           const wi = { ...it, id: 2, seed: 5 };
           Object.assign(it, { id: 1, seed: 61, roof: 'ziegel' });
@@ -473,7 +486,7 @@ function subUI() {
     (tool.size
       ? `<label>Pinselgröße<input type="range" id="size" min="${tool.id === 'land' ? 2 : 1}" max="${tool.id === 'land' ? 16 : 9}" step=".5" value="${size[tool.id]}"></label>`
       : '') +
-    (tool.list?.some((e) => e.kind === 'box' || e.kind === 'round')
+    (tool.list?.some((e) => e.kind === 'box' || e.kind === 'round' || e.kind === 'row')
       ? `<button id="snap" class="sn" aria-pressed="${inp.snap}" title="Einrasten an Nachbarn und Straßen (G). Alt gedrückt halten schaltet es kurz um.">${pic({ icon: 'snap' })}<span>Einrasten</span></button>`
       : '');
 }
@@ -619,7 +632,9 @@ const help = () => {
   dlg.onclose = null;
   const maus = `<h4>Maus</h4>${dl([
     ['Links', 'Bauen, malen, auswählen'],
-    ['Rechts', 'Ansicht drehen'],
+    ['Links ziehen', 'Bauwerke verschieben, Häuser und ganze Zeilen aufziehen'],
+    ['Rechts ziehen', 'Ansicht drehen'],
+    ['Rechtsklick', 'Bauwerk auswählen, egal welches Werkzeug. Beim Ziehen: neu würfeln oder Zeile auf die andere Seite'],
     ['Mitte', 'Ansicht verschieben'],
     ['Rad', 'Näher heran. Beim Ziehen eines Hauses: Stockwerke'],
     ['Umschalt und Klick', 'Mehrere Dinge auswählen'],
@@ -1036,7 +1051,7 @@ const pho = photo({
     return p && { x: p.x, y: Math.max(ter.h(p.x, p.z), WL), z: p.z };
   },
 });
-const gui = guide({ W, E, goal, store, hint, snd, TOOLS, layout, busy: () => !!(inp.act || inp.hd) });
+const gui = guide({ W, E, goal, store, hint, snd, TOOLS, tool: () => tool.id, layout, busy: () => !!(inp.act || inp.hd) });
 // Welt gegen ein anderes Dorf tauschen: Inhalt s, sonst Zufallsdorf seed, sonst leere Wiese
 const show = (s, seed, v, first) => {
   const old = first ? null : snap();
