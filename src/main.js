@@ -10,6 +10,7 @@ import { Sound } from './audio.js';
 import { village } from './gen.js';
 import { treeG, TREES } from './nature.js';
 import { BAU, TURM, HELM, CHOR, FORM, GLAS, MOTIV } from './church.js';
+import { menu, NAMES, PANEL } from './extra.js';
 import { DECOS } from './props.js';
 import { PAL } from './parts.js';
 import { ell, joins } from './join.js';
@@ -224,6 +225,7 @@ const TOOLS = [
       { name: 'Spitzturm', kind: 'round', o: { t: 'tower', top: 'kegel' }, r: 1.7 },
       { name: 'Turmstube', kind: 'round', o: { t: 'tower', top: 'stube' }, r: 1.7 },
       { name: 'Burgmauer', kind: 'line', o: { t: 'wall', kind: 'mauer', h: 3.8 } },
+      ...menu('burg'),
       { name: 'Ruine', kind: 'box', o: { t: 'ruin', h: 2 }, w: 9, d: 6.5 },
       { name: 'Turmruine', kind: 'round', o: { t: 'ruin', h: 3 }, r: 2.4 },
     ],
@@ -268,6 +270,12 @@ const TOOLS = [
     hint: 'Zieh Wege durch Häuser (Durchfahrt), Mauern (Tor) oder Wasser (Brücke).',
   },
   {
+    id: 'hafen',
+    name: 'Hafen',
+    list: menu('hafen'),
+    hint: 'Zieh am Ufer entlang einen Kai. Schiffe setzt du aufs Wasser.',
+  },
+  {
     id: 'land',
     name: 'Land',
     size: 6,
@@ -309,7 +317,7 @@ const TOOLS = [
     hint: 'Klick setzt das Stück und richtet es zum nächsten Weg aus.',
   },
   { id: 'weg-damit', name: 'Abreißen', icon: 'del', list: null, hint: 'Klick oder zieh über alles, was weg soll.' },
-];
+].filter((t) => !t.list || t.list.length);
 let tool = TOOLS[0],
   subI = {},
   size = { land: 6, natur: 3 };
@@ -388,6 +396,10 @@ function thumbs() {
   for (const t of TOOLS)
     for (const e of t.list || []) {
       if (e.icon) continue;
+      if (e.bild) {
+        e.img = shot(e.bild(f));
+        continue;
+      }
       if (e.kind === 'bridge') {
         e.img = shot(bridgeG(e.o));
         continue;
@@ -707,6 +719,7 @@ const NAME = {
   river: 'Fluss',
   lake: 'See',
   hill: 'Hügel',
+  ...NAMES,
 };
 const css = (c) => `rgb(${c.map((v) => Math.round(255 * Math.pow(clamp(v), 1 / 2.2))).join()})`;
 // add: dazunehmen oder wieder abwählen
@@ -867,6 +880,7 @@ function selHTML() {
       ],
       'Art',
     );
+  PANEL[b]?.(it, { chips, sw });
   if (b === 'river')
     chips(
       'w',

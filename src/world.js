@@ -16,6 +16,7 @@ import { plan, stages, quick, works, AFTER } from './site.js';
 import { Crew } from './crew.js';
 const WIND = 0.65;
 import { LAND } from './land.js';
+import { BUILD } from './extra.js';
 export const topOf = (b) =>
   b.t === 'ruin'
     ? 0.5
@@ -25,6 +26,7 @@ export const topOf = (b) =>
 export const buildAny = (it, c) =>
   (
     ({ house, barn: house, tower, keep, church, mill, path, wall, field, abbey, inn, smithy, ruin, market, jetty })[it.t] ||
+    BUILD[it.t] ||
     ((it, c) => {
       const g = new G(it.seed),
         y = it.k === 'boat' ? Math.max(c.y0, WL + 0.02) : c.y0;
