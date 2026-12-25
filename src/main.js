@@ -9,6 +9,7 @@ import { Life } from './life.js';
 import { Sound } from './audio.js';
 import { village } from './gen.js';
 import { treeG, TREES } from './nature.js';
+import { BAU, TURM, HELM, CHOR, FORM, GLAS, MOTIV } from './church.js';
 import { DECOS } from './props.js';
 import { PAL } from './parts.js';
 import { ell, joins } from './join.js';
@@ -232,7 +233,7 @@ const TOOLS = [
     id: 'bes',
     name: 'Besonderes',
     list: [
-      { name: 'Kirche', kind: 'box', o: { t: 'church', h: 2 }, w: 12, d: 5.6 },
+      { name: 'Kirche', kind: 'box', o: { t: 'church', h: 3 }, w: 15, d: 8, pic: { w: 11, d: 6.4, h: 2, ts: 'west', bo: 'kreuz', top: 'spitz', fs: 'mass', th: 0.8 } },
       { name: 'Windmühle', kind: 'round', o: { t: 'mill', h: 3 }, r: 2.2 },
       { name: 'Kloster', kind: 'box', o: { t: 'abbey', h: 2 }, w: 16, d: 14.5 },
       { name: 'Gasthof', kind: 'box', o: { t: 'inn', h: 2 }, w: 13, d: 11 },
@@ -400,6 +401,7 @@ function thumbs() {
         it.w = e.w * (e.o.t === 'field' ? 0.55 : 1);
         it.d = e.d * (e.o.t === 'field' ? 0.55 : 1);
       }
+      Object.assign(it, e.pic);
       if (e.kind === 'round') it.r = e.r;
       if (e.kind === 'line') {
         const L = e.o.t === 'path' ? 2.2 : e.o.t === 'jetty' ? 5 : it.h > 3 ? 4 : 1.8;
@@ -767,7 +769,18 @@ function selHTML() {
       ],
       'Wände',
     );
-  if (b === 'tower' || b === 'church' || b === 'mill')
+  if (b === 'church') {
+    const all = (k, l, t) => chips(k, [[null, 'Zufall'], ...Object.entries(l)], t);
+    all('bo', BAU, 'Bauform');
+    all('ts', TURM, 'Turm');
+    all('top', HELM, 'Turmdach');
+    all('fs', FORM, 'Fenster');
+    all('gl', GLAS, 'Glas');
+    all('mo', MOTIV, 'Bilder im Glas');
+    all('ch', CHOR, 'Chor');
+    chips('mat', [[null, 'Stein'], ['ziegel', 'Backstein'], ['putz', 'Putz']], 'Wände');
+  }
+  if (b === 'tower' || b === 'mill')
     chips('mat', [[null, 'Zufall'], ['stein', 'Stein'], ['putz', 'Putz'], ...(b === 'mill' ? [['holz', 'Holz']] : [])], 'Wände');
   if (b === 'tower')
     chips(
@@ -778,16 +791,6 @@ function selHTML() {
         ['stube', 'Stube'],
       ],
       'Oben',
-    );
-  if (b === 'church')
-    chips(
-      'top',
-      [
-        ['spitz', 'Spitz'],
-        ['zelt', 'Flach'],
-        ['zinnen', 'Zinnen'],
-      ],
-      'Turmdach',
     );
   if (b === 'inn' || b === 'abbey' || b === 'smithy')
     chips(
@@ -850,7 +853,8 @@ function selHTML() {
         'Dachform',
       );
     if (it.roof) sw('rc', PAL[it.roof], 'Dachfarbe');
-    if (b !== 'barn' && b !== 'keep') sw('wc', PAL.plaster, 'Putzfarbe');
+    if (b === 'church' ? it.mat === 'putz' : b !== 'barn' && b !== 'keep') sw('wc', PAL.plaster, 'Putzfarbe');
+    if (b === 'church' && it.mat === 'ziegel') sw('wc', PAL.brick, 'Ziegelfarbe');
   }
   if (b === 'wall')
     chips(
@@ -931,6 +935,7 @@ $('#sel').onclick = (e) => {
   if (v === null) delete sel[b.dataset.k];
   else sel[b.dataset.k] = v;
   if (b.dataset.k === 'roof') delete sel.rc;
+  if (b.dataset.k === 'mat' && sel.t === 'church') delete sel.wc;
   if (b.dataset.k === 'kind') sel.h = Math.max(1, sel.h);
   W.sync(sel);
   selUI();

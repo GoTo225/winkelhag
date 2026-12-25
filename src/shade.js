@@ -283,10 +283,48 @@ vec3 muster(float m,vec3 c,float hs,float lu,float lv,float px){
  else if(m<89.5)c=schup(q,m<88.5?vec2(.17,.15):vec2(.24,.17),m<88.5?1.:.25,c,px);
  else{float r=floor(q.y/.2);c*=(.86+.28*h21(vec2(r,floor(q.x/2.7+h21(vec2(r,1.))))))*mix(.62+.38*smoothstep(0.,.2,fract(q.y/.2)),.9,smoothstep(.02,.07,px));}
  return c;}
+// Kirchenglas: Zahl = 100 + Breite * 30 + Farben * 5 + Motiv (siehe church.js). q in Metern von der Fenstermitte
+vec3 kpal(float p,float i){
+ vec3 a=p<.5?vec3(.03,.13,.62):p<1.5?vec3(.66,.035,.05):p<2.5?vec3(.03,.36,.16):p<3.5?vec3(.86,.42,.05):p<4.5?vec3(.30,.07,.52):vec3(.62,.68,.60);
+ vec3 b=p<.5?vec3(.70,.04,.06):p<1.5?vec3(.05,.15,.60):p<2.5?vec3(.80,.50,.06):p<3.5?vec3(.62,.07,.05):p<4.5?vec3(.04,.42,.50):vec3(.40,.55,.60);
+ return i<.5?a:i<1.5?b:i<2.5?vec3(.95,.62,.10):vec3(.82,.84,.72);}
+vec3 kglas(float c,vec2 q,float px,out float lit){
+ c-=100.;float W=(floor(c/30.)+2.)*.1,p=floor(mod(c,30.)/5.),k=mod(c,5.),i=0.,ln=1e3,ce;vec2 id=vec2(0.);
+ float x=q.x/W*2.,ax=abs(q.x);
+ if(k>2.5&&k<3.5){
+  float r=length(q)/W*2.,a=atan(q.y,q.x)/6.28318+1.,n=W>2.2?12.:W>1.3?8.:6.,s=r<.22?0.:r<.62?n:n*2.;
+  float t=s>0.?fract(a*s):.5;id=vec2(floor(a*max(s,1.)),s);
+  i=r<.22?2.:r<.62?mod(id.x,2.):mod(id.x,3.)<.5?2.:mod(id.x,2.);
+  float pe=length(vec2((t-.5)*r*6.28/max(s,1.),r-.44));if(r>.22&&r<.62&&pe<.075)i=3.;
+  ln=min(min(abs(r-.22),abs(r-.62)),s>0.?min(t,1.-t)*r*6.28/s:9.)*W*.5;
+ }else if(W>.45&&ax>W*.5-.085){float y=q.y/.17;id=vec2(floor(y),9.);i=mod(id.x,2.)<.5?1.:2.;ln=min(min(fract(y),1.-fract(y))*.17,abs(ax-W*.5+.085));}
+ else{
+  vec2 e=vec2(q.x/.2+q.y/.28,q.x/.2-q.y/.28)+.5,fe=fract(e);id=floor(e);
+  ln=min(min(fe.x,1.-fe.x),min(fe.y,1.-fe.y))*.115;i=mod(id.x*2.+id.y,5.)<.5?1.:0.;
+  if(k<.5){
+   float S=max(W*.86,.42),y=q.y/S+.5,yy=(fract(y)-.5)*S,r=length(vec2(q.x,yy)),R=min(W*.34,S*.4),a=atan(yy,q.x)/6.28318+1.,rk=W<.75?.99:.82;
+   if(r<R){float t=fract(a*8.);id=vec2(floor(a*8.),floor(y));i=r<R*.34?2.:r<R*rk?(mod(id.x,2.)<.5?1.:3.):2.;ln=min(min(abs(r-R*.34),abs(r-R*rk)),r>R*.34&&r<R*rk?min(t,1.-t)*r*.78:9.);}
+   ln=min(ln,abs(r-R));
+  }else if(k<1.5){i=mod(id.x,3.)<.5?1.:mod(id.y,3.)<.5?2.:0.;}
+  else if(k<2.5){
+   // Heilige: Kopf mit Schein, Gewand, Sockel
+   float S=max(W*2.2,1.05),y=q.y/S+.5,o=floor(y),yy=(fract(y)-.5)*S,h=S*.24,d=length(vec2(q.x,yy-h)),rw=W*mix(.17,.33,smoothstep(S*.16,-S*.4,yy));
+   if(yy<-S*.40){i=mod(floor(q.x/.14),2.)<.5?1.:2.;id=vec2(floor(q.x/.14),o);ln=min(abs(yy+S*.40),.5*.14*(1.-abs(fract(q.x/.14)*2.-1.)));}
+   else if(d<W*.21){i=d<W*.105?4.:2.;id=vec2(o,i);ln=min(abs(d-W*.105),abs(d-W*.21));}
+   else if(yy<h&&ax<rw){float f=ax/rw;i=f<.3?3.:1.;id=vec2(floor(f*3.)+sign(q.x)*4.,floor(yy/.3)+o*9.);ln=min(min(abs(f-.3)*rw,rw-ax),min(fract(yy/.3),1.-fract(yy/.3))*.3);}
+   else ln=min(ln,min(abs(d-W*.21),yy<h?abs(ax-rw):9.));
+   if(i>.5&&i<1.5&&mod(o,2.)>.5&&yy>-S*.40){i=5.;}
+  }else{float r=length(fe-.5);i=r<.24?(mod(id.x+id.y,2.)<.5?1.:2.):3.;ln=min(ln,abs(r-.24)*.17);if(mod(id.x-id.y,4.)<.5&&i>2.5)i=0.;}
+ }
+ ce=h21(id+p*7.+i*3.);
+ vec3 g=i>4.5?vec3(.05,.34,.20):i>3.5?vec3(.80,.52,.34):kpal(p,i);
+ g*=.62+.75*ce;g*=.86+.3*vn(q*9.+ce*17.);
+ float w=min(.013,W*.016),l=(1.-smoothstep(w,w+px*1.2,ln))*(1.-smoothstep(.03,.10,px)*.75);
+ lit=1.-l*.95;return mix(g,vec3(.016,.015,.017),l);}
 `;
 // Werkstoffe (vM, siehe M in geo.js). vQ läuft auf jedem Viereck von 0 bis 1, die Ableitungen geben daraus Meter.
 const colr = `vec2 wp=vec2(vW.x*.9+vW.z*1.1,vW.y*1.2);float n1=fb(abs(vWN.y)>.7?vW.xz*1.7:wp*1.25);
- vec3 bvN=vec3(0.);float gLit=1.;
+ vec3 bvN=vec3(0.),gGl=vec3(-1.);float gLit=1.;
  vec3 dX=dFdx(vW),dY=dFdy(vW);vec2 qX=dFdx(vQ),qY=dFdy(vQ);
  if(vK<.5&&vM>.5){
   vec3 nn=cross(dX,dY),r1=cross(dY,nn),r2=cross(nn,dX);float de=1./max(dot(nn,nn),1e-20);
@@ -332,6 +370,8 @@ const colr = `vec2 wp=vec2(vW.x*.9+vW.z*1.1,vW.y*1.2);float n1=fb(abs(vWN.y)>.7?
   diffuseColor.rgb=mix(mix(diffuseColor.rgb*.75,vec3(.16,.27,.28),ce*ce*.8),vec3(.022,.020,.019),w);gLit=(1.-w*.93)*mix(.62+.6*ce,.95,av);
   // in manchen Fenstern hängen Vorhänge
   float vh=fract(vR*37.3);if(vh<.34){float x=abs(vQ.x-.5)*2.,y=vQ.y,s=vh<.12?step(y,.42):smoothstep(0.,.03,x-.42-.38*(1.-y)*(1.-y)+.12*y);diffuseColor.rgb=mix(diffuseColor.rgb,mix(vec3(.50,.46,.38),vec3(.36,.15,.11),step(.24,vh))*(.75+.25*sin(vQ.x*60.)),s*(1.-w)*.8);gLit*=1.-.45*s;}
+ }else if(vK>.5&&vK<1.5&&vM>99.5&&vM<1023.5){
+  vec3 tq=normalize(vec3(vWN.z,0.,-vWN.x)+1e-5);diffuseColor.rgb=kglas(floor(vM+.5),vec2(dot(vW-vCen,tq),vW.y-vCen.y),max(length(dX),length(dY)),gLit);gGl=diffuseColor.rgb;
  }else if(vM>1023.5){
   // Gestickte Wappen: Zeichen (3 bit), Zeile (3 bit), Spalte (4 bit)
   float code=vM-1024.,em=floor(code/128.),rw=floor(mod(code,128.)/16.),cl=mod(code,16.);
@@ -361,7 +401,7 @@ const colr = `vec2 wp=vec2(vW.x*.9+vW.z*1.1,vW.y*1.2);float n1=fb(abs(vWN.y)>.7?
   vec3 wi=mix(vec3(.62,.33,.12),vec3(.56,.21,.10),tq)*mix(vec3(.55,.5,.62),vec3(1.),smoothstep(.02,.2,l))*(.2+l*2.6);
   c=mix(c,au,uSeason.z*gr*DECID);c=mix(c,wi,uSeason.w*gr*DECID);c=mix(c,c*vec3(1.12,1.24,.84)+vec3(.012,.02,0.),uSeason.x*gr*DECID);diffuseColor.rgb=c;}
  float sn=vK>.5&&vK<1.5||vK>3.5?0.:vK>2.5&&vK<3.5&&vT>0.?clamp(smoothstep(DECID>.5?.10:.50,DECID>.5?.72:1.05,vWN.y+(vR-.5)*.5+(n1-.5)*.7)*uSnow*1.1,0.,.96):snowAt(vW.xz,vWN.y-(vK>2.5?.12:0.));diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.80,.86,.95),sn);`;
-const em = `if(vK>.5&&vK<1.5){float on=step(vR,.86)*smoothstep(vR*.35,vR*.35+.3,uNight);float fl=.88+.12*sin(uTime*(3.+vR*5.)+vR*60.);totalEmissiveRadiance+=vec3(2.6,1.25,.38)*on*fl*gLit;}
+const em = `if(vK>.5&&vK<1.5){float on=step(vR,.86)*smoothstep(vR*.35,vR*.35+.3,uNight);float fl=.88+.12*sin(uTime*(3.+vR*5.)+vR*60.);totalEmissiveRadiance+=gGl.x<0.?vec3(2.6,1.25,.38)*on*fl*gLit:gGl*(.42+uNight*(1.55+.25*sin(uTime*2.3+vR*40.)));}
  if(vK>3.5)totalEmissiveRadiance+=diffuseColor.rgb*(2.+uNight*2.);
  totalEmissiveRadiance+=diffuseColor.rgb*lampL(vW.xz+vWN.xz*.8)*.55*smoothstep(5.,.5,vW.y-texture2D(uHt,wuv(vW.xz)).r);
  if(vK>2.5&&vK<3.5)totalEmissiveRadiance+=diffuseColor.rgb*vec3(.10,.11,.04)*(1.-uNight);`;
@@ -426,7 +466,7 @@ export function pieceMat({ bau: bu = null, decid = 1, leaf = 0, bloom = 0, side 
           : '',
       ) + 'vT=ir;',
     fdecl: `varying vec3 vW,vWN,vCen;varying float vK,vR,vT,vM;varying vec2 vQ;\n#define DECID ${decid.toFixed(1)}\n` + (leaf ? '' : must) + (bu ? 'uniform float uLit;\n' : ''),
-    frag: leaf ? colr.replace(/else if\(vM>31\.5[^\n]*/, '') : colr, // Bäume brauchen keine Hausmuster
+    frag: leaf ? colr.replace(/else if\(vM>31\.5[^\n]*/, '').replace(/else if\(vK>\.5&&vK<1\.5&&vM>99\.5[^]*?\n }(?=else if\(vM>1023)/, '') : colr, // Bäume brauchen keine Hausmuster
     emis: bu ? em.replace('*fl*gLit', '*fl*gLit*uLit') : em,
     // Rückseiten: Stoff und feste Teile von hinten nicht wie von vorn beleuchten
     nrm: 'normal=normalize(normal+mat3(viewMatrix)*bvN);if(vK>1.5&&vK<2.5&&dot(normal,vViewPosition)<0.||vK<.5&&!gl_FrontFacing)normal=-normal;',
