@@ -8,6 +8,9 @@
 //   panel   {art: (it, {chips, sw}) => {}} Auswahl im Feld rechts
 //   handles {art: (add, it, {W, ter, gp, clamp, cam}) => {}} zusätzliche Griffe
 //   measure {art: (it, was) => 'Text'}     Maß neben der Maus
+//   frei    {art: {form(it) => Kennung, setz(mesh, it, g, W), plan(it, g, n) => S, ort(it) => {x, z, rot, w, d}}}
+//           Dinge, die sich frei bewegen: der Bauplan steht um den Ursprung, setz stellt das Modell an seinen Ort.
+//           Neu gebaut wird nur, wenn sich form ändert. plan: Baustelle mit eigenem Zeitplan S.aS und Werkzeug S.ex
 //   life    (W, scene, life) => ({build(), tick(t, dt, env)})  Bewegtes
 import { FORT } from './fort.js';
 import { HARBOR } from './harbor.js';
@@ -19,6 +22,7 @@ export const BUILD = all('build'),
   PANEL = all('panel'),
   GRIFFE = all('handles'),
   MASS = all('measure'),
+  FREI = all('frei'),
   menu = (g) => EXTRA.flatMap((e) => e.menu?.[g] || []),
   kinds = (S, c, h) => Object.assign({}, ...EXTRA.map((e) => e.kinds?.(S, c, h))),
   life = (...a) => EXTRA.map((e) => e.life?.(...a)).filter(Boolean);
