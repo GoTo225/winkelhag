@@ -8,7 +8,9 @@ export class Post {
   constructor(r) {
     this.r = r;
     const o = { type: T.HalfFloatType, depthBuffer: false };
-    this.main = new T.RenderTarget(4, 4, { type: T.HalfFloatType, samples: 4, storeMultisampledColorBuffer: false });
+    // Auf WebGPU fasst mische() die vier Proben selbst zusammen, sonst macht es der Treiber
+    const roh = (this.roh = r.backend.isWebGPUBackend === true);
+    this.main = new T.RenderTarget(4, 4, { type: T.HalfFloatType, samples: 4, storeMultisampledColorBuffer: roh, resolveColorBuffer: !roh });
     this.main.depthTexture = new T.DepthTexture(4, 4, T.UnsignedIntType);
     // Abstand zur Kamera in Metern: einmal aus der vierfachen Tiefe gelesen, danach billig
     this.z = new T.RenderTarget(4, 4, { type: T.FloatType, format: T.RedFormat, depthBuffer: false, minFilter: T.NearestFilter, magFilter: T.NearestFilter });
@@ -137,6 +139,39 @@ export class Post {
       return vec4(c.add(g.mul(0.014)), 1);
     });
   }
+  // Vier Proben je Bildpunkt zusammenfassen, helle gedämpft: so bleiben Kanten vor hellem Himmel und Lampen fein gestuft.
+  // Gibt zugleich den Abstand in Metern aus. Roh in WGSL, weil TSL Farbtexturen mit mehreren Proben nicht lesen kann
+  mische(cam) {
+    const B = this.r.backend,
+      d = B.device,
+      f = B.get(this.main.texture),
+      G = (this.G ??= (() => {
+        const module = d.createShaderModule({
+          code: `@group(0)@binding(0) var c:texture_multisampled_2d<f32>;@group(0)@binding(1) var t:texture_depth_multisampled_2d;@group(0)@binding(2) var<uniform> n:vec4f;
+struct A{@location(0) c:vec4f,@location(1) z:f32}
+@vertex fn v(@builtin(vertex_index) i:u32)->@builtin(position) vec4f{return vec4f(f32(i&1u)*4.-1.,f32(i>>1u)*4.-1.,0.,1.);}
+@fragment fn f(@builtin(position) p:vec4f)->A{let q=vec2i(p.xy);var s=vec4f(0.);for(var i=0;i<4;i++){let x=textureLoad(c,q,i).rgb;let w=1./(1.+n.z*max(x.r,max(x.g,x.b)));s+=vec4f(x*w,w);}
+return A(vec4f(s.rgb/s.w,1.),n.x*n.y/(n.y-textureLoad(t,q,0)*(n.y-n.x)));}`,
+        });
+        return {
+          p: d.createRenderPipeline({ layout: 'auto', vertex: { module }, fragment: { module, targets: [{ format: 'rgba16float' }, { format: 'r32float' }] } }),
+          b: d.createBuffer({ size: 16, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST }),
+        };
+      })());
+    if (G.t !== f.msaaTexture) {
+      G.t = f.msaaTexture;
+      G.g = d.createBindGroup({ layout: G.p.getBindGroupLayout(0), entries: [f.msaaTexture, B.get(this.main.depthTexture).texture].map((x, binding) => ({ binding, resource: x.createView() })).concat({ binding: 2, resource: { buffer: G.b } }) });
+      G.a = [f.texture, B.get(this.z.texture).texture].map((x) => ({ view: x.createView(), loadOp: 'clear', storeOp: 'store' }));
+    }
+    d.queue.writeBuffer(G.b, 0, new Float32Array([cam.near, cam.far, this.kw ?? 1, 0]));
+    const e = d.createCommandEncoder(),
+      p = e.beginRenderPass({ label: 'mischen', colorAttachments: G.a });
+    p.setPipeline(G.p);
+    p.setBindGroup(0, G.g);
+    p.draw(3);
+    p.end();
+    d.queue.submit([e.finish()]);
+  }
   // Sonnenstrahlen: zehn Schritte vom Auge bis zum Bildpunkt, tS = Schattenkarte
   rayF(tS) {
     const { u, zAt, vp } = this,
@@ -228,7 +263,10 @@ export class Post {
     u.nf.value.set(cam.near, cam.far);
     u.iP.value.set(e[0], e[5]);
     u.P.value = cam.projectionMatrix.elements[5];
-    this.pass(this.mZ, this.z);
+    if (this.roh) {
+      this.r.initRenderTarget(this.z);
+      this.mische(cam);
+    } else this.pass(this.mZ, this.z);
     const S = sky?.l.shadow,
       D = S?.map?.depthTexture,
       k = ao && rays && D && r.backend.isWebGPUBackend ? rays : 0; // WebGL kann die Schattenkarte nicht roh lesen
