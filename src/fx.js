@@ -386,6 +386,7 @@ export class Fx {
       straw = () => [3, 0.17, pick(PAL.stroh).map((v) => v * 1.2)],
       t = it.t;
     if (t === 'wall') return it.kind === 'hecke' ? [5, 0.09, pick(LEAFC)] : it.kind === 'mauer' || !it.kind ? stone() : wood();
+    if (it.st === 'palisade') return wood();
     if (t === 'path') return it.cob ? stone() : [1, 0.04, EARTH];
     if (t === 'field') return RN() < 0.5 ? [1, 0.05, EARTH] : straw();
     if (t === 'jetty' || t === 'market') return wood();
@@ -442,7 +443,7 @@ export class Fx {
     return o;
   }
   tall(it) {
-    return it.t === 'field' || it.t === 'path' || it.t === 'platz' ? 0.2 : it.t === 'deco' ? 1.1 : it.t === 'wall' ? it.h || 1.3 : it.t === 'jetty' ? 0.6 : topOf(it);
+    return it.t === 'field' || it.t === 'path' || it.t === 'platz' ? 0.2 : it.t === 'deco' ? 1.1 : it.t === 'wall' ? it.h || 1.3 : it.t === 'jetty' ? 0.6 : it.of ? it.h + 1 : topOf(it);
   }
   // ganzer Bau neu
   rise(it) {

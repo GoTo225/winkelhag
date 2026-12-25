@@ -1,6 +1,7 @@
 // Flüsse, Seen und Hügel: Dinge wie Häuser, die das Gelände formen. Rechnet nur Höhen, zeichnet nichts.
 import { rng, clamp, lerp, smooth, hyp, noise, sample, TAU } from './util.js';
 import { WL } from './shade.js';
+import { moat, damm } from './fort-plan.js';
 import { sea, field, shore, seaAt } from './sea.js';
 export const LAND = { river: 1, lake: 1, hill: 1, sea: 1 };
 const REACH = 9; // so weit wirkt das Ufer in die Wiese
@@ -48,13 +49,26 @@ const part = (a, b) => {
   const cut = (it, l) => box({ ...it, pts: it.pts.slice(Math.max(0, i - 2), Math.max(1, l - j + 2)) });
   return join(cut(a, n), cut(b, m));
 };
+let graben = [],
+  werk = [];
+export const amWerk = (x, z) => werk.some((g) => x > g.b[0] && x < g.b[2] && z > g.b[1] && z < g.b[3] && g.l.some((p) => hyp(p.x - x, p.z - z) < g.r));
+// Abstand zum Rand des nächsten Burggrabens, innen negativ
+export const imGraben = (x, z) => {
+  let d = 99;
+  for (const g of graben) if (x > g.b[0] && x < g.b[2] && z > g.b[1] && z < g.b[3]) for (const p of g.l) d = Math.min(d, hyp(p.x - x, p.z - z) - g.w / 2);
+  return d;
+};
 // Welche Ecke der Karte hat sich geändert? old: Stand vom letzten Mal
 export function changed(items, old) {
   const now = new Map();
   let d = null,
     m = false; // hat sich ein Meer geändert?
-  for (const it of items) {
-    if (!LAND[it.t] || (it.pts && it.pts.length < 2)) continue;
+  // Burggräben folgen aus der Stadtmauer
+  const gr = items.flatMap((i) => i.t !== 'fort' ? [] : [i.mo && moat(i) && { ...moat(i), t: 'graben', id: 'g' + i.id }, ...(i.art === 'erd' && i.pts.length > 1 ? damm(i, items) : []).map((q, k) => ({ ...q, t: 'graben', id: 'd' + k + i.id }))].filter(Boolean));
+  werk = gr.map((g) => ({ r: g.auf ? g.w + 1.2 : g.w / 2 + 1.8, b: box(g), l: sample(g.pts, 1) }));
+  graben = gr.filter((g) => !g.auf).map((g) => ({ w: g.w, b: box(g), l: sample(g.pts, 0.5) }));
+  for (const it of [...items, ...gr]) {
+    if ((!LAND[it.t] && it.t !== 'graben') || (it.pts && it.pts.length < 2)) continue;
     const k = JSON.stringify(it),
       o = old.get(it.id);
     if (o?.k === k) {
@@ -133,6 +147,38 @@ export function shape(G, T, feats, z, { N, S, SIZE }) {
         f = smooth(67, 61, hyp(X(i), X(j))); // am Kartenrand läuft das Wasser aus
       if (f > 0) T[a] = lerp(T[a], bank(B[k], HW[k], T[a]), f);
     }
+  aushub(T, l, each);
+}
+// Burggraben: steile Ufer, im Tal voll Wasser, oben am Hang trocken
+function aushub(T, l, each) {
+  for (const { it } of l) {
+    if (it.t !== 'graben') continue;
+    const D = new Map();
+    if (it.auf) {
+      // Erdwall: Rücken unter der Palisade, an Wegen eingeschnitten
+      for (const p of sample(it.pts, 0.5))
+        each([p.x - 4.5, p.z - 4.5, p.x + 4.5, p.z + 4.5], (a, x, z) => {
+          const d = hyp(x - p.x, z - p.z);
+          if (!(D.get(a)?.[0] <= d)) D.set(a, [d, x, z]);
+        });
+      for (const [a, [d, x, z]] of D) {
+        let k = smooth(it.w, it.w * 0.14, d) * (0.92 + 0.16 * noise(x * 0.3, z * 0.3));
+        for (const w of it.weg) k *= smooth(w[2], w[2] + 2.4, hyp(x - w[0], z - w[1]));
+        if (T[a] > WL - 0.3) T[a] = it.auf > 0 ? T[a] + it.auf * k : Math.max(T[a] + it.auf * k, Math.min(T[a], WL + 0.5));
+      }
+      continue;
+    }
+    for (const p of sample(it.pts, 0.5))
+      each([p.x - 4, p.z - 4, p.x + 4, p.z + 4], (a, x, z) => {
+        const d = hyp(x - p.x, z - p.z) - it.w / 2;
+        if (d < 1 && !(D.get(a) <= d)) D.set(a, d);
+      });
+    for (const [a, d] of D) {
+      const g = T[a],
+        t = lerp(Math.min(g, WL - 0.95), g - 2.1, smooth(WL + 2, WL + 3.2, g));
+      T[a] = lerp(g, t, smooth(0.95, -1.05, d));
+    }
+  }
 }
 // Welches Wasser, welcher Hügel liegt hier?
 export function landAt(items, p, h, hills = true) {

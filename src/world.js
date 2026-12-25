@@ -17,7 +17,8 @@ import { Crew } from './crew.js';
 const WIND = 0.65,
   NIX = new T.Vector3();
 import { LAND } from './land.js';
-import { BUILD, FREI } from './extra.js';
+import { segD } from './fort-plan.js';
+import { BUILD, FREI, TEILE } from './extra.js';
 import { tend, HAFEN } from './harbor-plan.js';
 import { pflege } from './speicher-plan.js';
 import { male, aufPlatz } from './square.js';
@@ -99,6 +100,8 @@ export class World {
     this.T = terrain;
     this.items = [];
     this.M = new Map();
+    this.virt = new Map(); // Teile zusammengesetzter Dinge (Stadtmauer), stehen nicht in items
+    this.lite = new Map(); // deren Ganzes wird gerade gezogen: Teile vorerst in leichter Fassung
     this.id = 1;
     this.tv = 0; // Gelände überall neu
     this.lv = 0; // Gelände irgendwo zur Ruhe gekommen, für Leute und Tiere
@@ -182,7 +185,7 @@ export class World {
     if (i >= 0) this.items.splice(i, 1);
   }
   get(id) {
-    return this.items.find((x) => x.id === id);
+    return this.items.find((x) => x.id === id) || this.virt.get(id);
   }
   pathNear(x, z, m, self) {
     for (const p of this.paths) {
@@ -234,7 +237,7 @@ export class World {
       !bs.some((b) => inside(b, x, z, m + 0.15)) &&
       !w.pathNear(x, z, m, self) &&
       !(self && aufPlatz(x, z, -0.1, w)) && // Randsteine nicht quer über den Platz
-      !ws.some((l) => l.pts.some((q) => hyp(q.x - x, q.z - z) < 0.55 + m));
+      !ws.some((l) => l.pts.some((q) => hyp(q.x - x, q.z - z) < (l.it.th || 0.55) + m));
     c.open = (x, z) => c.free(x, z, 0.3);
     c.near = (p) => !c.free(p[0], p[2], 0.8);
     c.nearPath = (x, z) => {
@@ -251,6 +254,12 @@ export class World {
       return q && q.d < q.p.w / 2 + 2.6;
     };
     return c;
+  }
+  // Steht hier ein Stück Stadtmauer?
+  mauer(x, z, m = 0.7) {
+    for (const p of this.virt.values())
+      if (p.pts ? segD(p.pts[0], p.pts[1], x, z) < p.th + m : hyp(p.x - x, p.z - z) < (p.r || p.w / 2) + m) return true;
+    return false;
   }
   base(it) {
     return this.ctx({ ...it, id: null }, [], [], []).y0;
@@ -302,7 +311,11 @@ export class World {
         if (o && o.key === k) return o;
         return { id: it.id, key: k, w: it.w, it, b: B.get(it.id), pts: pathHeights(it, (x, z) => this.T.h(x, z)) };
       });
-    const solid = this.items.filter((i) => i.t !== 'tree' && i.t !== 'flower' && !LAND[i.t]),
+    this.virt = new Map();
+    for (const it of this.items)
+      if (TEILE[it.t] && it.pts.length > 1) for (const p of TEILE[it.t](it, this)) this.virt.set(p.id, p), this.byId.set(p.id, p);
+    if (act && TEILE[act.t]) this.lite.set(act.id, this.lite.get(act.id) === Infinity ? Infinity : performance.now());
+    const solid = [...this.items.filter((i) => i.t !== 'tree' && i.t !== 'flower' && !LAND[i.t] && !TEILE[i.t]), ...this.virt.values()],
       alive = new Set(solid.map((i) => i.id));
     for (const [id, m] of this.M)
       if (!alive.has(id)) {
@@ -313,12 +326,13 @@ export class World {
       }
     this.J = joins(this.items, (i) => this.base(i));
     // beim Ziehen sofort: das Ding selbst und Häuser, deren Anschluss sich gerade ändert
-    const jn = (i) => this.M.get(i.id)?.key === '' || (this.M.get(i.id)?.jk ?? '') !== (this.J.get(i.id)?.key ?? ''),
+    const jn = (i) => (i.of && this.M.get(i.id)?.pj !== J.get(i.id)) || this.M.get(i.id)?.key === '' || (this.M.get(i.id)?.jk ?? '') !== (this.J.get(i.id)?.key ?? ''),
       list = !full
         ? solid.filter((i) => i === act || jn(i) || this.draft.has(i.id))
         : zone
           ? solid.filter((i) => i === act || jn(i) || !this.M.has(i.id) || zone.some((z) => near(B.get(i.id), z, 9)))
           : solid;
+    const t0 = performance.now();
     for (const it of list) {
       if (it.pts && it.pts.length < 2) continue;
       if (FREI[it.t]) {
@@ -330,19 +344,22 @@ export class World {
         continue;
       }
       const b = B.get(it.id),
-        nb = solid.filter((o) => o !== it && o.t !== 'deco' && !FREI[o.t] && near(b, B.get(o.id), o.t === 'path' ? 8 : 2.5));
+        nb = solid.filter((o) => o !== it && o.t !== 'deco' && !FREI[o.t] && near(b, B.get(o.id), o.t === 'path' ? 8 : 2.5) && !(o.of && (o.of === it.of || this.lite.has(o.of))));
       let hh = '';
       if (it.pts) for (const p of sample(it.pts, 2)) hh += this.T.h(p.x, p.z).toFixed(1);
       else
         for (let i = 0; i <= 4; i++)
           for (let j = 0; j <= 4; j++) hh += this.T.h(b[0] + ((b[2] - b[0]) * i) / 4, b[1] + ((b[3] - b[1]) * j) / 4).toFixed(1);
-      const sig = J.get(it.id) + nb.map((o) => J.get(o.id)).join() + (this.draft.has(it.id) ? 'roh' : ''),
+      const sig = J.get(it.id) + nb.map((o) => J.get(o.id)).join() + (this.draft.has(it.id) ? 'roh' : this.lite.has(it.of) ? 'leicht' : ''),
         key = sig + hh + (this.J.get(it.id)?.key ?? ''),
         m = this.M.get(it.id);
       if (m && m.key === key) continue;
-      const job = { it, key, sig, hh, nb, act: it === act };
+      const job = { it, key, sig, hh, nb, act: it === act, pj: it.of && J.get(it.id) };
       if (this.draft.has(it.id)) this.shell(job);
-      else if (it === act) this.glide(m, it) || this.make(job);
+      else if (act && it.of === act.id && performance.now() - t0 < 8) {
+        this.make(job);
+        this.queue = this.queue.filter((q) => q.it.id !== it.id);
+      } else if (it === act) this.glide(m, it) || this.make(job);
       else {
         const i = this.queue.findIndex((q) => q.it.id === it.id);
         i >= 0 ? (this.queue[i] = job) : this.queue.push(job);
@@ -412,13 +429,14 @@ export class World {
     g.u.uLit.value = 1;
     this.wear(n.mesh, g);
   }
-  make({ it, key, sig, hh, nb, act }) {
+  make({ it, key, sig, hh, nb, act, pj }) {
     const t0 = performance.now();
     if (this.late === it) this.late = null;
     const bs = nb.filter((o) => FOOT[o.t]),
       ps = this.paths.filter((p) => (p.id === it.id ? false : nb.some((o) => o.id === p.id))),
-      ws = nb.filter((o) => o.t === 'wall' && o.pts.length > 1).map((o) => ({ pts: sample(o.pts, 0.7), it: o }));
+      ws = nb.filter((o) => (o.t === 'wall' && o.pts.length > 1) || o.of).map((o) => (o.pts ? { pts: sample(o.pts, 0.7), it: o } : { pts: [o], it: { th: o.r || o.w / 2 } }));
     const c = this.ctx(it, bs, ws, ps);
+    c.lo = this.lite.has(it.of);
     if (it.t === 'path') {
       c.self = this.paths.find((p) => p.id === it.id)?.pts;
       if (!c.self) return;
@@ -441,8 +459,9 @@ export class World {
       mesh.userData.id = it.id;
       this.s.add(mesh);
     }
-    const n = { key, sig, hh, jk: c.J?.key, mesh, out: g.out, anim: [], roh: c.roh };
+    const n = { key, sig, hh, jk: c.J?.key, mesh, out: g.out, anim: [], pj, lo: c.lo, roh: c.roh };
     if (mesh) fr?.setz(mesh, it, g, this);
+    if (mesh && it.of) mesh.geometry.userData.grob = 2.4; // lange Mauern aus vielen Teilen dürfen fern gröber werden
     for (const a of g.out.anim) {
       const m = a.k === 'wheel' ? new T.Mesh(this.wheelG, this.mat) : a.k === 'teil' ? new T.Mesh(a.g.isBufferGeometry ? a.g : a.g.geometry(), a.m || this.mat) : this.sails(a);
       m.position.set(...a.p);
@@ -470,6 +489,7 @@ export class World {
     if (c.roh) n.grow = o ? o.grow : this.now;
     else if (s && mesh) this.raise(n, s, it, c, g, bs, o);
     else if (!o || o.roh) n.grow = this.now;
+    else if (c.lo || o.lo) n.grow = c.lo ? o.grow : null;
     else if (o.grow !== null && !o.new) n.grow = o.grow;
     // nur das Gelände hat sich bewegt: still austauschen
     else if (o.sig === sig && o.hh !== hh && o.grow === null) n.grow = null;
@@ -498,6 +518,7 @@ export class World {
   raise(n, s, it, c, g, bs, o) {
     const S = FREI[it.t]?.plan(it, g, n) || plan(it, c.J, c, n.mesh.geometry.boundingBox.max.y);
     S.gy = c.h;
+    S.decks ??= []; // Gerüst kommt erst im nächsten Bild, Leute sind schon da
     if (S.pts) strecke(S, g.out.bau, n.mesh.geometry.boundingBox.max.y);
     S.stein = S.pts ? !(it.kind === 'palisade' || it.kind === 'zaun' || it.kind === 'hecke' || it.t === 'jetty') : S.P ? S.P.s.mat === 'stein' : it.t !== 'market' && it.t !== 'inn';
     if (s.calm) S.T *= 0.4;
@@ -520,13 +541,14 @@ export class World {
     this.wear(n.mesh, m);
     n.mesh.frustumCulled = false;
     // Gerüst und Lager folgen im nächsten Bild, so lange bleibt der gezogene Rohbau stehen
-    if (o?.roh && o.mesh && !S.ex) {
+    const roh = o?.roh || o?.lo;
+    if (roh && o.mesh && !S.ex) {
       this.wear(o.mesh, null);
       n.ex = o.mesh;
       o.mesh = null;
     }
     n.todo = () => this.extras(n, s, S, m, this.env(c, bs, s));
-    if (!o?.roh) this.finish(n);
+    if (!roh) this.finish(n);
     else this.todo.push(n);
   }
   finish(n) {
@@ -604,6 +626,13 @@ export class World {
       this.late = null;
       if (this.get(it.id) === it) this.sync(it, false);
     }
+    // Mauer zur Ruhe gekommen: jetzt in voller Pracht
+    for (const [id, t] of this.lite)
+      if (t0 - t > 260 && t < Infinity) {
+        this.lite.delete(id);
+        for (const v of this.virt.values()) if (v.of === id) this.hot.push(bb(v));
+        this.sync();
+      }
     // Bodenmasken höchstens alle 50 ms neu malen
     if (this.maskDirty && t0 - (this.maskT || 0) > 50) this.paint();
     if (this.dirty && !this.queue.length) {
@@ -744,6 +773,9 @@ export class World {
         dot(c2, b.x, b.z, b.r, '0,0,160');
       }
     }
+    for (const b of this.virt.values())
+      if (b.t === 'fortw') line(c1, sample(b.pts, 1), b.w + 0.9, 'rgb(0,110,0)');
+      else if (b.r) box(c1, b, 0.5, 'rgb(0,110,0)');
     const poly = (c, p, col) => {
       c.fillStyle = col;
       c.beginPath();
@@ -832,6 +864,8 @@ export class World {
       const q = c.dot(d);
       if (q > 0 && c.addScaledVector(d, -q).length() < r && (!best || q < best.d)) best = { d: q, id: t.id };
     }
-    return best && { ...best, it: this.get(best.id) };
+    const v = best && this.virt.get(best.id);
+    if (v) this.teil = v; // welches Stück der Mauer
+    return best && { ...best, it: this.get(v ? v.of : best.id), teil: v };
   }
 }

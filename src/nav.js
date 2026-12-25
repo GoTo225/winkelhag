@@ -197,7 +197,10 @@ export class Nav {
     for (const m of W.M.values())
       for (const [x, z, r] of m.out?.obst || [])
         box(x - r, z - r, x + r, z + r, (k, a, b) => {
-          if (hyp(a - x, b - z) < r) solid[k] = 1;
+          if (hyp(a - x, b - z) < r) {
+            solid[k] = 1;
+            if (m.out.dam) this.wd[k] = 0;
+          }
         });
     for (const p of W.paths) {
       const m = W.M.get(p.id);

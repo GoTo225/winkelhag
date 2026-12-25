@@ -1,4 +1,5 @@
 // Linien: Wege (mit Brücken, Stufen, Laternen) und Mauern, Palisaden, Zäune, Hecken (mit Toren, wo Wege kreuzen)
+import { imGraben } from './land.js';
 import { G, Frame, K, roundMap, boxMap, wallMap } from './geo.js';
 import { hex, vary, rng, lerp, clamp, TAU, mixc, hyp, sample, smooth, inside } from './util.js';
 import * as P from './parts.js';
@@ -27,7 +28,8 @@ export const curve = (pts, ys, st) => {
 export function pathHeights(it, h) {
   const p = sample(it.pts, 0.5),
     gy = p.map((q) => h(q.x, q.z)),
-    wet = gy.map((y) => y < WL + 0.12),
+    gb = p.map((q) => imGraben(q.x, q.z) < 0.7),
+    wet = gy.map((y, i) => gb[i] || y < WL + 0.12),
     br = [];
   let i = 0;
   while (i < p.length) {
@@ -39,7 +41,10 @@ export function pathHeights(it, h) {
     while (j < p.length - 1 && (wet[j + 1] || wet[Math.min(p.length - 1, j + 3)])) j++;
     const a = Math.max(0, i - 4),
       b = Math.min(p.length - 1, j + 4);
-    if (b > a + 2) br.push([a, b]);
+    if (b > a + 2) {
+      br.push([a, b]);
+      if (gb.slice(i, j + 1).filter(Boolean).length > (j - i) * 0.6) br.at(-1).zug = true; // Zugbrücke: flach und aus Holz
+    }
     i = j + 5;
   }
   // Brücke von Hand: ein Bogen von Ende zu Ende, auch über ein trockenes Tal
@@ -49,7 +54,7 @@ export function pathHeights(it, h) {
     const l = p[b].s - p[a].s,
       ya = Math.max(gy[a], WL + 0.35),
       yb = Math.max(gy[b], WL + 0.35),
-      ar = Math.min(1.7, 0.35 + l * 0.085) * (it.arch ?? 1);
+      ar = br.find((q) => q[0] === a).zug ? 0.12 : Math.min(1.7, 0.35 + l * 0.085) * (it.arch ?? 1);
     for (let k = a; k <= b; k++) {
       const t = (k - a) / (b - a);
       ys[k] = lerp(ya, yb, t) + Math.sin(Math.PI * t) * ar;
@@ -74,12 +79,12 @@ export function path(it, ctx) {
     lt = mixc(sc, PAL.plaster[3], 0.2),
     wood = W < 1.7,
     tc = PAL.timber[r.i(5)];
-  for (const [a, b] of p.br) {
+  for (const { 0: a, 1: b, zug } of p.br) {
     const s0 = p[a].s,
       s1 = p[b].s,
       L = s1 - s0,
       hw = W / 2 + 0.15;
-    if (wood) {
+    if (wood || zug) {
       for (let u = s0; u < s1; u += 0.26) g.hx(m, u + 0.012, u + 0.248, -0.1, 0.03 + r() * 0.03, -hw, hw, vary(r, PAL.wood[r.i(4)], 0.15));
       for (let u = s0 + 0.3; u < s1; u += 1.7)
         for (const e of [-1, 1]) {

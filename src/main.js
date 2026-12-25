@@ -234,6 +234,12 @@ const TOOLS = [
     hint: 'Zieh Türme und Bergfried auf. Burgmauern ziehst du als Linie, wo ein Weg kreuzt, entsteht ein Torhaus.',
   },
   {
+    id: 'stadt',
+    name: 'Stadtmauer',
+    list: menu('stadt'),
+    hint: 'Drück mitten im Dorf und zieh nach außen, dann legt sich ein Ring herum. Oder zieh eine Mauer frei. Rechte Maustaste dabei: andere Mauerart, Mausrad: Höhe.',
+  },
+  {
     id: 'bes',
     name: 'Besonderes',
     list: [
