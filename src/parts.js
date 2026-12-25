@@ -7,7 +7,7 @@ export const PAL = {
   timber: [hex(0x584029), hex(0x745535), hex(0x463a31), hex(0x84633c), hex(0x5f402d)],
   wood: [hex(0x8a6540), hex(0x745238), hex(0x9b7b55), hex(0x7d7060)],
   ziegel: [hex(0xa3523b), hex(0x84403a), hex(0xad7450), hex(0x725046), hex(0x9c845f)],
-  schiefer: [hex(0x546c80), hex(0x4a857b), hex(0x626b73), hex(0x647a55), hex(0x55607f)],
+  schiefer: [hex(0x5a6c79), hex(0x4f8279), hex(0x65696d), hex(0x667857), hex(0x5c6276)],
   stroh: [hex(0xab9060), hex(0x9c8357), hex(0x958869), hex(0xb39c6c), hex(0x878160)],
   schindel: [hex(0x7b6248), hex(0x8f7f69), hex(0x6a5344), hex(0x6c724c), hex(0x968671)],
   paint: [hex(0x3f6b5c), hex(0x8e2f2a), hex(0x35557a), hex(0xb9822f), hex(0x5b4a78), hex(0x55702f), hex(0x2f7d86)],
@@ -465,7 +465,10 @@ export function flowerBox(g, m, u, v, w, r) {
 }
 // Fenster. deep > 0: die Wand ist dort offen, die Scheibe liegt so tief in der Laibung. lead: Rauten, Rechtecke oder 0 = Sprossen
 export function win(g, m0, u, v, w, h, r, { kind = 'rect', cols = 2, frame, paint = null, box = false, lit = null, sh = kind === 'rect' ? 0 : 0.075, deep = 0, lead = M.raute, mull = null } = {}) {
-  const m = sh && !deep ? { ...m0, at: (a, b, o) => m0.at(a, b, o > 0 ? o + sh : o) } : m0,
+  if (kind !== 'rect' && !lead) lead = M.raute; // Sprossen gibt es nur in eckigen Fenstern
+  const // ohne offene Wand liegt die Scheibe vor den vorstehenden Steinen
+    lift = deep || kind === 'slit' ? 0 : sh ? 0.095 : 0.085,
+    m = lift ? { ...m0, at: (a, b, o) => m0.at(a, b, o > 0 ? o + lift : o) } : m0,
     id = lit ?? r() * 0.98,
     o = deep ? -deep : 0.03,
     oi = deep ? -deep - 0.03 : -0.02,

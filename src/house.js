@@ -211,6 +211,14 @@ export function house(it, ctx) {
         let blank =
           !b.is(k ? 0.72 : 0.55) || ctx.hit(c[0], c[1], c[2]) || !J.clearAt(PL, m, u, 0.8, 0.95, 1.2) || (!k && avoid.some((a) => a.s === s && Math.abs(a.u - u) < a.w / 2 + 0.75)) || (k && ks?.s === s && Math.abs(ks.u - u) < 1.15) || barn;
         if (k === 0 && s === wheel) blank = true;
+        // Laibung und Scheibe dürfen nirgends im Nachbarn stecken, sonst bliebe ein Loch
+        if (g.cut && !blank)
+          for (const a of [-0.6, 0, 0.6])
+            for (const v of [0.95, 2.1])
+              for (const o of [0.05, -0.2]) {
+                const p = m.at(u + a, v, o);
+                blank ||= g.cut(p[0], p[1], p[2], p[1]);
+              }
         bays.push({ w, u, blank, sill: 0.92, r: bk });
       }
       const seg = PL.rel.length ? 0.9 : 9,
