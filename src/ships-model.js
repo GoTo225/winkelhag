@@ -346,7 +346,7 @@ function mast(g, H, r, o, st, stand) {
     c = st.mast,
     P = (t) => [0, lerp(y, h, t), z];
   g.wann(stand ? -9 : 0.34, 3, 0.6);
-  for (let i = 0; i < 4; i++) g.holz(P(i / 4), P((i + 1) / 4), R * (1 - 0.13 * i), R * (1 - 0.13 * (i + 1)), c, 8);
+  for (let i = 0; i < 4; i++) g.wann(stand ? -9 : 0.3 + i * 0.045, 6, 0.5).holz(P(i / 4), P((i + 1) / 4), R * (1 - 0.13 * i), R * (1 - 0.13 * (i + 1)), c, 8);
   g.sphere(add3(P(1), [0, 0.04, 0]), R * 0.75, R * 0.75, R * 0.75, st.farbe2, 0, 7, 5);
   for (const t of [0.12, 0.2]) g.cyl(Z0, 0, lerp(y, h, t), z, R * 1.12, R * 1.12, 0.09, 8, IRON, 0, false);
   g.wann(stand ? -9 : 0.44, 4, 0.5);

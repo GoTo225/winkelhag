@@ -403,6 +403,47 @@ export class Flotte {
     if (erst) return;
     for (const st of this.M.values()) st.wish = '';
   }
+  // Ferne Segler auf dem offenen Meer, reine Zierde. Ziehen langsam am Horizont entlang
+  ferne(t) {
+    if (this.fn !== sea.nr) {
+      this.fn = sea.nr;
+      for (const f of this.fern || []) {
+        this.scene.remove(f.m);
+        f.m.traverse((e) => e.geometry?.dispose());
+      }
+      this.fern = [];
+      if (!sea.on) return;
+      // Bögen suchen, auf denen das Meer weit genug ist
+      const w = [];
+      for (let i = 0; i < 48; i++) {
+        const a = (i / 48) * TAU;
+        if ([95, 125, 155].every((r) => seaAt(Math.sin(a) * r, Math.cos(a) * r) > 26)) w.push(a);
+      }
+      if (w.length < 5) return;
+      const r = rng(sea.nr * 7 + 3, 5);
+      ['karavelle', 'kogge', 'lang', 'kogge'].forEach((k, i) => {
+        const g = schiff({ k, seed: 900 + i * 17 + sea.nr, d: ART[k].std }),
+          m = new T.Mesh(g.geometry(), this.W.mat),
+          s = segelwerk(g.out.S, 5 + i);
+        m.add(new T.Mesh(s.geo, this.W.mat));
+        m.rotation.order = 'YXZ';
+        this.scene.add(m);
+        this.fern.push({ m, a: w[Math.floor(((i + 0.5) / 4) * w.length)], r: 96 + i * 17 + r() * 8, o: r() * 99, v: (i % 2 ? 1 : -1) * r.r(0.5, 0.9), d: Math.min(0.5, w.length * 0.018) });
+      });
+    }
+    for (const f of this.fern || []) {
+      // hin und her auf einem Bogen, an den Enden wendet es
+      const T_ = (f.d * 2 * f.r) / Math.abs(f.v),
+        u = ((t + f.o * 9) / T_) % 2,
+        hin = u < 1,
+        k = hin ? u : 2 - u,
+        a = f.a - f.d + k * 2 * f.d,
+        kurs = a + (hin ? 1 : -1) * (Math.PI / 2);
+      f.m.position.set(Math.sin(a) * f.r, WL + Math.sin(t * 0.7 + f.o) * 0.07, Math.cos(a) * f.r);
+      f.k = f.k === undefined ? kurs : f.k + wrap(kurs - f.k) * 0.004;
+      f.m.rotation.set(Math.sin(t * 0.8 + f.o) * 0.012, f.k, 0.05 + Math.sin(t * 0.6 + f.o) * 0.03);
+    }
+  }
   link(scene, life) {
     this.scene = scene;
     this.life = life;
@@ -410,6 +451,7 @@ export class Flotte {
   tick(t, dt, env) {
     this.t = t;
     this.env = env;
+    this.ferne(t);
     const W = this.W,
       L = W.items.filter((i) => i.t === 'ship');
     if (this.M.size) for (const [id, st] of this.M) if (!W.byId?.has(id) || !L.includes(st.it)) if (!W.get(id)) this.M.delete(id);
