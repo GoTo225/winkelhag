@@ -110,7 +110,7 @@ const apply = (s) => {
   if (!s.h.every((v, i) => v === ter.G[i])) ter.load(s.h, true);
   W.tv++;
   pickAll(g.map((i) => W.get(i)).filter(Boolean));
-  W.sync();
+  W.ruhig();
 };
 // laufende Handlung verwerfen
 const revert = () => {
@@ -1151,7 +1151,7 @@ const show = (s, seed, v, first) => {
     ter.mold(W.items, true);
     ter.update();
     W.tv++;
-    W.sync();
+    W.ruhig();
   };
   if (inp.act || inp.hd) inp.cancel();
   select(null);

@@ -267,6 +267,15 @@ export class World {
     for (const p of this.paths) if (near(p.b, b, 1)) this.pv.set(p.id, (this.pv.get(p.id) || 0) + 1);
   }
   // Umgebung prüfen und Neubau einreihen; act = Ding, das gerade gezogen wird (sofort)
+  // Geladener oder zurückgeholter Stand: bleibt genau so, niemand plant um
+  ruhig() {
+    this.still = true;
+    try {
+      this.sync();
+    } finally {
+      this.still = false;
+    }
+  }
   sync(act = null, full = true) {
     stamp(this.items);
     // Beim Ziehen (full = false) nur anfassen, was gebraucht wird
@@ -514,6 +523,7 @@ export class World {
   raise(n, s, it, c, g, bs, o) {
     const S = FREI[it.t]?.plan(it, g, n) || plan(it, c.J, c, n.mesh.geometry.boundingBox.max.y);
     S.gy = c.h;
+    S.sides ??= [];
     S.decks ??= []; // Gerüst kommt erst im nächsten Bild, Leute sind schon da
     if (S.pts) strecke(S, g.out.bau, n.mesh.geometry.boundingBox.max.y);
     S.stein = S.pts ? !(it.kind === 'palisade' || it.kind === 'zaun' || it.kind === 'hecke' || it.t === 'jetty') : S.P ? S.P.s.mat === 'stein' : it.t !== 'market' && it.t !== 'inn';
