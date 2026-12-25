@@ -4,6 +4,7 @@ import { hex, vary, rng, lerp, clamp, TAU, mixc, hyp, local } from './util.js';
 import * as P from './parts.js';
 import { mini } from './props.js';
 import * as J from './join.js';
+import { nahte, stufen, kehle } from './naht.js';
 const { PAL, IRON, GOLD } = P;
 const pick = (it, k, l, r) => (it[k] ? l[(it[k] - 1) % l.length] : r.p(l));
 const w2 = (m, u, v, o) => m.at(u, v, o);
@@ -213,7 +214,8 @@ export function house(it, ctx) {
   const occ = S0.map(() => []),
     wt0 = X.wt;
   for (let k = 0; k < n; k++) {
-    const m0 = k ? mat : gm,
+    const mid = k === 1 && X.mid,
+      m0 = mid ? 'stein' : k ? mat : gm,
       h = k ? fh : fh + X.fg,
       wt = wt0 === 5 ? R(49, k).i(5) : wt0,
       sd = rectSides(f, hw, hd, y),
@@ -333,7 +335,7 @@ export function house(it, ctx) {
         }
         occ[s].push({ u: b.u, v: y + sl, w: ww * 2, h: hw0 });
       }
-      if (m0 === 'stein') P.mauer(g, m, m.L, 0, h, ops, sc, q, { seg, st: op.length ? 0 : st, bc });
+      if (m0 === 'stein') P.mauer(g, m, m.L, 0, h, ops, sc, q, { seg, st: op.length ? 0 : mid ? 3 : st, bc });
       else if (m0 === 'holz') P.boards(g, m, m.L, 0, h, ops, wc, q);
       else if (m0 === 'fach') P.plaster(g, m, m.L, 0, h, ops, inf ? (inf > 5 ? sc : bc) : pc, q, 9, 0.25, sc, 0, inf ? (inf > 5 ? M.bruch : M.verband) : M.putz);
       else P.plaster(g, m, m.L, 0, h, ops, k ? pc : gc, q, 9, 0.25, sc, (k ? 0.35 : 1) * wear);
@@ -345,6 +347,15 @@ export function house(it, ctx) {
       if (m0 === 'holz') for (const u of [0, m.L]) g.hx(m, u - 0.11, u + 0.11, 0, h, -0.05, 0.1, tc);
       if (m0 === 'putz') {
         g.hx(m, -0.05, m.L + 0.05, h - 0.14, h, -0.05, 0.07, vary(q, sc, 0.1));
+      }
+      {
+        // Übergänge: Nachbar und Stockwerk darunter greifen in die Wand
+        const zu = ops.map((o) => ({ ...o, w: o === dr ? 1.5 : o.w * (shut ? 1.95 : 1.1) })).concat(occ[s].filter((o) => o.v === y && o.w > 1.7).map((o) => ({ u: o.u, v: 0, w: 1.2, h })));
+        nahte(g, PL, m, { k, s, y, h, m0, ops: zu, tc, X: mid ? { ...X, st: 3 } : X });
+        if (!op.length && k && !jet && k < 3 && (k === 1 ? gm === 'stein' : X.mid) && m0 !== 'holz' && (mid || m0 !== 'stein')) {
+          const z = R(71, k, s);
+          if (R(71, k).is(0.7)) stufen(g, m, { h, ops: zu, art: k === 2 || st > 2 ? 'ziegel' : 'stein', c: k === 2 || st > 2 ? bc : sc, m0, q: z });
+        }
       }
       for (const o of op) {
         const R0 = o.w / 2,
@@ -418,6 +429,7 @@ export function house(it, ctx) {
     hip = Math.max(...PL.hips),
     gab = PL.s.gab;
   g.part = 'roof';
+  g.nah = kehle(PL);
   const RF = P.gableRoof(g, f, {
     L: 2 * hw,
     D: hd,
@@ -442,6 +454,7 @@ export function house(it, ctx) {
     clear: (m, u, v, w, h) => J.clearAt(PL, m, u, v, w, h),
   });
   aprons(g, PL, R);
+  g.nah = null;
   g.part = '';
   // Fußpfette schließt die Luft unter dem Aufschiebling
   if (RF.F.kick > 0.1 || RF.F.A > 0.05)
@@ -755,6 +768,7 @@ function joinWalls(g, PL, ctx, S0, c, R) {
         P.timber(g, m, m.L, h, [...Array(n)].map(() => ({ w: m.L / n, blank: true })), c.tc, q, m.L < 0.7 ? 2 : k ? c.X.bu : c.X.bs, null, c.X);
       }
     }
+    if (front < 2 && !op.length) nahte(g, PL, m, { k, s: 10 + i * 2 + front, y: l.y, h, m0: mt, ops: [], tc: c.tc, X: c.X });
     // schräger Abschluss unter dem Schleppdach
     if (hi >= 0 && hs > h + 0.02) g.hq(m, 0, m.L, hi ? m.L - 0.02 : 0, hi ? m.L : 0.02, h, hs, -0.2, 0, mt === 'stein' ? c.sc : mt === 'holz' ? c.wc : c.pc);
     if (kind === 'bogen') {
