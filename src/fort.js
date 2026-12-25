@@ -1,5 +1,6 @@
 // Stadtmauern und Befestigungen: Linie ziehen, Ring aus dem Dorf ziehen, nachträglich ändern, Leben auf dem Wehrgang.
 // Grundriss in fort-plan.js, Baupläne der Teile in fort-bau.js, Leben in fort-leben.js.
+import { seaAt } from './sea.js';
 import { clamp, hyp, rng, lerp, half, FOOT, noise } from './util.js';
 import { Frame } from './geo.js';
 import { WL } from './shade.js';
@@ -195,6 +196,12 @@ function ringPts(W, ter, p0, r, a) {
         e[1] += ((e[1] - p0.z) / l) * d;
       }
     });
+  // am Meer bleibt der Ring auf dem Trockenen
+  for (const p of o)
+    for (let i = 0; i < 40 && seaAt(p[0], p[1]) > -2.5; i++) {
+      p[0] += (p0.x - p[0]) * 0.04;
+      p[1] += (p0.z - p[1]) * 0.04;
+    }
   const Q = o.map((p) => [+p[0].toFixed(2), +p[1].toFixed(2), 1]);
   Q.push([...Q[0]]);
   return Q;
@@ -414,7 +421,10 @@ function turmPunkt(it, t) {
   const [e, k] = String(t.pk).split('.'),
     { P, shut } = corners(it.pts),
     i = +e,
-    find = (p) => it.pts.findIndex((q) => q[0] === p[0] && q[1] === p[1]);
+    find = (p) => {
+      const k = it.pts.findIndex((q) => q[0] === p[0] && q[1] === p[1]);
+      return k < 0 ? (P.indexOf(p) ? it.pts.length - 1 : 0) : k; // Ende am Ufer gekürzt
+    };
   if (k === undefined) return (t.s0 = find(P[i]));
   const n = shut && i === P.length - 1 ? it.pts.length - 2 : find(P[i]);
   it.pts.splice(n + 1, 0, [t.x, t.z, 1, t.ty]);
@@ -492,7 +502,7 @@ export const FORT = {
           z = lerp(a[1], b[1], 0.62);
         return [x, Math.max(ter.h(x, z), WL) + it.h + 2, z];
       }, (e, { s, dy }) => (it.h = hoehe(s.h + dy / 34)), { what: 'h' });
-      add('', 'dice', 'Turm wechseln: klicken. Höhe des Turms: ziehen', () => t() && oben(t(), 4), (e, { s, dy }) => {
+      add('', 'dice', 'Turm wechseln: klicken. Höhe des Turms: ziehen', () => t() && oben(t(), 0.8), (e, { s, dy }) => {
         const q = t();
         if (!q) return;
         if (zug?.s !== s) {
