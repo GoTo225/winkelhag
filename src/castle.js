@@ -322,7 +322,7 @@ const kinds = (S, c, h) => {
         W.lite.set(a.it.id, Infinity);
       }
       const n = performance.now(),
-        full = n - letzt > 260;
+        full = n - letzt > 700;
       if (full) letzt = n;
       W.sync(a.it, full);
       S.dim(text(a.it), e);

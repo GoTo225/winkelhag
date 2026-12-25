@@ -321,7 +321,11 @@ export class World {
         this.paths.push(o?.key === k ? o : { id: it.id, key: k, w: it.w, it, b: bb(it), pts: pathHeights(it, (x, z) => this.T.hz(x, z)) });
       }
     const solid = [...this.items.filter((i) => i.t !== 'tree' && i.t !== 'flower' && !LAND[i.t] && !TEILE[i.t]), ...this.virt.values()],
-      alive = new Set(solid.map((i) => i.id));
+      alive = new Set(solid.map((i) => i.id)),
+      ext = solid.filter((o) => o.t !== 'deco' && !(o.of && this.lite.has(o.of))),
+      zieht = [...this.lite.values()].includes(Infinity);
+    // Kleine Pflanzen und Bodenbild erst nachziehen, wenn die Hand ruht
+    if (zieht) this.T.nx = this.maskT = performance.now() + 250;
     for (const [id, m] of this.M)
       if (!alive.has(id)) {
         this.drop(m);
@@ -341,7 +345,7 @@ export class World {
     for (const it of list) {
       if (it.pts && it.pts.length < 2) continue;
       const b = B.get(it.id),
-        nb = solid.filter((o) => o !== it && o.t !== 'deco' && near(b, B.get(o.id), o.t === 'path' ? 8 : 2.5) && !(o.of && (o.of === it.of || this.lite.has(o.of))));
+        nb = ext.filter((o) => o !== it && !(o.of && o.of === it.of) && near(b, B.get(o.id), o.t === 'path' ? 8 : 2.5));
       let hh = '';
       if (it.gm !== undefined);
       else if (it.pts) for (const p of sample(it.pts, 2)) hh += this.T.h(p.x, p.z).toFixed(1);
@@ -354,7 +358,7 @@ export class World {
       if (m && m.key === key) continue;
       const job = { it, key, sig, hh, nb, act: it === act, pj: it.of && J.get(it.id) };
       if (this.draft.has(it.id)) this.shell(job);
-      else if (act && it.of === act.id && performance.now() - t0 < 8) {
+      else if (act && it.of === act.id && performance.now() - t0 < 6) {
         this.make(job);
         this.queue = this.queue.filter((q) => q.it.id !== it.id);
       } else if (it === act) this.glide(m, it) || this.make(job);
@@ -607,6 +611,7 @@ export class World {
     const t0 = performance.now();
     // Gerüste und neue Häuser nicht im selben Bild, das hält die Bilder kurz
     const ex = this.todo.length;
+    for (const t of this.lite.values()) if (t === Infinity) budget = Math.min(budget, 4);
     while (this.todo.length && performance.now() - t0 < budget) this.finish(this.todo.shift());
     while (!ex && this.queue.length && performance.now() - t0 < budget) this.make(this.queue.shift());
     if (this.late && t0 - (this.M.get(this.late.id)?.t ?? 0) > 120) {
