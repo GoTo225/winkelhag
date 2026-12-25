@@ -460,9 +460,23 @@ export class Fx {
       if (RN() < Math.min(0.7, 20 / R.length)) this.star(x + nx * 0.35, this.ground(x, z) + 0.3 + RN() * h * 0.9, z + nz * 0.35, 0.3 + RN() * 0.9, 0.17);
     }
   }
+  // Baustelle fertig: Rauch steigt auf, es funkelt
+  done(it) {
+    this.seen.delete(it.id);
+    this.quiet0 = this.quiet;
+    this.quiet = performance.now() + 1;
+    this.built(it);
+    this.quiet = this.quiet0;
+    this.settle();
+    if (it.pts) return;
+    const R = this.rim(it, 0.6),
+      h = this.tall(it);
+    for (const [x, z, nx, nz] of R) if (RN() < 22 / R.length) this.star(x + nx * 0.3, this.ground(x, z) + 0.3 + RN() * h, z + nz * 0.3, RN() * 0.9, 0.2);
+    this.W.crew.sound(6, it.x, it.z);
+  }
   // Bau fertig aufgezogen oder umgestellt: nur ein leiser Abschluss
   finish(it) {
-    if (!it || !this.W.get(it.id)) return;
+    if (!it || !this.W.get(it.id) || this.W.sites.has(it.id) || this.W.draft.has(it.id)) return;
     const R = this.rim(it, 0.8),
       h = this.tall(it);
     for (const [x, z, nx, nz] of R) {
@@ -530,6 +544,8 @@ export class Fx {
   }
   // Meldung der Welt: etwas wurde neu erzeugt
   built(it) {
+    const W = this.W;
+    if (W.draft.has(it.id) || W.sites.get(it.id)?.done === false) return void this.seen.set(it.id, { ...it, L: 0, look: '' });
     const s = { ...it, L: it.pts?.length > 1 ? sample(it.pts, 0.5).at(-1).s : 0, look: [it.mat, it.roof, it.top, it.hip, it.seed, it.kind, it.crop, it.k, it.rc, it.wc, it.end, it.cob].join() },
       o = this.seen.get(it.id);
     this.seen.set(it.id, s);
@@ -766,6 +782,7 @@ export class Fx {
     const iO = [],
       iS = [];
     for (const n of this.W.M.values()) {
+      if (n.bau && !n.bau.done) continue;
       const fire = n.out.fire.length > 0,
         dark = n.out.fire.some((f) => f[3]);
       n.out.smoke.forEach((p, i) => {
@@ -901,6 +918,7 @@ export class Fx {
       h = env.t;
     this.pot = Math.min(320, this.pot + dt * 260 * lerp(0.5, 1, this.k));
     this.watch();
+    W.crew.dust(this, dt);
     // Ende einer Handlung: kleiner Abschluss am fertigen Bau
     const o = this.act;
     if (o && o !== act && o.on && o.it && ['box', 'round', 'line'].includes(o.kind)) this.finish(o.it);

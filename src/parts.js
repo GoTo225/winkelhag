@@ -1,5 +1,5 @@
 // Bauteile: Mauerwerk, Fachwerk, Dächer, Fenster, Türen.
-import { Frame, wallMap, roundMap, K, M } from './geo.js';
+import { Frame, wallMap, roundMap, K, M, phase } from './geo.js';
 import { hex, vary, mixc, rng, lerp, clamp, smooth, noise, TAU, hyp } from './util.js';
 export const PAL = {
   stone: [hex(0xb0a48b), hex(0x9f9b92), hex(0xb9a681), hex(0x929186), hex(0xb19c88)],
@@ -1322,3 +1322,13 @@ export function ivy(g, m, L, h, r, bloom = false, avoid = []) {
     }
   }
 }
+// Reihenfolge auf der Baustelle, siehe phase() in geo.js
+win = phase(win, 1);
+door = phase(door, 1);
+flowerBox = phase(flowerBox, 2);
+lantern = phase(lantern, 2);
+ivy = phase(ivy, 2);
+banner = phase(banner, 2);
+vane = phase(vane, 2);
+chimney = phase(chimney, 3);
+wallStack = phase(wallStack, 3);

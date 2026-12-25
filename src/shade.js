@@ -116,7 +116,7 @@ export function patch(m, { vert = '', vdecl = '', frag = '', fdecl = '', emis = 
   m.customProgramCacheKey = () => key;
   return m;
 }
-const vd = `attribute vec4 aP;varying vec3 vW,vWN,vCen;varying float vK,vR,vM;varying vec2 vQ;uniform float uGrow,uBase,uHi;uniform vec2 uLeaf;uniform vec3 uEye;`;
+const vd = `attribute vec4 aP;varying vec3 vW,vWN,vCen;varying float vK,vR,vM;varying vec2 vQ;uniform vec2 uLeaf;uniform vec3 uEye;`;
 const grow = `float kw=aP.w*8.,kd=floor(kw),rd=fract(kw)/.98;vec3 wn=normal;vec3 piv=position+aP.xyz*16.;bool soft=kd>6.5,rip=kd>4.5&&kd<5.5,swi=kd>5.5&&!soft;if(kd>4.5)kd=2.;float wt=rd;
  LEAFLOD
  #ifdef USE_INSTANCING
@@ -124,7 +124,9 @@ const grow = `float kw=aP.w*8.,kd=floor(kw),rd=fract(kw)/.98;vec3 wn=normal;vec3
  #else
  float ir=0.;
  #endif
- if(uGrow<1.){float t=clamp(uGrow*1.75-clamp((piv.y-uBase)/uHi,0.,1.)*.62-rd*.13,0.,1.);float e=t<=0.?0.:1.+2.2*pow(t-1.,3.)+1.2*pow(t-1.,2.);transformed=piv+vec3(0.,(1.-t)*.5,0.)+(transformed-piv)*e;}
+ #ifdef BAU
+ transformed=bauP(transformed,piv,rd);
+ #endif
  vec3 w0=transformed;
  #ifdef USE_INSTANCING
  w0=(instanceMatrix*vec4(transformed,1.)).xyz;wn=mat3(instanceMatrix)*normal;
@@ -255,11 +257,58 @@ const em = `if(vK>.5&&vK<1.5){float on=step(vR,.86)*smoothstep(vR*.35,vR*.35+.3,
  if(vK>3.5)totalEmissiveRadiance+=diffuseColor.rgb*(2.+uNight*2.);
  totalEmissiveRadiance+=diffuseColor.rgb*lampL(vW.xz+vWN.xz*.8)*.55*smoothstep(5.,.5,vW.y-texture2D(uHt,wuv(vW.xz)).r);
  if(vK>2.5&&vK<3.5)totalEmissiveRadiance+=diffuseColor.rgb*vec3(.10,.11,.04)*(1.-uNight);`;
-export function pieceMat({ grow: gu = null, decid = 1, leaf = 0, bloom = 0, side = T.DoubleSide } = {}) {
+// Baustelle: aS = Beginn, Bewegung und Dauer, Abgang, Art des Abgangs (siehe site.js). uT ist die Uhr der Baustelle.
+// uPop: ohne Zeitplan einfach von unten nach oben (Fuß, Höhe, Fortschritt). uBo: Mitte und Drehung, uHf: halbe Maße (x < 0: rund), Boden
+const bau = `
+#define BAU
+attribute vec4 aS;uniform float uT,uLit;uniform vec3 uPop,uHf;uniform vec4 uBo;
+float fall(float x){if(x<.6)return 1.-x*x*2.778;float q=(x-.6)*2.5;return .34*q*(1.-q);}
+float back(float x){float t=x-1.;return 1.+2.7*t*t*t+1.7*t*t;}
+vec3 bauP(vec3 P,vec3 piv,float rd){
+ if(uPop.z<1.){float t=clamp(uPop.z*1.75-clamp((piv.y-uPop.x)/uPop.y,0.,1.)*.62-rd*.13,0.,1.);float e=t<=0.?0.:1.+2.2*pow(t-1.,3.)+1.2*pow(t-1.,2.);return piv+vec3(0.,(1.-t)*.5,0.)+(P-piv)*e;}
+ if(aS.y<1.)return P;
+ float ty=floor(aS.y/4096.),du=(aS.y-ty*4096.)*.01,x=(uT-aS.x*.004+20.)/du,o=aS.z>0.?(uT-aS.z*.004+20.)/.8:-1.;
+ if(x<=0.||o>=1.)return piv;
+ x=min(x,1.);vec3 r=P-piv,v=vec3(0.);float i=1.-x,s=smoothstep(0.,.2,x),st=floor(aS.w/4096.),am=(aS.w-st*4096.)*.01;
+ vec2 l=piv.xz-uBo.xy,k;l=vec2(l.x*uBo.z-l.y*uBo.w,l.x*uBo.w+l.y*uBo.z);
+ if(uHf.x<0.)k=normalize(l+1e-4);else k=abs(l.x)-uHf.x>abs(l.y)-uHf.y?vec2(l.x<0.?-1.:1.,0.):vec2(0.,l.y<0.?-1.:1.);
+ vec3 n=vec3(k.x*uBo.z+k.y*uBo.w,0.,k.y*uBo.z-k.x*uBo.w);
+ if(ty<1.5){float a=(rd-.5)*3.*i;r=vec3(r.x*cos(a)+r.z*sin(a),r.y,r.z*cos(a)-r.x*sin(a))*s;v.y=.8*fall(x);} // Stein fällt an seinen Platz
+ else if(ty<2.5){if(r.y>0.)r.y*=2.*x-1.;} // Fläche wächst nach oben
+ else if(ty<3.5){float h=abs(r.y),a=1.4*i*i-.2*sin(x*6.283)*i,d=dot(r,n);r.y+=h;v=((r-d*n-vec3(0.,r.y,0.))+n*(d*cos(a)+r.y*sin(a))+vec3(0.,r.y*cos(a)-d*sin(a),0.))*s-vec3(0.,h,0.)-r;} // Pfosten kippt hoch
+ else if(ty<4.5){r.y+=dot(r.xz,vec2(-n.z,n.x))*(rd-.5)*.7*i;r*=s;v.y=1.5*fall(x);} // Balken schwebt ein
+ else if(ty<5.5){v=n*(.85*i*i-.3*x*i)+vec3(0.,.18*i,0.);r*=s;} // von außen angesetzt
+ else if(ty<6.5){r*=back(x);v.y=.25*i;}
+ else if(ty<7.5){v=n*.5*i*i+vec3(0.,.55*fall(x),0.);r*=s;} // Ziegel
+ else if(ty<8.5){vec3 a=vec3(uBo.z,0.,-uBo.w);float w=uT*1.7,c=cos(w),q=sin(w);r=(r*c+cross(a,r)*q+a*dot(a,r)*(1.-c))*back(x);} // Tretrad
+ else{float u=fract(uT*.29+.02),h=am*smoothstep(.06,.62,u);if(ty<9.5){v.y=h;r*=s*(1.-smoothstep(.8,.86,u))*smoothstep(0.,.05,u);}else if(r.y<0.)v.y=h*(1.-smoothstep(.86,1.,u));} // Last am Haken, Seil
+ if(o>0.){
+  if(st<.5)r*=1.-o;
+  else if(st<1.5){v+=n*(.9*o)-vec3(0.,(piv.y-uHf.z-.15)*o*o,0.);float a=o*o*(rd-.5)*2.4;r=vec3(r.x*cos(a)-r.y*sin(a),r.y*cos(a)+r.x*sin(a),r.z)*(1.-smoothstep(.72,1.,o));}
+  else if(st<2.5){v.y+=2.*o*o;r*=1.-o*o;}
+  else{v.xz-=(piv.xz-uBo.xy)*.75*o;v.y+=1.2*o+3.2*o*(1.-o);r*=1.-o*o;}
+ }
+ return piv+v+r;}
+`;
+export const bauU = () => ({ uT: { value: 0 }, uLit: { value: 1 }, uPop: { value: new T.Vector3(0, 1, 1) }, uHf: { value: new T.Vector3(1, 1, 0) }, uBo: { value: new T.Vector4(0, 0, 1, 0) } });
+// Schatten der Baustelle: gleiche Bewegung wie im Bild
+export function bauDepth(u) {
+  const m = new T.MeshDepthMaterial({ depthPacking: T.RGBADepthPacking, side: T.DoubleSide });
+  m.onBeforeCompile = (s) => {
+    Object.assign(s.uniforms, u);
+    s.vertexShader = s.vertexShader
+      .replace('#include <common>', '#include <common>\nattribute vec4 aP;' + bau)
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\n{vec3 piv=position+aP.xyz*16.;transformed=bauP(transformed,piv,fract(aP.w*8.)/.98);}');
+  };
+  m.customProgramCacheKey = () => 'bautiefe';
+  return m;
+}
+export function pieceMat({ bau: bu = null, decid = 1, leaf = 0, bloom = 0, side = T.DoubleSide } = {}) {
   const m = new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.88, metalness: 0, side, shadowSide: T.DoubleSide });
-  m.userData.u = gu || { uGrow: { value: 1 }, uBase: { value: 0 }, uHi: { value: 1 } };
+  m.userData.u = bu;
   return patch(m, {
-    vdecl: vd + `varying float vT;\n#define DECID ${decid.toFixed(1)}\n#define BLOOM ${bloom.toFixed(1)}\n#define CLOTHN\n`,
+    vdecl: vd +
+      (bu ? bau : '') + `varying float vT;\n#define DECID ${decid.toFixed(1)}\n#define BLOOM ${bloom.toFixed(1)}\n#define CLOTHN\n`,
     vert: grow.replace(
         'LEAFLOD',
         leaf
@@ -268,13 +317,13 @@ export function pieceMat({ grow: gu = null, decid = 1, leaf = 0, bloom = 0, side
               '\n#endif\n'
           : '',
       ) + 'vT=ir;',
-    fdecl: `varying vec3 vW,vWN,vCen;varying float vK,vR,vT,vM;varying vec2 vQ;\n#define DECID ${decid.toFixed(1)}\n`,
+    fdecl: `varying vec3 vW,vWN,vCen;varying float vK,vR,vT,vM;varying vec2 vQ;\n#define DECID ${decid.toFixed(1)}\n` + (bu ? 'uniform float uLit;\n' : ''),
     frag: colr,
-    emis: em,
+    emis: bu ? em.replace('*fl*gLit', '*fl*gLit*uLit') : em,
     // Rückseiten: Stoff und feste Teile von hinten nicht wie von vorn beleuchten
     nrm: 'normal=normalize(normal+mat3(viewMatrix)*bvN);if(vK>1.5&&vK<2.5&&dot(normal,vViewPosition)<0.||vK<.5&&!gl_FrontFacing)normal=-normal;',
     // Kronen werfen auf sich selbst nur weiche, große Schatten
     shad: '\n#if defined(USE_SHADOWMAP)&&defined(USE_INSTANCING)\nif(vK>2.5&&vK<3.5)worldPosition.xyz+=wn*.55;\n#endif\n',
-    key: 'piece' + decid + leaf + bloom,
+    key: (bu ? 'bau' : 'piece') + decid + leaf + bloom,
   });
 }

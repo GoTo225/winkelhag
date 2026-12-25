@@ -118,6 +118,7 @@ export class Sound {
       t = c.currentTime;
     this.wind.gain.setTargetAtTime(0.05 + 0.05 * Math.sin(t * 0.23) + env.wind * 0.05, t, 0.8);
     this.rain.gain.setTargetAtTime(env.rain * 0.05, t, 0.6);
+    if (life?.W.crew?.noise.length) this.build(life.W.crew.noise, view, t);
     if (life?.nav?.wd) this.around(env, time, cam, view, life, t);
     if (t > this.nb) {
       this.nb = t + (env.night > 0.5 ? 0.5 + Math.random() * 0.9 : 1.2 + Math.random() * 4);
@@ -139,6 +140,46 @@ export class Sound {
         this.tone(f, t, 2.4, 0.035, 'triangle', f * 0.999, 0.9);
         if (k % 8 === 0) this.tone(S[(k / 8) % 2 ? 2 : 0] / 2, t, 4.5, 0.045, 'sine', undefined, 0.9);
       }
+    }
+  }
+  // ---------- Baustelle ----------
+  // Viele Baustellen teilen sich wenige Schläge, damit es nie lärmt
+  build(L, view, t) {
+    const l = L.splice(0);
+    let u = Math.max(t, this.nh || 0),
+      n = 0;
+    for (const [k, x, z, w] of l.sort((a, b) => b[0] - a[0])) {
+      const v = w * cl(1.3 - hyp(x - view.x, z - view.z) / 48) * cl(1.35 - view.d / 95) * R(0.7, 1);
+      if (v < 0.05 || (k !== 6 && (n > 1 || u > t + 0.2))) continue;
+      this.knock(k, u, v);
+      u += R(0.06, 0.13);
+      n++;
+    }
+    this.nh = u;
+  }
+  knock(k, t, v) {
+    const q = R(0.88, 1.14);
+    if (k === 0) {
+      this.tone(92 * q, t, 0.17, 0.09 * v, 'sine', 52, 0.2);
+      this.puff(t, 0.12, 320 * q, 0.8, 0.05 * v, 200, 0.1);
+    } else if (k === 1) {
+      this.tone(245 * q, t, 0.075, 0.05 * v, 'triangle', 165, 0.25);
+      this.puff(t, 0.045, 1700 * q, 3, 0.05 * v, 1100, 0.2, 0.003);
+    } else if (k === 2) {
+      this.puff(t, 0.05, 3000 * q, 7, 0.05 * v, 2600, 0.3, 0.002);
+      this.tone(1250 * q, t, 0.06, 0.008 * v, 'triangle', 1100, 0.3);
+    } else if (k === 3) for (let i = 0; i < 2; i++) this.puff(t + i * 0.3, 0.24, (i ? 1700 : 2300) * q, 1.4, 0.014 * v, (i ? 2300 : 1600) * q, 0.1, 0.07);
+    else if (k === 4) {
+      this.puff(t, 0.05, 2100 * q, 6, 0.04 * v, 1500, 0.15, 0.002);
+      this.tone(560 * q, t, 0.05, 0.016 * v, 'triangle', 480, 0.2);
+    } else if (k === 5)
+      for (let i = 0; i < 3; i++) {
+        this.tone(R(150, 260), t + i * R(0.05, 0.09), 0.08, 0.03 * v * (1 - i * 0.25), 'triangle', 120, 0.25);
+        this.puff(t + i * 0.07, 0.06, R(600, 1200), 2.5, 0.03 * v, 500, 0.2);
+      }
+    else {
+      const f = [392, 440, 349][(Math.random() * 3) | 0];
+      [1, 1.25, 1.5, 2].forEach((m, i) => this.tone(f * m, t + i * 0.075, 0.9, 0.032 * v, 'triangle', undefined, 0.7));
     }
   }
   // ---------- was in der Nähe der Kamera zu hören ist ----------

@@ -1,7 +1,7 @@
 // Welt: Liste von Dingen. Ändert sich etwas, werden nur die Bauten neu erzeugt, deren Umgebung betroffen ist.
 import * as T from 'three';
 import { G, Frame } from './geo.js';
-import { pieceMat, SIZE, WL, U } from './shade.js';
+import { pieceMat, bauU, bauDepth, SIZE, WL, U } from './shade.js';
 import { hyp, inside, half, FOOT, sample, rng, clamp, TAU, hex, local } from './util.js';
 import { joins, solid } from './join.js';
 import { house, tower, keep, church, mill } from './house.js';
@@ -11,6 +11,8 @@ import { abbey, inn, smithy, ruin, market, jetty } from './build2.js';
 import { Nature } from './nature.js';
 import { Between } from './between.js';
 import { PAL } from './parts.js';
+import { plan, stages, quick, works, AFTER } from './site.js';
+import { Crew } from './crew.js';
 const WIND = 0.65;
 export const topOf = (b) =>
   b.t === 'ruin'
@@ -57,35 +59,31 @@ const bb = (it) => {
 // Form ohne Ort
 const n0 = (it) => JSON.stringify({ ...it, x: 0, z: 0 });
 const near = (a, b, m) => a[0] - m < b[2] && a[2] + m > b[0] && a[1] - m < b[3] && a[3] + m > b[1];
-// Neue Teile eines Umbaus ans Ende sortieren, damit nur sie aufploppen; alles andere bleibt stehen
+// Kennung eines Teils: sein Angelpunkt, gerundet
 const pid = (g, v) => {
   const P = g.attributes.position.array,
     A = g.attributes.aP.array,
     q = (i) => Math.round((P[v * 3 + i] + (A[v * 4 + i] * 16) / 32767) * 40 + 0.23);
   return (q(0) * 73856093) ^ (q(1) * 19349663) ^ (q(2) * 83492791);
 };
-function fresh(old, geo, still) {
-  const A = old.attributes.aP,
-    I = geo.index?.array;
-  if (!A || !geo.attributes.aP || !I) return null;
+// Was ist neu? Liefert die Kennungen der neuen Teile, null heißt: nichts zu zeigen
+function fresh(old, geo, still, all) {
+  if (!old.attributes.aP || !geo.attributes.aP) return null;
   const S = new Set(),
     F = new Set(),
-    a = [],
-    b = [];
-  for (let i = 0; i < A.count; i += 4) S.add(pid(old, i));
-  for (let i = 0; i < I.length; i += 6) {
-    const h = pid(geo, I[i]),
-      f = !S.has(h) || still?.has(h);
-    if (f) F.add(h);
-    for (let k = 0; k < 6; k++) (f ? b : a).push(I[i + k]);
+    n = geo.userData.n,
+    on = new Uint8Array(n);
+  let k = 0;
+  for (let i = 0, m = old.userData.n; i < m; i++) S.add(pid(old, i * 4));
+  for (let i = 0; i < n; i++) {
+    const h = pid(geo, i * 4);
+    if (!S.has(h) || still?.has(h)) {
+      F.add(h);
+      on[i] = 1;
+      k++;
+    }
   }
-  if (b.length < 36 || b.length > I.length * 0.45) return null;
-  I.set(a);
-  I.set(b, a.length);
-  geo.clearGroups();
-  geo.addGroup(0, a.length, 0);
-  geo.addGroup(a.length, b.length, 1);
-  return F;
+  return k < 6 || (k > n * 0.45 && !all) ? null : { F, on };
 }
 export class World {
   constructor(scene, terrain) {
@@ -105,10 +103,53 @@ export class World {
     this.wind = WIND;
     this.btw = new Between(this);
     this.draft = new Set(); // Häuser, die gerade gezogen werden: stehen nur im Rohbau
+    this.sites = new Map(); // laufende Baustellen: Beginn, Dauer, Bauplan
+    this.pool = [];
+    this.crew = new Crew(this);
   }
   // Baustelle für frisch gezogene Bauten, in dieser Reihenfolge entlang der Straße. step: Sekunden Versatz
   site(ids, step = 0.5) {
-    for (const id of ids) this.draft.delete(id);
+    const calm = this.crew.calm.matches;
+    let i = 0;
+    for (const id of ids) {
+      this.draft.delete(id);
+      if (!this.get(id)) continue;
+      this.sites.set(id, { id, at: this.now + 0.05 + i++ * step * (calm ? 0.4 : 1), t: -1, T: 1, dy: 0, done: false, calm });
+      const n = this.M.get(id);
+      if (n) n.key = '';
+    }
+    this.sync();
+  }
+  // Baustelle auflösen
+  close(id) {
+    const n = this.M.get(id);
+    this.sites.delete(id);
+    if (!n) return;
+    n.bau = null;
+    this.clear(n);
+  }
+  clear(n) {
+    if (n.ex) {
+      this.s.remove(n.ex);
+      n.ex.geometry.dispose();
+      n.ex = null;
+    }
+    if (n.gm && !n.bau) {
+      this.pool.push(n.gm);
+      n.gm = null;
+    }
+  }
+  // Material für alles, was gerade wächst. Wird aufgehoben, sonst müsste die Grafikkarte jedes Mal neu übersetzen
+  mats() {
+    const g = this.pool.pop();
+    if (g) return g;
+    const u = bauU();
+    return { u, m: pieceMat({ bau: u }), d: bauDepth(u) };
+  }
+  wear(mesh, g) {
+    mesh.material = g ? g.m : this.mat;
+    mesh.customDepthMaterial = g?.d;
+    mesh.userData.bau = !!g;
   }
   add(it) {
     it.id ??= this.id++;
@@ -216,6 +257,7 @@ export class World {
       this.seen = s;
       this.seenTv = this.tv;
     }
+    for (const id of this.draft) if (!this.byId.has(id)) this.draft.delete(id);
     const old = new Map(this.paths.map((p) => [p.id, p]));
     this.paths = this.items
       .filter((i) => i.t === 'path' && i.pts.length > 1)
@@ -231,13 +273,14 @@ export class World {
       if (!alive.has(id)) {
         this.drop(m);
         this.M.delete(id);
+        this.sites.delete(id);
         this.dirty = true;
       }
     this.J = joins(this.items, (i) => this.base(i));
     // beim Ziehen sofort: das Ding selbst und Häuser, deren Anschluss sich gerade ändert
-    const jn = (i) => (this.M.get(i.id)?.jk ?? '') !== (this.J.get(i.id)?.key ?? ''),
+    const jn = (i) => this.M.get(i.id)?.key === '' || (this.M.get(i.id)?.jk ?? '') !== (this.J.get(i.id)?.key ?? ''),
       list = !full
-        ? solid.filter((i) => i === act || jn(i))
+        ? solid.filter((i) => i === act || jn(i) || this.draft.has(i.id))
         : zone
           ? solid.filter((i) => i === act || jn(i) || !this.M.has(i.id) || zone.some((z) => near(B.get(i.id), z, 9)))
           : solid;
@@ -250,11 +293,12 @@ export class World {
       else
         for (let i = 0; i <= 4; i++)
           for (let j = 0; j <= 4; j++) hh += this.T.h(b[0] + ((b[2] - b[0]) * i) / 4, b[1] + ((b[3] - b[1]) * j) / 4).toFixed(1);
-      const key = J.get(it.id) + nb.map((o) => J.get(o.id)).join() + hh + (this.J.get(it.id)?.key ?? ''),
+      const key = J.get(it.id) + nb.map((o) => J.get(o.id)).join() + hh + (this.J.get(it.id)?.key ?? '') + (this.draft.has(it.id) ? 'roh' : ''),
         m = this.M.get(it.id);
       if (m && m.key === key) continue;
-      const job = { it, key, nb };
-      if (it === act) this.glide(m, it) || this.make(job);
+      const job = { it, key, nb, act: it === act };
+      if (this.draft.has(it.id)) this.shell(job);
+      else if (it === act) this.glide(m, it) || this.make(job);
       else {
         const i = this.queue.findIndex((q) => q.it.id === it.id);
         i >= 0 ? (this.queue[i] = job) : this.queue.push(job);
@@ -266,14 +310,65 @@ export class World {
   }
   // Wird etwas nur verschoben, gleitet das fertige Modell mit; neu gebaut wird dabei nur so oft, wie es flüssig bleibt
   glide(m, it) {
-    if (!m?.mesh || it.pts || (m.jk ?? '') !== (this.J.get(it.id)?.key ?? '') || n0(it) !== m.shape || performance.now() - m.t > Math.max(40, m.cost * 5)) return false;
+    if (!m?.mesh || m.roh || it.pts || (m.jk ?? '') !== (this.J.get(it.id)?.key ?? '') || n0(it) !== m.shape || performance.now() - m.t > Math.max(40, m.cost * 5)) return false;
     const y = this.T.h(it.x, it.z) - this.T.h(m.x, m.z);
     m.mesh.position.set(it.x - m.x, y, it.z - m.z);
     for (const [a] of m.anim) a.position.copy(a.userData.p).add(m.mesh.position);
+    if (m.ex) {
+      m.ex.position.copy(m.mesh.position);
+      if (m.bau) m.bau.dy = y;
+    }
     this.late = it;
     return true;
   }
-  make({ it, key, nb }) {
+  // Was die Baustelle über ihre Umgebung wissen muss
+  env(c, bs, s) {
+    return {
+      h: c.h,
+      at: s?.at,
+      free: (x, z, m = 0) => !bs.some((b) => inside(b, x, z, m)),
+      path: (x, z, m = 0) => this.pathNear(x, z, m),
+      state: (id) => {
+        const o = this.sites.get(id);
+        return this.draft.has(id) || (!o && !this.M.has(id)) ? 'roh' : o?.S && !o.done ? o : o && !o.S ? 'roh' : 'da';
+      },
+    };
+  }
+  // Rohbau beim Ziehen: leicht genug für jede Mausbewegung
+  shell({ it, key, nb }) {
+    const bs = nb.filter((o) => FOOT[o.t]),
+      c = this.ctx(it, bs, [], []),
+      o = this.M.get(it.id);
+    let mesh = null,
+      n = { key, jk: c.J?.key, roh: true, out: { smoke: [], lamps: [], anim: [], fire: [] }, anim: [], grow: o?.roh ? o.grow : this.now, dur: 0.45 };
+    try {
+      const { g } = works(plan(it, c.J, c, c.y0 + topOf(it)), false, this.env(c, bs));
+      if (!g.empty) mesh = new T.Mesh(g.geometry(), this.mat);
+    } catch (e) {
+      console.error('Rohbau', it.t, e);
+      (this.errors ??= []).push('roh ' + it.t + ': ' + e.message);
+    }
+    if (mesh) {
+      mesh.castShadow = mesh.receiveShadow = true;
+      mesh.userData.id = it.id;
+      this.s.add(mesh);
+      n.mesh = mesh;
+      if (n.grow !== null) this.pop(n);
+    }
+    if (o) this.drop(o);
+    else this.on('built', it);
+    this.M.set(it.id, Object.assign(n, { x: it.x, z: it.z, shape: '', t: 0, cost: 0 }));
+  }
+  // kurz von unten nach oben aufploppen
+  pop(n) {
+    const g = (n.gm = this.mats()),
+      b = n.mesh.geometry.boundingBox,
+      lo = Math.max(b.min.y, b.max.y - 14);
+    g.u.uPop.value.set(lo, Math.max(1, b.max.y - b.min.y), 0);
+    g.u.uLit.value = 1;
+    this.wear(n.mesh, g);
+  }
+  make({ it, key, nb, act }) {
     const t0 = performance.now();
     if (this.late === it) this.late = null;
     const bs = nb.filter((o) => FOOT[o.t]),
@@ -313,34 +408,104 @@ export class World {
       this.s.add(m);
       n.anim.push([m, a.k === 'wheel' ? 0.55 : 0.42]);
     }
-    if (o) {
-      n.grow = o.grow;
-      if (mesh && o.mesh && (o.grow === null || o.new)) {
-        n.new = fresh(o.mesh.geometry, mesh.geometry, o.new);
-        n.grow = n.new ? (o.grow ?? this.now) : null;
-      }
-      this.drop(o);
-    } else n.grow = this.now;
-    if (mesh && n.grow !== null) {
-      const b = mesh.geometry.boundingBox,
-        m = pieceMat({
-          grow: { uGrow: { value: 0 }, uBase: { value: Math.max(b.min.y, b.max.y - 14) }, uHi: { value: Math.max(1, b.max.y - b.min.y) } },
-        });
-      mesh.material = n.new ? [this.mat, m] : m;
-      n.gm = m;
+    let s = this.sites.get(it.id);
+    if (s?.done) {
+      this.close(it.id);
+      s = null;
     }
+    n.grow = null;
+    n.h = it.h;
+    if (s && mesh) this.raise(n, s, it, c, g, bs);
+    else if (!o || o.roh) n.grow = this.now;
+    else if (o.grow !== null && !o.new) n.grow = o.grow;
+    else if (o.mesh && mesh) {
+      const f = fresh(o.mesh.geometry, mesh.geometry, o.new, !act || o.h !== it.h);
+      if (f) {
+        const b = mesh.geometry.boundingBox,
+          lo = Math.max(b.min.y, b.max.y - 14);
+        n.new = f.F;
+        n.grow = o.grow ?? this.now;
+        mesh.geometry.setAttribute('aS', quick(g, (q) => f.on[q], lo, Math.max(1, b.max.y - lo)));
+        n.gm = this.mats();
+        n.gm.u.uPop.value.z = n.gm.u.uLit.value = 1;
+        this.wear(mesh, n.gm);
+      }
+    }
+    if (n.grow !== null && mesh && !n.gm) this.pop(n);
+    n.dur = 1.1;
+    if (o) this.drop(o);
     Object.assign(n, { x: it.x, z: it.z, shape: n0(it), t: performance.now(), cost: performance.now() - t0 });
     this.M.set(it.id, n);
     this.dirty = true;
     this.on('built', it, n);
   }
+  // Baustelle einrichten oder nach einer Änderung anpassen, die Uhr läuft weiter
+  raise(n, s, it, c, g, bs) {
+    const S = plan(it, c.J, c, n.mesh.geometry.boundingBox.max.y);
+    S.gy = c.h;
+    S.stein = S.P ? S.P.s.mat === 'stein' : it.t !== 'market' && it.t !== 'inn';
+    if (s.calm) S.T *= 0.4;
+    if (!s.S) s.at = Math.max(s.at, this.now);
+    else if (S.T !== s.T) s.at = this.now - ((this.now - s.at) * S.T) / s.T;
+    s.S = S;
+    s.T = S.T;
+    s.dy = 0;
+    n.bau = s;
+    n.mesh.geometry.setAttribute('aS', stages(g, S));
+    const m = (n.gm = this.mats()),
+      u = m.u;
+    u.uPop.value.set(0, 1, 1);
+    u.uLit.value = 0;
+    u.uBo.value.set(S.f.x, S.f.z, S.f.c, S.f.s);
+    u.uHf.value.set(S.round ? -1 : S.hw, S.hd, c.y0);
+    this.wear(n.mesh, m);
+    n.mesh.frustumCulled = false;
+    const e = works(S, true, this.env(c, bs, s)).g;
+    if (e.empty) return;
+    const geo = e.geometry();
+    geo.setAttribute('aS', e.aS());
+    n.ex = new T.Mesh(geo, m.m);
+    n.ex.userData.bau = true;
+    n.ex.userData.id = it.id;
+    n.ex.customDepthMaterial = m.d;
+    n.ex.castShadow = n.ex.receiveShadow = true;
+    n.ex.frustumCulled = false;
+    this.s.add(n.ex);
+  }
+  // Uhr einer Baustelle stellen
+  clock(n, now) {
+    const s = n.bau,
+      u = n.gm?.u;
+    s.t = now - s.at;
+    if (u) {
+      u.uT.value = Math.max(-1, s.t);
+      u.uLit.value = clamp((s.t - s.T * 0.93) / (s.T * 0.07));
+    }
+    if (!s.done) n.mesh.visible = s.t > -0.05;
+    for (const [a] of n.anim) {
+      const k = clamp((s.t - s.T * 0.82) / 0.6);
+      a.visible = k > 0;
+      a.scale.setScalar(Math.max(0.01, k * (2 - k)) * (a.userData.k ??= a.scale.x));
+    }
+    if (!s.done && s.t >= s.T) {
+      s.done = true;
+      this.wear(n.mesh, null);
+      n.mesh.frustumCulled = true;
+      this.masks();
+      this.on('done', s.S.it);
+      // Zäune, Höfe und Wege der Leute erst, wenn die ganze Zeile steht
+      if (![...this.sites.values()].some((o) => !o.done)) this.dirty = true;
+    }
+    if (s.t > s.T + AFTER) this.close(s.id);
+  }
   drop(m) {
+    m.bau = null;
+    this.clear(m);
     if (m.mesh) {
       this.s.remove(m.mesh);
       m.mesh.geometry.dispose();
       m.mesh.geometry.userData.gone = true;
     }
-    m.gm?.dispose();
     for (const [a] of m.anim) {
       this.s.remove(a);
       if (a.geometry !== this.wheelG) a.geometry.dispose();
@@ -369,19 +534,23 @@ export class World {
         m.rotation.z += dt * s * (m.geometry === this.wheelG ? 1 : 0.5 + U.uWind.value * 0.6);
         mv = true;
       }
-      if (n.gm) {
-        const t = (now - n.grow) / 1.15;
-        n.gm.userData.u.uGrow.value = Math.min(1, t);
+      if (n.bau) {
+        this.clock(n, now);
         mv = true;
-        if (t >= 1) {
-          n.mesh.material = this.mat;
-          n.mesh.geometry.clearGroups();
-          n.gm.dispose();
-          n.gm = null;
-          n.grow = n.new = null;
+      } else if (n.gm) {
+        const t = now - n.grow,
+          u = n.gm.u;
+        mv = true;
+        u.uT.value = t;
+        if (!n.new) u.uPop.value.z = Math.min(1, t / n.dur);
+        if (t >= n.dur) {
+          this.wear(n.mesh, null);
+          this.pool.push(n.gm);
+          n.gm = n.grow = n.new = null;
         }
       }
     }
+    this.crew.tick(now, dt);
     if (this.nat.until > now - 0.1) {
       this.nat.tick(now);
       mv = true;
@@ -458,7 +627,7 @@ export class World {
       c.fill();
     };
     this.btw.paint(c1, c2, line, poly, dot);
-    for (const n of this.M.values()) for (const [x, z, r] of n.out.lamps) dot(c1, x, z, r, '0,0,255');
+    for (const n of this.M.values()) if (!n.bau || n.bau.done) for (const [x, z, r] of n.out.lamps) dot(c1, x, z, r, '0,0,255');
     t1.needsUpdate = t2.needsUpdate = true;
   }
   mkWheel() {

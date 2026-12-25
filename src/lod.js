@@ -98,7 +98,7 @@ export class Lod {
   // Mesh anmelden: Reihenfolge wird im Leerlauf bestimmt
   add(mesh) {
     const g = mesh.geometry;
-    if (!g.userData.n || !g.attributes.aP || g.groups.length || mesh.onBeforeRender === this.before) return;
+    if (!g.userData.n || !g.attributes.aP || mesh.userData.bau || mesh.onBeforeRender === this.before) return;
     mesh.onBeforeRender = this.before;
     mesh.onBeforeShadow = this.beforeShadow;
     if (!g.userData.lod) this.jobs.push((g.userData.lod = { g, v: 0, end: VIEWS.length }));

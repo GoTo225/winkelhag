@@ -1,5 +1,5 @@
 // Gebäude. Alles hängt von Form, Zufallszahl und Umgebung (ctx) ab.
-import { G, Frame, wallMap, roundMap, rectSides, boxMap, K, M } from './geo.js';
+import { G, Frame, wallMap, roundMap, rectSides, boxMap, K, M, phase } from './geo.js';
 import { hex, vary, rng, lerp, clamp, TAU, mixc, hyp, local } from './util.js';
 import * as P from './parts.js';
 import { mini } from './props.js';
@@ -1396,3 +1396,6 @@ export function mill(it, ctx) {
   g.out.top = ctx.y0 + H + r1 * 1.7;
   return g;
 }
+// Kleinkram kommt auf der Baustelle zuletzt
+around = phase(around, 2);
+trade = phase(trade, 2);

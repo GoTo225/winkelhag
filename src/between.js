@@ -106,7 +106,7 @@ export class Between {
   sync() {
     const W = this.W,
       I = W.items,
-      bs = I.filter((i) => YES[i.t]),
+      bs = I.filter((i) => YES[i.t] && !W.draft.has(i.id) && (W.sites.get(i.id)?.done ?? true)),
       all = I.filter((i) => i.t !== 'flower' && !(i.pts && i.pts.length < 2)),
       want = new Map();
     this.ways = [];

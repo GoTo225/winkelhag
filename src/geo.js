@@ -8,6 +8,15 @@ export const K = { solid: 0, glow: 1, cloth: 2, leaf: 3, fire: 4 };
 export const SOFT = 7;
 // Werkstoff je Viereck (Farbe.a, siehe shade.js): 0 glatt, sonst weiche Kanten und eigene Malerei
 export const M = { box: 1, stone: 2, wood: 3, putz: 4, tile: 5, raute: 20, blei: 21, tuch: 1024 };
+// Bauphase der Teile, die f erzeugt: 1 Fenster und Türen, 2 Schmuck und Kleinkram, 3 Kamin. Danach ordnet site.js den Bau
+export const phase = (f, s) =>
+  function (g, ...a) {
+    const o = g.st;
+    g.st = Math.max(o, s);
+    const x = f(g, ...a);
+    g.st = o;
+    return x;
+  };
 export class Frame {
   constructor(x = 0, y = 0, z = 0, r = 0) {
     this.x = x;
@@ -61,7 +70,7 @@ const F = [
 ];
 export class G {
   constructor(seed = 1) {
-    // je Viereck 34 Zahlen: 4 Ecken, 4 mal Angelpunkt mit Art + Zufall, Normale, Farbe; S = 1 für leicht flatternden Stoff
+    // je Viereck 34 Zahlen: 4 Ecken, 4 mal Angelpunkt mit Art + Zufall, Normale, Farbe; S: 1 leicht flatternder Stoff, 2 gedreht, 4 Dach, 8 und 16 Bauphase, 32 Giebel
     this.D = [new Float32Array(12 * 512), new Float32Array(16 * 512), new Float32Array(6 * 512), new Uint8Array(512), new Uint16Array(512)];
     this.n = 0;
     this.sd = seed;
@@ -72,6 +81,7 @@ export class G {
     // Schnittregel verbundener Häuser, siehe join.js
     this.cut = null;
     this.part = '';
+    this.st = 0;
     this.nrm = null;
     this.out = { smoke: [], lamps: [], anim: [], fire: [] };
   }
@@ -148,7 +158,7 @@ export class G {
     N[o++] = col[0];
     N[o++] = col[1];
     N[o++] = col[2];
-    S[q] = this.soft | soft | (flip ? 2 : 0);
+    S[q] = this.soft | soft | (flip ? 2 : 0) | (this.st << 3) | (this.part ? (this.part[0] === 'e' ? 36 : 4) : 0);
     W[q] = k === K.solid ? (this.h8 ? this.mk : this.qk) : this.qk;
   }
   // Teile eines anderen Bauplans anhängen
@@ -171,7 +181,7 @@ export class G {
     const a = this.D[1].subarray(0, this.n * 16);
     a.splice = (i, c, ...v) => {
       a.set(v, i);
-      this.D[3][i >> 4] &= 2;
+      this.D[3][i >> 4] &= 254;
     };
     return a;
   }

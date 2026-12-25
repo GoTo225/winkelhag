@@ -1141,6 +1141,7 @@ resize();
 life.fx.link(R, sky, ter);
 W.on = (ev, it) => {
   if (ev === 'built') life.fx.built(it);
+  if (ev === 'done') life.fx.done(it);
   if (ev === 'settled') {
     life.settle();
     lodNew = true;
