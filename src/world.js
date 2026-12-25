@@ -26,7 +26,7 @@ export const topOf = (b) =>
     ? 0.5
     : b.t === 'market' || b.t === 'smithy' || b.t === 'inn' || b.t === 'abbey'
       ? b.h * 2.6 + 2.5
-      : b.t === 'house' ? b.h * 2.6 + Math.min(b.w, b.d) * 0.55 : b.t === 'barn' ? 3.4 + Math.min(b.w, b.d) * 0.5 : (b.h || 0) * 2.7 + 2;
+      : b.t === 'speicher' ? b.h * 2.3 + b.w * 0.7 + 0.5 : b.t === 'house' ? b.h * 2.6 + Math.min(b.w, b.d) * 0.55 : b.t === 'barn' ? 3.4 + Math.min(b.w, b.d) * 0.5 : (b.h || 0) * 2.7 + 2;
 export const buildAny = (it, c) =>
   (
     ({ house, barn: house, tower, keep, church, mill, path, wall, field, abbey, inn, smithy, ruin, market, jetty })[it.t] ||

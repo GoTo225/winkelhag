@@ -38,6 +38,14 @@ export function lauf(it) {
     s += l;
   }
   if (q.length < 2 || s - q.at(-1).s > 0.08) q.push({ x: X[n - 1], z: Z[n - 1], s });
+  // endet immer an einer Hauswand, so bleibt kein leerer Platz übrig
+  s = rast(it, s);
+  while (q.length > 2 && q.at(-2).s >= s - 0.01) q.pop();
+  if (q.at(-1).s > s) {
+    const [a, b] = [q.at(-2), q.pop()],
+      t = (s - a.s) / (b.s - a.s);
+    q.push({ x: lerp(a.x, b.x, t), z: lerp(a.z, b.z, t), s });
+  }
   q.forEach((p, i) => {
     const a = q[Math.max(0, i - 1)],
       b = q[Math.min(q.length - 1, i + 1)],
@@ -49,17 +57,42 @@ export function lauf(it) {
   C.set(it.id ?? 0, { key, F });
   return F;
 }
-// Blöcke entlang des Fleets. Nach jedem kommt eine Lücke: Brücke, Seitenfleet oder am Ufer eine Gasse
-export function bloecke(it, L) {
-  const l = [];
-  for (let i = 0, s = 0.4; s < L; i++) {
+// Blöcke entlang des Fleets, feste Maße aus dem Würfel. Nach jedem kommt eine Lücke: Brücke, Seitenfleet oder am Ufer eine Gasse
+function* folge(it) {
+  for (let i = 0, s = 0.4; i < 40; i++) {
     const r = rng(it.seed, 81, i),
       a = s,
       b = a + r.r(16.5, 23),
       art = it.ufer ? 'gasse' : i % 2 ? 'seit' : 'bruecke',
       w = { gasse: 3, seit: 4.8, bruecke: 3.6 }[art];
     s = b + w;
-    l.push({ i, a, b, w, m: b + w / 2, art, da: b + w + 5 < L, e: r.is(0.5) ? 1 : -1 });
+    yield { i, a, b, w, m: b + w / 2, art, e: r.is(0.5) ? 1 : -1 };
+  }
+}
+// Hauswände eines Blocks auf der Seite e
+function waende(it, b, e) {
+  const r = rng(it.seed, 82, b.i, e + 2),
+    n = Math.max(2, Math.round((b.b - b.a) / 6.1)),
+    g = [...Array(n)].map(() => r.r(0.82, 1.2)),
+    T = g.reduce((x, y) => x + y),
+    l = [b.a];
+  for (const w of g) l.push(l.at(-1) + ((b.b - b.a) * w) / T);
+  return l;
+}
+function rast(it, L) {
+  let k = 0;
+  for (const b of folge(it)) {
+    if (b.a > L) break;
+    for (const w of waende(it, b, 1).slice(1)) if (w + 0.4 <= L) k = w + 0.4;
+  }
+  return k || L;
+}
+export function bloecke(it, L) {
+  const l = [];
+  for (const b of folge(it)) {
+    if (b.a > L) break;
+    b.da = b.b + b.w + 3.7 < L; // geht es dahinter weiter?
+    l.push(b);
   }
   return l;
 }
@@ -82,23 +115,26 @@ export function plaetze(it, F = lauf(it)) {
   for (const e of seiten(it)) {
     let alt = null;
     for (const b of bloecke(it, F.L)) {
-      const r = rng(it.seed, 82, b.i, e + 2),
-        n = Math.max(2, Math.round((b.b - b.a) / 6.1)),
-        g = [...Array(n)].map(() => r.r(0.82, 1.2)),
-        T = g.reduce((x, y) => x + y);
-      let s = b.a;
-      for (let j = 0; j < n; j++) {
+      const G = waende(it, b, e),
+        E = F.L - 0.4;
+      if (G[1] > E && b.i && E - b.a < 3.7) break;
+      // das letzte Haus schließt mit dem Ende ab: breiter, schmaler oder noch ein kleines dazu
+      const k = G.findIndex((v) => v > E + 0.05);
+      if (k > 0) {
+        G.length = k;
+        if (E - G[k - 1] >= 3.7 || k === 1) G.push(E);
+        else if (E - G[k - 2] < 8.4) G[k - 1] = E;
+        else G.splice(k - 1, 1, (G[k - 2] + E) / 2, E);
+      }
+      for (let j = 0; j < G.length - 1; j++) {
         const q = rng(it.seed, 83, b.i * 40 + j, e + 2),
-          w = ((b.b - b.a) * g[j]) / T,
+          s = G[j],
+          w = G[j + 1] - s,
           A = auf(F, s, e * o0),
           B = auf(F, s + w, e * o0),
           d = rund(q.r(8.6, TIEFE)),
           up = q.p([-1, 0, 0, 1, 1, 2]),
-          ende = s + w;
-        const s0 = s;
-        s = ende;
-        if (ende > F.L - 0.3) break;
-        const l = hyp(B.x - A.x, B.z - A.z),
+          l = hyp(B.x - A.x, B.z - A.z),
           ux = (B.x - A.x) / l,
           uz = (B.z - A.z) / l,
           // Normale zum Land
@@ -112,7 +148,7 @@ export function plaetze(it, F = lauf(it)) {
         alt = rot;
         out.push({
           key: 's' + (e > 0 ? 'a' : 'b') + b.i + '.' + j,
-          s: s0 + w / 2,
+          s: s + w / 2,
           e,
           b: b.i,
           o: { t: 'speicher', x: rund((A.x + B.x) / 2 + nx * (d / 2 - 0.15)), z: rund((A.z + B.z) / 2 + nz * (d / 2 - 0.15)), rot: rund(rot * 10) / 10, w: rund(l + 0.02), d, h: clamp((it.h || 3) + up, 1, 7), mat: it.mat || (q.is(0.14) ? 'fach' : 'ziegel') },
@@ -232,25 +268,36 @@ PRESS.fleet = (it, Y, Z, each) => {
     y = hoeheY(it),
     h = breit(it) / 2,
     R = h + FLACH + REACH,
-    B = new Map();
-  for (const p of F.pts)
-    each([p.x - R, p.z - R, p.x + R, p.z + R], (a, x, z) => {
-      const e = (x - p.x) ** 2 + (z - p.z) ** 2,
-        o = B.get(a);
-      if (e < R * R && (!o || e < o[0])) B.set(a, [e, p, x, z]);
-    });
-  const kopf = [0, F.L].map((s) => ((p) => natur(p.x, p.z) < WL - 0.15)(auf(F, s + (s ? 2 : -2), 0))), // offenes Wasser vor dem Ende?
+    P = F.pts,
+    X = P.map((p) => p.x),
+    V = P.map((p) => p.z),
+    n4 = P.length - 1,
+    kopf = [0, F.L].map((s) => ((p) => natur(p.x, p.z) < WL - 0.15)(auf(F, s + (s ? 2 : -2), 0))), // offenes Wasser vor dem Ende?
     AR = arme(it, F);
-  for (const [a, [, p, x, z]] of B) {
-    const dx = x - p.x,
+  each([Math.min(...X) - R, Math.min(...V) - R, Math.max(...X) + R, Math.max(...V) + R], (a, x, z) => {
+    // nächster Punkt der Mitte, erst grob, dann genau
+    let m = 1e9,
+      i = 0;
+    for (let k = 0; k <= n4; k += 4) {
+      const e = (x - X[k]) ** 2 + (z - V[k]) ** 2;
+      if (e < m) [m, i] = [e, k];
+    }
+    if (m > (R + 1) ** 2) return;
+    for (let k = Math.max(0, i - 3), e = Math.min(n4, i + 3); k <= e; k++) {
+      const e2 = (x - X[k]) ** 2 + (z - V[k]) ** 2;
+      if (e2 < m) [m, i] = [e2, k];
+    }
+    if (m > R * R) return;
+    const p = P[i],
+      dx = x - p.x,
       dz = z - p.z,
       u = p.s + dx * p.tx + dz * p.tz,
       o = Math.abs(-dx * p.tz + dz * p.tx),
       e = Math.max(0, -u, u - F.L),
-      n = Y[a],
-      nass = o < h - 0.35 && (e < 0.1 || kopf[u < 0 ? 0 : 1]);
+      n = Y[a];
     let t;
-    if (nass) t = Math.min(n, lerp(WL - 1.5, n, smooth(0.5, 4, e)));
+    // gegraben wird bis knapp hinter die Mauer, sonst schaut die Böschung davor heraus
+    if (o < h + 0.4 && (e < 0.4 || kopf[u < 0 ? 0 : 1])) t = Math.min(n, lerp(WL - 1.5, n, smooth(0.5, 4, e)));
     else {
       // Grund hinter der Kante, zur Wiese hin weich auslaufend
       const w = Math.max(smooth(h + FLACH - 0.5, h + FLACH + Math.min(2.4 + 1.7 * Math.abs(n - y), REACH - 1), o), smooth(5, 5 + Math.min(2 + 1.5 * Math.abs(n - y), 6), e));
@@ -259,10 +306,10 @@ PRESS.fleet = (it, Y, Z, each) => {
     for (const q of AR) {
       const v = (x - q.x) * q.dx + (z - q.z) * q.dz,
         s = Math.abs((x - q.x) * q.tx + (z - q.z) * q.tz);
-      if (v > 0 && v < q.l - 0.35 && s < q.h - 0.35) t = Math.min(t, WL - 1.4);
+      if (v > 0 && v < q.l + 0.4 && s < q.h + 0.4) t = Math.min(t, WL - 1.4);
     }
     Z[a] = t;
-  }
+  });
 };
 PRESS.fleet.box = (it) => {
   const m = breit(it) / 2 + FLACH + REACH + 2,

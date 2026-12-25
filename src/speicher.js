@@ -12,7 +12,7 @@ Object.assign(FOOT, { speicher: 1 });
 const KURZ = 13, // kürzer wird kein Fleet
   zahl = (n, a, b) => n + ' ' + (n === 1 ? a : b);
 // Das Fleet folgt der Maus wie ein Seil: gesetzte Punkte bleiben liegen, nur das letzte Stück schwenkt mit. So steht beim Ziehen, was steht
-const SEIL = 6;
+const SEIL = 8;
 function schnur(l, p) {
   const R = Math.hypot(p.x, p.z),
     k = R > 58 ? 58 / R : 1,
@@ -33,7 +33,7 @@ function schnur(l, p) {
     if (l.length > 1) {
       const b = l.at(-2),
         v = Math.atan2(a[0] - b[0], a[1] - b[1]);
-      w = v + clamp(Math.atan2(Math.sin(w - v), Math.cos(w - v)), -0.42, 0.42);
+      w = v + clamp(Math.atan2(Math.sin(w - v), Math.cos(w - v)), -0.5, 0.5);
     }
     l.push([rd(a[0] + Math.sin(w) * SEIL), rd(a[1] + Math.cos(w) * SEIL)]);
   }
