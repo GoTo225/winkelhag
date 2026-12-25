@@ -1,0 +1,292 @@
+// Plan der Speicherstadt: Lauf des Fleets, Blöcke aus Speichern, Seitenfleete, Brücken und Gassen. Rechnet nur, zeichnet nichts.
+// Alles hängt an festen Strecken vom Anfang her, darum bleibt beim Ziehen stehen, was schon steht.
+import { WL } from './shade.js';
+import { rng, clamp, hyp, lerp, smooth, sample, inside, FOOT } from './util.js';
+import { PRESS, natur, kante, auf, lot } from './harbor-ground.js';
+import { HAFEN, MEHR } from './harbor-plan.js';
+export const TIEFE = 11.3, // so tief sind die Speicher höchstens
+  GASSE = 2.8,
+  FLACH = TIEFE + GASSE + 2.2, // ebener Grund hinter der Kante
+  RAND = 62;
+const rund = (v) => Math.round(v * 100) / 100,
+  REACH = 8;
+export const breit = (it) => it.w || 7,
+  hoeheY = (it) => WL + (it.hoch ?? 1.3);
+// Mittellinie des Fleets, weich gezogen, Punkte alle halben Meter. Quer dazu: o > 0 liegt links der Laufrichtung
+const C = new Map();
+export function lauf(it) {
+  if (it.ufer) return kante(it);
+  const key = it.pts.join(),
+    c = C.get(it.id ?? 0);
+  if (c?.key === key) return c.F;
+  const P = sample(it.pts, 0.5);
+  let X = P.map((p) => p.x),
+    Z = P.map((p) => p.z);
+  const n = X.length;
+  for (let j = 0; j < 14; j++)
+    [X, Z] = [X, Z].map((l) => l.map((v, i) => (i && i < n - 1 ? (l[i - 1] + v * 2 + l[i + 1]) / 4 : v)));
+  const q = [];
+  let s = 0,
+    next = 0;
+  for (let i = 1; i < n; i++) {
+    const l = hyp(X[i] - X[i - 1], Z[i] - Z[i - 1]);
+    while (next <= s + l && l > 1e-6) {
+      const t = (next - s) / l;
+      q.push({ x: lerp(X[i - 1], X[i], t), z: lerp(Z[i - 1], Z[i], t), s: next });
+      next += 0.5;
+    }
+    s += l;
+  }
+  if (q.length < 2 || s - q.at(-1).s > 0.08) q.push({ x: X[n - 1], z: Z[n - 1], s });
+  q.forEach((p, i) => {
+    const a = q[Math.max(0, i - 1)],
+      b = q[Math.min(q.length - 1, i + 1)],
+      l = hyp(b.x - a.x, b.z - a.z) || 1;
+    p.tx = (b.x - a.x) / l;
+    p.tz = (b.z - a.z) / l;
+  });
+  const F = { pts: q, L: s, k: 1 };
+  C.set(it.id ?? 0, { key, F });
+  return F;
+}
+// Blöcke entlang des Fleets. Nach jedem kommt eine Lücke: Brücke, Seitenfleet oder am Ufer eine Gasse
+export function bloecke(it, L) {
+  const l = [];
+  for (let i = 0, s = 0.4; s < L; i++) {
+    const r = rng(it.seed, 81, i),
+      a = s,
+      b = a + r.r(16.5, 23),
+      art = it.ufer ? 'gasse' : i % 2 ? 'seit' : 'bruecke',
+      w = { gasse: 3, seit: 4.8, bruecke: 3.6 }[art];
+    s = b + w;
+    l.push({ i, a, b, w, m: b + w / 2, art, da: b + w + 5 < L, e: r.is(0.5) ? 1 : -1 });
+  }
+  return l;
+}
+// Seitenfleete als kurze gerade Arme: Anfang auf der Mittellinie, Richtung vom Fleet weg
+export function arme(it, F = lauf(it)) {
+  if (it.ufer) return [];
+  return bloecke(it, F.L)
+    .filter((b) => b.art === 'seit' && b.da)
+    .map((b) => {
+      const p = auf(F, b.m, 0);
+      return { x: p.x, z: p.z, dx: p.nx * b.e, dz: p.nz * b.e, tx: p.tx, tz: p.tz, h: b.w / 2, l0: breit(it) / 2, l: breit(it) / 2 + FLACH + 1.5, b };
+    });
+}
+export const seiten = (it) => (it.ufer ? [1] : [1, -1]);
+export const vorn = (it) => (it.ufer ? 0 : breit(it) / 2);
+// Grundstücke der Speicher
+export function plaetze(it, F = lauf(it)) {
+  const out = [],
+    o0 = vorn(it);
+  for (const e of seiten(it)) {
+    let alt = null;
+    for (const b of bloecke(it, F.L)) {
+      const r = rng(it.seed, 82, b.i, e + 2),
+        n = Math.max(2, Math.round((b.b - b.a) / 6.1)),
+        g = [...Array(n)].map(() => r.r(0.82, 1.2)),
+        T = g.reduce((x, y) => x + y);
+      let s = b.a;
+      for (let j = 0; j < n; j++) {
+        const q = rng(it.seed, 83, b.i * 40 + j, e + 2),
+          w = ((b.b - b.a) * g[j]) / T,
+          A = auf(F, s, e * o0),
+          B = auf(F, s + w, e * o0),
+          d = rund(q.r(8.6, TIEFE)),
+          up = q.p([-1, 0, 0, 1, 1, 2]),
+          ende = s + w;
+        const s0 = s;
+        s = ende;
+        if (ende > F.L - 0.3) break;
+        const l = hyp(B.x - A.x, B.z - A.z),
+          ux = (B.x - A.x) / l,
+          uz = (B.z - A.z) / l,
+          // Normale zum Land
+          nx = -uz * F.k * e,
+          nz = ux * F.k * e,
+          rot = Math.atan2(-nx, -nz);
+        if (l < 3.4 || (alt !== null && Math.abs(Math.atan2(Math.sin(rot - alt), Math.cos(rot - alt))) > 0.7)) {
+          alt = null;
+          continue;
+        }
+        alt = rot;
+        out.push({
+          key: 's' + (e > 0 ? 'a' : 'b') + b.i + '.' + j,
+          s: s0 + w / 2,
+          e,
+          b: b.i,
+          o: { t: 'speicher', x: rund((A.x + B.x) / 2 + nx * (d / 2 - 0.15)), z: rund((A.z + B.z) / 2 + nz * (d / 2 - 0.15)), rot: rund(rot * 10) / 10, w: rund(l + 0.02), d, h: clamp((it.h || 3) + up, 1, 7), mat: it.mat || (q.is(0.14) ? 'fach' : 'ziegel') },
+          seed: q.i(1e6),
+        });
+      }
+    }
+  }
+  return out;
+}
+// Wege: Gassen hinter den Speichern, Kopfstraßen an den Enden, Brücken
+function wege(it, F) {
+  const l = [],
+    o = vorn(it) + TIEFE + 0.7 + GASSE / 2,
+    pt = (s, q) => ((p) => [rund(p.x), rund(p.z)])(auf(F, s, q)),
+    K = it.ufer ? 0 : 2.6,
+    pf = it.pf ?? 1 + (it.seed % 2),
+    weg = (key, pts, w = GASSE) => pts.every((p) => hyp(p[0], p[1]) < 68) && l.push({ key, o: { t: 'path', w, pts, pf } });
+  for (const e of seiten(it)) {
+    const p = [];
+    for (let s = -K; s < F.L + K - 2; s += 5) p.push(pt(s, e * o));
+    p.push(pt(F.L + K, e * o));
+    weg('g' + (e > 0 ? 'a' : 'b'), p);
+  }
+  if (it.ufer) return l;
+  weg('k0', [pt(-K, -o), pt(-K, 0), pt(-K, o)]);
+  weg('k1', [pt(F.L + K, -o), pt(F.L + K, 0), pt(F.L + K, o)]);
+  for (const b of bloecke(it, F.L)) if (b.da && b.art === 'bruecke') weg('b' + b.i, [pt(b.m, -o), pt(b.m, -vorn(it) - 0.5), pt(b.m, vorn(it) + 0.5), pt(b.m, o)], 2.2);
+  return l;
+}
+// ---------- Kinder ----------
+const ORT = ['x', 'z', 'rot', 'w', 'd', 'pts'],
+  ort = (o) => JSON.stringify(ORT.map((k) => o[k])),
+  art = (o) => JSON.stringify(Object.keys(o).filter((k) => !ORT.includes(k) && !['id', 'an', 'seed', 'ls'].includes(k)).sort().map((k) => [k, o[k]]));
+// Steht etwas Fremdes im Weg?
+function frei(W, it, o) {
+  if (hyp(o.x, o.z) > RAND) return false;
+  const R = hyp(o.w, o.d) / 2,
+    c = Math.cos(o.rot),
+    s = Math.sin(o.rot),
+    E = [-1, 0, 1].flatMap((i) => [-1, 0, 1].map((j) => [o.x + (i * o.w * c + j * o.d * s) / 2.2, o.z + (-i * o.w * s + j * o.d * c) / 2.2]));
+  for (const q of W.items) {
+    if (q.an?.id === it.id || q.x === undefined || !FOOT[q.t]) continue;
+    if (hyp(q.x - o.x, q.z - o.z) > R + (q.r || hyp(q.w, q.d) / 2) + 1) continue;
+    if (E.some(([x, z]) => inside(q, x, z)) || inside(o, q.x, q.z)) return false;
+  }
+  return true;
+}
+let sts = [];
+export function pflege(W) {
+  sts = W.items.filter((i) => i.t === 'fleet' && i.pts?.length > 1);
+  const alle = new Map();
+  for (const o of W.items) if (o.an?.f !== undefined) (alle.get(o.an.f) ?? alle.set(o.an.f, []).get(o.an.f)).push(o);
+  for (const it of sts) {
+    const F = lauf(it),
+      da = new Map();
+    for (const o of alle.get(it.id) || []) {
+      // verschoben oder verdreht: gehört nun dem Spieler. Andere Änderungen behält das Haus, es bleibt aber Teil der Zeile
+      if (ort(o) !== o.an.q) {
+        (it.weg ??= []).push(o.an.i);
+        delete o.an;
+      } else {
+        if (art(o) !== o.an.a) o.an.fix = 1;
+        da.set(o.an.i, o);
+      }
+    }
+    alle.delete(it.id);
+    for (const k of it.kids || []) if (!da.has(k) && !it.weg?.includes(k)) (it.weg ??= []).push(k);
+    const will = new Map(),
+      dort = [];
+    for (const p of plaetze(it, F)) {
+      if (it.weg?.includes(p.key) || (!da.has(p.key) && !frei(W, it, p.o))) continue;
+      will.set(p.key, p);
+      dort.push(p);
+    }
+    for (const p of wege(it, F)) if (!it.weg?.includes(p.key)) will.set(p.key, p);
+    for (const [k, { o, seed }] of will) {
+      const alt = da.get(k),
+        q = ort(o),
+        a = art(o);
+      if (!alt) W.add({ ...o, seed: seed ?? rng(it.seed, 84, k.length, k.charCodeAt(k.length - 1)).i(1e6), an: { f: it.id, i: k, q, a } });
+      else if (alt.an.q !== q || (alt.an.a !== a && !alt.an.fix)) {
+        for (const x in o) if (ORT.includes(x) || !alt.an.fix) alt[x] = o[x];
+        alt.an.q = q;
+        if (!alt.an.fix) alt.an.a = a;
+      }
+    }
+    for (const [k, o] of da) if (!will.has(k)) W.del(o);
+    it.kids = [...will.keys()];
+    // Stege hoch über dem Fleet zwischen zwei Speichern, die beide hoch genug sind
+    const hb = [],
+      haus = new Map(W.items.filter((i) => i.an?.f === it.id && i.t === 'speicher').map((i) => [i.an.i, i]));
+    if (!it.ufer && it.hs !== 0)
+      for (const b of bloecke(it, F.L)) {
+        const r = rng(it.seed, 85, b.i);
+        if (!r.is(it.hs === 2 ? 1 : 0.7)) continue;
+        const A = dort.filter((p) => p.b === b.i && p.e > 0 && haus.get(p.key)?.h > 2),
+          B = dort.filter((p) => p.b === b.i && p.e < 0 && haus.get(p.key)?.h > 2);
+        let best = null;
+        for (const p of A) for (const q of B) {
+          const d = Math.abs(p.s - q.s) + r() * 0.8;
+          if (d < (best?.d ?? 2.6)) best = { d, p, q };
+        }
+        if (best) {
+          const s = (best.p.s + best.q.s) / 2 + 1.9;
+          hb.push([rund(s), Math.min(haus.get(best.p.key).h, haus.get(best.q.key).h) > 3 && r.is(0.5) ? 2 : 1]);
+        }
+      }
+    it.hb = hb;
+  }
+  // Fleet abgerissen: Speicher und Wege bleiben
+  for (const l of alle.values()) for (const o of l) delete o.an;
+}
+// ---------- Gelände ----------
+PRESS.fleet = (it, Y, Z, each) => {
+  const F = lauf(it),
+    y = hoeheY(it),
+    h = breit(it) / 2,
+    R = h + FLACH + REACH,
+    B = new Map();
+  for (const p of F.pts)
+    each([p.x - R, p.z - R, p.x + R, p.z + R], (a, x, z) => {
+      const e = (x - p.x) ** 2 + (z - p.z) ** 2,
+        o = B.get(a);
+      if (e < R * R && (!o || e < o[0])) B.set(a, [e, p, x, z]);
+    });
+  const kopf = [0, F.L].map((s) => ((p) => natur(p.x, p.z) < WL - 0.15)(auf(F, s + (s ? 2 : -2), 0))), // offenes Wasser vor dem Ende?
+    AR = arme(it, F);
+  for (const [a, [, p, x, z]] of B) {
+    const dx = x - p.x,
+      dz = z - p.z,
+      u = p.s + dx * p.tx + dz * p.tz,
+      o = Math.abs(-dx * p.tz + dz * p.tx),
+      e = Math.max(0, -u, u - F.L),
+      n = Y[a],
+      nass = o < h - 0.35 && (e < 0.1 || kopf[u < 0 ? 0 : 1]);
+    let t;
+    if (nass) t = Math.min(n, lerp(WL - 1.5, n, smooth(0.5, 4, e)));
+    else {
+      // Grund hinter der Kante, zur Wiese hin weich auslaufend
+      const w = Math.max(smooth(h + FLACH - 0.5, h + FLACH + Math.min(2.4 + 1.7 * Math.abs(n - y), REACH - 1), o), smooth(5, 5 + Math.min(2 + 1.5 * Math.abs(n - y), 6), e));
+      t = lerp(y - 0.07, n, w);
+    }
+    for (const q of AR) {
+      const v = (x - q.x) * q.dx + (z - q.z) * q.dz,
+        s = Math.abs((x - q.x) * q.tx + (z - q.z) * q.tz);
+      if (v > 0 && v < q.l - 0.35 && s < q.h - 0.35) t = Math.min(t, WL - 1.4);
+    }
+    Z[a] = t;
+  }
+};
+PRESS.fleet.box = (it) => {
+  const m = breit(it) / 2 + FLACH + REACH + 2,
+    x = it.pts.map((p) => p[0]),
+    z = it.pts.map((p) => p[1]);
+  return [Math.min(...x) - m, Math.min(...z) - m, Math.max(...x) + m, Math.max(...z) + m];
+};
+// Bäume und Gras weichen
+MEHR.push((x, z) =>
+  sts.some((it) => {
+    const q = lot(lauf(it), x, z);
+    return q.d < vorn(it) + FLACH + 2 && Math.abs(q.o) < vorn(it) + FLACH - 0.8 && (!it.ufer || q.o > -1);
+  }),
+);
+// Pflaster auf dem ganzen Grund
+HAFEN.fleet = (it, { line, c1, c2 }) => {
+  if (it.pts.length < 2) return;
+  const F = lauf(it);
+  for (const e of seiten(it))
+    for (let o = 1; o < FLACH - 0.6; o += 1.5) {
+      const p = [];
+      for (let s = it.ufer ? 1.2 : -2.5; s < F.L + (it.ufer ? -1 : 2.5); s += 0.9) p.push(auf(F, s, e * (vorn(it) + o)));
+      if (p.length < 2) continue;
+      line(c1, p, 2.9, 'rgb(105,0,0)');
+      line(c2, p, 2.8, 'rgb(255,0,0)');
+    }
+};

@@ -126,6 +126,7 @@ const REACH = 9;
 // so tief ist der Grund hinter der Kante eben: mit Speichern entsteht ein ganzer Platz
 export const flach = (it) => (it.w || 4.4) + (it.sp ? 9 : 0);
 const boxOf = (it) => {
+  if (PRESS[it.t].box) return PRESS[it.t].box(it);
   const l = it.pts || [[it.x, it.z]],
     m = it.t === 'kai' ? flach(it) + REACH + 7 : it.t === 'mole' ? moleW(it) / 2 + 5 : it.t === 'werft' ? hyp(it.w, it.d) / 2 + 3 : it.r + 3,
     x = l.map((p) => p[0]),
@@ -143,7 +144,7 @@ export function press(T, items, d) {
     const now = new Map();
     for (const it of items) {
       if (!PRESS[it.t] || (it.pts && it.pts.length < 2)) continue;
-      const k = JSON.stringify([it.pts, it.x, it.z, it.r, it.w, it.d, it.rot, it.hoch, !!it.sp]),
+      const k = JSON.stringify([it.pts, it.x, it.z, it.r, it.w, it.d, it.rot, it.hoch, !!it.sp, PRESS[it.t].box ? it.seed : 0]),
         o = T.press.get(it.id);
       if (o?.k === k) now.set(it.id, o);
       else {
@@ -176,7 +177,8 @@ export function press(T, items, d) {
   };
   for (const { it, b } of [...T.press.values()].sort((a, b) => (a.it.t === 'kai' ? 0 : 1) - (b.it.t === 'kai' ? 0 : 1))) {
     if (!hit(b, d)) continue;
-    if (it.t === 'kai') deck(it, Y, Z, each);
+    if (PRESS[it.t].box) PRESS[it.t](it, Y, Z, each); // eigene Form, siehe speicher-plan.js
+    else if (it.t === 'kai') deck(it, Y, Z, each);
     else if (it.t === 'mole') wall(it, Z, each);
     else if (it.t === 'werft') ramp(it, Z, each, b);
     else rock(it, Z, each, b);

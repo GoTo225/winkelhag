@@ -138,7 +138,9 @@ export function tend(W) {
 // Bäume und Gras weichen Kai und Werft
 let DECK = [],
   WERK = [];
+export const MEHR = []; // weitere Flächen anderer Bereiche: (x, z) => belegt?
 export const deckt = (x, z) =>
+  MEHR.some((f) => f(x, z)) ||
   DECK.some((it) => {
     const F = kante(it),
       q = lot(F, x, z);

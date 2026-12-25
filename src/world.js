@@ -19,6 +19,7 @@ const WIND = 0.65,
 import { LAND } from './land.js';
 import { BUILD } from './extra.js';
 import { tend, HAFEN } from './harbor-plan.js';
+import { pflege } from './speicher-plan.js';
 import { male, aufPlatz } from './square.js';
 export const topOf = (b) =>
   b.t === 'ruin'
@@ -269,6 +270,7 @@ export class World {
       J = lazy(JSON.stringify),
       B = lazy(bb);
     this.T.mold(this.items);
+    pflege(this); // Speicherstädte ebenso
     tend(this); // Häfen stellen Speicher und Anleger auf
     this.byId = new Map(this.items.map((i) => [i.id, i]));
     // Umkreis aller Änderungen seit dem letzten vollen Abgleich; nur dort Nachbarschaften vergleichen

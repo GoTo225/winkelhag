@@ -106,7 +106,12 @@ function luke(g, m, u, v, b, h, X, r, offen) {
   if (offen) {
     g.quad(m.at(u - b, v, 0.02), m.at(u + b, v, 0.02), m.at(u + b, v + h, 0.02), m.at(u - b, v + h, 0.02), DUNKEL, K.glow, null, r() * 0.98);
     // drinnen Säcke im Halbdunkel
-    for (let i = 0; i < 3; i++) g.sphere(m.at(u - b * 0.55 + i * b * 0.5, v + 0.16, 0.06), 0.19, 0.17, 0.12, vary(r, hex(0xb9a077), 0.14), 0, 6, 4);
+    const n = r.i(5);
+    for (let i = 0; i < n; i++) {
+      const w = r.r(0.13, 0.22),
+        c = m.at(u + r.r(-0.75, 0.75) * b, v + w * 0.8 + (i > 2 ? 0.26 : 0), 0.05);
+      g.sphere(c, w, w * r.r(0.75, 1.1), 0.1, vary(r, r.p([hex(0x8f7a58), hex(0x9c8660), hex(0x7a5f42)]), 0.18), 0, 6, 4);
+    }
   }
   holz(g, () => {
     for (const e of [-1, 1]) {

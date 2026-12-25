@@ -7,6 +7,7 @@ import { kai, anleger, mole, kaiW } from './harbor-build.js';
 import { leuchtturm, speicher, hafenkran, werft } from './harbor-haus.js';
 import { leben } from './harbor-life.js';
 export { berths, sperre } from './harbor-plan.js';
+export { linieVon, stueck, kaiAn };
 export { kaimauer, linie, farbe } from './harbor-build.js'; // für Kanäle und andere Ufermauern
 Object.assign(FOOT, { speicher: 1, leuchtturm: 1, werft: 1 });
 const RAND = 58; // weiter draußen wird nicht gebaut
