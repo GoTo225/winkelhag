@@ -80,6 +80,8 @@ export function layout(it, paths, items, pre = '') {
   const S = { sd: it.seed, h: it.h, th, st: it.st, sc: it.sc, zf: it.zf, rk: it.rk, rc: it.rc, si, of: it.id, low: low || undefined },
     R = (...a) => rng(it.seed, ...a),
     out = [],
+    // s = Stelle entlang der Linie. Unsichtbar für JSON, sonst würde ein neuer Punkt vorn alles dahinter neu bauen
+    add = (o, s) => out.push(Object.defineProperty(o, 's', { value: s })),
     at = (e, u) => [e.a[0] + e.tx * u, e.a[1] + e.tz * u];
   // ---------- Tore ----------
   const X = crossings(E, paths).map((x) => ({ ...x, s: E[x.e].s0 + x.u })).sort((a, b) => a.s - b.s),
@@ -139,7 +141,7 @@ export function layout(it, paths, items, pre = '') {
       );
     }
   let prev = '', cnt = 0;
-  const tower = (id, x, z, e1, e2, fix, pt, room = 9) => {
+  const tower = (s, id, x, z, e1, e2, fix, pt, room = 9) => {
     const q = R(id, 7),
       nx = (e1?.nx ?? e2.nx) + (e2?.nx ?? e1.nx), nz = (e1?.nz ?? e2.nz) + (e2?.nz ?? e1.nz),
       l = hyp(nx, nz) || 1,
@@ -162,7 +164,7 @@ export function layout(it, paths, items, pre = '') {
     cnt++;
     const r = Math.min(room, { knick: th + 0.1, bastion: 3.1, stumpf: 1.7, warte: base + 0.05, holz: 1.25, eck: base + q.r(0, 0.25), halb: base + q.r(0.15, 0.5) }[ty] ?? base + q.r(0, 0.45)),
       hh = { knick: 0.12, bastion: -0.5, stumpf: 0.5, warte: q.r(4.4, 6), holz: 1.6 }[ty] ?? q.p([1.3, 1.8, 2.4, 3]);
-    out.push({
+    add({
       ...S,
       id: pre + it.id + ':t' + id,
       t: 'fortt',
@@ -174,13 +176,13 @@ export function layout(it, paths, items, pre = '') {
       na: [e1 && [-e1.tx, -e1.tz], e2 && [e2.tx, e2.tz]].filter(Boolean).map((d) => +Math.atan2(d[0], d[1]).toFixed(2)),
       knick: bend < 0.97 ? 1 : 0,
       pk: id,
-    });
+    }, s);
     return r;
   };
-  const gate = (id, x, z, e, g, room, tx = e.tx, tz = e.tz, nx = e.nx, nz = e.nz) => {
+  const gate = (s, id, x, z, e, g, room, tx = e.tx, tz = e.tz, nx = e.nx, nz = e.nz) => {
     const fo = form(g, room, id),
       a = g.w / 2 + arm[fo];
-    out.push({
+    add({
       ...S,
       id: pre + it.id + ':g' + id,
       t: 'fortg',
@@ -188,7 +190,7 @@ export function layout(it, paths, items, pre = '') {
       x: +x.toFixed(2), z: +z.toFixed(2), w: +(2 * a + 0.6).toFixed(2), d: 3.4,
       rot: Math.atan2(nx, nz),
       fo, gw: +g.w.toFixed(2), y: +g.y.toFixed(1), mo: it.mo || undefined, pw: g.pw,
-    });
+    }, s);
     return a;
   };
   const step = DICHT[it.td] || DICHT.normal,
@@ -201,7 +203,7 @@ export function layout(it, paths, items, pre = '') {
       let tx = a.tx + b.tx, tz = a.tz + b.tz;
       const l = hyp(tx, tz) || 1;
       tx /= l; tz /= l;
-      return (trim[i] = gate('n' + i, p[0], p[1], a, g, Math.min(a.L, b.L) * 0.6, tx, tz, -tz * si, tx * si));
+      return (trim[i] = gate(e2?.s0 ?? s0, 'n' + i, p[0], p[1], a, g, Math.min(a.L, b.L) * 0.6, tx, tz, -tz * si, tx * si));
     }
     if ((!e1 && ends[0]) || (!e2 && ends[1])) return (trim[i] = 0);
     // Tor dicht an der Ecke: der Turm rückt zusammen
@@ -210,7 +212,7 @@ export function layout(it, paths, items, pre = '') {
       if (e2 && q.e === e2.i) room = Math.min(room, q.u - q.w / 2 - 0.15);
       if (e1 && q.e === e1.i) room = Math.min(room, e1.L - q.u - q.w / 2 - 0.15);
     }
-    return (trim[i] = tower(i, p[0], p[1], e1, e2, true, p, Math.max(1, room)) ?? -0.02);
+    return (trim[i] = tower(e2?.s0 ?? s0, i, p[0], p[1], e1, e2, true, p, Math.max(1, room)) ?? -0.02);
   };
   put(0);
   let wn = 0;
@@ -233,7 +235,7 @@ export function layout(it, paths, items, pre = '') {
       const q = R(i, key, 31),
         A = at(e, u0), B = at(e, u1);
       wn++;
-      out.push({
+      add({
         ...S,
         id: pre + it.id + ':w' + i + '.' + key,
         t: 'fortw',
@@ -244,13 +246,13 @@ export function layout(it, paths, items, pre = '') {
         inn: q.p(['bogen', 'holz', 'glatt', 'holz']),
         str: q.is(0.45) ? 1 : 0,
         tr: !low && u1 - u0 > 9 && wn % 3 === 1 ? 1 : 0,
-      });
+      }, e.s0 + (u0 + u1) / 2);
     };
     // erst die Ecke am Ende bestimmen, damit die Reihenfolge entlang der Linie stimmt
     from = { u: 0, t: trim[i] ?? 0, k: 0 };
     for (const p of posts) {
       const [x, z] = at(e, p.u),
-        t = p.g ? gate(p.id, x, z, e, p.g, p.room) : (tower(i + '.' + p.k, x, z, e, e, false, null) ?? -0.02);
+        t = p.g ? gate(e.s0 + p.u, p.id, x, z, e, p.g, p.room) : (tower(e.s0 + p.u, i + '.' + p.k, x, z, e, e, false, null) ?? -0.02);
       seg(from.u, from.t, p.u, t, from.k);
       from = { u: p.u, t, k: p.g ? 'g' + p.id : p.k };
     }

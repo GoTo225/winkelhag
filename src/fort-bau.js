@@ -224,6 +224,7 @@ export function fortw(it, ctx) {
     g.out.obst.push([p[0], p[2], th + 0.4]);
   }
   g.out.lauf = []; // Wehrgang für die Wachen
+  g.out.bau = { hw: th + (it.low || it.h < 3 || it.inn === 'glatt' ? 0 : 0.6), H: it.h };
   const inner = it.low || it.h < 3 ? 'glatt' : it.inn,
     P0 = inner === 'bogen' ? 0.62 : inner === 'holz' ? 0.55 : 0,
     w0 = -D - P0;
@@ -972,8 +973,10 @@ function palisade(Q, it, m, L, gr) {
     t = () => vary(r, Q.tc, 0.13),
     gy = (u) => Math.max(gr(clamp(u, 0, L), -0.2), WL - 0.2);
   g.out.obst = [];
+  g.out.dam = 1;
   g.out.lauf = [];
-  for (let u = 0; u <= L; u += 0.6) {
+  g.out.bau = { hw: 0.5, H: h };
+  for (let u = 0.3; u <= L; u += 0.6) {
     const p = m.at(u, 0, -0.3);
     g.out.obst.push([p[0], p[2], 0.55]);
   }
