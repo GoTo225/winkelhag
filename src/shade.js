@@ -2,6 +2,13 @@
 import * as T from 'three';
 import {
   array,
+  normalView,
+  BRDF_GGX,
+  BRDF_Lambert,
+  diffuseContribution,
+  specularColor,
+  specularF90,
+  roughness,
   Fn,
   If,
   Loop,
@@ -252,11 +259,6 @@ export const lampL = /*@__PURE__*/ Fn(
 );
 
 // Ohne Wirkung, bis die letzten Dateien umgestellt sind
-export const GL = '';
-export function patch(m) {
-  m.userData.alt = 1;
-  return m;
-}
 const ZF = array([31599, 11415, 29671, 29647, 23497, 31183, 31215, 29257, 31727, 31695].map((v) => int(v)));
 const akz = /*@__PURE__*/ Fn(
   ([h_]) => {
@@ -1118,6 +1120,24 @@ export function sonne(l) {
   s.needsUpdate = true;
   s.camera.layers.enable(1); // Ebene 1 gibt es nur in der Schattenkarte
 }
+// Licht wie im alten Bild: Sonne und Himmel voll auf die matte Farbe, dazu nur der Glanz der Sonne.
+// Neue Versionen von three ziehen den Glanz von der matten Farbe ab und lassen auch den Himmel glänzen, das macht dunkler und blauer.
+// Gilt für alle MeshStandardNodeMaterial im Spiel
+class Licht extends T.PhysicalLightingModel {
+  start(b) {
+    T.LightingModel.prototype.start.call(this, b); // ohne die Tabellen für den Glanz des Himmels
+  }
+  direct({ lightDirection, lightColor, reflectedLight }) {
+    const e = normalView.dot(lightDirection).clamp().mul(lightColor).toVar();
+    reflectedLight.directDiffuse.addAssign(e.mul(BRDF_Lambert({ diffuseColor: diffuseContribution })));
+    reflectedLight.directSpecular.addAssign(e.mul(BRDF_GGX({ lightDirection, f0: specularColor, f90: specularF90, roughness })));
+  }
+  indirectRadiance() {}
+  indirect({ context: { irradiance, reflectedLight } }) {
+    reflectedLight.indirectDiffuse.addAssign(irradiance.mul(BRDF_Lambert({ diffuseColor: diffuseContribution })));
+  }
+}
+T.MeshStandardNodeMaterial.prototype.setupLightingModel = () => new Licht();
 // ---------- Werkstoff ----------
 // Was die Ecken an die Bildpunkte weitergeben
 const vW = varyingProperty('vec3', 'vW'),
