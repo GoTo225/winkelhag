@@ -264,7 +264,7 @@ export function pieceMat({ grow: gu = null, decid = 1, leaf = 0, bloom = 0, side
         'LEAFLOD',
         leaf
           ? '#ifdef USE_INSTANCING\nfloat wz=step(61.,length(instanceMatrix[3].xz));\n' +
-              leafV('clamp(pow(uLeaf.x*(1.-wz*(uLeaf.x>70.?.55:.7))/max(distance((modelMatrix*vec4(instanceMatrix[3].xyz,1.)).xyz,uEye),1.),1.35),uLeaf.y*(1.-.87*wz),1.)') +
+              leafV('clamp(pow(uLeaf.x*(1.-wz*(uLeaf.x>70.?.55:.76))/max(distance((modelMatrix*vec4(instanceMatrix[3].xyz,1.)).xyz,uEye),1.),1.35),uLeaf.y*(1.-.87*wz),1.)') +
               '\n#endif\n'
           : '',
       ) + 'vT=ir;',

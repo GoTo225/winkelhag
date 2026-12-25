@@ -378,8 +378,8 @@ export class Nature {
       C = new Map();
     this.wood = [];
     for (const [r0, r1, st, s0, s1] of [
-      [61.5, 112, 4.3, 1.05, 1.6],
-      [112, 225, 8.6, 1.6, 2.4],
+      [61.5, 112, 4.8, 1.12, 1.7],
+      [112, 225, 9.4, 1.7, 2.6],
       [225, 400, 15.5, 2.5, 3.8],
     ])
       for (let i = -r1; i < r1; i += st)
@@ -563,7 +563,7 @@ export class Nature {
     U.uLeaf.value.set(...near);
     FR.setFromProjectionMatrix(M.multiplyMatrices(cam.projectionMatrix, M.copy(cam.matrixWorld).invert()));
     const L = {},
-      far = [near[0] * (near[0] > 70 ? 0.45 : 0.3), near[1] * 0.13],
+      far = [near[0] * (near[0] > 70 ? 0.45 : 0.24), near[1] * 0.13],
       // Blickabstand: Bäume dicht vor der Kamera ducken sich weg, sonst verdecken sie das Dorf
       D = clamp(p.y / Math.max(0.05, e[9]), 5, 110),
       see = (x, y, z, r) => {

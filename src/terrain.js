@@ -445,9 +445,9 @@ export class Terrain {
     cam = cam.position;
     for (const m of this.chunks) {
       const d = hyp(cam.x - m.userData.cx, cam.y, cam.z - m.userData.cz);
-      m.geometry.instanceCount = Math.ceil(m.userData.n * q * clamp(1.35 - d / 115, 0.2, 1));
+      m.geometry.instanceCount = Math.ceil(m.userData.n * q * (m.material === this.fm && q < 1 ? 0.75 : 1) * clamp(1.35 - d / 115, 0.2, 1));
       if (m.userData.far) {
-        m.geometry.instanceCount = Math.ceil(m.userData.n * Math.max(m.userData.fix, Math.min(1, q * 1.15) * clamp(1.5 - d / m.userData.far)));
+        m.geometry.instanceCount = Math.ceil(m.userData.n * Math.max(m.userData.fix, (q < 1 ? q * 0.85 : 1) * clamp(1.5 - d / m.userData.far)));
         m.visible = m.geometry.instanceCount > 0 && (!m.userData.wet || this.wet);
       }
     }
