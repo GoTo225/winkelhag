@@ -256,6 +256,7 @@ export const DECO = {
       g.tube(f.sub(0, 0, 0, a).p(-0.6, 0.2, 1.5), f.sub(0, 0, 0, a).p(0.6, 0.2, 1.5), 0.19, vary(r, PAL.wood[1], 0.15), 7);
     g.out.lamps.push([f.x, f.z, 6.5]);
     g.out.smoke.push(f.p(0, 0.8, 0));
+    g.out.fire.push([...f.p(0, 0.55, 0), 0]);
   },
   bees(g, f, r) {
     g.box(f, 0, 0.4, 0, 2.3, 0.08, 0.6, PAL.wood[1]);

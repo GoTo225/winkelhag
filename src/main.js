@@ -991,6 +991,12 @@ const inp = input({
   help,
   sound,
   villages: () => vil.open(),
+  // Klick auf Tier oder Mensch, solange kein Bau davor steht
+  pet(rc) {
+    const e = life.touch(rc.ray, W.pick(rc)?.d ?? 1e3, time);
+    if (e?.k) snd.pet(e.k);
+    return e;
+  },
   get tool() {
     return tool;
   },
@@ -1132,7 +1138,9 @@ function resize() {
 }
 addEventListener('resize', resize);
 resize();
-W.on = (ev) => {
+life.fx.link(R, sky, ter);
+W.on = (ev, it) => {
+  if (ev === 'built') life.fx.built(it);
   if (ev === 'settled') {
     life.settle();
     lodNew = true;
@@ -1264,6 +1272,7 @@ function frame(ms, once) {
   const act = inp.act;
   if (act?.kind === 'land') {
     ter.brush(act.p.x, act.p.z, size.land, act.m, act.m === 'dig' ? dt * 5 : act.m === 'flat' ? dt * 2.5 : dt * 3.2, act.ref);
+    life.fx.dig(act.p, size.land, act.m, dt);
     if (ms - brushT > 180) {
       brushT = ms;
       W.tv++;
@@ -1271,7 +1280,8 @@ function frame(ms, once) {
     }
   }
   const mv = W.tick(time, dt, booting ? 26 : 8);
-  life.tick(time, dt, cam, view, env);
+  life.fx.k = curQ.g;
+  life.tick(time, dt, cam, view, env, inp.act);
   if (fr % 6 === 0) snd.tick(env, time, cam, view, life);
   ter.lod(cam, curQ.g, ter.wmesh.visible ? WL : null, curQ.leaf[0]);
   const br = once ? null : inp.brush();

@@ -354,7 +354,7 @@ export function lantern(g, m, u, v, r) {
   g.box(f, 0, 0, 0, 0.17, 0.24, 0.17, hex(0xffc868), K.glow);
   g.cyl(f, 0, 0.24, 0, 0.15, 0.01, 0.12, 4, IRON, 0, false);
   g.box(f, 0, -0.03, 0, 0.2, 0.04, 0.2, IRON);
-  g.out.lamps.push([c[0], c[2], 3.6]);
+  g.out.lamps.push([c[0], c[2], 3.6, c[1]]);
 }
 // Ziegelreihen auf einer geneigten Fläche
 export function tiles(g, m, S, lim, kind, c, r, round = false) {

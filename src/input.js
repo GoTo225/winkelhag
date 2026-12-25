@@ -592,7 +592,10 @@ export function input(c) {
     if (a.cam) {
       if (a.click === 'foto') {
         if (a.m <= 6) c.photo.focus(e);
-      } else if (a.click !== undefined && a.m <= (a.dead || 4)) c.select(a.click, a.add);
+      } else if (a.click !== undefined && a.m <= (a.dead || 4)) {
+        aim(e);
+        if (a.add || !c.pet(rc)) c.select(a.click, a.add);
+      }
       return;
     }
     rest = [e.clientX, e.clientY];

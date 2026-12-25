@@ -1643,6 +1643,7 @@ function forge(g, f, r, st, top) {
   g.hx(boxMap(f), -0.92, 0.92, 1.82, 2.0, -0.62, 0.52, st.tc);
   stack(g, f, 0, 2.0, -0.08, 0.92, top - 2.0, r, c, 1.1);
   g.out.lamps.push([...[f.p(0, 0, 1)].flatMap((p) => [p[0], p[2]]), 5.5]);
+  g.out.fire.push([...f.p(0, 1.15, 0.5), 1]);
 }
 function anvil(g, f, r) {
   g.cyl(f, 0, 0, 0, 0.3, 0.26, 0.5, 9, vary(r, PAL.wood[1], 0.1));

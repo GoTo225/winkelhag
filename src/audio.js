@@ -275,6 +275,10 @@ export class Sound {
       u += l * R(0.9, 1.4);
     }
   }
+  // ein bestimmtes Tier antwortet
+  pet(k) {
+    if (this.on) this.beast({ beasts: { pool: { [k]: [{ on: true, x: 0, z: 0 }] } }, wheels: { cars: [] } }, 0, 0, 0.8, this.c.currentTime, { night: 0 });
+  }
   beast(life, x, z, up, t, env) {
     const L = [];
     for (const k in life.beasts.pool)

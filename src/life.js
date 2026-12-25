@@ -1,11 +1,13 @@
-// Leben: Bühne für Leute, Tiere, Wagen und Fest, dazu Vogelschwarm, Rauch, Wetter, Schmetterlinge, Glühwürmchen
+// Leben: Bühne für Leute, Tiere, Wagen und Fest, dazu Rauch, Wetter und Kleinzeug aus fx.js
 import * as T from 'three';
-import { U, GL, WL } from './shade.js';
-import { rng, hyp } from './util.js';
+import { U, GL } from './shade.js';
+import { hyp, TAU } from './util.js';
 import { Cast } from './rig.js';
 import { Nav } from './nav.js';
 import { People } from './people.js';
-import { Beasts } from './beasts.js';
+import { Beasts, QB, BB } from './beasts.js';
+import { BONES } from './figure.js';
+import { Fx } from './fx.js';
 import { Wheels } from './wheels.js';
 import { Festival } from './festival.js';
 export class Life {
@@ -22,134 +24,14 @@ export class Life {
     this.glow = this.pools(scene);
     this.need = 0;
     this.cost = 0;
-    // Vögel
-    const n = 26;
-    this.bp = new Float32Array(n * 12);
-    const g = new T.BufferGeometry();
-    g.setAttribute('position', new T.BufferAttribute(this.bp, 3));
-    const ix = [];
-    for (let i = 0; i < n; i++) {
-      const k = i * 4;
-      ix.push(k, k + 1, k + 2, k, k + 2, k + 3);
-    }
-    g.setIndex(ix);
-    this.birds = new T.Mesh(g, new T.MeshBasicMaterial({ color: 0x23262c, side: T.DoubleSide }));
-    this.birds.frustumCulled = false;
-    scene.add(this.birds);
-    // Rauch
-    const q = new T.InstancedBufferGeometry();
-    q.setAttribute('position', new T.Float32BufferAttribute([-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, 1, 0], 3));
-    q.setIndex([0, 1, 2, 0, 2, 3]);
-    this.sg = q;
-    this.su = { ...U, uCol: { value: new T.Color() } };
-    this.smoke = new T.Mesh(
-      q,
-      new T.ShaderMaterial({
-        transparent: true,
-        depthWrite: false,
-        uniforms: this.su,
-        vertexShader:
-          GL +
-          `attribute vec4 iO;varying vec2 q;varying float a,r;void main(){q=position.xy;r=iO.w;float t=fract(uTime*(.055+.02*h21(iO.xz))+iO.w);a=smoothstep(0.,.12,t)*(1.-t)*(1.-t);vec3 p=iO.xyz+vec3(.55,0.,.35)*t*t*(3.+uWind*3.)+vec3(sin(t*9.+iO.w*40.)*.25*t,t*5.2,cos(t*8.+iO.w*50.)*.25*t);vec4 v=viewMatrix*vec4(p,1.);v.xy+=q*(.16+t*1.15);gl_Position=projectionMatrix*v;}`,
-        fragmentShader:
-          GL +
-          `varying vec2 q;varying float a,r;uniform vec3 uCol;void main(){float d=length(q);float n=fb(q*1.6+r*30.+uTime*.12);float k=smoothstep(1.,.15,d+n*.55-.2);gl_FragColor=vec4(uCol*(.8+.3*q.y),k*a*.5);}`,
-      }),
-    );
-    this.smoke.frustumCulled = false;
-    this.smoke.renderOrder = 5;
-    scene.add(this.smoke);
-    this.setSmoke([]);
-    // Teilchen: 0 Regen, 1 Schnee, 2 Laub, 3 Blüten, 4 Schmetterlinge, 5 Glühwürmchen
-    const pg = new T.InstancedBufferGeometry();
-    pg.setAttribute('position', q.attributes.position);
-    pg.setIndex(q.index);
-    const r = rng(9),
-      pa = new Float32Array(2600 * 4).map(() => r());
-    pg.setAttribute('iR', new T.InstancedBufferAttribute(pa, 4));
-    this.parts = [2600, 1900, 150, 130, 46, 130].map((n, mode) => {
-      const g = pg.clone();
-      g.instanceCount = n;
-      const u = { ...U, uC: { value: new T.Vector3() }, uA: { value: 0 }, uLit: { value: 1 }, uRt: { value: new T.Vector3() } };
-      const m = new T.Mesh(
-        g,
-        new T.ShaderMaterial({
-          transparent: true,
-          depthWrite: false,
-          side: T.DoubleSide,
-          uniforms: u,
-          defines: { MODE: mode },
-          vertexShader:
-            GL +
-            `attribute vec4 iR;uniform vec3 uC;varying vec2 q;varying vec4 R;varying float al;void main(){q=position.xy;R=iR;al=1.;vec3 B=vec3(56.,30.,56.);float t=uTime;vec3 o;
-#if MODE==0
- B=vec3(60.,34.,60.);o=iR.xyz*B-vec3(t*2.,t*24.*(1.+iR.w*.3),t);
-#elif MODE==1
- o=iR.xyz*B+vec3(sin(t*.7+iR.w*20.)*.9+t*.5,-t*(1.3+iR.w),cos(t*.6+iR.w*30.)*.9);
-#elif MODE<4
- o=iR.xyz*vec3(56.,12.,56.)+vec3(t*1.3+sin(t*1.2+iR.w*20.)*1.2,-t*(.65+iR.w*.4),cos(t+iR.w*30.)*1.2);B=vec3(56.,12.,56.);
-#else
- o=iR.xyz*B+vec3(sin(t*.35+iR.w*40.)*3.+sin(t*1.1+iR.x*50.),0.,cos(t*.3+iR.w*60.)*3.+cos(t*1.3+iR.z*50.));
-#endif
- vec3 p=mod(o-uC+B*.5,B)-B*.5+uC;
-#if MODE>=4
- float gy=texture2D(uHt,wuv(p.xz)).r;p.y=max(gy,${WL.toFixed(1)})+.5+iR.y*1.2+sin(t*2.+iR.w*30.)*.25;al=inW(p.xz);
-#elif MODE>=2
- p.y=mod(o.y,12.)+texture2D(uHt,wuv(p.xz)).r;
-#else
- p.y=mod(o.y,B.y)-1.;
-#endif
- vec4 v=viewMatrix*vec4(p,1.);
-#if MODE==0
- v.xy+=vec2(q.x*.011+q.y*.03,q.y*.42);
-#elif MODE==1
- v.xy+=q*(.045+iR.w*.05);
-#elif MODE<4
- float a=t*(1.+iR.w*2.)+iR.x*40.;v.xyz+=vec3(q.x*cos(a),q.y*.8,q.x*sin(a))*.12;
-#elif MODE==4
- float f=abs(sin(t*9.+iR.w*30.));v.xy+=vec2(q.x*(.25+.75*f),q.y+abs(q.x)*.4)*.13;
-#else
- v.xy+=q*.17;al*=smoothstep(.2,1.,sin(t*(1.+iR.w)+iR.x*50.));
-#endif
- gl_Position=projectionMatrix*v;}`,
-          fragmentShader:
-            GL +
-            `varying vec2 q;varying vec4 R;varying float al;uniform float uA,uLit;void main(){float d=length(q);vec4 c;
-#if MODE==0
- c=vec4(vec3(.75,.83,.92)*uLit,.30*(1.-abs(q.y)));
-#elif MODE==1
- c=vec4(vec3(.95,.97,1.)*uLit,smoothstep(1.,.35,d)*.9);
-#elif MODE==2
- if(abs(q.x)+q.y*q.y>.8)discard;c=vec4(mix(vec3(.62,.13,.03),vec3(.85,.52,.08),R.w)*uLit,.95);
-#elif MODE==3
- if(abs(q.x)*1.3+q.y*q.y>.8)discard;c=vec4(vec3(.95,.70,.78)*uLit,.9);
-#elif MODE==4
- float w=length(vec2(abs(q.x)-.5,q.y*.7-.1));if(w>.5)discard;c=vec4((R.w<.35?vec3(.95,.85,.35):R.w<.65?vec3(.92,.92,.88):vec3(.35,.5,.9))*uLit*(w>.38?.35:1.),1.);
-#else
- c=vec4(vec3(1.6,2.1,.45)*2.2,smoothstep(1.,.0,d)*smoothstep(1.,.0,d));
-#endif
- c.a*=uA*al;if(c.a<.004)discard;gl_FragColor=c;}`,
-        }),
-      );
-      m.frustumCulled = false;
-      m.renderOrder = 6;
-      scene.add(m);
-      return m;
-    });
-  }
-  setSmoke(l) {
-    const a = [],
-      r = rng(4);
-    for (const p of l) for (let i = 0; i < 11; i++) a.push(p[0], p[1], p[2], (i + r() * 0.6) / 11);
-    this.sg.setAttribute('iO', new T.InstancedBufferAttribute(new Float32Array(a.length ? a : 4), 4));
-    this.sg.instanceCount = a.length / 4;
-    this.sg._maxInstanceCount = undefined;
+    // Rauch, Wirbel, Luft, Flieger
+    this.fx = new Fx(scene, W);
+    this.smoke = this.fx.smoke;
+    this.parts = this.fx.on;
+    this.pets = [];
   }
   settle() {
-    const W = this.W,
-      sm = [];
-    for (const n of W.M.values()) sm.push(...n.out.smoke);
-    this.setSmoke(sm);
+    this.fx.settle();
     // alles andere erst, wenn kurz Ruhe ist: beim Ziehen meldet sich die Welt in jedem Bild
     this.need = performance.now() + (this.nav.v ? 260 : 0);
   }
@@ -213,6 +95,7 @@ export class Life {
     this.wheels.tick(t, dt, env, this.people);
     this.beasts.tick(t, dt, env);
     if (this.fest.c) this.fest.glow(this.people.glow);
+    if (this.pets.length) this.hop(t);
     this.C.flush();
     const G = this.people.glow,
       g = this.glow.geometry,
@@ -224,60 +107,68 @@ export class Life {
     this.glow.visible = n > 0 && env.night > 0.02;
     this.cost = this.cost * 0.98 + (performance.now() - now) * 0.02;
   }
-  tick(t, dt, cam, tgt, env) {
-    const night = U.uNight.value;
+  tick(t, dt, cam, tgt, env, act) {
     this.crowd(t, dt, env);
-    this.birds.visible = night < 0.6 && !env.rain;
-    if (this.birds.visible) {
-      for (let i = 0; i < 26; i++) {
-        const f = (i / 9) | 0,
-          a = t * (0.1 + f * 0.025) + f * 2.3 + (i % 9) * 0.045,
-          R = 34 + f * 15 + (i % 3) * 1.6,
-          x = Math.cos(a) * R + Math.sin(t * 0.13 + f) * 10,
-          z = Math.sin(a) * R,
-          y = 19 + f * 5 + Math.sin(t * 0.7 + i) * 0.8,
-          fx = -Math.sin(a),
-          fz = Math.cos(a),
-          w = Math.sin(t * (6 + (i % 3)) + i) * 0.32 * (Math.sin(t * 0.5 + i) > -0.3 ? 1 : 0.2),
-          s = hyp(x - cam.x, y - cam.y, z - cam.z) < 20 ? 0 : 0.34;
-        this.bp.set(
-          [
-            x + fx * s * 0.55,
-            y,
-            z + fz * s * 0.55,
-            x - fz * s,
-            y + w,
-            z + fx * s,
-            x - fx * s * 0.4,
-            y,
-            z - fz * s * 0.4,
-            x + fz * s,
-            y + w,
-            z - fx * s,
-          ],
-          i * 12,
-        );
+    this.breath(dt, cam, env);
+    this.fx.tick(t, dt, cam, tgt, env, act);
+  }
+  // Atemwolken in der Kälte, nur nahe der Kamera
+  breath(dt, cam, env) {
+    if (!env.cold || !this.people.ready || this.fx.calm.matches || (this.bt = (this.bt || 0) + dt) < 0.12) return;
+    this.bt = 0;
+    const L = this.people.L,
+      p = L[(Math.random() * L.length) | 0];
+    if (!p || p.st === 'heim' || p.st === 'tuer' || hyp(p.x - cam.position.x, p.z - cam.position.z) > 46) return;
+    const s = Math.sin(p.a),
+      c = Math.cos(p.a),
+      h = this.C.pt(p.b + 2, 0, 0.06, 0.14);
+    this.fx.put(11, h[0], h[1], h[2], s * 0.35, 0.1, c * 0.35, 1.3, 0.13 * p.s, [0.95, 0.97, 1], 0, 0, true);
+  }
+  // Klick auf Tier oder Mensch: das nächste am Strahl, das näher als max ist
+  touch(ray, max, t) {
+    const o = ray.origin,
+      d = ray.direction;
+    let best = null;
+    const test = (e, y0, y1, r) => {
+      for (let i = 0; i < 4; i++) {
+        const x = e.x - o.x,
+          y = y0 + ((y1 - y0) * i) / 3 - o.y,
+          z = e.z - o.z,
+          l = x * d.x + y * d.y + z * d.z,
+          q = hyp(x - d.x * l, y - d.y * l, z - d.z * l);
+        // weit weg etwas großzügiger
+        if (q < r + l * 0.003 && l < max + 0.4 && (!best || l + q * 6 < best.w)) best = { w: l + q * 6, e, top: y1 };
       }
-      this.birds.geometry.attributes.position.needsUpdate = true;
+    };
+    for (const p of this.people.L) if (p.st !== 'heim') test(p, p.y + 0.3, this.C.pt(p.b + 2, 0, 0.2, 0)[1], 0.3);
+    for (const k in this.beasts.pool)
+      for (const b of this.beasts.pool[k])
+        if (b.on) {
+          const h = b.b4 ? b.b4.H * b.s : 0.25 * b.s,
+            y = this.C.pt(b.b, 0, 0, 0)[1];
+          test(b, y - h * 0.5, y + h * 0.75, Math.max(0.2, h * 0.75));
+        }
+    if (!best) return null;
+    const e = best.e;
+    if (this.pets.some((p) => p.e === e && t - p.t < 0.5)) return e;
+    this.pets.push({ e, t, n: e.k ? (e.b4 ? QB : BB) : BONES });
+    if (e.k) {
+      e.t = Math.max(e.t, 2.5);
+      if (e.b4 && e.md === 'gras') e.md = 'schau';
     }
-    const S = U.uSeason.value,
-      day = 1 - night,
-      lit = 0.3 + day * 0.75,
-      A = [
-        env.rain * (1 - U.uSnow.value),
-        env.snowfall,
-        S.z * 0.95 * (1 - env.rain),
-        S.x * 0.9 * (1 - env.rain),
-        (S.x + S.y) * day * (1 - env.rain),
-        (S.y + S.x * 0.4) * night * (1 - env.rain),
-      ];
-    this.parts.forEach((m, i) => {
-      m.visible = A[i] > 0.02;
-      const u = m.material.uniforms;
-      u.uA.value = A[i];
-      u.uC.value.set(tgt.x, 0, tgt.z);
-      u.uLit.value = lit;
-    });
-    this.su.uCol.value.setRGB(0.8, 0.78, 0.78).multiplyScalar(0.16 + day * 0.85);
+    const note = !e.k && Math.random() < 0.4;
+    for (let i = 0; i < (note ? 2 : 1); i++)
+      this.fx.put(note ? 10 : 9, e.x + i * 0.3, best.top + 0.42 + i * 0.12, e.z, i * 0.12, 0.75, 0, 1.7, note ? 0.19 : 0.23, note ? [0.98, 0.78, 0.3] : [0.92, 0.2, 0.13], i * 0.22, 0, true);
+    return e;
+  }
+  // kleiner Freudenhüpfer: hebt alle Knochen der Figur
+  hop(t) {
+    this.pets = this.pets.filter((p) => t - p.t < 0.75);
+    if (this.fx.calm.matches) return;
+    for (const { e, n, t: t0 } of this.pets) {
+      const u = (t - t0) / 0.75,
+        h = Math.abs(Math.sin(u * TAU)) * (1 - u) * 0.2 * (e.k ? Math.min(1, (e.b4?.H || 0.25) * 2) : 0.7);
+      for (let i = 0; i < n; i++) this.C.M[(e.b + i) * 12 + 7] += h;
+    }
   }
 }
