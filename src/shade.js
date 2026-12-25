@@ -14,6 +14,7 @@ export const U = {
   uM2: { value: null },
   uFlat: { value: 0 },
   uNz: { value: null },
+  uWald: { value: null },
   uCk: { value: new T.Vector3() },
   uEye: { value: new T.Vector3() },
   uLeaf: { value: new T.Vector2(60, 0.25) },
@@ -54,7 +55,7 @@ if(s5<.5)shadow=0.;else if(s5<4.5)`,
 export const GL = `
 #define WHGL
 uniform vec3 uCk;
-uniform float uTime,uSnow,uWet,uNight,uWind;uniform vec4 uSeason;uniform sampler2D uHt,uM1,uM2,uNz;
+uniform float uTime,uSnow,uWet,uNight,uWind;uniform vec4 uSeason;uniform sampler2D uHt,uM1,uM2,uNz,uWald;
 float h21(vec2 p){p=fract(p*vec2(123.34,456.21));p+=dot(p,p+45.32);return fract(p.x*p.y);}
 vec2 h22(vec2 p){float n=h21(p);return vec2(n,h21(p+n+3.1));}
 float vn(vec2 p){vec2 i=floor(p),f=p-i;return textureLod(uNz,(i+f*f*(3.-2.*f)+.5)/256.,0.).r;}
@@ -64,6 +65,7 @@ float fb(vec2 p){return vn(p)*.5+vn(p*2.1+7.)*.3+vn(p*4.3+3.)*.2;}
 float pool(vec3 w){vec2 q=w.xz-uCk.xy*w.y;float n=vn(q*.048+uTime*vec2(.012,.008))*.62+vn(q*.11-uTime*.01+9.)*.38,r=length(q);
  return mix(1.,mix(.16,1.12,smoothstep(.38,.62,n+.13*smoothstep(50.,8.,r)-.12*smoothstep(48.,80.,r))),uCk.z);}
 vec2 wuv(vec2 p){return p/${SIZE.toFixed(1)}+.5;}
+vec2 waldAt(vec2 p){return texture2D(uWald,p/460.+.5).rg*step(max(abs(p.x),abs(p.y)),229.);} // Baumkronen von oben: r = Laub, g = alle
 float inW(vec2 p){vec2 q=abs(p);return step(max(q.x,q.y),${(SIZE / 2).toFixed(1)});}
 vec3 grassC(vec2 p){float a=fb(p*.045),b=fb(p*.3+20.);
  vec3 su=mix(vec3(.095,.200,.045),vec3(.215,.305,.075),smoothstep(.3,.7,a)),sp=mix(vec3(.10,.29,.045),vec3(.25,.43,.085),smoothstep(.3,.7,a)),au=mix(vec3(.25,.225,.05),vec3(.42,.27,.07),smoothstep(.3,.7,a)),wi=vec3(.28,.28,.15);
@@ -97,12 +99,13 @@ export function bakeNoise(R) {
   m.dispose();
   U.uNz.value = t.texture;
 }
-export function patch(m, { vert = '', vdecl = '', frag = '', fdecl = '', emis = '', nrm = '', key }) {
+export function patch(m, { vert = '', vdecl = '', frag = '', fdecl = '', emis = '', nrm = '', shad = '', key }) {
   m.onBeforeCompile = (s) => {
     Object.assign(s.uniforms, U, m.userData.u || {});
     s.vertexShader = s.vertexShader
       .replace('#include <common>', '#include <common>\n' + GL + vdecl)
-      .replace('#include <begin_vertex>', '#include <begin_vertex>\n' + vert);
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\n' + vert)
+      .replace('#include <shadowmap_vertex>', shad + '#include <shadowmap_vertex>');
     s.fragmentShader = s.fragmentShader
       .replace('#include <common>', '#include <common>\n' + GL + fdecl)
       .replace('#include <color_fragment>', '#include <color_fragment>\n' + frag)
@@ -143,25 +146,32 @@ const grow = `float kw=aP.w*8.,kd=floor(kw),rd=fract(kw)/.98;vec3 wn=normal;vec3
   vNormal=normalize(mat3(viewMatrix)*wn);
   #endif
  }
- if(kd>2.5&&kd<3.5){float bare=(uSeason.w)*DECID;if(rd<bare*.93)transformed=piv;float g=sin(uTime*.9+w0.x*.12+w0.z*.1)*.5+.5;
+ if(kd>2.5&&kd<3.5){
+  #ifdef USE_INSTANCING
+  if(color.r>color.g*1.02)transformed=piv+(transformed-piv)*clamp(color.b<.18?uSeason.y+uSeason.z:uSeason.x*(1.-ir*.3)+uSeason.y*(1.-BLOOM),0.,1.);
+  else if(ir>.84)transformed=piv+(transformed-piv)*(1.-uSeason.w*DECID);
+  #else
+  if(rd<uSeason.w*DECID*.93)transformed=piv;
+  #endif
+  float g=sin(uTime*.9+w0.x*.12+w0.z*.1)*.5+.5;
   transformed+=(vec3(sin(uTime*2.3+rd*40.+w0.x),sin(uTime*1.9+rd*70.),cos(uTime*2.1+rd*50.+w0.z))*.035+vec3(.05,0.,.03)*g)*uWind;}
  if(kd>3.5){float t=uTime*7.+rd*30.;transformed.x+=sin(t)*.05;transformed.y+=(transformed.y-piv.y+.2)*(sin(t*1.3)*.35);}
  vW=w0;vWN=wn;vK=kd;vR=rd;vCen=piv;`;
 // Laub in der Ferne: weniger, dafür größere Blätter. Anteil k fällt stetig mit dem Abstand, darum springt nichts.
 export const leafKeep = (d, [near, min]) => Math.max(min, Math.min(1, Math.pow(near / d, 1.35)));
-const leafV = (k) => ` if(kd>2.5&&kd<3.5||soft){float lk=${k};transformed=piv+(transformed-piv)*pow(lk,-.44)*clamp((lk-rd*.999)*12.+step(.999,lk),0.,1.);}`;
+// rd = 0 ist der Kern der Krone: er bleibt immer und wächst nicht mit
+const leafV = (k) => ` if((kd>2.5&&kd<3.5||soft)&&rd>.001){float lk=${k};transformed=piv+(transformed-piv)*pow(lk,-.44)*clamp((lk-rd*.999)*12.+step(.999,lk),0.,1.);}`;
 export function leafDepth(decid) {
   const m = new T.MeshDepthMaterial({ depthPacking: T.RGBADepthPacking, side: T.DoubleSide });
   m.onBeforeCompile = (s) => {
     s.uniforms.uSeason = U.uSeason;
-    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec4 aP;uniform vec4 uSeason;').replace(
+    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec4 aP,color;uniform vec4 uSeason;').replace(
       '#include <begin_vertex>',
       `#include <begin_vertex>
- float kw=aP.w*8.,kd=floor(kw),rd=fract(kw)/.98;vec3 piv=position+aP.xyz*16.;bool soft=kd>6.5;${leafV('.38')}
+ float kw=aP.w*8.,kd=floor(kw),rd=fract(kw)/.98;vec3 piv=position+aP.xyz*16.;bool soft=kd>6.5;${leafV('.18')}
  #ifdef USE_INSTANCING
- rd=fract(rd+fract(instanceMatrix[3].x*3.17+instanceMatrix[3].z*1.73));
- #endif
- if(kd>2.5&&kd<3.5&&rd<uSeason.w*${(decid * 0.93).toFixed(2)})transformed=piv;`,
+ if(kd>2.5&&kd<3.5&&(color.r>color.g*1.02||fract(instanceMatrix[3].x*3.17+instanceMatrix[3].z*1.73)>.84&&uSeason.w>${decid ? '.5' : '2.'}))transformed=piv;
+ #endif`,
     );
   };
   m.customProgramCacheKey = () => 'leafdepth' + decid;
@@ -172,24 +182,27 @@ const colr = `float n1=mix(fb(vec2(vW.x*.9+vW.z*1.1,vW.y*1.2)*1.25),fb(vW.xz*1.7
   float gh=vW.y-texture2D(uHt,wuv(vW.xz)).r;float mo=smoothstep(.75,.0,gh+n1*.5-.25)*inW(vW.xz);
   diffuseColor.rgb=mix(diffuseColor.rgb,diffuseColor.rgb*vec3(.62,.66,.42),mo*.75);
   diffuseColor.rgb*=1.-uWet*.32;}
- if(vK>2.5&&vK<3.5){vec3 c=diffuseColor.rgb;float l=dot(c,vec3(.3,.6,.1));float gr=DECID*step(c.r,c.g*1.02);
-  vec3 au=mix(vec3(.62,.13,.025),vec3(.80,.46,.05),fract(vR*3.7+vT*2.7))*(l*3.4+.12);if(vT>.72)au=mix(au,c,.6);
-  c=mix(c,au,uSeason.z*gr);c=mix(c,c*vec3(1.05,1.22,.9),uSeason.x*gr);diffuseColor.rgb=c;}
- float sn=vK>.5&&vK<1.5||vK>3.5?0.:snowAt(vW.xz,vWN.y-(vK>2.5?.12:0.));diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.80,.86,.95),sn);`;
+ if(vK>2.5&&vK<3.5){vec3 c=diffuseColor.rgb;float gr=step(c.r,c.g*1.02),tw=vT>0.?fract(vT*7.3):.45,tq=fract(vT*5.1);
+  c*=mix(vec3(1.),mix(vec3(.80,.94,1.16),vec3(1.20,1.04,.78),clamp(tw*.75+n1*.9-.3,0.,1.)),gr);float l=dot(c,vec3(.3,.6,.1));
+  vec3 au=mix(vec3(.66,.40,.075),vec3(.70,.255,.04),smoothstep(.15,.6,tq+n1*.5-.25));au=mix(au,vec3(.50,.105,.035),smoothstep(.72,.95,tq+n1*.4-.2));
+  au*=mix(vec3(.62,.36,.42),vec3(1.12,1.12,1.05),smoothstep(.02,.22,l))*(.16+l*3.3);
+  vec3 wi=mix(vec3(.46,.27,.13),vec3(.42,.20,.13),tq)*mix(vec3(.55,.5,.62),vec3(1.),smoothstep(.02,.2,l))*(.2+l*2.6);
+  c=mix(c,au,uSeason.z*gr*DECID);c=mix(c,wi,uSeason.w*gr*DECID);c=mix(c,c*vec3(1.12,1.24,.84)+vec3(.012,.02,0.),uSeason.x*gr*DECID);diffuseColor.rgb=c;}
+ float sn=vK>.5&&vK<1.5||vK>3.5?0.:snowAt(vW.xz,vWN.y+(vK>2.5?(vT>0.?.22:-.12):0.));diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.80,.86,.95),sn);`;
 const em = `if(vK>.5&&vK<1.5){float on=step(vR,.86)*smoothstep(vR*.35,vR*.35+.3,uNight);float fl=.88+.12*sin(uTime*(3.+vR*5.)+vR*60.);totalEmissiveRadiance+=vec3(2.6,1.25,.38)*on*fl;}
  if(vK>3.5)totalEmissiveRadiance+=diffuseColor.rgb*(2.+uNight*2.);
  totalEmissiveRadiance+=diffuseColor.rgb*lampL(vW.xz+vWN.xz*.8)*.55*smoothstep(5.,.5,vW.y-texture2D(uHt,wuv(vW.xz)).r);
  if(vK>2.5&&vK<3.5)totalEmissiveRadiance+=diffuseColor.rgb*vec3(.10,.11,.04)*(1.-uNight);`;
-export function pieceMat({ grow: gu = null, decid = 1, leaf = 0, side = T.DoubleSide } = {}) {
+export function pieceMat({ grow: gu = null, decid = 1, leaf = 0, bloom = 0, side = T.DoubleSide } = {}) {
   const m = new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.88, metalness: 0, side, shadowSide: T.DoubleSide });
   m.userData.u = gu || { uGrow: { value: 1 }, uBase: { value: 0 }, uHi: { value: 1 } };
   return patch(m, {
-    vdecl: vd + `varying float vT;\n#define DECID ${decid.toFixed(1)}\n#define CLOTHN\n`,
+    vdecl: vd + `varying float vT;\n#define DECID ${decid.toFixed(1)}\n#define BLOOM ${bloom.toFixed(1)}\n#define CLOTHN\n`,
     vert: grow.replace(
         'LEAFLOD',
         leaf
-          ? '#ifdef USE_INSTANCING\n' +
-              leafV('clamp(pow(uLeaf.x/max(distance((modelMatrix*vec4(instanceMatrix[3].xyz,1.)).xyz,uEye),1.),1.35),uLeaf.y,1.)') +
+          ? '#ifdef USE_INSTANCING\nfloat wz=step(61.,length(instanceMatrix[3].xz));\n' +
+              leafV('clamp(pow(uLeaf.x*(1.-.4*wz)/max(distance((modelMatrix*vec4(instanceMatrix[3].xyz,1.)).xyz,uEye),1.),1.35),uLeaf.y*(1.-.7*wz),1.)') +
               '\n#endif\n'
           : '',
       ) + 'vT=ir;',
@@ -198,6 +211,8 @@ export function pieceMat({ grow: gu = null, decid = 1, leaf = 0, side = T.Double
     emis: em,
     // Rückseiten: Stoff und feste Teile von hinten nicht wie von vorn beleuchten
     nrm: 'if(vK>1.5&&vK<2.5&&dot(normal,vViewPosition)<0.||vK<.5&&!gl_FrontFacing)normal=-normal;',
-    key: 'piece' + decid + leaf,
+    // Kronen werfen auf sich selbst nur weiche, große Schatten
+    shad: '\n#if defined(USE_SHADOWMAP)&&defined(USE_INSTANCING)\nif(vK>2.5&&vK<3.5)worldPosition.xyz+=wn*.55;\n#endif\n',
+    key: 'piece' + decid + leaf + bloom,
   });
 }
