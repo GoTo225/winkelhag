@@ -1,7 +1,7 @@
 // Flüsse, Seen und Hügel: Dinge wie Häuser, die das Gelände formen. Rechnet nur Höhen, zeichnet nichts.
 import { rng, clamp, lerp, smooth, hyp, noise, sample, TAU } from './util.js';
 import { WL } from './shade.js';
-import { moat } from './fort-plan.js';
+import { moat, damm } from './fort-plan.js';
 import { sea, field, shore, seaAt } from './sea.js';
 export const LAND = { river: 1, lake: 1, hill: 1, sea: 1 };
 const REACH = 9; // so weit wirkt das Ufer in die Wiese
@@ -62,8 +62,8 @@ export function changed(items, old) {
   let d = null,
     m = false; // hat sich ein Meer geändert?
   // Burggräben folgen aus der Stadtmauer
-  const gr = items.filter((i) => i.mo && moat(i)).map((i) => ({ ...moat(i), t: 'graben', id: 'g' + i.id }));
-  graben = gr.map((g) => ({ w: g.w, b: box(g), l: sample(g.pts, 0.5) }));
+  const gr = items.flatMap((i) => i.t !== 'fort' ? [] : [i.mo && moat(i) && { ...moat(i), t: 'graben', id: 'g' + i.id }, i.art === 'erd' && i.pts.length > 1 && { ...damm(i, items), t: 'graben', id: 'd' + i.id }].filter(Boolean));
+  graben = gr.filter((g) => !g.auf).map((g) => ({ w: g.w, b: box(g), l: sample(g.pts, 0.5) }));
   for (const it of [...items, ...gr]) {
     if ((!LAND[it.t] && it.t !== 'graben') || (it.pts && it.pts.length < 2)) continue;
     const k = JSON.stringify(it),
@@ -151,6 +151,20 @@ function aushub(T, l, each) {
   for (const { it } of l) {
     if (it.t !== 'graben') continue;
     const D = new Map();
+    if (it.auf) {
+      // Erdwall: Rücken unter der Palisade, an Wegen eingeschnitten
+      for (const p of sample(it.pts, 0.5))
+        each([p.x - 4.5, p.z - 4.5, p.x + 4.5, p.z + 4.5], (a, x, z) => {
+          const d = hyp(x - p.x, z - p.z);
+          if (!(D.get(a)?.[0] <= d)) D.set(a, [d, x, z]);
+        });
+      for (const [a, [d, x, z]] of D) {
+        let k = smooth(4.3, 0.9, d) * (0.92 + 0.16 * noise(x * 0.3, z * 0.3));
+        for (const w of it.weg) k *= smooth(w[2], w[2] + 2.4, hyp(x - w[0], z - w[1]));
+        if (T[a] > WL - 0.3) T[a] += it.auf * k;
+      }
+      continue;
+    }
     for (const p of sample(it.pts, 0.5))
       each([p.x - 4, p.z - 4, p.x + 4, p.z + 4], (a, x, z) => {
         const d = hyp(x - p.x, z - p.z) - it.w / 2;

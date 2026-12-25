@@ -4,6 +4,7 @@ import { hex, vary, mixc, rng, lerp, clamp, hyp, TAU } from './util.js';
 import * as P from './parts.js';
 import { mini } from './props.js';
 import { WL } from './shade.js';
+import { lean, rough } from './build2.js';
 const { PAL, IRON, GOLD } = P;
 const PI = Math.PI,
   HELL = hex(0xf1e6c8);
@@ -20,15 +21,19 @@ function kit(it, ctx) {
     k = own ? r.p(['ziegel', 'schindel', 'schiefer']) : rk;
   g.fm = { rs: s.i(5), rp: 0, sd: it.sd };
   return {
+    it,
     g,
     r,
     lo: ctx.lo,
     ctx,
     z: it.st === 'ziegel',
+    art: it.art,
+    low: it.low,
+    st: it.st,
     sc,
-    lt: mixc(sc, PAL.plaster[3], 0.28),
+    lt: mixc(sc, PAL.plaster[3], it.art === 'hoch' ? 0.42 : 0.28),
     bc: PAL.brick[s.i(4)],
-    form: it.zf ? it.zf - 1 : s.i(4),
+    form: it.zf ? it.zf - 1 : it.art === 'back' ? 4 : it.art === 'hoch' ? 0 : s.i(4),
     rk: k,
     rc: PAL[k][it.rc && !own ? it.rc - 1 : (rn + (own ? 1 : 0)) % 5],
     tc: PAL.timber[s.i(5)],
@@ -63,6 +68,14 @@ function mw(Q, m, L, v0, v1, op, r, { thru = 0, row = 0.3, len = 0.56, brick = Q
 }
 // Zinnenkranz auf einer Fläche, out = Außenkante, t = Dicke der Brüstung
 function zinnen(Q, m, L, v, r, { out = 0.12, t = 0.34, h = 1.5, w = 0.92, gap = 0.6, low = 0.55, kon = true, slit = true, form = Q.form } = {}) {
+  if (Q.art === 'bast' && !Q.low) return brustwehr(Q, m, L, v, r, out);
+  if (Q.art === 'hoch' && kon) {
+    pechnasen(Q, m, L, v, r);
+    out += 0.42;
+    t += 0.12;
+    kon = slit = false;
+  }
+  const alt = Q.art === 'alt';
   const { g, lo } = Q,
     n = Math.max(1, Math.round((L + gap * 0.4) / (w + gap))),
     s = L / n,
@@ -82,12 +95,17 @@ function zinnen(Q, m, L, v, r, { out = 0.12, t = 0.34, h = 1.5, w = 0.92, gap = 
     const a = (i * L) / N + 0.006,
       b = ((i + 1) * L) / N - 0.006;
     g.hx(m, a, b, v - 0.15, v + 0.03, -t, out + 0.05, lt());
-    g.hx(m, a, b, v + 0.03, v + low, -t, out + r() * 0.02, c());
+    if (!alt || r.is(0.8)) g.hx(m, a, b, v + 0.03, v + low * (alt ? r.r(0.45, 1) : 1), -t, out + r() * 0.02, c());
   }
   for (let i = 0; i < n; i++) {
     const a = i * s + (s - w) / 2,
       b = a + w,
       y = v + h + r.r(-0.03, 0.03);
+    if (alt && r.is(0.45)) {
+      // verfallen: halber Stumpf oder Lücke
+      if (r.is(0.6)) g.hx(m, a + r.r(0, 0.2), b - r.r(0, 0.2), v + low * 0.6, v + low + r.r(0.1, 0.5), -t + 0.02, out, c());
+      continue;
+    }
     if (lo) g.hx(m, a, b, v + low, y, -t + 0.02, out, c());
     else if (!slit || i % 2 === 0) {
       const q = lerp(v + low, y, r.r(0.42, 0.58));
@@ -99,9 +117,88 @@ function zinnen(Q, m, L, v, r, { out = 0.12, t = 0.34, h = 1.5, w = 0.92, gap = 
       for (const [p, q] of [[a, u - 0.06], [u + 0.06, b]]) g.hx(m, p, q, v + low, y - 0.25, -t + 0.02, out + r() * 0.02, c());
       g.hx(m, a, b, y - 0.25, y, -t + 0.02, out, c());
     }
-    P.merlon(g, m, a, w, y, -t + 0.02, out - 0.01, lt(), form);
+    if (form === 4) {
+      // Staffelzinne
+      g.hx(m, a + w * 0.2, b - w * 0.2, y - 0.01, y + 0.24, -t + 0.02, out, c());
+      g.hx(m, a + w * 0.36, b - w * 0.36, y + 0.23, y + 0.46, -t + 0.02, out, c());
+      if (!lo) for (const [p, q, e] of [[a - 0.03, a + w * 0.22, 0], [b - w * 0.22, b + 0.03, 0], [a + w * 0.18, a + w * 0.38, 0.24], [b - w * 0.38, b - w * 0.18, 0.24], [a + w * 0.33, b - w * 0.33, 0.46]]) g.hx(m, p, q, y + e, y + e + 0.055, -t - 0.02, out + 0.04, lt());
+    } else P.merlon(g, m, a, w, y, -t + 0.02, out - 0.01, lt(), form);
   }
   g.mk = mk;
+}
+// Maschikulis: kleine Bögen auf Kragsteinen tragen die Brüstung
+function pechnasen(Q, m, L, v, r) {
+  const { g, lo } = Q,
+    n = Math.max(1, Math.round(L / 0.98)),
+    s = L / n,
+    R = s / 2 - 0.13,
+    lt = () => vary(r, Q.lt, 0.12);
+  als(g, M.stone, () => {
+    for (let i = 0; i <= n; i++) {
+      if (m.round && i === n) continue;
+      const u = clamp(i * s, 0.12, L - 0.12);
+      if (lo) g.hq(m, u - 0.12, u + 0.12, u - 0.13, u + 0.13, v - 1, v - 0.4, -0.05, 0.12, lt(), 0, 0.5);
+      else for (let k = 0; k < 3; k++) g.hq(m, u - 0.125, u + 0.125, u - 0.13, u + 0.13, v - 1.12 + k * 0.24, v - 0.885 + k * 0.24, -0.05, 0.05 + k * 0.17, lt(), 0, 0.17 + k * 0.17);
+    }
+    for (let i = 0; i < n; i++) {
+      const u = (i + 0.5) * s;
+      if (lo) g.hx(m, u - s / 2, u + s / 2, v - 0.3, v - 0.12, 0.1, 0.52, lt());
+      else {
+        g.arc(m, u, v - 0.44, R, R + 0.15, 0, PI, 5, 0.3, 0.54, lt);
+        for (const e of [-1, 1]) g.hx(m, e < 0 ? u - s / 2 : u + R * 0.6, e < 0 ? u - R * 0.6 : u + s / 2, v - 0.44 + R * 0.75, v - 0.13, 0.3, 0.52, lt());
+      }
+    }
+  });
+}
+// Dicke Brustwehr mit Grassoden und Scharten für Geschütze
+function brustwehr(Q, m, L, v, r, out) {
+  const { g, lo } = Q,
+    n = Math.max(1, Math.round(L / 3.3)),
+    s = L / n,
+    seg = m.round ? Math.max(2, Math.round(s / 0.9)) : 1;
+  als(g, M.stone, () => {
+    const k = Math.max(m.round ? 10 : 1, Math.round(L / (lo ? 1.6 : 0.8)));
+    for (let i = 0; i < k; i++) {
+      // Kordon: runder Wulst
+      const a = (i * L) / k + 0.005,
+        b = ((i + 1) * L) / k - 0.005;
+      g.hq(m, a, b, a, b, v - 0.2, v - 0.1, -0.1, out, vary(r, Q.lt, 0.1), 0, out + 0.1);
+      g.hq(m, a, b, a, b, v - 0.1, v, -0.1, out + 0.1, vary(r, Q.lt, 0.1), 0, out);
+    }
+    for (let i = 0; i < n; i++)
+      for (let j = 0; j < seg; j++) {
+        const a = i * s + 0.36 + ((s - 0.72) * j) / seg,
+          b = i * s + 0.36 + ((s - 0.72) * (j + 1)) / seg;
+        g.hx(m, a, b, v, v + 0.86, -0.78, 0.04, P.stoneC(r, Q.z ? mixc(Q.bc, Q.sc, 0.2) : Q.sc, 0.7));
+        g.hq(m, a - 0.02, b + 0.02, a, b, v + 0.86, v + 1.04, -0.82, 0.08, vary(r, SODE, 0.2), -0.7, -0.05);
+        if (!lo) for (let q = 0; q < 5; q++) g.leaf(m.at(r.r(a, b), v + 1.08, r.r(-0.7, -0.05)), r.r(0.1, 0.18), [0, 1, 0], vary(r, SODE, 0.3), K.leaf);
+      }
+    for (let i = 0; i < n; i++) g.hx(m, i * s - 0.37, i * s + 0.37, v - 0.05, v + 0.3, -0.78, 0.04, vary(r, Q.lt, 0.1));
+  });
+}
+const SODE = hex(0x6d8a3c);
+// Geschütz auf Rädern, Mündung nach +z
+export function kanone(g, f, r) {
+  const c = vary(r, PAL.timber[r.i(3)], 0.12),
+    b = r.is(0.5) ? hex(0x7a5c2c) : hex(0x3a3b3e);
+  als(g, 0, () => {
+    g.tube(f.p(0, 0.62, -0.75), f.p(0, 0.74, 0.3), 0.15, b, 9);
+    g.tube(f.p(0, 0.74, 0.3), f.p(0, 0.82, 0.95), 0.115, b, 9);
+    g.tube(f.p(0, 0.81, 0.86), f.p(0, 0.825, 0.97), 0.15, b, 9);
+    g.sphere(f.p(0, 0.6, -0.88), 0.07, 0.07, 0.07, b, 0, 6, 4);
+  });
+  als(g, M.wood, () => {
+    for (const s of [-1, 1]) {
+      const w = { at: (u, v, o) => f.p(s * (0.34 + o), 0.42 + v, u) };
+      g.arc(w, 0, 0, 0.33, 0.42, 0, TAU, 10, -0.04, 0.04, () => vary(r, c, 0.12));
+      for (let i = 0; i < 4; i++) g.beam(w, -Math.cos(i * 0.785) * 0.34, -Math.sin(i * 0.785) * 0.34, Math.cos(i * 0.785) * 0.34, Math.sin(i * 0.785) * 0.34, 0.06, -0.025, 0.025, c);
+      g.beam(w, -1.25, -0.36, 0.25, 0.14, 0.17, -0.2, -0.1, c);
+    }
+    g.tube(f.p(-0.44, 0.42, 0), f.p(0.44, 0.42, 0), 0.05, c, 6);
+  });
+  als(g, 0, () => {
+    for (const [x, y] of [[0, 0], [0.2, 0], [0.1, 0.17]]) g.sphere(f.p(0.75 + x, 0.09 + y, -0.5), 0.1, 0.1, 0.1, IRON, 0, 7, 5);
+  });
 }
 // Satteldach auf einem Rahmen, beim Ziehen nur glatte Streifen
 function dach(Q, f, o, r) {
@@ -123,8 +220,8 @@ function dach(Q, f, o, r) {
         e = hip * a,
         h = hip * b,
         c = vary(r, Q.rc, 0.12);
-      g.quad(m.at(-X + e, y + a * H, s * W * (1 - a)), m.at(X - e, y + a * H, s * W * (1 - a)), m.at(X - h, y + b * H, s * W * (1 - b)), m.at(-X + h, y + b * H, s * W * (1 - b)), c);
-      if (hip) g.quad(m.at(s * (X - e), y + a * H, -W * (1 - a)), m.at(s * (X - e), y + a * H, W * (1 - a)), m.at(s * (X - h), y + b * H, W * (1 - b)), m.at(s * (X - h), y + b * H, -W * (1 - b)), c);
+      g.quad(m.at(-s * (X - e), y + a * H, s * W * (1 - a)), m.at(s * (X - e), y + a * H, s * W * (1 - a)), m.at(s * (X - h), y + b * H, s * W * (1 - b)), m.at(-s * (X - h), y + b * H, s * W * (1 - b)), c);
+      if (hip) g.quad(m.at(s * (X - e), y + a * H, s * W * (1 - a)), m.at(s * (X - e), y + a * H, -s * W * (1 - a)), m.at(s * (X - h), y + b * H, -s * W * (1 - b)), m.at(s * (X - h), y + b * H, s * W * (1 - b)), c);
     }
   g.qk = 0;
   if (!hip) for (const s of [1, -1]) g.quad(m.at(s * (X - 0.1), y, -W), m.at(s * (X - 0.1), y, W), m.at(s * (X - 0.1), y + H, 0.01), m.at(s * (X - 0.1), y + H, -0.01), Q.pc);
@@ -175,10 +272,13 @@ export function fortw(it, ctx) {
     th = it.th,
     D = 2 * th,
     // u entlang, v Höhe über Null, o nach außen ab der Außenseite
-    m = { L, at: (u, v, o) => [A[0] + dx * u + nx * (th + o), v, A[1] + dz * u + nz * (th + o)] },
-    inn = { L, at: (u, v, o) => m.at(u, v, -D - o) },
+    roh = (u, v, o) => [A[0] + dx * u + nx * (th + o), v, A[1] + dz * u + nz * (th + o)],
+    runs = [],
+    // Bastionsmauer: die Außenseite läuft nach unten schräg heraus
+    m = { L, at: it.art === 'bast' && !it.low ? (u, v, o) => roh(u, v, o > -D * 0.4 ? o + 0.17 * clamp((runs.find((q) => u <= q.b + 1e-3) || runs.at(-1))?.y - v || 0, 0, 7) : o) : roh },
+    inn = { L, at: (u, v, o) => roh(u, v, -D - o) },
     gr = (u, o) => {
-      const p = m.at(u, 0, o);
+      const p = roh(u, 0, o);
       return ctx.h(p[0], p[2]);
     };
   if (it.st === 'palisade') return palisade(Q, it, m, L, gr);
@@ -189,7 +289,6 @@ export function fortw(it, ctx) {
         l = [gr(u, 0.3), gr(u, -th), gr(u, -D - 0.3), gr((i * L) / N, -th), gr(((i + 1) * L) / N, -th)];
       return { lo: Math.min(...l), g: l.reduce((a, b) => a + b) / 5, wet: Math.min(l[0], l[1], l[2]) < WL - 0.2 };
     }),
-    runs = [],
     arches = [];
   let lev = null;
   bay.forEach((b, i) => {
@@ -247,12 +346,25 @@ export function fortw(it, ctx) {
     // Körper: unten große Blöcke, oben kleinere
     if (lo) mw(Q, M0, l, v0, y, ops, r, { thru: D });
     else {
-      mw(Q, M0, l, v0, fu, ops, r, { thru: D, row: 0.36, len: 0.8, brick: false });
-      mw(Q, M0, l, fu, y, ops, Q.R(k, 2), { thru: D });
+      const hq = it.art === 'hoch';
+      mw(Q, M0, l, v0, fu, ops, r, { thru: D, row: hq ? 0.46 : 0.36, len: hq ? 1.05 : 0.8, brick: false });
+      mw(Q, M0, l, fu, y, ops, Q.R(k, 2), { thru: D, row: hq ? 0.42 : 0.3, len: hq ? 0.88 : 0.56 });
     }
     als(g, M.stone, () => {
+      if (it.art === 'hoch' && !it.low && !ops.length) {
+        // schräger Fuß, unten weit vor
+        const e = R.lo + 1.7;
+        for (let k = 0, h = (e - f0) / 5; k < 5; k++)
+          for (let u = 0; u < l - 0.02; ) {
+            const w = u + (lo ? 4 : r.r(0.8, 1.3)),
+              x = l - w < 0.4 ? l : w,
+              o = (j) => 0.05 + 0.62 * (1 - j / 5);
+            g.hq(M0, u + 0.008, x - 0.008, u + 0.008, x - 0.008, f0 + k * h + 0.006, f0 + (k + 1) * h - 0.006, -0.05, o(k), P.stoneC(r, Q.sc, 0.7), 0, o(k + 1));
+            u = x;
+          }
+      }
       // Sockel mit schräger Kante
-      if (!ops.length)
+      else if (!ops.length)
         for (let u = 0; u < l - 0.02; ) {
           const e = u + (lo ? 4 : r.r(0.7, 1.3)),
             x = l - e < 0.4 ? l : e;
@@ -285,6 +397,7 @@ export function fortw(it, ctx) {
     // Krone
     const md = l < 1.2 || it.low ? 'offen' : it.dk;
     if (it.low) zinnen(Q, M0, l, y, r, { h: 0.95, low: 0.5, w: 0.8, gap: 0.5, t: 0.3, kon: false, slit: false });
+    else if (md === 'pult') pultgang(Q, M0, l, y, w0, r);
     else if (md === 'offen') {
       zinnen(Q, M0, l, y, r);
       if (P0 && !lo) gelaender(Q, M0, l, y, w0 + 0.05, r);
@@ -313,21 +426,33 @@ export function fortw(it, ctx) {
     edge = (u) => Math.min(u - top(u).a, top(u).b - u);
   // Strebepfeiler, Scharten, Efeu
   if (!it.low) {
+    if (it.art === 'back') blenden(Q, m, L, gr, top, wet, edge, q);
     if (it.str)
       for (let i = 0; i < pn; i++) {
         const u = ((i + 0.5) * L) / pn,
           y = gr(u, 0.5);
         if (!wet(u) && edge(u) > 0.6) P.pier(g, { at: (a, v, o) => m.at(a, y + v, o) }, u, 0.72, top(u).y - y - 0.7, mixc(Q.sc, Q.lt, 0.35), q, 0.95, -0.9);
       }
-    for (let u = 1.4; u < L - 1; u += q.r(2.6, 4)) {
+    for (let u = 1.4; u < L - 1 && it.art !== 'back'; u += q.r(2.6, 4)) {
       if (wet(u) || edge(u) < 0.5 || (it.str && Math.abs((((u * pn) / L) % 1) - 0.5) < 0.16)) continue;
       P.win(g, m, u, top(u).y - Math.min(2.6, it.h * 0.55), 0.34, 0.85, q, { kind: 'slit', frame: Q.lt, lit: 0.97 });
     }
   }
+  if (it.art === 'alt' && !it.low) verfall(Q, m, inn, L, gr, top, wet, q);
+  if (it.art === 'bast' && !it.low)
+    for (let n = Math.max(1, Math.round(L / 6.6)), i = 0; i < n; i++) {
+      const u = ((i * 2 + 1) * L) / (2 * n),
+        t = top(u),
+        l = t.b - t.a,
+        k = Math.max(1, Math.round(l / 3.3)),
+        x = t.a + (Math.max(1, Math.min(k - 1, Math.round(((u - t.a) * k) / l))) * l) / k;
+      if (k > 1) kanone(g, new Frame(...m.at(x, t.y, -1.35), Math.atan2(nx, nz)), q);
+    }
+  if (it.hs) anbauten(Q, inn, L, runs, arches, P0, gr, ctx, Math.atan2(-nx, -nz));
   if (it.tr) treppe(Q, it, inn, L, runs, arches, P0, gr, ctx);
   const frei = (u, p = 0.5) => !g.out.stiege?.some((s) => u > s[0] - p && u < s[1] + p);
   for (const e of [1, -1])
-    if (q.is(e > 0 ? 0.3 : 0.2) && L > 4) {
+    for (let k = 0; k < (it.art === 'alt' ? Math.ceil(L / 5) : 1); k++) if (q.is(it.art === 'alt' ? 0.8 : e > 0 ? 0.3 : 0.2) && L > 4) {
       const u = q.r(0.4, L - 3.2),
         c = u + 1.4,
         y = gr(c, e > 0 ? 0.3 : -D - 0.3);
@@ -435,11 +560,226 @@ const gelaender = (Q, m, l, y, o, r) =>
     }
     for (const v of [0.5, 0.94]) g.hx(m, 0, l, y + v, y + v + 0.075, o - 0.03, o + 0.03, vary(r, Q.tc, 0.12));
   });
+// Pultdachgang: außen eine hohe Wand mit Schießfenstern, das Dach fällt zur Stadt
+function pultgang(Q, m, l, y, w0, r) {
+  const { g, lo } = Q,
+    H = 2.75,
+    lh = 1.95,
+    oi = w0 + 0.04,
+    n = Math.max(1, Math.round(l / 1.8)),
+    t = () => vary(r, Q.tc, 0.12),
+    run = 0.02 - oi + 0.42,
+    I = { at: (u, v, o) => m.at(l - u, v, 0.02 - o) },
+    wn = [...Array(n)].map((_, i) => ({ u: ((i + 0.5) * l) / n, w: i % 2 ? 0.2 : 0.46, v: y + 0.85, h: 0.74, arch: i % 2 === 0 }));
+  mw(Q, m, l, y, y + H, lo ? [] : wn, r, { thru: 0.36 });
+  als(g, M.stone, () => {
+    if (!lo)
+      for (const o of wn) {
+        if (o.arch) g.arc(m, o.u, o.v + o.h - 0.23, 0.22, 0.38, 0, PI, 5, -0.2, 0.05, () => vary(r, Q.lt, 0.12));
+        else for (const e of [-1, 1]) g.hx(m, o.u + e * 0.2 - 0.1, o.u + e * 0.2 + 0.1, o.v - 0.05, o.v + o.h + 0.05, -0.2, 0.05, vary(r, Q.lt, 0.12));
+        g.hx(m, o.u - 0.32, o.u + 0.32, o.v - 0.13, o.v, -0.3, 0.08, vary(r, Q.lt, 0.1));
+      }
+    for (let u = 0, k = Math.max(1, Math.round(l / 0.9)); u < k; u++) g.hx(m, (u * l) / k + 0.005, ((u + 1) * l) / k - 0.005, y + H, y + H + 0.16, -0.42, 0.08, vary(r, Q.lt, 0.12));
+  });
+  als(g, M.wood, () => {
+    for (let i = 0; i <= n; i++) {
+      const u = clamp((i * l) / n, 0.08, l - 0.08);
+      g.hx(m, u - 0.075, u + 0.075, y - 0.12, y + lh, oi - 0.07, oi + 0.08, t());
+      if (!lo) {
+        g.tube(m.at(u, y + lh + 0.02, oi - 0.05), m.at(u, y + H - 0.12, -0.3), 0.06, t(), 4);
+        for (const s of [-1, 1]) if (u + s * 0.6 > 0 && u + s * 0.6 < l) g.beam(m, u, y + lh - 0.55, u + s * 0.5, y + lh - 0.04, 0.1, oi - 0.04, oi + 0.05, t());
+      }
+    }
+    g.hx(m, 0, l, y + lh - 0.08, y + lh + 0.08, oi - 0.08, oi + 0.08, t());
+    for (const v of [0.5, 0.94]) g.hx(m, 0, l, y + v, y + v + 0.08, oi - 0.03, oi + 0.03, t());
+  });
+  const y1 = y + H - 0.02,
+    y0 = y + lh + 0.1 - 0.42 * ((H - lh) / -oi);
+  if (!lo) return lean(g, I, 0, l, y1, y0, run, { rk: Q.rk, rc: Q.rc, tc: Q.tc }, r);
+  g.qk = M.tile;
+  for (let i = 0; i < 4; i++) {
+    const p = (k) => [y0 + ((y1 - y0) * k) / 4, run * (1 - k / 4)],
+      [a, b] = [p(i), p(i + 1)];
+    g.quad(I.at(0, a[0], a[1]), I.at(l, a[0], a[1]), I.at(l, b[0], b[1]), I.at(0, b[0], b[1]), vary(r, Q.rc, 0.12));
+  }
+  g.qk = 0;
+}
+// Backstein: Lisenen, spitzbogige Putzblenden und ein Deutsches Band darüber
+function blenden(Q, m, L, gr, top, wet, edge, r) {
+  const { g } = Q,
+    n = Math.max(1, Math.round(L / 2.5)),
+    s = L / n,
+    br = () => vary(r, Q.bc, 0.16),
+    putz = PAL.plaster[3];
+  for (let i = 0; i <= n; i++) {
+    const u = clamp(i * s, 0.2, L - 0.2),
+      t = top(u);
+    if (wet(u, 0.3)) continue;
+    als(g, M.stone, () => {
+      for (let v = gr(u, 0.2) + 0.9, k = 0; v < t.y - 0.62; v += 0.17, k++) g.brick(m, u - 0.17, u + 0.17, v, Math.min(t.y - 0.6, v + 0.162), -0.05, 0.11, k % 7 === 6 ? vary(r, GLAS, 0.2) : br());
+    });
+    if (i === n) continue;
+    const c = u + s / 2 - (i ? 0 : 0.1),
+      y0 = Math.max(gr(c, 0.2) + 1.35, t.y - 3.6),
+      w = s / 2 - 0.42,
+      sp = t.y - 0.85 - w * 1.25;
+    if (edge(c) < s / 2 - 0.1 || sp - y0 < 0.4 || wet(c)) continue;
+    for (const e of w > 0.62 ? [-1, 1] : [0]) {
+      // zwei schmale Spitzbögen unter jedem Feld
+      const x = c + e * (w * 0.5 + 0.03),
+        h = e ? w * 0.5 - 0.09 : w,
+        st = (v) => (v < sp ? h : Math.max(0, h * Math.sqrt(Math.max(0, 1 - ((v - sp) / (h * 1.55)) ** 1.6))));
+      als(g, M.putz, () => {
+        for (let v = y0, k = 0; v < sp + h * 1.5; v = k ? v + h * 0.25 : sp, k++) {
+          const z = k ? Math.min(sp + h * 1.55, v + h * 0.25) : sp;
+          g.hq(m, x - st(v), x + st(v), x - st(z), x + st(z), v, z, -0.02, 0.022, putz);
+        }
+      });
+      als(g, M.stone, () => {
+        for (let v = sp, k = 0; k < 6; k++) {
+          const a = v + (h * 1.55 * k) / 6,
+            b = v + (h * 1.55 * (k + 1)) / 6;
+          for (const f of [-1, 1]) g.hq(m, ...(f > 0 ? [x + st(a), x + st(a) + 0.13, x + st(b), x + st(b) + 0.13] : [x - st(a) - 0.13, x - st(a), x - st(b) - 0.13, x - st(b)]), a, b, -0.03, 0.07, k % 2 ? br() : vary(r, GLAS, 0.2));
+        }
+        g.hx(m, x - h - 0.12, x + h + 0.12, y0 - 0.12, y0, -0.03, 0.1, br());
+      });
+      P.win(g, m, x, y0 + (sp - y0) * 0.45, 0.26, 0.6, r, { kind: 'slit', frame: Q.bc, lit: 0.97 });
+    }
+  }
+  // Deutsches Band: Steine über Eck
+  als(g, M.stone, () => {
+    for (let u = 0.1; u < L - 0.1; u += 0.2) {
+      const y = top(u).y;
+      g.hq(m, u - 0.09, u + 0.09, u - 0.09, u + 0.09, y - 0.6, y - 0.47, -0.05, 0.06 + (Math.round(u / 0.2) % 2) * 0.06, br());
+    }
+  });
+}
+const GLAS = hex(0x2f3b34);
+// Fachwerk- und Holzhäuschen lehnen an der Stadtseite
+function anbauten(Q, inn, L, runs, arches, P0, gr, ctx, rot) {
+  const { g } = Q,
+    r = Q.R(33);
+  let u = r.r(0.3, 1);
+  while (u < L - 2.6) {
+    const w = Math.min(r.r(2.7, 4), L - 0.3 - u),
+      c = u + w / 2,
+      R = runs.find((q) => c <= q.b) || runs.at(-1),
+      dep = r.r(2, 2.7),
+      o0 = P0,
+      ys = [],
+      y = (() => {
+        for (const a of [u, c, u + w]) for (const o of [o0, o0 + dep]) {
+          const p = inn.at(a, 0, o);
+          ys.push(ctx.h(p[0], p[2]));
+        }
+        return Math.max(...ys);
+      })(),
+      frei = [0, 0.5, 1].every((a) => [0.4, 1.3].every((b) => {
+        const p = inn.at(u + a * w, 0, o0 + dep * b);
+        return ctx.free(p[0], p[2], 0.15) && ctx.h(p[0], p[2]) > WL + 0.3;
+      }));
+    if (w < 2.3 || !frei || y - Math.min(...ys) > 1 || u < R.a || u + w > R.b || arches.some((a) => Math.abs(a.u - c) < w) || r.is(0.14)) {
+      u += 1.6;
+      continue;
+    }
+    const p = inn.at(c, 0, o0 + dep / 2),
+      f = new Frame(p[0], y + 0.12, p[2], rot),
+      S = rectSides(f, w / 2, dep / 2, 0),
+      hoch = R.y - y,
+      zwei = hoch > 4.2 && r.is(0.4),
+      h = zwei ? 3.7 : clamp(hoch - 1.6, 1.9, 2.5),
+      q2 = { ...Q, rk: r.p(['ziegel', 'schindel', 'stroh', 'ziegel']), tc: PAL.timber[r.i(5)], pc: PAL.plaster[r.i(8)] },
+      art = r.p(['fach', 'fach', 'holz', 'putz', 'stein']),
+      st = r.i(8);
+    q2.rc = PAL[q2.rk][r.i(5)];
+    P.stone(g, { at: (a, v, o) => S[0].at(a, v, o + 0.06) }, w, Math.min(...ys) - y - 0.6, 0.02, [], Q.sc, r, { t: 0.25, row: 0.25 });
+    for (const i of [1, 3]) P.stone(g, { at: (a, v, o) => S[i].at(a, v, o + 0.06) }, dep, Math.min(...ys) - y - 0.6, 0.02, [], Q.sc, r, { t: 0.25, row: 0.25 });
+    for (const i of [0, 1, 3]) {
+      const s = S[i],
+        side = i > 0;
+      if (art === 'holz') P.boards(g, s, s.L, 0, h, [], vary(r, PAL.wood[st % 4], 0.1), r);
+      else if (art === 'stein') P.stone(g, s, s.L, 0, h, [], Q.sc, r, {});
+      else P.plaster(g, s, s.L, 0, h, [], q2.pc, r);
+      if (art === 'fach') P.timber(g, s, s.L, h, side ? [{ w: s.L, u: s.L / 2, blank: true }] : [{ w: s.L / 2, u: s.L * 0.27, blank: true }, { w: s.L / 2, u: s.L * 0.75, sill: 0.8 }], q2.tc, r, st);
+      if (side) continue;
+      P.door(g, s, s.L * 0.27, r, { w: 0.85, h: 1.8, frame: q2.tc, paint: r.is(0.6) ? r.p(PAL.paint) : undefined, arch: r.is(0.3), step: false });
+      P.win(g, s, s.L * 0.75, 0.88, 0.7, 0.8, r, { frame: q2.tc, paint: r.is(0.5) ? r.p(PAL.paint) : null, box: r.is(0.5) });
+      if (zwei) for (const e of [0.27, 0.75]) P.win(g, s, s.L * e, 2.55, 0.6, 0.75, r, { frame: q2.tc, box: r.is(0.3) });
+    }
+    // Pultdach gegen die Mauer oder ein kleiner Giebel
+    if (r.is(0.65)) {
+      const k = r.r(0.42, 0.75),
+        run = dep + 0.4;
+      const M_ = { at: (a, v, o) => inn.at(c - w / 2 - 0.2 + a, y + 0.12 + v, o0 + o) };
+      lean(g, M_, 0, w + 0.4, h + dep * k, h - 0.4 * k, run, q2, r);
+      for (const i of [1, 3]) {
+        // Zwickel an den Seiten
+        const s = S[i];
+        als(g, M.putz, () => g.hq(s, ...(i === 1 ? [0, s.L, s.L - 0.02, s.L] : [0, s.L, 0, 0.02]), h - 0.02, h + dep * k - 0.1, -0.12, 0, art === 'holz' ? PAL.wood[1] : q2.pc));
+      }
+    } else P.gableRoof(g, f.sub(0, 0, 0, PI / 2), { L: dep, D: w / 2, y: h, p: r.r(0.9, 1.25), ov: 0.3, ox: 0.25, kind: q2.rk, col: q2.rc, tc: q2.tc, seed: r.i(1e5), winr: 0.6, mat: art === 'fach' ? 'fach' : 'putz', pc: q2.pc, style: st });
+    if (r.is(0.7)) {
+      const x = r.p([-1, 1]) * (w / 2 - 0.4),
+        b = f.sub(x, h + 0.3, -dep / 2 + 0.35);
+      P.stack(g, b, 0, 0, 0, 1.9, 0.42, 0.42, r, Q.sc);
+      const t = b.p(0, 2, 0);
+      g.out.smoke.push([t[0], t[1], t[2]]);
+    }
+    if (r.is(0.6)) mini[r.p(['barrel', 'crate', 'sack', 'logs'])](g, f.sub(r.p([-1, 1]) * (w / 2 - 0.3), -0.1, dep / 2 + 0.45), r);
+    for (let a = u; a <= u + w; a += 0.6) for (let o = o0 + 0.4; o < o0 + dep; o += 0.8) {
+      const e = inn.at(a, 0, o);
+      g.out.obst.push([e[0], e[2], 0.6]);
+    }
+    (g.out.stiege ??= []).push([u - 0.2, u + w + 0.2]);
+    u += w + r.p([0.05, 0.05, 0.9, 2]);
+  }
+}
+// Alte Mauer: Flicken aus Ziegel und Holz, Stützbalken, Gras auf der Krone, Steine am Fuß
+function verfall(Q, m, inn, L, gr, top, wet, r) {
+  const { g } = Q;
+  for (let u = 1; u < L - 1.6; u += r.r(2.2, 4)) {
+    const k = r.i(5),
+      t = top(u + 0.6),
+      e = r.is(0.7) ? m : inn,
+      y = gr(u, 0.4);
+    if (wet(u + 0.6, 1)) continue;
+    const w = r.r(0.9, 1.5),
+      v = y + r.r(0.4, Math.max(0.5, t.y - y - 1.8)),
+      h = r.r(0.7, 1.3),
+      A = { at: (a, b, o) => e.at(u + a, b, o + 0.05) };
+    if (k < 2) P.stone(g, A, w, v, v + h, [], PAL.brick[r.i(4)], r, { t: 0.12, row: 0.15, len: 0.32, tint: 0.5 });
+    else if (k === 2) {
+      P.boards(g, A, w, v, v + h, [], vary(r, PAL.wood[r.i(4)], 0.1), r);
+      als(g, M.wood, () => {
+        for (const z of [0.12, h - 0.24]) g.hx(A, -0.08, w + 0.08, v + z, v + z + 0.12, 0, 0.1, vary(r, PAL.timber[1], 0.1));
+      });
+    } else if (k === 3)
+      als(g, M.wood, () => {
+        // Stützbalken
+        const a = m.at(u, gr(u, 1.7) - 0.2, 1.75),
+          b = m.at(u, y + (t.y - y) * 0.66, 0.02);
+        g.tube(a, b, 0.1, vary(r, PAL.timber[r.i(4)], 0.1), 6);
+        g.hx(m, u - 0.3, u + 0.3, b[1] - 0.25, b[1] + 0.25, 0, 0.1, vary(r, PAL.wood[1], 0.1));
+      });
+    else {
+      // abgeplatzt: herausgefallene Steine liegen unten
+      for (let i = 0; i < 6; i++) {
+        const p = m.at(u + r.r(-0.6, 0.6), 0, r.r(0.35, 1));
+        rough(g, p[0], Q.ctx.h(p[0], p[2]) + 0.08, p[2], r.r(0.13, 0.26), P.stoneC(r, Q.sc), r);
+      }
+    }
+  }
+  for (let u = 0.2; u < L; u += r.r(0.12, 0.5)) {
+    const p = m.at(u, top(u).y + 0.02, -r.r(0.35, 1.2));
+    for (let i = 0; i < 3; i++) g.leaf([p[0] + r.r(-0.08, 0.08), p[1] + 0.06, p[2] + r.r(-0.08, 0.08)], r.r(0.12, 0.26), [r.r(-0.3, 0.3), 1, r.r(-0.3, 0.3)], vary(r, r.is(0.8) ? SODE : hex(0xb59a48), 0.3), K.leaf);
+  }
+}
 // Überdachter Wehrgang: dach = gemauerte Brüstung mit Fensterchen, hurde = Holzgang, der außen übersteht
 function gedeckt(Q, m, l, y, w0, md, r) {
   const { g, lo } = Q,
     hurde = md === 'hurde',
-    oa = hurde ? 0.72 : 0.06,
+    fw = md === 'fach',
+    oa = hurde ? 0.72 : fw ? 0.42 : 0.06,
     oi = w0 + 0.04,
     H = 2.05,
     n = Math.max(1, Math.round(l / 1.75)),
@@ -462,6 +802,9 @@ function gedeckt(Q, m, l, y, w0, md, r) {
     });
     if (lo) g.hx(w, 0, l, -0.1, 1.25, -0.06, 0, PAL.wood[1]);
     else P.boards(g, w, l, -0.12, 1.28, [...Array(n)].map((_, i) => ({ u: ((i + 0.5) * l) / n, w: 0.16, v: 0.62, h: 0.5 })), vary(r, PAL.wood[r.i(4)], 0.08), r);
+  } else if (fw) {
+    fachwerk(Q, { L: l, at: (u, v, o) => m.at(u, y + v, oa + o) }, H - 0.04, r, Q.it.sd % 8, 0.55, false);
+    als(g, M.wood, () => g.hx(m, 0, l, y - 0.05, y + 0.02, -0.4, oa, PAL.wood[1]));
   } else {
     const wn = [...Array(n)].map((_, i) => ({ u: ((i + 0.5) * l) / n, w: 0.42, v: y + 0.8, h: 0.72, arch: true }));
     mw(Q, { L: l, at: (u, v, o) => m.at(u, v, o + oa) }, l, y, y + H - 0.1, lo ? [] : wn, r, { thru: 0.34 });
@@ -569,6 +912,12 @@ const rMap = (f, r, bat, v0, H, poly) => {
   const m = P.polyMap(f, r + bat, r, H - v0, v0, poly);
   return { ...m, round: 1, at: (u, v, o) => m.at(u, v - v0, o) };
 };
+// Bänder aus dunkel glasierten Ziegeln
+const glasband = (Q, m, v0, v1, r) =>
+  als(Q.g, M.stone, () => {
+    const n = Math.max(3, Math.round(m.L / 0.34));
+    for (let v = v0; v < v1; v += 0.95) for (let i = 0; i < n; i++) Q.g.hx(m, (i * m.L) / n + 0.006, ((i + 1) * m.L) / n - 0.006, v, v + 0.13, -0.05, 0.035, vary(r, GLAS, 0.25));
+  });
 const boden = (Q, f, R, y, r, poly) => als(Q.g, M.wood, () => Q.g.cyl(f, 0, y - 0.1, 0, R * (poly ? 0.94 : 1), R * (poly ? 0.94 : 1), 0.12, Q.lo ? 8 : 14, vary(r, PAL.wood[1], 0.1)));
 export function fortt(it, ctx) {
   const Q = kit(it, ctx),
@@ -628,6 +977,7 @@ export function fortt(it, ctx) {
       if (it.up > 1.2) slit(s, s.L / 2, H - 1.35, q, 'arch');
       if (it.up > 3.4) slit(s, s.L / 2, H - 3.2, q);
     });
+    if (Q.art === 'back' && !lo) rectSides(f, w, w, 0).forEach((s) => glasband(Q, s, gm + 1.3, H - 0.4, r));
     krone(Q, it, f, H, w, 0, true, r);
   } else if (it.ty === 'halb') {
     const b = Math.max(it.th + 0.1, R * 0.62),
@@ -673,14 +1023,15 @@ export function fortt(it, ctx) {
       if (r.is(0.55)) P.banner(g, f, 0, H, R * 0.2, r.is(0.6) ? Q.pt : Q.pt2, 2.9, 1.3);
     }
   } else {
-    const bas = it.ty === 'bastion',
-      m = rMap(f, R, bas ? 0.25 : r.r(0.06, 0.16), v0, H, poly),
+    const bas = it.ty === 'bastion' || it.ty === 'rondell',
+      m = rMap(f, R, it.art === 'bast' ? 0.17 * (H - v0) : it.art === 'hoch' ? 0.35 : bas ? 0.25 : r.r(0.06, 0.16), v0, H, poly),
       u0 = (a) => ((((a - it.rot) / TAU) % 1) + 1) % 1 * m.L,
       n = bas ? 5 : 6;
     mw(Q, m, m.L, v0, U[0], [], Q.R(1, 2), U[1]);
     mw(Q, m, m.L, U[0], H, [], Q.R(2, 2));
     if (!lo) sims(Q, m, y - (bas ? 0.7 : 0.12), r);
     if (!bas) for (const a of it.na) tor(m, u0(a));
+    if (Q.art === 'back' && !lo) glasband(Q, m, gm + 1.3, H - 0.5, r);
     for (let k = 0; k < 2; k++)
       for (let i = 0; i < n; i++) {
         const u = ((i + (k ? 0.5 : 0)) / n) * m.L + 0.01,
@@ -696,6 +1047,10 @@ export function fortt(it, ctx) {
 }
 // Oberer Abschluss eines Turms: Kegel, Zeltdach, Giebel, Fachwerkstube oder Zinnen
 function krone(Q, it, f, H, w, poly, eck, r) {
+  if (it.top === 'helm') {
+    it = { ...it, top: 'zinnen' };
+    Q = { ...Q, helm: true };
+  }
   const { g, lo } = Q,
     top = it.top,
     tc = Q.tc,
@@ -710,7 +1065,8 @@ function krone(Q, it, f, H, w, poly, eck, r) {
       zinnen(Q, { ...m, round: 1 }, m.L, H, r, o);
       boden(Q, f, w, H, r, poly);
     }
-    if (it.ty === 'bastion') {
+    if (it.ty === 'bastion' || it.ty === 'rondell') {
+      if (!lo && it.art === 'bast') for (const a of it.ty === 'rondell' ? [-0.95, 0, 0.95] : [-1.26, 0, 1.26]) kanone(g, f.sub(Math.sin(a) * (w - 1.75), H + 0.02, Math.cos(a) * (w - 1.75), a), r);
       if (!lo) {
         // Feuerkorb und Vorräte
         const c = f.sub(0.6, H + 0.02, -0.7);
@@ -723,7 +1079,7 @@ function krone(Q, it, f, H, w, poly, eck, r) {
         mini.sack(g, f.sub(1.4, H + 0.02, 0.2), r);
       }
       P.banner(g, f, 0, H, 0.3, Q.pt, 3.6, 1.6);
-    } else if (!lo && r.is(0.4) && w > 1.6) {
+    } else if (!lo && Q.art !== 'alt' && (Q.helm || (r.is(0.4) && w > 1.6))) {
       // Helm hinter den Zinnen
       const m = roundMap(f, w * 0.6, w * 0.6, 1, H);
       P.plaster(g, m, m.L, 0, 1.55, [], Q.pc, r, 0.6);
@@ -741,7 +1097,7 @@ function krone(Q, it, f, H, w, poly, eck, r) {
     else kegel(Q, f, H + h - 0.05, w2 + 0.42, (w2 + 0.4) * r.r(1.5, 2.3), r, { poly, flag: fl, fl: r.p([0.12, 0.28]) });
   } else if (top === 'giebel') {
     const ff = f.sub(0, 0, 0, r.is(0.5) ? PI / 2 : 0);
-    dach(Q, ff, { L: 2 * w, D: w, y: H, p: r.r(1.3, 1.7), hip: 0, gable: 1, mat: 'stein', pc: Q.sc, ox: 0.03 }, r);
+    dach(Q, ff, { L: 2 * w, D: w, y: H, p: r.r(1.3, 1.7), hip: 0, gable: 1, mat: 'stein', pc: Q.z ? Q.bc : Q.sc, ox: 0.03 }, r);
     if (fl) P.banner(g, ff, w - 0.2, H + w * 1.5, 0, fl, 2, 1.1);
   } else if (eck) {
     const p = r.r(1.5, 2.4);
@@ -807,9 +1163,9 @@ export function fortg(it, ctx) {
   const oh = clamp(w * 0.5 + 1.75, 2.5, 3.7), // Höhe des Durchgangs
     R = w / 2,
     sp = yb + oh - R,
-    dz = { turm: 1.95, haus: 1.7, doppel: 1.55 }[fo] || it.th + 0.12,
-    hw = R + { doppel: 0.7, turm: 1.05, haus: 1.15, klein: 0.45, vor: 0.95 }[fo],
-    top = Math.max(y + (fo === 'turm' ? it.h * 0.55 + r.r(1.2, 2.6) : { klein: 0.1, vor: 0.5 }[fo] ?? 0.7), yb + oh + (fo === 'turm' ? 3 : klein ? 0.55 : 1.15)),
+    dz = { turm: 1.95, haus: 1.7, doppel: 1.55, portal: 2.1 }[fo] || it.th + 0.12,
+    hw = R + { doppel: 0.7, turm: 1.05, haus: 1.15, klein: 0.45, vor: 0.95, portal: 1.5 }[fo],
+    top = Math.max(y + (fo === 'turm' ? it.h * 0.55 + r.r(1.2, 2.6) : { klein: 0.1, vor: 0.5, portal: 0.25 }[fo] ?? 0.7), yb + oh + (fo === 'turm' ? 3 : klein ? 0.55 : fo === 'portal' ? 0.9 : 1.15)),
     S = rectSides(f, hw, dz, 0),
     ops = [{ u: hw, w, v: v0, h: yb + oh - v0, arch: true }],
     front = { at: (u, v, o) => f.p(u, v, dz + o) },
@@ -860,11 +1216,13 @@ export function fortg(it, ctx) {
         kegel(Q, c, top + 0.45, 1.12, 1.9, r, { flag: r.is(0.5) ? Q.pt : null });
         block(s * (hw + 0.1), 0.2, 1.05);
       }
+  } else if (fo === 'portal') {
+    portal(Q, S, front, f, R, hw, dz, yb, sp + R, top, r);
   } else if (fo === 'doppel') {
     const RT = 1.5,
       poly = r.p([0, 0, 8]),
       hh = Math.max(y, top) + r.r(1.4, 2.4),
-      kr = { ...it, top: r.p(['kegel', 'kegel', 'stube', 'zinnen']) },
+      kr = { ...it, top: Q.art === 'hoch' ? r.p(['zinnen', 'helm']) : r.p(['kegel', 'kegel', 'stube', 'zinnen']) },
       un = r.p([0, 0, 0.7]);
     for (const s of [-1, 1]) {
       const x = s * (R + RT + 0.05),
@@ -887,7 +1245,7 @@ export function fortg(it, ctx) {
       krone({ ...Q, R: (...a) => rng(it.seed, s + 40, ...a) }, kr, c, H, RT, poly, false, rng(it.seed, 77)); // beide Türme gleich gekrönt
     }
     // Mitte: Zinnen oder ein Fachwerkhaus
-    if (it.seed % 5 < 2) {
+    if (it.seed % 5 < 2 || Q.art === 'hoch') {
       for (const i of [0, 2]) zinnen(Q, S[i], S[i].L, top, r, { out: i ? 0.12 : 0.38, h: 1.3 });
       als(g, M.wood, () => g.box(f, 0, top - 0.12, 0, 2 * hw, 0.13, 2 * dz, PAL.wood[1]));
     } else torstube(Q, it, f, top, hw, dz, r, 0.25);
@@ -901,13 +1259,14 @@ export function fortg(it, ctx) {
         if (i % 2 === 0) for (const e of [0.15, 0.85]) P.drape(g, s, s.L * e, yb + oh + 1.35, 0.5, 1.5, e < 0.5 ? Q.pt : Q.pt2, r, 0.2);
       });
     }
-    const k = it.seed % 4;
+    const k = Q.art === 'back' ? 1 : Q.art === 'hoch' || (Q.art === 'alt' && it.seed % 2) ? 0 : it.seed % 4;
+    if (Q.art === 'back' && !lo) for (const s of S) glasband(Q, s, yb + oh + 1.2, top - 0.3, r);
     if (k === 0) {
       for (const s of S) zinnen(Q, { at: (u, v, a) => s.at(u - 0.2, v, a) }, s.L + 0.4, top, r, { out: 0.2, h: 1.25, w: 0.7, gap: 0.45, slit: false });
       als(g, M.wood, () => g.box(f, 0, top - 0.12, 0, 2 * hw, 0.13, 2 * dz, PAL.wood[1]));
       P.banner(g, f, 0, top, 0, Q.pt, 3.8, 1.7);
     } else if (k === 1) {
-      dach(Q, f, { L: 2 * hw, D: dz, y: top, p: 1.55, gable: 1, mat: 'stein', pc: Q.sc, ox: 0.03 }, r);
+      dach(Q, f, { L: 2 * hw, D: dz, y: top, p: 1.55, gable: 1, mat: 'stein', pc: Q.z ? Q.bc : Q.sc, ox: 0.03 }, r);
       P.banner(g, f, hw - 0.3, top + dz * 1.7, 0, Q.pt, 2.2, 1.2);
     } else torstube(Q, it, f, top, hw, dz, r, 0.35, k === 2 ? 1 : 0.5);
   } else {
@@ -928,7 +1287,7 @@ export function fortg(it, ctx) {
     }
   }
   // Zugketten über dem Graben
-  if (it.mo && !it.low)
+  if (it.mo && !it.low && it.kette !== 0)
     for (const s of [-1, 1]) {
       const a = f.p(s * (R + 0.15), yb + oh + 0.25, dz + 0.1),
         b = f.p(s * (it.pw / 2 + 0.05), yb + 0.45, dz + 4.3),
@@ -937,6 +1296,40 @@ export function fortg(it, ctx) {
       for (let i = 0; i < n; i++) g.tube(q(i / n), q((i + 0.8) / n), i % 2 ? 0.045 : 0.03, IRON, 4);
     }
   return g;
+}
+// Festungstor: Halbsäulen, Gebälk, Giebel mit Wappen, Kugeln
+function portal(Q, S, m, f, R, hw, dz, yb, bo, top, r) {
+  const { g, lo } = Q,
+    lt = () => vary(r, Q.lt, 0.08),
+    y = Math.max(bo + 0.35, top - 0.35);
+  als(g, M.stone, () => {
+    for (const s of [-1, 1])
+      for (const x of [R + 0.62, R + 1.22]) {
+        const u = s * x;
+        g.hx(m, u - 0.26, u + 0.26, yb - 0.6, yb + 0.5, -0.05, 0.42, lt());
+        for (let v = yb + 0.5, k = 0; v < y - 0.25; v += 0.36, k++) {
+          const e = Math.min(y - 0.25, v + 0.35),
+            w = k % 2 ? 0.17 : 0.22;
+          g.brick(m, u - w, u + w, v, e, -0.05, k % 2 ? 0.25 : 0.32, lt());
+        }
+        g.hx(m, u - 0.27, u + 0.27, y - 0.25, y, -0.05, 0.38, lt());
+      }
+    for (const [v, h, o] of [[y, 0.2, 0.4], [y + 0.2, 0.26, 0.3], [y + 0.46, 0.14, 0.5]]) g.hx(m, -R - 1.55, R + 1.55, v, v + h, -0.3, o, lt());
+    // Dreiecksgiebel
+    const a = R + 1.5,
+      h = a * 0.42,
+      b = y + 0.6;
+    g.hq(m, -a, a, -0.05, 0.05, b, b + h, -0.25, 0.2, vary(r, Q.sc, 0.05));
+    for (const s of [-1, 1]) g.hq(m, ...(s > 0 ? [a - 0.35, a + 0.12, -0.02, 0.2] : [-a - 0.12, -a + 0.35, -0.2, 0.02]), b, b + h + 0.12, -0.3, 0.42, lt());
+    for (const [x, v] of [[-a + 0.1, b + 0.1], [a - 0.1, b + 0.1], [0, b + h + 0.12]]) {
+      g.hx(m, x - 0.17, x + 0.17, v, v + 0.3, -0.15, 0.2, lt());
+      g.sphere(m.at(x, v + 0.52, 0.02), 0.24, 0.24, 0.24, Q.lt, 0, 9, 6);
+    }
+  });
+  wappen(Q, m, 0, y + 0.6 + (R + 1.5) * 0.17, 0.36, r, 0.22);
+  for (const i of [0, 2]) zinnen(Q, i ? S[i] : { at: (u, v, o) => S[0].at(u, v, o - 0.3) }, S[i].L, top, r, {});
+  als(g, M.stone, () => g.box(f, 0, top - 0.12, 0, 2 * hw, 0.13, 2 * dz, lt()));
+  if (!lo) P.banner(g, f, hw - 0.4, top, -dz + 0.6, Q.pt, 3.4, 1.5);
 }
 // Fachwerkgeschoss über dem Tor
 function torstube(Q, it, f, y, hw, dz, r, over = 0.3, hip = null) {

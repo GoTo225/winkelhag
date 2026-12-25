@@ -1,6 +1,6 @@
 // Stadtmauer: Grundriss. Aus den gezogenen Punkten werden Mauerstücke, Türme und Tore, jedes ein eigenes kleines Ding,
 // damit beim Ziehen nur neu gebaut wird, was sich geändert hat. Rechnet nur, zeichnet nichts.
-import { rng, clamp, lerp, hyp, inside, FOOT } from './util.js';
+import { rng, clamp, lerp, hyp, inside, FOOT, sample } from './util.js';
 export const STARK = { 1: 0.6, 2: 0.8, 3: 1.15 }; // halbe Mauerdicke
 const DICHT = { viel: 11, normal: 17, wenig: 27, ohne: 1e9 };
 export const isRing = (P) => P.length > 3 && hyp(P[0][0] - P.at(-1)[0], P[0][1] - P.at(-1)[1]) < 0.1;
@@ -59,12 +59,28 @@ function crossings(E, paths) {
   }
   return o;
 }
+// Mauerarten. n Name, o Vorgaben fürs Werkzeug, tt Turmformen, kr deren Abschluss, fo Torformen, dk Wehrgang, inn Stadtseite
+export const ARTEN = {
+  bunt: { n: 'Stadtmauer', o: { h: 4.5, d: 2 } },
+  pult: { n: 'Pultdachgang', o: { h: 4, d: 2 }, dk: ['pult'], inn: ['holz', 'holz', 'glatt'], tt: ['eck', 'halb', 'eck', 'rund'], kr: { eck: ['giebel', 'zelt', 'giebel', 'stube'], halb: ['kegel'], rund: ['kegel'] }, fo: ['turm', 'haus'] },
+  back: { n: 'Backsteinmauer', o: { h: 5, d: 2 }, st: 'ziegel', dk: ['offen'], inn: ['bogen'], str: 0, tt: ['eck', 'acht', 'eck', 'rund', 'halb'], kr: { eck: ['giebel', 'zinnen', 'giebel'], acht: ['kegel', 'zinnen'], rund: ['kegel', 'zinnen'], halb: ['zinnen'] }, fo: ['turm', 'turm', 'doppel'] },
+  hoch: { n: 'Hohe Quadermauer', o: { h: 6.5, d: 2 }, dk: ['offen'], inn: ['glatt', 'bogen'], str: 0, tt: ['rund', 'rund', 'eck', 'acht'], kr: { rund: ['zinnen', 'helm', 'zinnen'], eck: ['zinnen', 'helm'], acht: ['helm', 'zinnen'] }, fo: ['doppel', 'turm'] },
+  fach: { n: 'Fachwerkgang', o: { h: 3.25, d: 2 }, dk: ['fach'], inn: ['holz', 'bogen'], tt: ['eck', 'rund', 'eck', 'acht'], kr: { eck: ['stube', 'stube', 'zelt'], rund: ['stube'], acht: ['stube', 'kegel'] }, fo: ['haus'] },
+  haus: { n: 'Mauer mit Häuschen', o: { h: 4.75, d: 2 }, dk: ['offen', 'dach', 'offen', 'pult'], inn: ['glatt'], tt: ['halb', 'eck', 'rund'], hs: 1 },
+  zwei: { n: 'Doppelmauer', o: { h: 5.5, d: 2 }, zw: 1 },
+  bast: { n: 'Bastionsmauer', o: { h: 3.75, d: 3 }, dk: ['offen'], inn: ['glatt'], str: 0, tt: ['bastion', 'rondell', 'bastion'], kr: {}, fo: ['portal'] },
+  alt: { n: 'Alte Mauer', o: { h: 4, d: 2 }, dk: ['offen'], inn: ['glatt'], tt: ['rund', 'halb', 'eck'], kr: { rund: ['zinnen'], halb: ['zinnen'], eck: ['zinnen', 'zelt'] }, fo: ['turm', 'haus'] },
+  erd: { n: 'Erdwall', o: { h: 2.75, d: 1 }, st: 'palisade' },
+  palisade: { n: 'Palisade', o: { h: 3.25, d: 1 }, st: 'palisade' },
+};
 const TYPEN = ['rund', 'rund', 'eck', 'halb', 'halb', 'acht', 'eck', 'warte'],
-  KRONE = { rund: ['kegel', 'kegel', 'zinnen', 'stube'], acht: ['kegel', 'stube', 'zinnen', 'kegel'], eck: ['stube', 'zelt', 'zinnen', 'giebel'], halb: ['zinnen', 'zinnen', 'kegel'], warte: ['stube', 'kegel', 'zinnen'], bastion: ['zinnen'], stumpf: ['zinnen'] };
+  KRONE = { rund: ['kegel', 'kegel', 'zinnen', 'stube'], acht: ['kegel', 'stube', 'zinnen', 'kegel'], eck: ['stube', 'zelt', 'zinnen', 'giebel'], halb: ['zinnen', 'zinnen', 'kegel'], warte: ['stube', 'kegel', 'zinnen'], bastion: ['zinnen'], stumpf: ['zinnen'], rondell: ['zinnen'] };
 // Alle Teile einer Stadtmauer. paths: Wege mit Höhen, items: alles, was herumsteht
 export function layout(it, paths, items, pre = '') {
-  const { P, shut } = corners(it.pts);
+  const { P, shut } = corners(it.pts),
+    A = ARTEN[it.art] || {};
   if (P.length < 2) return [];
+  it = { ...it, st: it.st || A.st };
   const n = P.length,
     si = side(it, P, shut),
     E = [],
@@ -77,7 +93,7 @@ export function layout(it, paths, items, pre = '') {
     E.push({ a, b, L, tx, tz, nx: -tz * si, nz: tx * si, s0, i });
     s0 += L;
   }
-  const S = { sd: it.seed, h: it.h, th, st: it.st, sc: it.sc, zf: it.zf, rk: it.rk, rc: it.rc, si, of: it.id, low: low || undefined },
+  const S = { sd: it.seed, h: it.h, th, st: it.st, sc: it.sc, zf: it.zf, rk: it.rk, rc: it.rc, si, art: it.art, of: it.id, low: low || undefined },
     R = (...a) => rng(it.seed, ...a),
     out = [],
     // s = Stelle entlang der Linie. Unsichtbar für JSON, sonst würde ein neuer Punkt vorn alles dahinter neu bauen
@@ -125,11 +141,12 @@ export function layout(it, paths, items, pre = '') {
     if (holz) return room > g.w / 2 + 1.7 ? 'holz' : 'holzklein';
     if (low) return room > g.w / 2 + 1.3 ? 'vor' : 'klein';
     if (g.pw < 1.7) return 'klein';
+    if (A.fo) return room > g.w / 2 + 3.4 ? q.p(A.fo) : room > g.w / 2 + 1.5 ? A.fo.find((f) => f !== 'doppel') || 'turm' : 'klein';
     if (room > g.w / 2 + 3.4) l.push('doppel', 'doppel', ...(g.pw >= big - 0.1 ? ['doppel', 'doppel'] : []));
     if (room > g.w / 2 + 1.5) l.push('turm', 'haus');
     return l.length ? q.p(l) : 'klein';
   };
-  const arm = { doppel: 1.6, turm: 1.0, haus: 1.1, klein: 0.35, vor: 0.8, holz: 0.8, holzklein: 0.15 };
+  const arm = { portal: 1.5, doppel: 1.6, turm: 1.0, haus: 1.1, klein: 0.35, vor: 0.8, holz: 0.8, holzklein: 0.15 };
   // ---------- Pfosten entlang der Linie: Türme, Tore, Ecken ----------
   const ends = [false, false];
   if (!shut)
@@ -156,14 +173,14 @@ export function layout(it, paths, items, pre = '') {
     if (low) ty ??= 'stumpf';
     if (holz) ty = 'holz';
     if (!ty) {
-      const L = TYPEN.filter((t) => t !== prev);
+      const L = A.tt || TYPEN.filter((t) => t !== prev);
       for (let i = 0; i < 6 && (!ty || (ty === 'warte' && (i > 4 ? false : cnt % 5 !== 3))); i++) ty = q.p(L);
       if (ty === 'warte' && prev === 'warte') ty = 'eck';
     }
     prev = ty;
     cnt++;
-    const r = Math.min(room, { knick: th + 0.1, bastion: 3.1, stumpf: 1.7, warte: base + 0.05, holz: 1.25, eck: base + q.r(0, 0.25), halb: base + q.r(0.15, 0.5) }[ty] ?? base + q.r(0, 0.45)),
-      hh = { knick: 0.12, bastion: -0.5, stumpf: 0.5, warte: q.r(4.4, 6), holz: 1.6 }[ty] ?? q.p([1.3, 1.8, 2.4, 3]);
+    const r = Math.min(room, { knick: th + 0.1, bastion: it.art === 'bast' ? 3.9 : 3.1, rondell: 3.3, stumpf: 1.7, warte: base + 0.05, holz: 1.25, eck: base + q.r(0, 0.25), halb: base + q.r(0.15, 0.5) }[ty] ?? base + q.r(0, 0.45)),
+      hh = { knick: 0.12, bastion: it.art === 'bast' ? 0.1 : -0.5, rondell: 0.1, stumpf: 0.5, warte: q.r(4.4, 6), holz: 1.6 }[ty] ?? q.p([1.3, 1.8, 2.4, 3]);
     add({
       ...S,
       id: pre + it.id + ':t' + id,
@@ -172,7 +189,7 @@ export function layout(it, paths, items, pre = '') {
       x: +x.toFixed(2), z: +z.toFixed(2), r: +r.toFixed(2),
       rot: Math.atan2(nx / l, nz / l),
       ty, up: +(hh + (pt?.[4] || 0)).toFixed(2),
-      top: it.tk && KRONE[ty]?.includes(it.tk) ? it.tk : it.tk === 'zinnen' || it.tk === 'kegel' ? (ty === 'eck' && it.tk === 'kegel' ? 'zelt' : it.tk) : q.p(KRONE[ty] || ['zinnen']),
+      top: A.kr && !it.tk ? q.p(A.kr[ty] || KRONE[ty] || ['zinnen']) : it.tk && KRONE[ty]?.includes(it.tk) ? it.tk : it.tk === 'zinnen' || it.tk === 'kegel' ? (ty === 'eck' && it.tk === 'kegel' ? 'zelt' : it.tk) : q.p(KRONE[ty] || ['zinnen']),
       na: [e1 && [-e1.tx, -e1.tz], e2 && [e2.tx, e2.tz]].filter(Boolean).map((d) => +Math.atan2(d[0], d[1]).toFixed(2)),
       knick: bend < 0.97 ? 1 : 0,
       pk: id,
@@ -233,18 +250,19 @@ export function layout(it, paths, items, pre = '') {
       const u0 = a + Math.max(0, ta - 0.45), u1 = b - Math.max(0, tb - 0.45);
       if (u1 - u0 < 0.35) return;
       const q = R(i, key, 31),
-        A = at(e, u0), B = at(e, u1);
+        va = at(e, u0), vb = at(e, u1);
       wn++;
       add({
         ...S,
         id: pre + it.id + ':w' + i + '.' + key,
         t: 'fortw',
         seed: (q() * 1e6) | 0,
-        pts: [[+A[0].toFixed(2), +A[1].toFixed(2)], [+B[0].toFixed(2), +B[1].toFixed(2)]],
+        pts: [va, vb].map((p) => p.map((v) => +v.toFixed(2))),
         w: 2 * th,
-        dk: low ? 'offen' : it.dk || q.p(['offen', 'offen', 'offen', 'offen', 'dach', 'hurde', 'offen']),
-        inn: q.p(['bogen', 'holz', 'glatt', 'holz']),
-        str: q.is(0.45) ? 1 : 0,
+        dk: low ? 'offen' : it.dk || q.p(A.dk || ['offen', 'offen', 'offen', 'offen', 'dach', 'hurde', 'offen']),
+        inn: q.p(A.inn || ['bogen', 'holz', 'glatt', 'holz']),
+        str: q.is(A.str ?? 0.45) ? 1 : 0,
+        hs: A.hs && !low && !(!low && u1 - u0 > 9 && wn % 3 === 1) ? 1 : undefined,
         tr: !low && u1 - u0 > 9 && wn % 3 === 1 ? 1 : 0,
       }, e.s0 + (u0 + u1) / 2);
     };
@@ -260,10 +278,10 @@ export function layout(it, paths, items, pre = '') {
     seg(from.u, from.t, e.L, trim[j] ?? 0, from.k);
   });
   // ---------- Zwinger: niedrige Mauer davor ----------
-  if (it.zw && !holz && !low) {
+  if ((it.zw || A.zw) && !holz && !low) {
     const Q = offset(P, shut, si, 5.2);
     if (shut) Q.push([...Q[0]]);
-    out.push(...layout({ ...it, pts: Q, h: Math.max(1.6, it.h * 0.42), low: 1, zw: 0, d: 1, tt: null, td: 'wenig', dk: 'offen', dreh: shut ? it.dreh : 0, si }, paths, [], 'z'));
+    out.push(...layout({ ...it, pts: Q, h: Math.max(1.6, it.h * 0.42), low: 1, zw: 0, d: 1, art: it.art === 'zwei' ? undefined : it.art === 'alt' ? 'alt' : undefined, tt: null, td: 'wenig', dk: 'offen', dreh: shut ? it.dreh : 0, si }, paths, [], 'z'));
   }
   return out;
 }
@@ -279,7 +297,19 @@ export function moat(it) {
   if (P.length < 2) return null;
   const si = side(it, P, shut),
     w = 4.6,
-    Q = offset(P, shut, si, (STARK[it.d] || 0.8) + (it.zw ? 5.6 : 0) + 2.1 + w / 2);
+    Q = offset(P, shut, si, (STARK[it.d] || 0.8) + (it.zw || ARTEN[it.art]?.zw ? 5.6 : 0) + (it.art === 'bast' ? 1 : 0) + 2.1 + w / 2);
   if (shut) Q.push([...Q[0]]);
   return { pts: Q.map((p) => [p[0], p[1], 1]), w, seed: 0 };
+}
+// Erdwall unter der Palisade, weg = Stellen, an denen Wege hindurchführen
+export function damm(it, items) {
+  const { P, shut } = corners(it.pts),
+    Q = P.map((p) => [p[0], p[1], 1]),
+    weg = [];
+  if (shut) Q.push([...Q[0]]);
+  for (const w of items) {
+    if (w.t !== 'path') continue;
+    for (const p of sample(w.pts, 1)) if (Q.some((q, i) => i && segD(Q[i - 1], q, p.x, p.z) < 6)) weg.push([+p.x.toFixed(1), +p.z.toFixed(1), w.w / 2 + 0.6]);
+  }
+  return { pts: Q, w: 4.6, seed: 0, auf: 1.7, weg };
 }
