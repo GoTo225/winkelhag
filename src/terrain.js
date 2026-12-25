@@ -6,7 +6,7 @@ import { changed, shape, join } from './land.js';
 import { sea, seaAt, shore } from './sea.js';
 import { boden, wasser } from './boden.js';
 import { stauden, sieve } from './plants.js';
-import { grasMat, blumenMat } from './gras.js';
+import { Wiese } from './gras.js';
 import { press } from './harbor-ground.js';
 export const N = 289,
   PLAY = 60;
@@ -75,7 +75,7 @@ function tiles(g, V, n, levels, skip = () => false) {
   return { list: T_, fit };
 }
 export class Terrain {
-  constructor(scene) {
+  constructor(scene, R) {
     this.H = new Float32Array(N * N); // was man sieht
     this.G = new Float32Array(N * N); // Wiese ohne Flüsse, Seen und Hügel, das wird gespeichert
     this.Z = new Float32Array(N * N); // Ziel, dahin gleitet H
@@ -142,7 +142,7 @@ export class Terrain {
     om.receiveShadow = false;
     scene.add(om);
     this.water(scene);
-    this.grass(scene);
+    this.grass(scene, R);
     this.update();
   }
   reset() {
@@ -333,94 +333,9 @@ export class Terrain {
     this.wmesh.renderOrder = 2;
     scene.add(this.wmesh);
   }
-  grass(scene) {
+  grass(scene, R) {
     this.chunks = [];
-    const r = rng(5),
-      C = 8,
-      cs = SIZE / C,
-      per = 3000;
-    const mk = (tri, cnt, mat, cond) => {
-      for (let j = 0; j < C; j++)
-        for (let i = 0; i < C; i++) {
-          const x0 = i * cs - SIZE / 2,
-            z0 = j * cs - SIZE / 2,
-            cx = x0 + cs / 2,
-            cz = z0 + cs / 2;
-          const a = [];
-          for (let k = 0; k < cnt; k++) {
-            const x = x0 + r() * cs,
-              z = z0 + r() * cs;
-            if (cond && !cond(x, z)) continue;
-            a.push(x, z, r(), r());
-          }
-          const g = new T.InstancedBufferGeometry();
-          g.setAttribute('position', tri.attributes.position);
-          g.setAttribute('normal', tri.attributes.normal);
-          g.setIndex(tri.index);
-          g.setAttribute('iP', new T.InstancedBufferAttribute(new Float32Array(a), 4));
-          g.instanceCount = a.length / 4;
-          g.boundingSphere = new T.Sphere(new T.Vector3(cx, 2, cz), cs * 0.8 + 4);
-          const m = new T.Mesh(g, mat);
-          m.receiveShadow = true;
-          m.renderOrder = 0.5;
-          m.userData = { n: a.length / 4, cx, cz };
-          scene.add(m);
-          this.chunks.push(m);
-        }
-    };
-    const P = [],
-      I = [];
-    for (let b = 0; b < 6; b++) {
-      const a = r() * TAU,
-        R = r() * 0.17,
-        x = Math.cos(a) * R,
-        z = Math.sin(a) * R,
-        t = r() * TAU,
-        w = 0.031,
-        h = 0.65 + r() * 0.6,
-        lx = Math.cos(a) * 0.22,
-        lz = Math.sin(a) * 0.22,
-        n = P.length / 3;
-      P.push(x - Math.cos(t) * w, 0, z - Math.sin(t) * w, x + Math.cos(t) * w, 0, z + Math.sin(t) * w, x + lx, h, z + lz);
-      I.push(n, n + 1, n + 2);
-    }
-    const bl = new T.BufferGeometry();
-    bl.setAttribute('position', new T.Float32BufferAttribute(P, 3));
-    bl.setAttribute(
-      'normal',
-      new T.Float32BufferAttribute(
-        P.map((_, i) => (i % 3 === 1 ? 1 : 0)),
-        3,
-      ),
-    );
-    bl.setIndex(I);
-    this.gm = grasMat();
-    mk(bl, per, this.gm);
-    // Blumen: Stängel und fünf Blütenblätter
-    const FP = [],
-      FN = [],
-      FI = [];
-    const tri = (a, b, c, k) => {
-      const n = FP.length / 3;
-      FP.push(...a, ...b, ...c);
-      for (let i = 0; i < 3; i++) FN.push(k, 1, 0);
-      FI.push(n, n + 1, n + 2);
-    };
-    tri([-0.012, 0, 0], [0.012, 0, 0], [0, 1, 0], 0);
-    // runde, flache Blütenblätter, die einander überlappen
-    for (let i = 0; i < 5; i++) {
-      const a = (i / 5) * TAU,
-        q = (o, R, y) => [Math.cos(a + o) * R, y, Math.sin(a + o) * R];
-      tri([0, 1.01, 0], q(-0.54, 0.09, 1.03), q(0, 0.125, 1.035), 1);
-      tri([0, 1.01, 0], q(0, 0.125, 1.035), q(0.54, 0.09, 1.03), 1);
-    }
-    tri([-0.03, 1.045, -0.02], [0.03, 1.045, -0.02], [0, 1.05, 0.035], 2);
-    const fl = new T.BufferGeometry();
-    fl.setAttribute('position', new T.Float32BufferAttribute(FP, 3));
-    fl.setAttribute('normal', new T.Float32BufferAttribute(FN, 3));
-    fl.setIndex(FI);
-    this.fm = blumenMat();
-    mk(fl, 650, this.fm);
+    this.wiese = new Wiese(this, scene, R);
     stauden(this, scene);
   }
   // Sichtbare Kacheln und Grasdichte; q = Grasmenge, wl = Wasserhöhe, wenn gespiegelt wird
@@ -455,14 +370,20 @@ export class Terrain {
       this.nx = now + 250;
       sieve(this);
     }
-    cam = cam.position;
     for (const m of this.chunks) {
-      const d = hyp(cam.x - m.userData.cx, cam.y, cam.z - m.userData.cz);
-      m.geometry.instanceCount = Math.ceil(m.userData.n * q * (m.material === this.fm && q < 1 ? 0.75 : 1) * clamp(1.35 - d / 115, 0.2, 1));
-      if (m.userData.far) {
-        m.geometry.instanceCount = Math.ceil(m.userData.n * Math.max(m.userData.fix, (q < 1 ? q * 0.85 : 1) * clamp(1.5 - d / m.userData.far)));
-        m.visible = m.geometry.instanceCount > 0 && (!m.userData.wet || this.wet);
+      const u = m.userData;
+      if (!u.far) continue;
+      if (u.sieb) {
+        m.visible = u.n > 0 && (!u.wet || this.wet);
+        u.zahl.value = m.visible ? u.n : 0;
+        u.menge.value = q < 1 ? q * 0.85 : 1;
+        u.schritt.count = Math.max(64, u.zahl.value);
+        continue;
       }
+      const d = hyp(cam.position.x - u.cx, cam.position.y, cam.position.z - u.cz);
+      m.geometry.instanceCount = Math.ceil(u.n * Math.max(u.fix, (q < 1 ? q * 0.85 : 1) * clamp(1.5 - d / u.far)));
+      m.visible = m.geometry.instanceCount > 0 && (!u.wet || this.wet);
     }
+    this.wiese.tick(cam, q);
   }
 }
