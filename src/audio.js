@@ -91,6 +91,23 @@ export class Sound {
     o.start(t);
     o.stop(t + l + 0.05);
   }
+  // ein Ton wie eine Perle auf Glas, steigt beim Ziehen
+  perle(f, g = 0.05) {
+    if (!this.on) return;
+    const t = this.c.currentTime;
+    this.tone(f, t, 0.7, g, 'sine', f, 0.6);
+    this.tone(f * 3, t, 0.25, g * 0.18, 'sine', f * 3, 0.5);
+  }
+  // Schluss: kleiner Lauf nach oben, bei Wasser dazu ein Rauschen
+  glanz(n = 4, nass = false) {
+    if (!this.on) return;
+    const t = this.c.currentTime + 0.05;
+    for (let i = 0; i < n; i++) this.tone(523.3 * 2 ** ([0, 4, 7, 12, 16, 19, 24, 28][i] / 12), t + i * 0.055, 0.9, 0.035, 'sine', 0, 0.8);
+    if (nass) {
+      this.puff(t, 2.6, 420, 0.6, 0.12, 1300, 0.4, 0.8);
+      this.puff(t + 1.1, 2.4, 1500, 0.5, 0.06, 500, 0.4, 0.6);
+    }
+  }
   // Klackern beim Bauen
   clack(n = 5, hi = 1) {
     if (!this.on) return;

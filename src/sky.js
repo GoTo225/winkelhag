@@ -44,7 +44,7 @@ export class Sky {
         side: T.BackSide,
         depthWrite: false,
         uniforms: this.u,
-        vertexShader: 'varying vec3 vD;void main(){vD=position;gl_Position=projectionMatrix*mat4(mat3(viewMatrix))*vec4(position,1.);gl_Position.z=max(gl_Position.z,gl_Position.w);}',
+        vertexShader: 'varying vec3 vD;void main(){vD=position;gl_Position=projectionMatrix*mat4(mat3(viewMatrix))*vec4(position,1.);gl_Position.z=gl_Position.w;}',
         fragmentShader:
           GL +
           `varying vec3 vD;uniform vec3 uTop,uHor,uSun,uLc;uniform float uCloud;uniform float uGrey;

@@ -10,6 +10,7 @@ import { Sound } from './audio.js';
 import { village } from './gen.js';
 import { treeG, TREES } from './nature.js';
 import { BAU, TURM, HELM, CHOR, FORM, GLAS, MOTIV } from './church.js';
+import { magic } from './magic.js';
 import { menu, NAMES, PANEL } from './extra.js';
 import { DECOS } from './props.js';
 import { PAL } from './parts.js';
@@ -188,6 +189,7 @@ const I = {
   dorf: '<path d="M2 12l5-5 5 5v8H2zM12 11l5-4 5 4v9H12M6 20v-4h2v4"/>',
   snap: '<path d="M7 4v7a5 5 0 0 0 10 0V4M4 4h6M14 4h6M4 8h6M14 8h6"/>',
   river: '<path d="M5 3c6 3-3 7 4 10s1 6 4 8M13 3c6 3-3 7 4 10s1 6 4 8"/>',
+  sea: '<path d="M2 9c3-3 5-3 7 0s4 3 6 0 4-3 7 0M2 14c3-3 5-3 7 0s4 3 6 0 4-3 7 0M2 19c3-3 5-3 7 0s4 3 6 0 4-3 7 0"/>',
   lake: '<path d="M3 13c0-5 6-3 9-5s9 0 9 5-6 6-10 6-8-2-8-6zM8 13h4M12 16h4"/>',
   hill: '<path d="M2 19c5 0 6-10 10-10s5 10 10 10zM12 6V2M10 4l2-2 2 2"/>',
   fest: '<path d="M2.500 5c5 4 14 4 19 0M5 6.600l1 6 3-4.600M10 8l2 6 2-6M15 8l3 4.600 1-6"/><path d="M12 18v3M7 18l-1.500 2M17 18l1.500 2"/>',
@@ -280,6 +282,7 @@ const TOOLS = [
     name: 'Land',
     size: 6,
     list: [
+      { name: 'Meer', kind: 'sea', o: { t: 'sea' }, icon: 'sea' },
       { name: 'Fluss', kind: 'river', o: { t: 'river', w: 5 }, icon: 'river' },
       { name: 'See', kind: 'lake', o: { t: 'lake' }, icon: 'lake' },
       { name: 'Hügel', kind: 'hill', o: { t: 'hill' }, icon: 'hill' },
@@ -288,7 +291,7 @@ const TOOLS = [
       { name: 'Senken', kind: 'land', m: 'down', icon: 'down' },
       { name: 'Glätten', kind: 'land', m: 'flat', icon: 'flat' },
     ],
-    hint: 'Zieh einen Fluss oder See auf. Hügel: drücken und nach oben ziehen, nach unten wird es ein Tal.',
+    hint: 'Zieh fürs Meer die Küste entlang, Mausrad macht sie steil. Fluss und See ziehst du auf. Hügel: drücken und nach oben ziehen, nach unten wird es ein Tal.',
   },
   {
     id: 'natur',
@@ -530,6 +533,7 @@ $('#sub').onclick = (e) => {
   if (b?.id === 'snap') return inp.toggleSnap();
   if (b) {
     subI[tool.id] = +b.dataset.i;
+    zauber?.hand.show(cur());
     inp.stale();
     bar();
   }
@@ -554,7 +558,10 @@ const setTool = (t, again) => {
   inp.stale();
   select(null);
   bar();
-  if (!gui.on) hint((document.body.classList.contains('touch') && FINGER[t.id]) || t.hint);
+  if (!gui.on) {
+    zauber?.hand.show(cur());
+    hint((document.body.classList.contains('touch') && FINGER[t.id]) || t.hint);
+  }
 };
 // ---------- Kopfzeile, Umgebung ----------
 const SYS = [
@@ -718,6 +725,7 @@ const NAME = {
   jetty: 'Steg',
   river: 'Fluss',
   lake: 'See',
+  sea: 'Meer',
   hill: 'Hügel',
   ...NAMES,
 };
@@ -881,6 +889,25 @@ function selHTML() {
       'Art',
     );
   PANEL[b]?.(it, { chips, sw });
+  if (b === 'sea') {
+    chips(
+      'st',
+      [
+        [0, 'Strand'],
+        [0.5, 'Felsen'],
+        [1, 'Klippen'],
+      ],
+      'Küste',
+    );
+    chips(
+      's',
+      [
+        [it.s, 'Hier'],
+        [-it.s, 'Drüben'],
+      ],
+      'Meer liegt',
+    );
+  }
   if (b === 'river')
     chips(
       'w',
@@ -1027,6 +1054,7 @@ cursor.renderOrder = 9;
 scene.add(cursor);
 // ---------- Eingabe, Dörfer, Hilfe: siehe input.js, villages.js, guide.js, photo.js ----------
 const soon = []; // läuft, sobald das Dorf steht
+let zauber;
 const inp = input({
   cv,
   cam,
@@ -1356,6 +1384,7 @@ function frame(ms, once) {
   const mv = W.tick(time, dt, booting ? 26 : 8);
   life.fx.k = curQ.g;
   life.tick(time, dt, cam, view, env, inp.act);
+  (zauber ??= magic({ W, ter, life, snd, inp, cur, view })).tick(dt);
   if (fr % 6 === 0) snd.tick(env, time, cam, view, life);
   ter.lod(cam, curQ.g, ter.wmesh.visible ? WL : null, curQ.leaf[0]);
   const br = once ? null : inp.brush();
