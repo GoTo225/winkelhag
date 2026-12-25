@@ -708,7 +708,7 @@ export class Wheels {
     const nav = this.nav,
       C = this.C;
     b.t -= dt;
-    const far = (x, z) => !this.boats.some((q) => q !== b && q.on && hyp(q.x - x, q.z - z) < 6);
+    const far = (x, z) => !this.boats.some((q) => q !== b && q.on && hyp(q.x - x, q.z - z) < 6) && !this.W.schiffe?.nah(x, z);
     if (b.st === 'neu') {
       b.st = 'ruh';
       b.t = rr(0, 3);
