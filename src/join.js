@@ -1,10 +1,11 @@
 // Verbundene Häuser: Baupläne, wer an wen anschließt und welche Teile im Nachbarn verschwinden.
 // Ein Haus wächst bis zu 1,2 m auf seinen Nachbarn zu (P.gx, P.gz), so entstehen geschlossene Zeilen.
 import { Frame } from './geo.js';
-import { rng, hyp, mixc, vary, sample } from './util.js';
+import { rng, hyp, mixc, vary, sample, clamp } from './util.js';
 import { PAL } from './parts.js';
 const pick = (it, k, l, r) => (it[k] ? l[(it[k] - 1) % l.length] : r.p(l));
-const REACH = 1.25,
+const WEDGE = 4.8,
+  REACH = 1.25,
   MINP = 0.62;
 // Aussehen eines Hauses aus Zufallszahl und Wünschen
 export function look(it) {
@@ -236,12 +237,18 @@ function grow(A, O) {
     let g = 0,
       c = 0,
       lo = 9;
-    const N = 8;
+    const N = 8,
+      ds = [];
     for (let k = 0; k <= N; k++) {
       const t = (k / N - 0.5) * (len - 0.1),
         q = gz ? A.f.p(t, 0, (e * A.D) / 2) : A.f.p((e * A.L) / 2, 0, t),
         d = gapTo(O, q[0], q[2], n[0], n[1]);
-      if (d < -0.5 || d > REACH) continue;
+      ds.push(d);
+    }
+    // Ecke an Ecke (Häuser in der Kurve): der Keil dahinter wird ganz geschlossen
+    const max = !O.line && !O.r && Math.min(...ds) < 0.4 ? (gz ? clamp((A.eave - 1) / APR, REACH, WEDGE) : WEDGE) : REACH;
+    for (const d of ds) {
+      if (d < -0.5 || d > max) continue;
       c++;
       lo = Math.min(lo, d);
       g = Math.max(g, d);
