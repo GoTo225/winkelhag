@@ -290,7 +290,11 @@ export class Birds {
   tick(t, dt, env, still) {
     this.v = lerp(this.v, env.night < 0.75 ? 1 : 0, Math.min(1, dt * 1.5));
     this.mesh.visible = this.v > 0.03 && !!this.fx.top;
-    if (!this.mesh.visible) return;
+    if (!this.mesh.visible) {
+      // beim Laden einmal ohne Größe mitzeichnen
+      if (this.fx.vor) this.mesh.visible = !!(this.mesh.geometry.instanceCount = 1);
+      return;
+    }
     const [a, B, C] = this.at.map((q) => q.array),
       Q = [0, 0, 0];
     let n = 0;

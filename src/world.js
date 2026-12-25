@@ -721,6 +721,12 @@ export class World {
         e.frustumCulled = false;
         this.s.add(e);
         this.pre.push([e, m]);
+        // dasselbe Steinchen noch einmal im Werkstoff fertiger Häuser
+        const z = new T.Mesh(o);
+        this.wear(z, null);
+        z.castShadow = z.receiveShadow = true;
+        z.frustumCulled = false;
+        e.add(z);
       }
     } else if (now > this.pre[0]) {
       for (const [e, m] of this.pre.slice(1)) {

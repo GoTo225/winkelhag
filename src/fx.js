@@ -129,7 +129,25 @@ export class Fx {
     this.drip = 0;
     this.eaves = [];
     this.set(this.sg, { iO: [4, []], iS: [4, []] });
+    this.set(this.cg, { iA: [4, []], iB: [4, []] });
     this.set(this.mg, { iA: [4, []], iB: [1, []] });
+    // Wächst ein Puffer, wirft three das Programm weg. Ein Platzhalter tief im Boden hält es fest und lässt es beim Laden entstehen
+    this.halt = [this.smoke, this.crit, this.mist].map((e) => {
+      const g = new T.InstancedBufferGeometry(),
+        A = e.geometry.attributes;
+      for (const k in A) {
+        const n = A[k].itemSize;
+        g.setAttribute(k, A[k].isInstancedBufferAttribute ? new T.InstancedBufferAttribute(new Float32Array(n).fill(-99, 1, 2), n) : A[k]);
+      }
+      g.setIndex(e.geometry.index);
+      g.instanceCount = 1;
+      const h = new T.Mesh(g, e.material);
+      h.frustumCulled = false;
+      h.renderOrder = e.renderOrder;
+      scene.add(h);
+      this.on.push(h);
+      return h;
+    });
     this.anchor([]);
   }
   link(R, sky, ter) {
@@ -813,6 +831,7 @@ export class Fx {
       this.fresh = [1e9, -1];
     }
     this.burst.visible = this.end > t || this.vor;
+    for (const h of this.halt) h.visible = this.vor;
     if (this.need && now > this.need && !W.queue.length && !act) {
       this.need = 0;
       this.scan();

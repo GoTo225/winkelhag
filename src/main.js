@@ -1465,7 +1465,15 @@ function frame(ms, once) {
     glatt = n || raw > 90 ? 0 : glatt + 1;
     leer = n ? 0 : leer || ms;
     $('#load i').style.width = clamp(1 - n / (boot0 || 1), 0.05) * 100 + '%';
-    if (!n && (glatt > 8 || ms - leer > 9000)) {
+    if (glatt === 8) {
+      const q = R.backend.device?.queue;
+      durch = !q;
+      q?.onSubmittedWorkDone().then(
+        () => (durch = true),
+        () => (durch = true),
+      );
+    }
+    if (!n && ((glatt > 8 && durch) || ms - leer > 9000)) {
       booting = false;
       $('#load').classList.add('off');
       if (tour) gui.start();
@@ -1491,6 +1499,7 @@ const newVillage = (seed) => {
 };
 let glatt = 0, // flüssige Bilder in Folge beim Laden
   leer = 0, // seit wann alles gebaut ist
+  durch = false, // die Grafikkarte hat alles abgearbeitet
   slow = 0,
   autoQ = E.q,
   pace = [],
