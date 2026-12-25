@@ -9,7 +9,9 @@ import { align, dock, stretch, corner, wallEnd } from './snap.js';
 import { makeHandles, shift } from './handles.js';
 import { Overlay } from './overlay.js';
 import * as R from './row.js';
+import { kinds, MASS } from './extra.js';
 import { LAND, landAt } from './land.js';
+import { side } from './sea.js';
 const m1 = (v) => (Math.round(v * 10) / 10).toLocaleString('de-DE');
 const seed = () => (Math.random() * 1e6) | 0;
 export function input(c) {
@@ -90,9 +92,11 @@ export function input(c) {
   const floors = (it) => (it.t === 'house' || it.t === 'keep' || it.t === 'tower' || it.t === 'mill' || it.t === 'church' ? (it.h === 1 ? '1 Stockwerk' : it.h + ' Stockwerke') : '');
   S.measure = (it, what) => {
     if (c.group.length > 1) return '';
+    if (MASS[it.t]) return MASS[it.t](it, what) || '';
     if (what === 'rot') return Math.round((((it.rot * 180) / Math.PI) % 360) + 360) % 360 + ' Grad';
     if (it.t === 'hill') return m1(Math.abs(it.h)) + (it.h < 0 ? ' m tief' : ' m hoch') + ', ' + m1(it.r * 2) + ' m breit';
     if (it.t === 'path' && what === 'arch') return 'Brücke ' + m1(Math.max(...W.paths.find((p) => p.id === it.id).pts.map((q) => q.y)) - WL) + ' m über dem Wasser';
+    if (it.t === 'sea') return it.st > 0.7 ? 'Steilküste' : it.st > 0.25 ? 'Felsküste' : 'Sandstrand';
     if (it.t === 'river' && what === 'w') return m1(it.w) + ' m breit';
     if (what === 'th') return 'Turm ' + m1((W.M.get(it.id)?.out.top || 0) - ter.h(it.x, it.z)) + ' m hoch';
     if (what === 'fen') return 'Fenster ' + Math.round((it.fw ?? 1) * 100) + ' % breit, ' + Math.round((it.fh ?? 0.92) * 100) + ' % hoch';
@@ -308,11 +312,11 @@ export function input(c) {
     S.dim(n ? (n === 1 ? '1 Haus' : n + ' Häuser') : '', e);
   }
   // ---------- Flüsse, Seen, Hügel, Brücken ----------
-  const LANDS = ['river', 'lake', 'hill', 'bridge'];
+  const LANDS = ['sea', 'river', 'lake', 'hill', 'bridge'];
   function landDrag(e, p) {
     const a = S.act,
       it = a.it;
-    if (a.kind === 'river') {
+    if (a.kind === 'river' || a.kind === 'sea') {
       const n = a.raw.length;
       // zurückgezogen: der Fluss wird wieder kürzer
       for (let i = 0; i < n - 3; i++)
@@ -325,6 +329,10 @@ export function input(c) {
       else if (a.raw.length === n) return;
       if (a.raw.length < 3) return;
       it.pts = smoothLine(a.raw);
+      if (a.kind === 'sea') {
+        if (hyp(p.x - a.raw[0][0], p.z - a.raw[0][1]) < 6) return;
+        if (!a.flip) it.s = side(it.pts, a.own);
+      }
     } else if (a.kind === 'bridge') {
       const s = snapEnd(p, 'path');
       if (hyp(s.x - a.raw[0][0], s.z - a.raw[0][1]) < 3.4) return;
@@ -350,11 +358,16 @@ export function input(c) {
     if (full) lastSync = now;
     if (a.kind === 'bridge') W.sync(a.it, full);
     else ter.mold(W.items); // Häuser und Wege ziehen nach, während das Gelände gleitet
-    S.dim(S.measure(a.it, a.kind === 'river' ? '' : a.kind === 'bridge' ? '' : 'h') || m1(a.it.r * 2) + ' m breit', e);
+    S.dim(S.measure(a.it, a.kind === 'river' || a.kind === 'sea' || a.kind === 'bridge' ? '' : 'h') || m1(a.it.r * 2) + ' m breit', e);
   }
   const landWheel = (e) => {
     const a = S.act,
       d = -Math.sign(e.deltaY);
+    if (a.kind === 'sea') {
+      a.it.st = Math.round(clamp((a.it.st || 0) + d * 0.2) * 10) / 10;
+      if (a.on) landShow(e);
+      return S.dim(S.measure(a.it), e);
+    }
     if (a.kind === 'river') a.it.w = clamp(a.it.w + d * 0.7, 1.8, 16);
     else if (a.kind === 'bridge') a.it.arch = Math.round(clamp((a.it.arch ?? 1) + d * 0.2, 0, 5) * 10) / 10;
     else if (a.kind === 'hill') a.it.r = a.r = clamp(a.r + d, 3, 30);
@@ -365,9 +378,9 @@ export function input(c) {
   function landEnd(a) {
     const it = a.it;
     if (!a.on) {
-      if (a.kind === 'river' || a.kind === 'bridge') {
+      if (a.kind === 'river' || a.kind === 'bridge' || a.kind === 'sea') {
         c.revert();
-        hint(a.kind === 'river' ? 'Halte die Maustaste gedrückt und zieh den Lauf des Flusses.' : 'Zieh die Brücke von einem Ufer zum anderen.');
+        hint(a.kind === 'sea' ? 'Halte die Maustaste gedrückt und zieh die Küste entlang. Das Meer füllt sich von selbst.' : a.kind === 'river' ? 'Halte die Maustaste gedrückt und zieh den Lauf des Flusses.' : 'Zieh die Brücke von einem Ufer zum anderen.');
         return;
       }
       // einfacher Klick
@@ -403,6 +416,7 @@ export function input(c) {
   }
   let rowTold = false;
   const top = (it) => (it.t === 'field' || it.t === 'deco' ? 0 : it.t === 'barn' ? 3.4 : it.h * 2.6);
+  const X = kinds(S, c, { snapEnd, seed, pick: (e) => pick(e), pickLand, ground, m1, smoothLine: (r) => smoothLine(r) });
   S.stale = () => (next = ghost = hover = rest = null);
   const isMouse = () => S.ptr && S.ptr.pointerType !== 'touch';
   // je Bild: Umrisse zeichnen
@@ -413,7 +427,10 @@ export function input(c) {
     ghost = null;
     if (rest && S.ptr && hyp(S.ptr.clientX - rest[0], S.ptr.clientY - rest[1]) > 24) rest = null;
     if (!a && !S.hd && !rest && isMouse() && !c.photo.on) {
-      if (t && ['box', 'round', 'spot', 'line', 'row', 'river', 'lake', 'hill', 'bridge'].includes(t.kind)) {
+      if (t && X[t.kind]) {
+        const p = ground(S.ptr);
+        if (p && !p.out) X[t.kind].hover?.(p, t, ov, S.ptr);
+      } else if (t && ['box', 'round', 'spot', 'line', 'row', 'sea', 'river', 'lake', 'hill', 'bridge'].includes(t.kind)) {
         const p = ground(S.ptr);
         if (p && !p.out) {
           if (t.kind === 'row') {
@@ -428,7 +445,8 @@ export function input(c) {
           } else if (t.kind === 'river' || t.kind === 'bridge') {
             const s = snapEnd(p, t.o.t);
             ov.ring(s === p ? 'ghost' : 'dock', s.x, s.z, t.o.w / 2);
-          } else if (t.kind === 'lake' || t.kind === 'hill') ov.ring('ghost', p.x, p.z, t.kind === 'hill' ? size.land * 1.5 : 4);
+          } else if (t.kind === 'sea') ov.ring('ghost', p.x, p.z, 1.5);
+          else if (t.kind === 'lake' || t.kind === 'hill') ov.ring('ghost', p.x, p.z, t.kind === 'hill' ? size.land * 1.5 : 4);
           else if (t.kind === 'line') {
             const s = snapEnd(p, t.o.t);
             ov.ring(s === p ? 'ghost' : 'dock', s.x, s.z, Math.max(0.5, (t.o.w || 0.8) / 2));
@@ -568,7 +586,8 @@ export function input(c) {
     }
     c.select(null);
     c.mark();
-    if (t.kind === 'row') S.act = rowStart(p, t);
+    if (X[t.kind]) S.act = { ...X[t.kind].start(p, t, e), kind: t.kind, t };
+    else if (t.kind === 'row') S.act = rowStart(p, t);
     else if (t.kind === 'box') {
       const n = nextFor(t),
         rot = S.snapping() ? align(W, p, view) : view.a,
@@ -579,6 +598,8 @@ export function input(c) {
     else if (t.kind === 'line') {
       const s = snapEnd(p, t.o.t);
       S.act = { kind: 'line', it: { ...t.o, pts: [[s.x, s.z]], seed: seed() }, raw: [[s.x, s.z]] };
+    } else if (t.kind === 'sea') {
+      S.act = { kind: 'sea', it: { ...t.o, st: 0, s: 1, pts: [[p.x, p.z]], seed: seed() }, raw: [[p.x, p.z]], own: W.items.filter((i) => FOOT[i.t]).map((i) => [i.x, i.z]) };
     } else if (t.kind === 'river' || t.kind === 'bridge') {
       const s = snapEnd(p, t.o.t);
       S.act = { kind: t.kind, it: { ...t.o, pts: [[s.x, s.z]], seed: seed() }, raw: [[s.x, s.z]], w: t.o.w };
@@ -736,8 +757,13 @@ export function input(c) {
     if (a.kind === 'del') return erase(e);
     // rechte Taste beim Ziehen: Zeile auf die andere Seite, Haus neu würfeln
     const two = (e.buttons & 2) > 0;
-    if (two && !a.two) {
-      if (a.kind === 'row' && !a.road) a.flip *= -1;
+    if (two && !a.two && X[a.kind]) X[a.kind].right?.(a, e);
+    else if (two && !a.two) {
+      if (a.kind === 'sea') {
+        a.flip = true;
+        a.it.s *= -1;
+        if (a.on) landShow(e);
+      } else if (a.kind === 'row' && !a.road) a.flip *= -1;
       else if (a.kind === 'row') a.plot = R.plots(seed(), a.t.o);
       else if (a.on && a.it?.seed !== undefined && a.kind !== 'line') a.it.seed = seed();
       snd.clack(4, 1.2);
@@ -754,6 +780,7 @@ export function input(c) {
     a.two = two;
     const p = ground(e);
     if (!p) return;
+    if (X[a.kind]) return X[a.kind].drag(e, p, a);
     if (a.kind === 'row') return rowDrag(e, p);
     if (LANDS.includes(a.kind)) return landDrag(e, p);
     const it = a.it,
@@ -919,6 +946,7 @@ export function input(c) {
       return;
     }
     rest = [e.clientX, e.clientY];
+    if (X[a.kind]) return X[a.kind].end(a, e);
     if (a.kind === 'row') return rowEnd(a);
     if (LANDS.includes(a.kind)) return landEnd(a);
     let it = a.it;
@@ -968,6 +996,7 @@ export function input(c) {
     'wheel',
     (e) => {
       e.preventDefault();
+      if (X[S.act?.kind]) return X[S.act.kind].wheel?.(-Math.sign(e.deltaY), S.act, e);
       if (LANDS.includes(S.act?.kind)) return landWheel(e);
       if (S.act?.kind === 'land') {
         size.land = clamp(size.land - Math.sign(e.deltaY), 2, 16);

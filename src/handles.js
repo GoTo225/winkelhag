@@ -6,6 +6,7 @@ import { topOf } from './world.js';
 import { Frame } from './geo.js';
 import { clamp, hyp, FOOT, half, local, sample } from './util.js';
 import { LAND } from './land.js';
+import { GRIFFE } from './extra.js';
 import { stretch } from './snap.js';
 // Ding um dx, dz verschieben, s = Zustand vor dem Ziehen
 export const shift = (it, s, dx, dz) => {
@@ -120,6 +121,7 @@ export function makeHandles(c, S) {
       });
       return;
     }
+    GRIFFE[it.t]?.(add, it, { W, ter, gp, clamp, cam });
     if (it.pts) {
       const closed = isClosed(it),
         n = it.pts.length,

@@ -1,4 +1,5 @@
 // Leben: Bühne für Leute, Tiere, Wagen und Fest, dazu Rauch, Wetter und Kleinzeug aus fx.js
+import { life } from './extra.js';
 import * as T from 'three';
 import { U, GL } from './shade.js';
 import { hyp, TAU } from './util.js';
@@ -29,6 +30,7 @@ export class Life {
     this.smoke = this.fx.smoke;
     this.parts = this.fx.on;
     this.pets = [];
+    this.extra = life(W, scene, this);
   }
   settle() {
     this.fx.settle();
@@ -81,6 +83,7 @@ export class Life {
       this.need = 0;
       this.nav.build();
       this.wheels.build();
+      for (const e of this.extra) e.build?.();
       this.people.build();
       this.beasts.boats = this.wheels.boats;
       this.beasts.build(this.people);
@@ -93,6 +96,7 @@ export class Life {
     this.fest.tick(t, dt, env);
     this.people.tick(t, dt, env);
     this.wheels.tick(t, dt, env, this.people);
+    for (const e of this.extra) e.tick?.(t, dt, env);
     this.beasts.tick(t, dt, env);
     if (this.fest.c) this.fest.glow(this.people.glow);
     if (this.pets.length) this.hop(t);

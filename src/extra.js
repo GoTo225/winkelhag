@@ -1,0 +1,24 @@
+// Eigene Bereiche des Spiels, jeder in seiner Datei: Befestigungen, Hafen, Schiffe, Meer.
+// Ein Bereich ist ein Objekt mit:
+//   build   {art: (it, ctx) => G}          Bauplan je Art von Ding
+//   names   {art: 'Name'}                  Überschrift im Feld rechts
+//   menu    {burg: [...], hafen: [...]}    Werkzeuge je Gruppe, wie in TOOLS in main.js; bild(freeCtx) => G malt das Werkzeugbild
+//   kinds   (S, c, h) => {kind: {hover(p, t, ov, e), start(p, t, e) => act, drag(e, p, act), wheel(d, act, e), right(act, e), end(act, e)}}
+//           start gibt {it, on: false, ...}. Vor start läuft mark(), end ruft c.save() oder c.revert(). h = Helfer aus input.js
+//   panel   {art: (it, {chips, sw}) => {}} Auswahl im Feld rechts
+//   handles {art: (add, it, {W, ter, gp, clamp, cam}) => {}} zusätzliche Griffe
+//   measure {art: (it, was) => 'Text'}     Maß neben der Maus
+//   life    (W, scene, life) => ({build(), tick(t, dt, env)})  Bewegtes
+import { FORT } from './fort.js';
+import { HARBOR } from './harbor.js';
+import { SHIPS } from './ships.js';
+export const EXTRA = [FORT, HARBOR, SHIPS];
+const all = (k) => Object.assign({}, ...EXTRA.map((e) => e[k]));
+export const BUILD = all('build'),
+  NAMES = all('names'),
+  PANEL = all('panel'),
+  GRIFFE = all('handles'),
+  MASS = all('measure'),
+  menu = (g) => EXTRA.flatMap((e) => e.menu?.[g] || []),
+  kinds = (S, c, h) => Object.assign({}, ...EXTRA.map((e) => e.kinds?.(S, c, h))),
+  life = (...a) => EXTRA.map((e) => e.life?.(...a)).filter(Boolean);

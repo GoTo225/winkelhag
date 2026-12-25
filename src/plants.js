@@ -2,6 +2,7 @@
 // wird hier vorsortiert, den Rest (Wege, Häuser, Jahreszeit) entscheidet der Shader.
 import * as T from 'three';
 import { U, WL, SIZE, patch } from './shade.js';
+import { seaAt } from './sea.js';
 import { Frame } from './geo.js';
 import { rng, hex, TAU, lerp, mixc, clamp, smooth, fbm } from './util.js';
 import { kante } from './nature.js';
@@ -345,6 +346,7 @@ export function sieve(ter) {
       const x = d.all[i],
         z = d.all[i + 1],
         h = ter.h(x, z);
+      if (d.wet && seaAt(x, z) > -14) continue; // am Meer kein Schilf
       if (!d.ok(h, d.far > 150 ? slope(ter, x, z) : 0, w ? w(x, z) : 0, d.all[i + 3])) continue;
       for (let e = 0; e < 4; e++) A[n * 4 + e] = d.all[i + e];
       n++;
