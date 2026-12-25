@@ -632,7 +632,15 @@ export function input(c) {
       else if (a.kind === 'row') a.plot = R.plots(seed(), a.t.o);
       else if (a.on && a.it?.seed !== undefined && a.kind !== 'line') a.it.seed = seed();
       snd.clack(4, 1.2);
-      if (a.kind === 'row') rowBuild(e);
+      if (a.kind === 'row') {
+        const n = a.my.size;
+        rowBuild(e);
+        // drüben ist kein Platz: hier bleiben
+        if (n && !a.my.size && !a.road) {
+          a.flip *= -1;
+          rowBuild(e);
+        }
+      }
     }
     a.two = two;
     const p = ground(e);
