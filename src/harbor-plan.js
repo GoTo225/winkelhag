@@ -103,6 +103,8 @@ export function tend(W) {
     }
     for (const [k, o] of da) if (!will.has(k)) W.del(o);
     it.kids = [...will.keys()];
+    // beim Ziehen gleich als Gerippe zeigen
+    if (W.zieht === it) for (const o of W.items) if (o.an?.id === it.id) W.draft.add(o.id);
   }
   // Der Kai ist weg: seine Stege auch, die Speicher bleiben stehen
   for (const l of alle.values()) for (const o of l) o.t === 'anleger' ? W.del(o) : delete o.an;

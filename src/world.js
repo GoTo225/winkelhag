@@ -19,12 +19,13 @@ const WIND = 0.65,
 import { LAND } from './land.js';
 import { BUILD, FREI } from './extra.js';
 import { tend, HAFEN } from './harbor-plan.js';
+import { male, aufPlatz } from './square.js';
 export const topOf = (b) =>
   b.t === 'ruin'
     ? 0.5
     : b.t === 'market' || b.t === 'smithy' || b.t === 'inn' || b.t === 'abbey'
       ? b.h * 2.6 + 2.5
-      : b.t === 'house' ? b.h * 2.6 + Math.min(b.w, b.d) * 0.55 : b.t === 'barn' ? 3.4 + Math.min(b.w, b.d) * 0.5 : b.h * 2.7 + 2;
+      : b.t === 'house' ? b.h * 2.6 + Math.min(b.w, b.d) * 0.55 : b.t === 'barn' ? 3.4 + Math.min(b.w, b.d) * 0.5 : (b.h || 0) * 2.7 + 2;
 export const buildAny = (it, c) =>
   (
     ({ house, barn: house, tower, keep, church, mill, path, wall, field, abbey, inn, smithy, ruin, market, jetty })[it.t] ||
@@ -229,6 +230,7 @@ export class World {
     c.free = (x, z, m = 0.15, self) =>
       !bs.some((b) => inside(b, x, z, m + 0.15)) &&
       !w.pathNear(x, z, m, self) &&
+      !(self && aufPlatz(x, z, -0.1, w)) && // Randsteine nicht quer über den Platz
       !ws.some((l) => l.pts.some((q) => hyp(q.x - x, q.z - z) < 0.55 + m));
     c.open = (x, z) => c.free(x, z, 0.3);
     c.near = (p) => !c.free(p[0], p[2], 0.8);
@@ -744,9 +746,10 @@ export class World {
       p.forEach((a, i) => c[i ? 'lineTo' : 'moveTo'](q(a.x), q(a.z)));
       c.fill();
     };
+    male(this, c1, c2, this.T.c3, k, q);
     this.btw.paint(c1, c2, line, poly, dot);
     for (const n of this.M.values()) if (!n.bau || n.bau.done) for (const [x, z, r] of n.out.lamps) dot(c1, x, z, r, '0,0,255');
-    t1.needsUpdate = t2.needsUpdate = true;
+    t1.needsUpdate = t2.needsUpdate = this.T.t3.needsUpdate = true;
   }
   mkWheel() {
     const g = new G(4),
