@@ -3,6 +3,7 @@ import { U, GL, SIZE, WL, patch } from './shade.js';
 import { fbm, clamp, lerp, smooth, hyp, rng, TAU } from './util.js';
 import { changed, shape, join } from './land.js';
 import { stauden, sieve } from './plants.js';
+import { press } from './harbor-ground.js';
 export const N = 289,
   PLAY = 60;
 const S = SIZE / (N - 1),
@@ -74,6 +75,8 @@ export class Terrain {
     this.H = new Float32Array(N * N); // was man sieht
     this.G = new Float32Array(N * N); // Wiese ohne Flüsse, Seen und Hügel, das wird gespeichert
     this.Z = new Float32Array(N * N); // Ziel, dahin gleitet H
+    this.Y = new Float32Array(N * N); // Ziel ohne Kais und Molen, siehe harbor-ground.js
+    this.grid = { N, S, SIZE };
     this.feats = new Map();
     this.mv = null;
     this.reset();
@@ -174,6 +177,7 @@ export class Terrain {
     for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) this.G[j * N + i] = base(i * S - SIZE / 2, j * S - SIZE / 2);
     this.feats.clear();
     this.mv = null;
+    this.Y.set(this.G);
     this.Z.set(this.G);
     this.H.set(this.G);
   }
@@ -194,10 +198,9 @@ export class Terrain {
     this.feats = f;
     if (this.all) d = [-99, -99, 99, 99];
     this.all = false;
-    if (d) {
-      shape(this.G, this.Z, f, this.zone(d), { N, S, SIZE });
-      this.mv = join(this.mv, d);
-    }
+    if (d) shape(this.G, this.Y, f, this.zone(d), { N, S, SIZE });
+    d = press(this, items, d);
+    if (d) this.mv = join(this.mv, d);
     if (now && this.mv) {
       this.H.set(this.Z);
       const [a, b, c, e] = this.mv;
@@ -293,9 +296,10 @@ export class Terrain {
           if (H[a] > t) H[a] = lerp(H[a], t, clamp(smooth(1, 0.45, d) * amt));
         }
       }
-    const b = [x - r, z - r, x + r, z + r],
-      [i0, j0, i1, j1] = this.zone(b);
-    shape(this.G, this.Z, this.feats, [i0, j0, i1, j1], { N, S, SIZE });
+    let b = [x - r, z - r, x + r, z + r];
+    shape(this.G, this.Y, this.feats, this.zone(b), { N, S, SIZE });
+    b = press(this, null, b);
+    const [i0, j0, i1, j1] = this.zone(b);
     for (let j = j0; j <= j1; j++) for (let q = j * N + i0, e = j * N + i1; q <= e; q++) this.H[q] = this.Z[q];
     this.update(...b);
   }

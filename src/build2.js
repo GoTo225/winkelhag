@@ -2428,7 +2428,7 @@ function boatAt(g, f, r, deep) {
   }
   if (r.is(0.5)) net(g, f.sub(big ? L * 0.5 : L * 0.35, 0.02, 0), 0.42, r);
 }
-function net(g, f, s, r) {
+export function net(g, f, s, r) {
   // Zusammengelegtes Netz mit Schwimmern
   const c = r.p([hex(0x8a7f5a), hex(0x5d7a78), hex(0x9a6a45)]);
   for (let i = 0; i < 26; i++) {
@@ -2439,7 +2439,7 @@ function net(g, f, s, r) {
   }
   for (let i = 0; i < 6; i++) g.sphere(f.p(r.r(-s, s) * 0.8, 0.12, r.r(-s, s) * 0.8), 0.06, 0.05, 0.06, r.p([hex(0xd9772c), hex(0xe8dfc8)]), 0, 5, 4);
 }
-function pot(g, f, r) {
+export function pot(g, f, r) {
   // Hummerkorb
   const c = vary(r, hex(0xa98a58), 0.12);
   for (const x of [-0.36, -0.12, 0.12, 0.36]) {
@@ -2701,7 +2701,7 @@ export function jetty(it, ctx) {
   return g;
 }
 // Aufgehängtes Netz als Gitter, unten lose
-function netWall(g, m, u0, u1, v, h, r) {
+export function netWall(g, m, u0, u1, v, h, r) {
   const c = r.p([hex(0x8a7f5a), hex(0x5d7a78), hex(0x9a6a45)]),
     n = Math.max(3, Math.round((u1 - u0) / 0.2)),
     k = Math.max(2, Math.round(h / 0.2)),

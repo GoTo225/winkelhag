@@ -14,7 +14,8 @@ import { Between } from './between.js';
 import { PAL } from './parts.js';
 import { plan, stages, quick, works, AFTER } from './site.js';
 import { Crew } from './crew.js';
-const WIND = 0.65;
+const WIND = 0.65,
+  NIX = new T.Vector3();
 import { LAND } from './land.js';
 import { BUILD } from './extra.js';
 export const topOf = (b) =>
@@ -423,12 +424,17 @@ export class World {
     }
     const n = { key, sig, hh, jk: c.J?.key, mesh, out: g.out, anim: [] };
     for (const a of g.out.anim) {
-      const m = a.k === 'wheel' ? new T.Mesh(this.wheelG, this.mat) : this.sails(a);
+      const m = a.k === 'wheel' ? new T.Mesh(this.wheelG, this.mat) : a.k === 'teil' ? new T.Mesh(a.g.isBufferGeometry ? a.g : a.g.geometry(), a.m || this.mat) : this.sails(a);
       m.position.set(...a.p);
       m.rotation.order = 'YXZ';
       m.rotation.y = a.r;
       m.castShadow = m.receiveShadow = true;
       if (a.k === 'wheel') m.scale.setScalar(a.R / 1.75);
+      if (a.k === 'teil') {
+        m.scale.setScalar(a.s || 1);
+        m.userData.f = a.f; // bewegt sich selbst: f(Mesh, Zeit, dt, Versatz)
+        if (a.m) m.raycast = () => {};
+      }
       m.userData.id = it.id;
       m.userData.p = m.position.clone();
       this.s.add(m);
@@ -587,7 +593,8 @@ export class World {
     let mv = false;
     for (const n of this.M.values()) {
       for (const [m, s] of n.anim) {
-        m.rotation.z += dt * s * (m.geometry === this.wheelG ? 1 : 0.5 + U.uWind.value * 0.6);
+        if (m.userData.f) m.userData.f(m, now, dt, n.mesh?.position || NIX);
+        else m.rotation.z += dt * s * (m.geometry === this.wheelG ? 1 : 0.5 + U.uWind.value * 0.6);
         mv = true;
       }
       if (n.bau) {
