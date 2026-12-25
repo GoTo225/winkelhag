@@ -317,6 +317,7 @@ export function pflege(W) {
       }
     it.hb = hb;
   }
+  W.schuten = sts.flatMap((it) => schuten(it).map((q) => [q.x, q.z, q.a])); // die Ruderboote fahren darum herum
   // Fleet abgerissen: alles geht mit, nur was der Spieler selbst eingerichtet hat, bleibt
   for (const l of alle.values()) for (const o of l) o.an.fix || art(o) !== o.an.a ? delete o.an : W.del(o);
 }

@@ -403,12 +403,12 @@ export class Wheels {
     const want = Math.min(this.boats.length, Math.floor(this.sea.length / 45));
     this.boats.forEach((b, i) => {
       if (i >= want) return this.offB(b);
-      if (b.on && nav.wd[nav.k(b.x, b.z)] >= 8) return;
+      if (b.on && nav.wd[nav.k(b.x, b.z)] >= 8 && !this.schute(b.x, b.z)) return;
       for (let j = 0; j < 60; j++) {
         const k = this.sea[(Math.random() * this.sea.length) | 0],
           x = cc(k % NN),
           z = cc((k / NN) | 0);
-        if (this.boats.some((q) => q !== b && q.on && hyp(q.x - x, q.z - z) < 9)) continue;
+        if (this.boats.some((q) => q !== b && q.on && hyp(q.x - x, q.z - z) < 9) || this.schute(x, z)) continue;
         Object.assign(b, { x, z, a: Math.random() * TAU, on: true, st: 'neu', v: 0 });
         return;
       }
@@ -704,6 +704,15 @@ export class Wheels {
     q[Q.ny] = Math.sin(t * 0.33 + c.o) * 0.5 + (c.rest ? Math.sin(t * 0.7) * 0.4 : 0);
     pose(C, m, q, env.cold && !m.robe);
   }
+  // Liegt hier eine festgemachte Schute der Speicherstadt? [x, z, Richtung]
+  schute(x, z) {
+    return !!this.W.schuten?.some(([X, Z, a]) => {
+      const s = Math.sin(a),
+        c = Math.cos(a),
+        u = clamp((x - X) * s + (z - Z) * c, -2.6, 2.6);
+      return hyp(x - X - s * u, z - Z - c * u) < 1.7;
+    });
+  }
   row(b, t, dt, env, people) {
     const nav = this.nav,
       C = this.C;
@@ -722,9 +731,9 @@ export class Wheels {
           const x = cc(k % NN),
             z = cc((k / NN) | 0),
             d = hyp(x - b.x, z - b.z);
-          if (d < 4 || d > 26 || nav.wcomp[k] !== nav.wcomp[nav.k(b.x, b.z)] || !far(x, z)) continue;
+          if (d < 4 || d > 26 || nav.wcomp[k] !== nav.wcomp[nav.k(b.x, b.z)] || !far(x, z) || this.schute(x, z)) continue;
           let ok = true;
-          for (let u = 0.5; u < d && ok; u += 0.5) ok = nav.wd[nav.k(lerp(b.x, x, u / d), lerp(b.z, z, u / d))] >= 8;
+          for (let u = 0.5; u < d && ok; u += 0.5) ok = nav.wd[nav.k(lerp(b.x, x, u / d), lerp(b.z, z, u / d))] >= 8 && (u < 2.5 || !this.schute(lerp(b.x, x, u / d), lerp(b.z, z, u / d)));
           if (!ok) continue;
           b.tx = x;
           b.tz = z;
@@ -756,7 +765,7 @@ export class Wheels {
     b.a += b.w * dt;
     const nx = b.x + Math.sin(b.a) * b.v * dt,
       nz = b.z + Math.cos(b.a) * b.v * dt;
-    if (nav.wd[nav.k(nx + Math.sin(b.a) * 0.8, nz + Math.cos(b.a) * 0.8)] >= 7) {
+    if (nav.wd[nav.k(nx + Math.sin(b.a) * 0.8, nz + Math.cos(b.a) * 0.8)] >= 7 && (!this.schute(nx, nz) || this.schute(b.x, b.z))) {
       b.x = nx;
       b.z = nz;
     } else {
