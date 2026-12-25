@@ -4,7 +4,9 @@ import * as T from 'three';
 import { G, K } from './geo.js';
 import { Fn, If, attribute, cameraViewMatrix, cos, diffuseColor, dot, floor, fract, int, normalGeometry, normalize, positionGeometry, sin, smoothstep, step, storage, varying, varyingProperty, vec2, vec3, vec4 } from 'three/tsl';
 import { U, fb, lampL, wuv } from './shade.js';
-import { TAU, hyp } from './util.js';
+import { TAU } from './util.js';
+// Math.hypot ist um ein Vielfaches langsamer, und Glieder rechnen das tausendfach je Bild
+const hyp = (x, y, z) => Math.sqrt(x * x + y * y + z * z);
 export class Rig extends G {
   constructor(seed) {
     super(seed);
@@ -174,7 +176,7 @@ export class Cast {
       for (let i = 0, m = g.B.length; i < m; i++) {
         for (let k = 0; k < 3; k++) n[(v + i) * 4 + k] = N[i * 3 + k] * 127;
         a[(v + i) * 2] = b + g.B[i];
-        this.r[b + g.B[i]] = Math.max(this.r[b + g.B[i]], Math.sqrt(g.P[i * 3] ** 2 + g.P[i * 3 + 1] ** 2 + g.P[i * 3 + 2] ** 2));
+        this.r[b + g.B[i]] = Math.max(this.r[b + g.B[i]], hyp(g.P[i * 3], g.P[i * 3 + 1], g.P[i * 3 + 2]));
         a[(v + i) * 2 + 1] = A[i * 4 + 3];
       }
       for (let i = 0; i < I.length; i++) ix[q++] = I[i] + v;
