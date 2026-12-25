@@ -237,7 +237,7 @@ export class World {
     c.free = (x, z, m = 0.15, self) =>
       !bs.some((b) => inside(b, x, z, m + 0.15)) &&
       !w.pathNear(x, z, m, self) &&
-      !(self && aufPlatz(x, z, -0.1, w)) && // Randsteine nicht quer über den Platz
+      !(self && (aufPlatz(x, z, -0.1, w) || verbaut(x, z))) && // Randsteine nicht quer über den Platz
       !ws.some((l) => l.pts.some((q) => hyp(q.x - x, q.z - z) < (l.it.th || 0.55) + m));
     c.open = (x, z) => c.free(x, z, 0.3);
     c.near = (p) => !c.free(p[0], p[2], 0.8);
@@ -779,8 +779,8 @@ export class World {
       p.forEach((a, i) => c[i ? 'lineTo' : 'moveTo'](q(a.x), q(a.z)));
       c.fill();
     };
-    for (const it of this.items) MALEN[it.t]?.(it, { c1, c2, line, poly, dot });
-    male(this, c1, c2, this.T.c3, k, q);
+    const pflaster = male(this, c1, c2, this.T.c3, k, q);
+    for (const it of this.items) MALEN[it.t]?.(it, { c1, c2, line, poly, dot, pflaster });
     this.btw.paint(c1, c2, line, poly, dot);
     for (const n of this.M.values()) if (!n.bau || n.bau.done) for (const [x, z, r] of n.out.lamps) dot(c1, x, z, r, '0,0,255');
     t1.needsUpdate = t2.needsUpdate = this.T.t3.needsUpdate = true;

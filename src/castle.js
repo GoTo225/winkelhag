@@ -291,8 +291,9 @@ function terrasse(it, W, P = geh(it), mehr = [], o = {}) {
 function schloss(it, W) {
   const F = formOf(it.id);
   if (!F?.E.length) return [];
-  const ro = strassen(W, F.b);
-  return memo('q' + JSON.stringify([it, F.y, ro.map((p) => p.key)]), () => {
+  const ro = strassen(W, F.b),
+    lo = W.lite.has(it.id);
+  return memo('q' + lo + JSON.stringify([it, F.y, ro.map((p) => p.key)]), () => {
     const h = (x, z) => W.T.hz(x, z),
       B = grund(it),
       y = f2(F.E[0].y),
@@ -305,7 +306,7 @@ function schloss(it, W) {
     if (B.weg && vorn[1] > B.b * 0.6) for (const [u, v] of B.weg) pts.push(welt(it, u, v).map(f2));
     const weg = { ...S, t: 'path', id: 'P' + it.id, pts, w: A.w, cob: 1, seed: it.seed, gm: y, stufe: 0.1 },
       wp = { id: weg.id, w: A.w, pts: pathHeights(weg, h) };
-    return [...(F.G ? ufer(it, F.G, h, S) : []), ...terrasse(it, W, ebenen(it)[0].P, [wp], { str: 0, balu: 1, bh: 0.75 }), weg, ...teile(it, y)];
+    return [...(F.G ? ufer(it, F.G, h, S) : []), ...terrasse(it, W, ebenen(it)[0].P, [wp], { str: 0, balu: 1, bh: 0.75 }), weg, ...teile(it, y, lo)];
   });
 }
 function graben(it, W) {
@@ -661,15 +662,14 @@ export const CASTLE = {
   parts: { fest: festung, schloss, terr: terrasse, moat: graben },
   measure: { fest: text, schloss: text, terr: text, moat: text },
   paint: {
-    fest(it, { c1, c2, line, poly }) {
+    fest(it, { c1, line, pflaster }) {
       const F = formOf(it.id);
       if (!F) return;
       F.E.forEach((e, k) => {
         const P = e.P.map((p) => ({ x: p[0], z: p[1] }));
         // oben Pflaster, im unteren Hof festgetretene Erde an den Mauern
         if (k || F.E.length === 1) {
-          poly(c1, P, 'rgb(105,0,0)');
-          poly(c2, P, 'rgb(150,0,0)');
+          pflaster(P, [1, 4, 3, 1][(it.seed + k) % 4], it.rot);
         } else line(c1, [...P, P[0]], 6, 'rgb(58,0,0)');
       });
       if (F.G) line(c1, F.G.l, F.G.w + 1.9, 'rgb(0,110,0)');

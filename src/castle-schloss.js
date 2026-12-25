@@ -3,13 +3,13 @@
 import { G, Frame, K, M, rectSides } from './geo.js';
 import { hex, vary, mixc, rng, lerp, clamp, hyp, TAU, inside } from './util.js';
 import * as P from './parts.js';
-import { lean } from './build2.js';
+import { lean, courtTree } from './build2.js';
 import { wappen } from './fort-bau.js';
 import { grund, welt, GH, hoch } from './castle-plan.js';
 const { PAL, GOLD } = P,
   f2 = (v) => +v.toFixed(2),
   PI = Math.PI,
-  KUPFER = hex(0x5f9a86),
+  KUPFER = hex(0x73978a),
   BUCHS = hex(0x3f6a2c);
 const als = (g, mk, f) => {
   const o = g.mk;
@@ -24,7 +24,7 @@ const wf = (it, w) => {
 };
 const GEB = ['wa', 'wc', 'sc', 'rk', 'rc', 'ho', 'gi', 'fa'];
 // Zerlegt das Schloss, y: Höhe der Terrasse
-export function teile(it, y) {
+export function teile(it, y, lo) {
   const B = grund(it),
     S = { of: it.id, sd: it.seed, gm: y, ...Object.fromEntries(GEB.filter((k) => it[k] !== undefined).map((k) => [k, it[k]])) },
     q = rng(it.seed, 2),
@@ -39,7 +39,7 @@ export function teile(it, y) {
     });
   B.fl.forEach((w, i) => {
     const p = wf(it, w);
-    if (w.kap) {
+    if (w.kap && !lo) {
       const st = stil(S);
       o.push({ t: 'church', id: `S${it.id}:f${i}`, of: it.id, gm: y, ...p, rot: f2(p.rot + PI), w: w.L, d: w.D, h: 3 + Math.min(2, B.h - 1), ts: 'reiter', bo: 'saal', roof: st.rk, rc: PAL[st.rk].indexOf(st.rc) + 1, mat: 'stein', seed: it.seed + 9, stufe: 0.45 });
       return;
@@ -59,9 +59,22 @@ export function teile(it, y) {
   }
   // Hof: Brunnen, Bäumchen und Bänke
   const h = B.hof;
-  if (h && Math.min(h.w, h.d) > 7.8 && !(B.ga && B.ga.w > 7.4 && B.typ !== 'vier')) {
+  if (h && Math.min(h.w, h.d) > 7.8 && (B.typ === 'vier' || Math.min(h.w / 2 - 2.5, h.d - 1) <= 5.6) && !(B.ga && B.ga.w > 7.4 && B.typ !== 'vier')) {
     const e = B.typ === 'vier' ? Math.min(2.8, h.w * 0.22) : 0;
     o.push({ t: 'deco', k: q.is(0.5) ? 'fountain' : 'well', id: `S${it.id}:h`, of: it.id, gm: y, ...wf(it, { x: h.x + (e || h.w * 0.26) * (q.is(0.5) ? 1 : -1), z: h.z + 0.6 }), seed: it.seed + 6, stufe: 0.85 });
+  }
+  // Weiter Hof: runde Beete zu beiden Seiten des Wegs, dahinter Bäume
+  if (h && B.typ !== 'vier' && Math.min(h.w / 2 - 2.5, h.d - 1) > 5.6) {
+    const c = B.weg.at(-1)[0],
+      R = f2(clamp(Math.min(h.w / 2 - 2.6, h.d - 2) * 0.4, 1.9, 4));
+    for (const s of [-1, 1]) {
+      const w = (s < 0 ? c - (h.x - h.w / 2) : h.x + h.w / 2 - c) - 1.5;
+      if (w < 2 * R + 0.6) continue;
+      const x = c + s * (1.5 + w / 2),
+        z = h.z + (B.typ === 'U' ? 0.8 : 0);
+      if (B.tu.some((t) => hyp(t.x - x, t.z - z) < t.R + R + 0.8)) continue;
+      o.push({ ...S, t: 'schlossd', id: `S${it.id}:r${s}`, k: 'beet', ...wf(it, { x, z }), w: 2 * R, d: 2 * R, h: 1, seed: it.seed + 40, stufe: 0.86 });
+    }
   }
   // Vor dem Schloss: Kübel mit geschnittenen Bäumchen am Weg
   const vx = B.weg?.at(0)[0] ?? 0;
@@ -73,27 +86,25 @@ export function teile(it, y) {
   return o;
 }
 // Pflaster und Kieswege im Garten. poly und line malen in die Bodenmasken
-export function bemalen(it, { c1, c2, line, poly }) {
+export function bemalen(it, { pflaster }) {
   const B = grund(it),
     W = (l) => l.map(([u, v]) => {
       const p = welt(it, u, v);
       return { x: p[0], z: p[1] };
     }),
     { x0, x1, z0, z1, b } = B.Z,
-    pf = W([[x0 - 1, z0 - 1], [x1 + 1, z0 - 1], [x1 + 1, b - 1], [x0 - 1, b - 1]]);
-  poly(c1, pf, 'rgb(105,0,0)');
-  poly(c2, pf, 'rgb(150,0,0)');
+    an = -(it.rot || 0);
+  // Hof und Vorplatz
+  pflaster(W([[x0 - 1, z0 - 1], [x1 + 1, z0 - 1], [x1 + 1, b - 0.8], [x0 - 1, b - 0.8]]), it.pf ?? [4, 3, 1, 3, 2][it.seed % 5], an);
   const g = B.ga;
   if (!g) return;
-  const kies = (l, w) => {
-      line(c1, W(l), w, 'rgb(120,0,0)');
-      line(c2, W(l), w, 'rgb(60,0,0)');
-    },
+  const kies = (u, v, w, d) => pflaster(W([[u - w, v - d], [u + w, v - d], [u + w, v + d], [u - w, v + d]]), 6, an),
     X = g.w / 2 - 0.5,
     Y = g.d / 2 - 0.5;
-  kies([[g.x - X, g.z - Y], [g.x + X, g.z - Y], [g.x + X, g.z + Y], [g.x - X, g.z + Y], [g.x - X, g.z - Y]], 1.3);
-  kies([[g.x - X, g.z], [g.x + X, g.z]], 1.3);
-  kies([[g.x, g.z - Y], [g.x, g.z + Y]], 1.3);
+  for (const s of [-1, 0, 1]) {
+    kies(g.x, g.z + s * Y, X + 0.6, 0.62);
+    kies(g.x + s * X, g.z, 0.62, Y + 0.6);
+  }
 }
 // ---------- Stil ----------
 const WAND = ['putz', 'putz', 'putz', 'quader', 'ziegel'];
@@ -173,7 +184,7 @@ function fenster(Q, m, u, v, h, r, k) {
     f = Q.lt;
   if (k === 'saal') {
     // hoch und schmal mit Maßwerk
-    P.win(g, m, u, v + 0.55, 1.15, Math.min(2.7, h - 1), r, { kind: 'gothic', frame: f, mull: 1 });
+    P.win(g, m, u, v + 0.55, 1.15, Math.min(2.7, h - 1.05), r, { kind: 'gothic', frame: f, mull: 1 });
     return;
   }
   const w = 0.95,
@@ -301,12 +312,12 @@ export function schlossf(it, ctx) {
           }
         }
         // Ecken aus Quadern
-        for (const [u, e] of [[0, 1], [l, -1]]) if ((u ? b > m.L - 0.05 : a < 0.05)) P.quoins(g, n, u, e, y + (k ? 0 : 0.85), y + h - (last ? 0.3 : 0), Q.lt, q, { o1: 0.09 });
+        for (const [u, e] of [[0, 1], [l, -1]]) if ((u ? b > m.L - 0.05 : a < 0.05)) P.quoins(g, n, u, e, y + (k ? 0 : 0.85), y + h - (last ? 0.66 : 0), Q.lt, q, { o1: 0.09 });
         if (k && (Q.band || k === 1)) sims(Q, n, 0, l, y - 0.09, q, 0.13);
         if (last) {
-          sims(Q, n, 0, l, y + h - 0.3, q, 0.27, 0.28);
+          sims(Q, n, 0, l, y + h - 0.66, q, 0.2, 0.2);
           als(g, M.stone, () => {
-            for (let u = 0.2; u < l - 0.1; u += 0.42) g.hx(n, u, u + 0.17, y + h - 0.47, y + h - 0.3, -0.02, 0.17, Q.lt);
+            for (let u = 0.2; u < l - 0.1; u += 0.42) g.hx(n, u, u + 0.17, y + h - 0.82, y + h - 0.66, -0.02, 0.13, Q.lt);
           });
         }
         // Fenster
@@ -320,7 +331,7 @@ export function schlossf(it, ctx) {
             if (turm(m.at(U, 0, 0.1), 0.62) || drin(m.at(U, 0, 0.9), y + 1, 0.2)) continue;
             if (!k && op.some((o) => Math.abs(o.u - u) < 2.6)) continue;
             if (!k && laube?.[3] === s && i % 2) continue;
-            fenster(Q, n, u, y, h, R(22, k, s, i), k ? (saal ? 'saal' : 'oben') : 'unten');
+            fenster(Q, n, u, y, last ? h - 0.42 : h, R(22, k, s, i), k ? (saal ? 'saal' : 'oben') : 'unten');
           }
       }
     });
@@ -576,7 +587,19 @@ function dachspitze(Q, f, y, R, r, poly, gross) {
         });
       }
   } else {
-    P.dome(g, f, y, HAUBE[art].map(([a, b]) => [a * (R + 0.08), b * (R + 0.08)]), Q.ku ? KUPFER : Q.rc, r, 14);
+    // Profil runden, damit die Haube nicht kantig wirkt
+    const H = HAUBE[art],
+      k = R > 1.5 ? 0.92 : 1,
+      l = [];
+    for (let i = 0; i < H.length - 1; i++)
+      for (let j = 0; j < 3; j++) {
+        const t = j / 3,
+          p = [H[Math.max(0, i - 1)], H[i], H[i + 1], H[Math.min(H.length - 1, i + 2)]],
+          c = (e) => 0.5 * (2 * p[1][e] + (p[2][e] - p[0][e]) * t + (2 * p[0][e] - 5 * p[1][e] + 4 * p[2][e] - p[3][e]) * t * t + (3 * p[1][e] - p[0][e] - 3 * p[2][e] + p[3][e]) * t ** 3);
+        l.push([Math.max(0.02, c(0)) * (R + 0.08) * lerp(1, k, clamp(i / 3)), c(1) * (R + 0.08) * k]);
+      }
+    l.push([0.03, H.at(-1)[1] * (R + 0.08) * k]);
+    P.dome(g, f, y, l, Q.ku ? mixc(KUPFER, Q.rc, r.r(0, 0.22)) : Q.rc, r, R > 1 ? 22 : 14);
     if (fl) P.banner(g, f, 0, y + HAUBE[art].at(-1)[1] * (R + 0.08), 0, fl, 1.9, 1.1);
   }
 }
@@ -783,7 +806,32 @@ export function schlossd(it, ctx) {
     { g, r } = Q,
     f = new Frame(it.x, it.gm, it.z, it.rot);
   g.out.obst = [[it.x, it.z, 0.5]];
-  if (it.k === 'loewe') {
+  if (it.k === 'beet') {
+    // Rundbeet: steinerner Rand, Blumenringe, in der Mitte ein Bäumchen
+    const R = it.w / 2;
+    g.out.obst[0][2] = R;
+    als(g, M.stone, () => {
+      const n = Math.round(R * 9);
+      for (let i = 0; i < n; i++) {
+        const a = (i / n) * TAU,
+          b = ((i + 0.94) / n) * TAU,
+          p = (t, q, y) => f.p(Math.sin(t) * q, y, Math.cos(t) * q);
+        g.hex8([p(a, R, -0.1), p(b, R, -0.1), p(b, R - 0.28, -0.1), p(a, R - 0.28, -0.1), p(a, R, 0.26), p(b, R, 0.26), p(b, R - 0.28, 0.26), p(a, R - 0.28, 0.26)], vary(r, Q.lt, 0.1));
+      }
+    });
+    g.cyl(f, 0, -0.1, 0, R - 0.25, R - 0.25, 0.25, 18, hex(0x4b6b2c));
+    if (ctx.lo) return g;
+    const c = [r.p(P.FLOWERS), r.p(P.FLOWERS), r.p(P.FLOWERS)];
+    for (let q = R - 0.55, i = 0; q > 0.7; q -= 0.4, i++)
+      for (let a = 0, n = Math.round(q * 15); a < n; a++) {
+        const t = ((a + (i % 2) / 2) / n) * TAU,
+          p = f.p(Math.sin(t) * q, 0.24, Math.cos(t) * q);
+        g.puff(p, 0.17, 3, P.LEAF, 0.17);
+        for (let e = 0; e < 2; e++) g.leaf([p[0] + r.r(-0.1, 0.1), p[1] + 0.13 + r() * 0.08, p[2] + r.r(-0.1, 0.1)], 0.16, [0, 1, 0], c[i % 3], K.cloth);
+      }
+    if (R > 2.4) courtTree(g, f.sub(0, 0.1, 0), r.r(3.6, 4.6), r);
+    else formbaum(g, f.sub(0, 0.12, 0), it.sd % 3, r);
+  } else if (it.k === 'loewe') {
     const c = Q.lt;
     als(g, M.stone, () => {
       g.box(f, 0, -0.1, 0, 0.95, 0.25, 0.95, c);
