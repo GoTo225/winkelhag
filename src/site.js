@@ -54,6 +54,8 @@ export function plan(it, P, c, top) {
       e = { tower: it.h * 2.6, keep: Math.max(2, it.h) * 2.7, mill: it.h * 2.5, church: 2.6 + it.h * 0.9, inn: it.h * 2.6, abbey: it.h * 2.6, market: 3, smithy: 2.8 }[it.t] || Math.min(h * 0.6, 5.5),
       n = Math.max(1, Math.round(e / 2.6));
     Object.assign(S, { round: r, f: new Frame(it.x, c.y0, it.z, it.rot || 0), hw: r || (it.w || 1.4) / 2, hd: r || (it.d || 1.4) / 2, eave: e, ridge: h });
+    // Bootswerft: Gerüst und Leute nur um das Dach am Land, davor ist Wasser
+    if (it.t === 'werft') Object.assign(S, { f: S.f.sub(-it.w * 0.12, 0, 2.3 - it.d / 2), hw: Math.min(it.w * 0.36, 2.5), hd: 2.1 });
     S.lv = [...Array(n)].map((_, k) => ({ y: (k * e) / n, h: e / n, hw: S.hw, hd: S.hd }));
     S.T = clamp(4 + h * 0.36 + (S.hw * S.hd) / 26, 5.2, 10);
   }

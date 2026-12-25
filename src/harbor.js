@@ -146,9 +146,9 @@ function kinds(S, c, h) {
   const kaiShow = (e, a, voll) => {
     const it = a.it;
     neu(a);
+    W.zieht = it;
     W.sync(it, !!voll);
-    for (const k of kids(it.id)) W.draft.add(k.id);
-    if (kids(it.id).length) W.sync(it, !!voll);
+    W.zieht = null;
     const n = kids(it.id),
       L = kante(it).L,
       sp = n.filter((k) => k.t === 'speicher').length,
