@@ -563,7 +563,7 @@ export class Beasts {
   // Katzen: First oder Mauerkrone mit Strahlen von oben abtasten
   roost(b, i) {
     const W = this.W,
-      l = W.items.filter((q) => W.M.get(q.id)?.mesh && ((q.t === 'house' && (q.h || 1) < 4) || (q.t === 'wall' && q.kind === 'mauer' && q.h < 2.6 && q.pts.length > 1)));
+      l = W.items.filter((q) => W.M.get(q.id)?.mesh && W.ready(q.id) && ((q.t === 'house' && (q.h || 1) < 4) || (q.t === 'wall' && q.kind === 'mauer' && q.h < 2.6 && q.pts.length > 1)));
     if (!l.length || i % 4 === 3) {
       // eine bleibt am Boden vor den Häusern
       const h = this.hens[i % Math.max(1, this.hens.length)],
@@ -594,6 +594,7 @@ export class Beasts {
         let j = 0;
         // je Bild nur ein paar Strahlen
         const run = () => {
+          if (!m.mesh) return; // Haus wurde inzwischen umgebaut
           for (let q = 0; q < 2 && j < Math.min(cand.length, 26); q++, j++) {
             const [x, z] = cand[j];
             this.ray.set(new T.Vector3(x, top, z), new T.Vector3(0, -1, 0));

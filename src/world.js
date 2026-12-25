@@ -125,6 +125,10 @@ export class World {
     }
     this.sync();
   }
+  // Steht das Haus fertig da?
+  ready(id) {
+    return !this.draft.has(id) && (this.sites.get(id)?.done ?? true);
+  }
   // Baustelle auflösen
   close(id) {
     const n = this.M.get(id);

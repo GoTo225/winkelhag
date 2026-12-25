@@ -276,7 +276,7 @@ export class Festival {
       const d = hyp(it.x - c.x, it.z - c.z);
       if (d > 19 || it.t === 'mill') continue;
       const m = W.M.get(it.id);
-      if (!m?.mesh) continue;
+      if (!m?.mesh || m.roh || (m.bau && !m.bau.done)) continue;
       const base = W.T.h(it.x, it.z),
         st = it.t === 'house' ? it.h || 1 : it.t === 'barn' ? 1.1 : 2,
         y = base + 0.4 + Math.min(2, st) * 2.55 - 0.25,
