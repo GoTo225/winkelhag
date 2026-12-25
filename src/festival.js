@@ -83,7 +83,7 @@ export class Festival {
           k = nav.k(x + Math.sin(a) * q, z + Math.cos(a) * q);
         open += nav.pi[k] >= 0 && nav.c[k] ? 1.4 : nav.c[k] ? 0.8 : 0;
       }
-      s += rs + open * 0.22;
+      s += rs + open * 0.42;
       if (!best || s > best.s) best = { s, x, z, R, it };
     }
     return best;
@@ -192,7 +192,7 @@ export class Festival {
     // Zuschauer in lockerer Runde
     for (let i = 0, m = 0; i < 160 && m < 22; i++) {
       const a = r() * TAU,
-        q = rad + r.r(1.15, 3.4),
+        q = rad + r.r(1.75, 4.2),
         x = c.x + Math.sin(a) * q,
         z = c.z + Math.cos(a) * q;
       if (!open(x, z, 3)) continue;
@@ -722,8 +722,8 @@ export class Festival {
  if(C.w>3.5)d*=mix(1.,.5,step(.5,iR.z));
  float g=C.w>1.5&&C.w<2.5?1.25:.55;float k=1.-exp(-a*2.6);p+=d*D.w*k;p.y-=g*a*a;float fade=1.-smoothstep(L*.45,L,a);float tw=a>L*.4?.45+.55*sin(uTime*22.+iR.w*80.):1.;
  c=vec4(mix(C.rgb,D.rgb,C.w>3.5?step(.5,iR.z):smoothstep(.2,.9,a/L)),fade*tw);s=(.075+.05*iR.w)*(1.+.8*exp(-a*7.));}
- vec4 v=viewMatrix*vec4(p,1.);v.xy+=q*s*2.2*max(1.,-v.z*.017);gl_Position=projectionMatrix*v;}`,
-        fragmentShader: `varying vec2 q;varying vec4 c;void main(){float d=length(q);float k=pow(max(0.,1.-d),2.);gl_FragColor=vec4(c.rgb*k*c.a*5.5,1.);}`,
+ vec4 v=viewMatrix*vec4(p,1.);v.xy+=q*s*1.5*max(1.,-v.z*.014);gl_Position=projectionMatrix*v;}`,
+        fragmentShader: `varying vec2 q;varying vec4 c;void main(){float d=length(q);float k=pow(max(0.,1.-d),2.);gl_FragColor=vec4(c.rgb*k*c.a*3.4,1.);}`,
       }),
     );
     m.frustumCulled = false;
@@ -749,16 +749,19 @@ export class Festival {
       k = [0, 1, 2, 0, 4, 3, 2, 1, 4][(Math.random() * 9) | 0],
       q = k === 2 ? C[1] : k === 3 ? C[6] : C[(Math.random() * 7) | 0],
       w = C[(Math.random() * 7) | 0];
-    u.uP.value[i].set(c.x + Math.sin(a) * R, c.y + rr(13, 19), c.z + Math.cos(a) * R, t);
+    u.uP.value[i].set(c.x + Math.sin(a) * R, c.y + rr(14, 19), c.z + Math.cos(a) * R, t);
     u.uC.value[i].set(...q, k);
-    u.uD.value[i].set(...(k === 2 ? [1, 0.45, 0.12] : w), rr(2.2, 4.2));
+    u.uD.value[i].set(...(k === 2 ? [1, 0.45, 0.12] : w), rr(4.2, 7.5));
     this.pops.push(t + 1.15);
   }
   tick(t, dt, env) {
     if (env.fest && (this.dirty || !this.on)) {
       this.dirty = false;
+      const neu = !this.on;
       this.on = 1;
       this.make();
+      // beim Einschalten ist das Fest gleich in vollem Gang
+      if (neu && this.c) this.people.jt = t + 0.1;
     } else if (!env.fest && this.on) {
       this.on = 0;
       this.clear();

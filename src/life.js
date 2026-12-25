@@ -187,7 +187,13 @@ export class Life {
     return m;
   }
   crowd(t, dt, env) {
-    const now = performance.now();
+    const now = performance.now(),
+      sig = this.W.items.length + this.W.tv * 1e4;
+    // auch reines Löschen und Graben ändert, wo man gehen kann
+    if (sig !== this.sig) {
+      this.sig = sig;
+      this.need = now + 300;
+    }
     if (this.need && now > this.need) {
       this.need = 0;
       this.nav.build();

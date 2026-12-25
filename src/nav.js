@@ -98,6 +98,8 @@ export class Nav {
     c.set(this.g0);
     this.wd.set(this.w0);
     // Wege, auf Brücken mit eigener Höhe
+    // eigene Kopie: bis zum nächsten Bau gelten die alten Wege
+    this.lines = W.paths.map((p) => p.pts);
     W.paths.forEach((p, q) => {
       const w = p.w / 2;
       p.pts.forEach((s, k) =>
@@ -275,7 +277,7 @@ export class Nav {
     const k = ci(z) * NN + ci(x),
       q = this.pi[k];
     if (q >= 0) {
-      const p = this.W.paths[q]?.pts,
+      const p = this.lines[q],
         br = this.brk[q];
       if (p && br[this.pk[k]]) {
         let i = this.pk[k],
