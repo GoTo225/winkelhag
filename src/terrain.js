@@ -368,7 +368,7 @@ export class Terrain {
  // Risse im Eis: Kanten verbogener Zellen, dick und fein
  float crk(vec2 p){p+=(vec2(fb(p*1.3),fb(p*1.3+31.))-.5)*.5+(vec2(vn(p*7.),vn(p*7.+9.))-.5)*.07;vec2 i=floor(p),f=p-i;float d1=9.,d2=9.;for(int y=-1;y<=1;y++)for(int x=-1;x<=1;x++){vec2 o=vec2(float(x),float(y)),r=o+textureLod(uNz,(i+o+.5)/256.,0.).rg*.9-f;float d=dot(r,r);if(d<d1){d2=d1;d1=d;}else if(d<d2)d2=d;}float e=sqrt(d2)-sqrt(d1);return smoothstep(.030,.0,e)+smoothstep(.12,.0,e)*.22;}
  void main(){vec2 p=vW.xz;vec2 se=seeAt(p);float in1=inW(p),se1=clamp(se.x*.2,0.,1.);float dep=in1>.5?vW.y-texture2D(uHt,wuv(p)).r:clamp(se.x*.3,.02,2.5);if(dep<-.02)discard;float e=.12,a=rip(p),dx=rip(p+vec2(e,0))-a,dz=rip(p+vec2(0,e))-a;
- float ice=smoothstep(.75,1.,uSnow);vec3 n=normalize(vec3(-dx*.55*(1.-ice*.9),1.,-dz*.55*(1.-ice*.9)));
+ float ice=smoothstep(.75,1.,uSnow)*(1.-smoothstep(1.,5.,se.x+(fb(p*.5)-.5)*7.));vec3 n=normalize(vec3(-dx*.55*(1.-ice*.9),1.,-dz*.55*(1.-ice*.9)));
  if(se1>.01){float t=uTime*.55;vec2 w1=vec2(.8,.6),w2=vec2(-.35,.94);float far=1./(1.+length(cameraPosition-vW)*.012);n.xz+=se1*(1.-ice)*far*(w1*cos(dot(p,w1)*.62+t*1.7+fb(p*.09)*5.)*.085+w2*cos(dot(p,w2)*.93+t*2.1+fb(p*.07+9.)*6.)*.06);n=normalize(n);}
  #ifdef RAIN
  #endif
@@ -378,7 +378,7 @@ export class Terrain {
  vec3 deep=mix(vec3(.010,.046,.058),vec3(.006,.060,.090),se1),shal=mix(vec3(.070,.135,.085),vec3(.085,.215,.190),smoothstep(-.5,2.,se.x));float day=1.-uNight*.9;vec3 c=mix(shal,deep,smoothstep(0.,1.1,dep))*day*(.6+uSky*.9);
  c=mix(c,re,clamp(fr+.10,0.,.92));vec3 h=normalize(V+uSun);c+=uSunC*pow(max(dot(n,h),0.),340.)*2.2*(1.-ice);
  float fo=smoothstep(.17,.02,dep+(vn(p*5.+uTime*.35)-.5)*.13+sin(uTime*1.1+dep*30.)*.02);c=mix(c,vec3(.55,.62,.58)*day,fo*.22);
- if(se.x>-3.&&se.x<16.){float wn=fb(p*.16+4.),ph=se.x*.62+uTime*.52+wn*5.,b=fract(ph/6.2832*1.6),am=smoothstep(12.,1.5,se.x)*smoothstep(.40,.60,fb(p*.10-uTime*.02)+.12);float cr=smoothstep(.80,.97,b)*smoothstep(1.,.985,b)+.35*smoothstep(.35,.9,b)*smoothstep(.45,.75,vn(p*3.2+uTime*.2));float ls=smoothstep(.30,.0,dep-.10-.10*sin(uTime*.52+wn*5.))*smoothstep(.25,.6,vn(p*4.+uTime*.25)+.35);float sf=clamp(cr*am*.75*smoothstep(.25,.7,vn(p*2.1-uTime*.12)+.25)+ls*.8,0.,1.)*(1.-ice);c=mix(c,vec3(.72,.79,.78)*day*(.55+uSky*.6),sf);foam=sf;}
+ if(se.x>-3.&&se.x<16.){float wn=fb(p*.16+4.),ph=se.x*.62+uTime*.52+wn*5.,b=fract(ph/6.2832*1.6),am=smoothstep(12.,1.5,se.x)*smoothstep(.40,.60,fb(p*.10-uTime*.02)+.12);float cr=smoothstep(.80,.97,b)*smoothstep(1.,.985,b)+.35*smoothstep(.35,.9,b)*smoothstep(.45,.75,vn(p*3.2+uTime*.2));float ls=smoothstep(.30,.0,dep-.10-.10*sin(uTime*.52+wn*5.))*smoothstep(.25,.6,vn(p*4.+uTime*.25)+.35);float sf=clamp(cr*am*.6*smoothstep(.25,.7,vn(p*2.1-uTime*.12)+.1)+ls*.8,0.,1.)*(1.-ice);c=mix(c,vec3(.72,.79,.78)*day*(.55+uSky*.6),sf);foam=sf;}
  if(ice>.01){float k1=crk(p*.13),k2=crk(p*.41+7.)*.55,f2=fb(p*.6);vec3 ic=mix(vec3(.040,.105,.135),vec3(.115,.205,.225),f2)*(.8+.4*fb(p*.12));
   ic=mix(ic,vec3(.62,.74,.80),clamp(k1*.8+k2*.55*smoothstep(.35,.6,f2),0.,1.)*.75);float sw=smoothstep(.45,.1,dep+(f2-.5)*.6)+smoothstep(.58,.66,fb(p*.17+40.)+(f2-.5)*.12)*.9;ic=mix(ic,vec3(.80,.86,.95),clamp(sw,0.,1.));c=mix(c,(ic*(.5+uSky*.6)+re*fr*.4)*day,ice);}
  c+=lampL(p)*.06;float al=mix(smoothstep(-.02,.40,dep)*.78+.12,1.,max(max(fr*.8,ice),foam*.9));
