@@ -3,6 +3,7 @@
 import { Frame } from './geo.js';
 import { rng, hyp, hex, mixc, sample, clamp } from './util.js';
 import { PAL } from './parts.js';
+import { dachform } from './dach.js';
 const pick = (it, k, l, r) => (it[k] ? l[(it[k] - 1) % l.length] : r.p(l));
 const WEDGE = 4.8,
   REACH = 1.25,
@@ -78,6 +79,7 @@ export function look(it, v = it.ls?.[0] === it.seed ? it.ls[1] : 0) {
       rs: R(13).i(5), // Form der Ziegel
       rp: R(14).p([0, 0, 0, 1, 2, 3, 4]), // Muster im Dach
       js: it.seed,
+      mid: fach && gm === 'stein' && n > 2 && R(64).is(0.5), // unten Stein, darüber Ziegel, oben Fachwerk
     };
   s.bu = B.is(0.4) ? B.i(12) : s.bs;
   s.fc = B.p([null, null, null, PAL.plaster[3], PAL.wood[2], mixc(s.pt, s.tc, 0.4)]); // Farbe der Fensterrahmen
@@ -86,6 +88,12 @@ export function look(it, v = it.ls?.[0] === it.seed ? it.ls[1] : 0) {
   s.p = it.pitch || (barn ? q.r(0.85, 1.05) : rk === 'stroh' ? q.r(1.1, 1.4) : q.r(0.95, 1.5));
   s.hip = it.hip != null ? it.hip : q.p([0, 0, 0, 0.5, 0.5, 1]);
   s.sag = q.is(0.6) ? q.r(0.05, 0.22) : 0;
+  // Dachform: Durchhang, Wellen, Aufschiebling an der Traufe, First aus der Mitte
+  const df = R(63);
+  s.sag = Math.max(s.sag, 0.1) * df.r(1.1, 1.8);
+  s.wob = df.p([0.1, 0.15, 0.19, 0.23]);
+  s.kick = rk !== 'stroh' && df.is(0.42) ? df.r(0.14, 0.32) : 0;
+  s.dz = df.is(0.5) ? df.p([-1, 1]) * df.r(0.06, 0.17) : 0;
   s.q = q;
   const t = R(62);
   s.gab = s.hip ? 0 : fach ? t.p([0, 2, 2, 3, 4, 5, 5]) : barn || mat === 'holz' ? t.p([0, 3, 3, 4, 5]) : rk === 'stroh' ? t.p([0, 3]) : t.p([1, 1, 6, 6, 0, 4]);
@@ -178,7 +186,7 @@ function inherit(it, s, o, po) {
     s.rk = o.rk;
     s.rc = it.rc ? PAL[o.rk][(it.rc - 1) % PAL[o.rk].length] : o.rc;
   } else if (!it.rc && it.roof === o.rk) s.rc = o.rc;
-  for (const k of ['tc', 'tk', 'sc', 'wc', 'pt', 'bs', 'bu', 'bl', 'tw', 'inf', 'st', 'bc', 'rim', 'orn', 'band', 'two', 'sur', 'jk', 'shut', 'sf', 'fc', 'box', 'fh', 'fg', 'rs', 'ld', 'js']) s[k] = o[k];
+  for (const k of ['tc', 'tk', 'sc', 'wc', 'pt', 'bs', 'bu', 'bl', 'tw', 'inf', 'st', 'bc', 'rim', 'orn', 'band', 'two', 'sur', 'jk', 'shut', 'sf', 'fc', 'box', 'fh', 'fg', 'rs', 'ld', 'js', 'mid']) s[k] = o[k];
   s.jet = s.mat === 'fach' || s.mat === 'putz' ? o.jet : 0;
   if (!it.pitch) s.p = o.p;
 }
@@ -222,7 +230,21 @@ function plan(it, s, y0, flip = false) {
     P.up = 0.13 * p; // Luft über der Außenkante der Mauerkrone
     P.ye = P.eave + P.up - p * P.ov + 0.05 + (st ? 0 : 0.045 * P.H * Math.sin((Math.PI * P.ov) / P.W));
     P.ridge = P.ye + P.H;
+    P.F = null;
   };
+  // An- und Schleppdächer brauchen ein gerades, mittiges Dach
+  P.form = () =>
+    (P.F ??= dachform({
+      W: P.W,
+      H: P.H,
+      X: P.hw + P.ox,
+      ov: P.ov,
+      sag: s.sag * Math.min(1, L / 8),
+      wob: s.wob * (barn ? 1.2 : 1),
+      kick: P.gz[0] || P.gz[1] || P.side.length || P.ruhig ? 0 : s.kick,
+      dz: P.gz[0] || P.gz[1] || P.side.length || P.ruhig || [1, 2, 6].includes(s.gab) ? 0 : s.dz * P.W,
+      seed: it.seed,
+    }));
   P.setP(s.p);
   return P;
 }
@@ -242,15 +264,20 @@ export function roofY(P, lx, lz) {
   if (P.box) return P.y0 + P.eave;
   const i = lz > 0 ? 0 : 1;
   if (P.gz[i] && Math.abs(lz) > P.hd) return P.y0 + P.eave + 0.05 - (Math.abs(lz) - P.hd) * APR;
-  let t = 1 - Math.abs(lz) / P.W;
+  const F = P.form();
+  let [t, zz] = F.tz(lz);
   const j = lx > 0 ? 0 : 1,
     h = P.hips[j];
   if (h) {
-    const th = h === 1 ? 0 : 0.58;
-    t = Math.min(t, th + ((1 - th) * (endX(P, j) + P.ox - Math.abs(lx))) / hipE(P, h));
+    const th = h === 1 ? 0 : 0.58,
+      e = th + ((1 - th) * (endX(P, j) + P.ox - Math.abs(lx))) / hipE(P, h);
+    if (e < t) {
+      t = e;
+      zz = clamp((lz - F.dz * t) / (P.W * (1 - t) || 1), -1, 1);
+    }
   }
   if (t < 0) return -1e9;
-  return P.y0 + P.ye + P.H * t - (P.s.rk === 'stroh' ? 0 : 0.045 * P.H * Math.sin(Math.PI * t));
+  return P.y0 + P.ye + P.H * t - (P.s.rk === 'stroh' ? 0 : 0.045 * P.H * Math.sin(Math.PI * t)) + F.dy(lx, t, zz);
 }
 function within(P, lx, lz, y, m, d) {
   if (P.r) return hyp(lx, lz) < P.r + m && y + d < P.y0 + P.eave;
@@ -366,10 +393,13 @@ function grow(A, O) {
 }
 const other = (b, y0) => {
   const r = b.t === 'tower' || b.t === 'mill' ? b.r : 0,
-    H = { tower: b.h * 2.6 - 0.2, keep: Math.max(2, b.h) * 2.7, church: 2.6 + b.h * 0.9, mill: b.h * 2.5 }[b.t];
+    H = { tower: b.h * 2.6 - 0.2, keep: Math.max(2, b.h) * 2.7, church: 2.6 + b.h * 0.9, mill: b.h * 2.5, inn: b.h * 2.6, abbey: b.h * 2.6, smithy: 2.6 }[b.t],
+    zi = b.t === 'church' && b.mat === 'ziegel';
   return {
     it: b,
     box: true,
+    // Mauerwerk für die Naht, gewürfelt wie im Bau selbst
+    s: { gm: 'stein', mat: 'stein', st: zi ? 3 : 0, bc: zi ? pick(b, 'wc', PAL.brick, rng(b.seed, 41)) : PAL.brick[0], sc: PAL.stone[rng(b.seed, ['inn', 'abbey', 'smithy'].includes(b.t) ? 101 : 1).i(5)] },
     r,
     y0,
     f: new Frame(b.x, y0, b.z, b.rot || 0),
@@ -407,6 +437,8 @@ const need = (X, O) => (O.y0 + O.ridge - 0.04 - X.y0 - X.eave - 0.05) / X.hd;
 export function joins(items, y0of, h) {
   const H = items.filter((i) => (i.t === 'house' || i.t === 'barn') && i.w).sort((a, b) => a.id - b.id),
     Q = items.filter((i) => ['tower', 'keep', 'church', 'mill'].includes(i.t)).map((b) => other(b, 0)),
+    // nur für die Naht: an ihnen wächst und verschwindet nichts
+    Q2 = items.filter((i) => ['inn', 'abbey', 'smithy'].includes(i.t)).map((b) => other(b, 0)),
     W = items
       .filter((i) => i.t === 'wall' && (i.kind || 'mauer') === 'mauer' && i.pts.length > 1 && i.h > 1.9)
       .map((i) => ({ it: i, line: sample(i.pts, 0.35), T: i.h >= 3.4 ? 0.42 : 0.22 })),
@@ -507,6 +539,7 @@ export function joins(items, y0of, h) {
     const far = X.f.p(-s * X.hw, 0, 0),
       c = X.f.p(s * x1, 0, 0),
       [cx, cz] = loc(O, c[0], c[2]);
+    O.ruhig = true;
     X.side.push({ O, e, s: Math.sign(loc(O, far[0], far[2])[1]) || 1 });
     // Wo der Flügel ansetzt, braucht das Hauptdach einen Giebel statt eines Walms
     const lx = cx - (cz / dz) * (ax[0] * O.f.c - ax[1] * O.f.s),
@@ -514,9 +547,18 @@ export function joins(items, y0of, h) {
       hp = O.hips[i];
     if (hp && Math.abs(lx) + X.hd * 0.6 > endX(O, i) + O.ox - hipE(O, hp)) O.hips[i] = 0;
   }
-  for (const p of P) p.sig = [p.y0, p.p, p.swap, p.hips, p.gx, p.gz, p.ext, p.tight, p.s.fh, p.s.js, Object.values(p.s).filter((v) => typeof v !== 'function')].join();
   for (const p of P) {
-    p.key = p.sig + p.rel.concat(p.close).map((r) => JSON.stringify(r.O.it) + (r.O.sig || '')).join();
+    p.F = null;
+    p.naht = [...new Set(p.rel.concat(p.close).map((r) => r.O))];
+    for (const O of Q2)
+      if (hyp(p.it.x - O.it.x, p.it.z - O.it.z) < rad(p.it) + rad(O.it) + 0.4 && depth(p, O) > -0.35) {
+        if (!O.y0) O.y0 = O.f.y = y0of(O.it);
+        p.naht.push(O);
+      }
+  }
+  for (const p of P) p.sig = [p.y0, p.p, p.ruhig, p.swap, p.hips, p.gx, p.gz, p.ext, p.tight, p.s.fh, p.s.js, Object.values(p.s).filter((v) => typeof v !== 'function')].join();
+  for (const p of P) {
+    p.key = p.sig + p.rel.concat(p.close, p.naht.slice(new Set(p.rel.concat(p.close).map((r) => r.O)).size).map((O) => ({ O }))).map((r) => JSON.stringify(r.O.it) + (r.O.sig || '')).join();
     out.set(p.it.id, p);
   }
   return out;
