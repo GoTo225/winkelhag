@@ -1431,9 +1431,11 @@ function frame(ms, once) {
   lod.shadow = (sky.l.shadow.camera.right * 2) / curQ.sh;
   R.info.reset();
   lod.px = (tan / ter.refl.height) * 2; // im gekräuselten Wasser reicht grob
+  zugleich = booting;
   if (fr % curQ.w === 0 || once) mirror();
   lod.px = tan / post.h;
   post.render(scene, cam, { foc: pho.foc(view.d), dof: pho.on ? pho.dof : curQ.dof * (once || view.d < 120 ? 1 : 0.4), night: U.uNight.value, ao: curQ.ao, aoN: curQ.aoN || 14, t: time, sky, rays: curQ.ray || 0 });
+  zugleich = false;
   if (!once) inp.draw();
   window.__g.calls = R.info.render.drawCalls;
   window.__g.tris = R.info.render.triangles;
@@ -1462,7 +1464,7 @@ function frame(ms, once) {
   if (booting) {
     const n = W.queue.length;
     // erst zeigen, wenn die Grafikkarte alle Programme übersetzt hat und es flüssig läuft, sonst stockt das erste Bild
-    glatt = n || raw > 90 ? 0 : glatt + 1;
+    glatt = n || wart || raw > 90 ? 0 : glatt + 1;
     leer = n ? 0 : leer || ms;
     $('#load i').style.width = clamp(1 - n / (boot0 || 1), 0.05) * 100 + '%';
     if (glatt === 8) {
@@ -1497,6 +1499,25 @@ const newVillage = (seed) => {
   build(seed);
   save();
 };
+// Beim Laden entstehen die Programme nebeneinander statt nacheinander. three lässt so lange aus, was noch nicht fertig ist.
+// Nur für Durchgänge, die jedes Bild wiederkommen: Bildchen und Fernansicht zeichnen einmal, dort darf nichts fehlen.
+// Eingriff in backend.createRenderPipeline von three 0.188. Sieht es anders aus, bleibt alles beim Alten.
+let zugleich = false,
+  wart = 0; // so viele Programme fehlen noch
+{
+  const B = R.backend,
+    alt = B.createRenderPipeline;
+  if (typeof alt === 'function' && alt.length === 2)
+    B.createRenderPipeline = function (ro, p = null) {
+      if (p || !zugleich) return alt.call(this, ro, p);
+      const l = [];
+      alt.call(this, ro, l);
+      for (const q of l) {
+        wart++;
+        q.finally(() => wart--);
+      }
+    };
+}
 let glatt = 0, // flüssige Bilder in Folge beim Laden
   leer = 0, // seit wann alles gebaut ist
   durch = false, // die Grafikkarte hat alles abgearbeitet
