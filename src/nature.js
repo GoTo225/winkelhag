@@ -111,6 +111,9 @@ function stamm(g, f, r, h, w, col, o = {}) {
     N = o.k ?? 4,
     sp = o.sp ?? 1.1,
     ri = o.ri ?? 1.1;
+  // Äste bekommen die höchste Zufallszahl: in der Ferne fallen sie weg, siehe prep
+  const zr = g.r;
+  g.r = () => 1;
   for (let i = 0; i < N; i++) {
     const a = a0 + ((i + r() * 0.5) / N) * TAU,
       e = [top[0] + Math.sin(a) * sp * 0.5, top[1] + ri * 0.55, top[2] + Math.cos(a) * sp * 0.5],
@@ -119,6 +122,7 @@ function stamm(g, f, r, h, w, col, o = {}) {
     g.tube(f.p(...e), f.p(...z), w * 0.27, col, 4);
     for (const b of [-0.9, 0.9]) g.tube(f.p(...e), f.p(e[0] + Math.sin(a + b) * sp * 0.5, e[1] + ri * r.r(0.4, 0.8), e[2] + Math.cos(a + b) * sp * 0.5), w * 0.17, col, 3);
   }
+  g.r = zr;
   return cen(1);
 }
 // Kantiger Fels: Körper aus Schnittebenen, je Fläche ein heller Rand nach oben hin
@@ -216,23 +220,23 @@ const MK = {
       }
       // drei Lagen Zweige: unten dunkel und weit, oben hell und kürzer
       for (const [ly, cnt, e0, fall, v] of [
-        [0, 30, 0.62, -0.42, 0.22],
-        [1, 26, 0.45, -0.36, 0.46],
-        [2, 15, 0.18, -0.7, 0.66],
+        [0, 44, 0.62, -0.42, 0.22],
+        [1, 38, 0.45, -0.36, 0.46],
+        [2, 20, 0.18, -0.7, 0.66],
       ]) {
         const c = Math.round(cnt * (1 - t * 0.72));
         for (let i = 0; i < c; i++) {
           const a = ((i + r() * 0.8) / c) * TAU,
             d = [Math.sin(a), 0, Math.cos(a)],
             e = R * e0 * r.r(0.85, 1.1),
-            l = R * 0.24 + r.r(0.3, 0.46);
+            l = R * 0.24 + r.r(0.32, 0.5);
           blatt(
             g,
             f.p(ox + d[0] * e, y + H * (1 - e / R) * 0.95 + 0.04 + ly * 0.03, d[2] * e),
             norm([d[0], fall + r.r(-0.1, 0.12), d[2]]),
             norm([d[0] * 0.8 + r.r(-0.2, 0.2), 0.62, d[2] * 0.8 + r.r(-0.2, 0.2)]),
             l,
-            l * 0.27,
+            l * 0.18,
             vary(r, ramp(p, v + r.r(-0.1, 0.16) + t * 0.1), 0.1),
           );
         }
@@ -326,7 +330,7 @@ export const treeG = (k, seed) => {
 };
 export const deciduous = (k) => k !== 'tanne' && k !== 'fels';
 const V = 4,
-  KEEP = [1, 0.75, 0.55, 0.4, 0.28, 0.18, 0.1, 0.05],
+  KEEP = [1, 0.75, 0.55, 0.4, 0.28, 0.18, 0.12, 0.075, 0.045],
   WM = 460, // Meter, die das Bild der Baumschatten abdeckt
   M = new T.Matrix4(),
   FR = new T.Frustum(),
@@ -339,7 +343,7 @@ function prep(g) {
     o = [...Array(n).keys()].map((q) => {
       const v = w(q),
         k = Math.floor(v);
-      return [q, k === K.leaf || k === SOFT ? 1 + (v - k) / 0.98 : 0];
+      return [q, k === K.leaf || k === SOFT ? 1 + (v - k) / 0.98 : v - k > 0.9797 ? 1.21 : 0];
     });
   o.sort((a, b) => a[1] - b[1]);
   const I = g.index.array;
@@ -557,7 +561,7 @@ export class Nature {
     U.uLeaf.value.set(...near);
     FR.setFromProjectionMatrix(M.multiplyMatrices(cam.projectionMatrix, M.copy(cam.matrixWorld).invert()));
     const L = {},
-      far = [near[0] * 0.6, near[1] * 0.3],
+      far = [near[0] * 0.45, near[1] * 0.13],
       // Blickabstand: Bäume dicht vor der Kamera ducken sich weg, sonst verdecken sie das Dorf
       D = clamp(p.y / Math.max(0.05, e[9]), 5, 110),
       see = (x, y, z, r) => {

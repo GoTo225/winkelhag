@@ -113,8 +113,8 @@ export class Terrain {
  vec3 rock=mix(vec3(.13,.13,.115),vec3(.30,.275,.215),fb(vec2(p.x*.8+p.y,vW.y*2.)*.9))*(.7+.45*up);
  c=mix(c,rock,smoothstep(.76,.60,up+(n-.5)*.16));
  // Laubteppich unter den Bäumen, im Frühling und Sommer nur ein dunkler, erdiger Grund
- float lb=smoothstep(.62,.40,n3+.12-wa.r*.62)*smoothstep(.02,.22,wa.r);vec3 lc=mix(vec3(.50,.27,.05),vec3(.44,.13,.035),smoothstep(.35,.65,fb(p*3.1+5.)))*(.55+.8*n3);
- c=mix(c,lc,lb*uSeason.z*.85);c=mix(c,vec3(.085,.068,.040)*(.7+.6*n),smoothstep(.35,.9,wa.g)*(1.-uSeason.z*.7)*.55*smoothstep(.62,.45,n));
+ if(uSeason.z>.01){float lb=smoothstep(.62,.40,n3+.12-wa.r*.62)*smoothstep(.02,.22,wa.r);vec3 lc=mix(vec3(.50,.27,.05),vec3(.44,.13,.035),smoothstep(.35,.65,fb(p*3.1+5.)))*(.55+.8*n3);
+ c=mix(c,lc,lb*uSeason.z*.85);}c=mix(c,vec3(.085,.068,.040)*(.7+.6*n),smoothstep(.35,.9,wa.g)*(1.-uSeason.z*.7)*.55*smoothstep(.62,.45,n));
  float sh=smoothstep(.24,.02,vW.y-(${WL.toFixed(2)})+(n-.5)*.35);c=mix(c,mix(vec3(.30,.245,.15),vec3(.085,.085,.055),smoothstep(0.,-.8,vW.y-(${WL.toFixed(2)}))),sh);
  c=mix(c,dirt*.75,smoothstep(.25,.75,m1.g+(n-.5)*.5)*.8);
  float so=smoothstep(.4,.6,m2.g+(n-.5)*.15);c=mix(c,vec3(.155,.092,.05)*(.7+.6*n3),so);
@@ -391,7 +391,7 @@ export class Terrain {
         common +
         wind +
         `
- float md=smoothstep(.44,.70,fb(q*.055+9.));float pt=smoothstep(.60,.68,fb(q*.085+31.))*.78*(.35+uSeason.x*1.1+uSeason.y*.75);float dn=max(pt,m2.b*1.4);
+ float md=smoothstep(.44,.70,fb(q*.055+9.));float pt=smoothstep(.60,.70,fb(q*.085+31.))*.62*(.35+uSeason.x*.8+uSeason.y*.65);float dn=max(pt,m2.b*1.4);
  // im Herbst liegt hier Laub, auch auf dem Wasser
  float li=step(.5,uSeason.z)*step(fract(iP.w*3.7),wa.r*1.25+.025+.30*step(gy,(${WL.toFixed(2)})))*step(m1.g,.35)*step(m2.g,.3);
  float k=keep*step(iP.w,dn)*(1.-uSeason.w)*step(uSeason.z*.7,iP.z+.12);
