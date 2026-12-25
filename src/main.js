@@ -1,5 +1,6 @@
 import * as T from 'three';
-import { U, WL, pieceMat, bakeNoise } from './shade.js';
+import { U, WL, pieceMat, sonne } from './shade.js';
+import { AUS, RohPost, verstecken } from './umbau.js';
 import { Terrain, PLAY, N } from './terrain.js';
 import { World, buildAny, freeCtx } from './world.js';
 import { Sky } from './sky.js';
@@ -43,24 +44,38 @@ const $ = (s) => document.querySelector(s),
       }
     },
   };
-const R = new T.WebGLRenderer({ canvas: cv, powerPreference: 'high-performance', antialias: false });
-R.extensions.get('OES_texture_float_linear');
+// WebGPU, sonst WebGL 2. #webgl erzwingt WebGL 2 zum Testen
+const panne = (s, rat) => {
+    $('#load').classList.remove('off');
+    $('#load').innerHTML = `<h2>Winkelhag</h2><p>${s}</p><p>${rat}</p>`;
+  },
+  R = new T.WebGPURenderer({ canvas: cv, powerPreference: 'high-performance', antialias: false, forceWebGL: location.hash.includes('webgl') });
+try {
+  await R.init();
+} catch (e) {
+  panne('Dein Browser kann das Dorf leider nicht zeichnen.', 'Nimm einen aktuellen Browser und schalte in den Einstellungen die Hardwarebeschleunigung ein.');
+  throw e;
+}
+R.onDeviceLost = (i) => {
+  console.error('Grafikkarte verloren:', i.message);
+  panne('Die Grafikkarte hat kurz aufgegeben. Dein Dorf ist gesichert.', 'Lade die Seite neu, dann geht es weiter.');
+};
 R.shadowMap.enabled = true;
-R.shadowMap.type = T.PCFSoftShadowMap;
-R.shadowMap.autoUpdate = false;
+R.shadowMap.type = T.PCFShadowMap;
 R.toneMapping = T.NoToneMapping;
+R.outputColorSpace = T.LinearSRGBColorSpace; // post.js rechnet selbst um
 R.info.autoReset = false;
-bakeNoise(R);
-cv.addEventListener('webglcontextrestored', () => setTimeout(() => bakeNoise(R)));
 const scene = new T.Scene(),
   cam = new T.PerspectiveCamera(34, 1, 0.8, 1500),
   ter = new Terrain(scene),
   W = new World(scene, ter),
   sky = new Sky(scene),
-  post = new Post(R),
+  post = AUS.post ? new RohPost(R) : new Post(R),
   lod = new Lod(R),
   life = new Life(scene, W),
   snd = new Sound();
+cam.coordinateSystem = R.coordinateSystem;
+sonne(sky.l);
 // ---------- Einstellungen und Umgebung ----------
 const Q = {
   hoch: { px: 1.5, s: 4, g: 1, ao: true, dof: 1, ray: 1, sh: 4096, n: 2, w: 2, lod: 0.7, leaf: [80, 0.45] },
@@ -1236,14 +1251,13 @@ function resize() {
   post.size(s.x, s.y, q.s);
   if (sky.l.shadow.mapSize.x !== q.sh) {
     sky.l.shadow.mapSize.set(q.sh, q.sh);
-    sky.l.shadow.map?.dispose();
-    sky.l.shadow.map = null;
+    sky.l.shadow.needsUpdate = true;
   }
   curQ = q;
 }
 addEventListener('resize', resize);
 resize();
-life.fx.link(R, sky, ter);
+if (!AUS.fx) life.fx.link(R, sky, ter);
 W.on = (ev, it) => {
   if (ev === 'built') life.fx.built(it);
   if (ev === 'done') life.fx.done(it);
@@ -1252,15 +1266,6 @@ W.on = (ev, it) => {
     lodNew = true;
   }
 };
-// Ebene 1 nur für die Schattenkarte sichtbar machen
-{
-  const f = R.shadowMap.render;
-  R.shadowMap.render = (l, s, c) => {
-    c.layers.enable(1);
-    f.call(R.shadowMap, l, s, c);
-    c.layers.disable(1);
-  };
-}
 // Spiegelung im Wasser
 const rcam = new T.PerspectiveCamera(),
   pl = new T.Plane(),
@@ -1290,18 +1295,18 @@ function mirror() {
   pl.set(new T.Vector3(0, 1, 0), -WL + 0.03).applyMatrix4(rcam.matrixWorldInverse);
   clip.set(pl.normal.x, pl.normal.y, pl.normal.z, pl.constant);
   const P = rcam.projectionMatrix.elements;
+  const gl = R.coordinateSystem === T.WebGLCoordinateSystem; // dort Tiefe -1..1, sonst 0..1
   qv.set((Math.sign(clip.x) + P[8]) / P[0], (Math.sign(clip.y) + P[9]) / P[5], -1, (1 + P[10]) / P[14]);
-  clip.multiplyScalar(2 / clip.dot(qv));
+  clip.multiplyScalar((gl ? 2 : 1) / clip.dot(qv));
   P[2] = clip.x;
   P[6] = clip.y;
-  P[10] = clip.z + 1;
+  P[10] = clip.z + (gl ? 1 : 0);
   P[14] = clip.w;
   rcam.projectionMatrixInverse.copy(rcam.projectionMatrix).invert();
   const hid = [ter.wmesh, cursor, life.smoke, life.glow, ...ter.chunks, ...life.parts].filter((o) => o.visible);
   hid.forEach((o) => (o.visible = false));
   R.setRenderTarget(ter.refl);
   R.setClearColor(0, 1);
-  R.clear();
   R.render(scene, rcam);
   hid.forEach((o) => (o.visible = true));
 }
@@ -1404,7 +1409,7 @@ function frame(ms, once) {
     cursor.position.set(br.x, Math.max(ter.h(br.x, br.z), WL) + 0.3, br.z);
     cursor.scale.setScalar(size[tool.id]);
   }
-  if (sm || fr % curQ.n === 0 || once || act || fl) R.shadowMap.needsUpdate = true;
+  if (sm || fr % curQ.n === 0 || once || act || fl) sky.l.shadow.needsUpdate = true;
   W.nat.view(cam, curQ.leaf, ter.wmesh.visible && ter.lake ? WL : null);
   if (lodNew || fr % 90 === 0) {
     lodNew = false;
@@ -1412,17 +1417,18 @@ function frame(ms, once) {
   }
   // Fernansichten rechnen, wenn gerade niemand baut
   if (act || W.queue.length || W.late) lodWait = ms + 700;
-  if (!once && ms > lodWait) lod.tick(raw < 21 ? 4 : raw < 34 ? 2 : 1);
+  if (!AUS.lod && !once && ms > lodWait) lod.tick(raw < 21 ? 4 : raw < 34 ? 2 : 1);
   const tan = Math.tan((cam.fov * Math.PI) / 360) * 2;
   lod.k = window.__g.k ?? curQ.lod;
   lod.shadow = (sky.l.shadow.camera.right * 2) / curQ.sh;
+  if (fr % 20 === 1) verstecken(scene);
   R.info.reset();
   lod.px = (tan / ter.refl.height) * 2; // im gekräuselten Wasser reicht grob
   if (fr % curQ.w === 0 || once) mirror();
   lod.px = tan / post.h;
   post.render(scene, cam, { foc: pho.foc(view.d), dof: pho.on ? pho.dof : curQ.dof * (once || view.d < 120 ? 1 : 0.4), night: U.uNight.value, ao: curQ.ao, aoN: curQ.aoN || 14, t: time, sky, rays: curQ.ray || 0 });
   if (!once) inp.draw();
-  window.__g.calls = R.info.render.calls;
+  window.__g.calls = R.info.render.drawCalls;
   window.__g.tris = R.info.render.triangles;
   window.__g.ms = ft;
   // Bildqualität: Median über je 4 s; Baustellen, Ziehen und Aussetzer zählen nicht. Selbst gewählte Stufen bleiben.
@@ -1517,7 +1523,7 @@ window.__g = {
   subI,
   ready: () => !booting && !W.queue.length,
 };
-thumbs();
+if (!AUS.bildchen) thumbs();
 // #neu startet immer frisch und rührt kein gesichertes Dorf an
 const how = await vil.boot(location.hash === '#neu');
 tour = how === 'neu' && !gui.seen();

@@ -1,9 +1,38 @@
 // Fernansicht: jedes Bauwerk wird einmal aus vielen Richtungen mit Flächennummern gerendert. Danach stehen die
 // Flächen nach sichtbarer Größe sortiert im Index, und je Entfernung wird nur so viel davon gezeichnet, wie man sieht.
+// Alle Ansichten eines Bauwerks liegen als Kacheln in einem Bild, ausgezählt wird mit Compute, gelesen ohne zu warten.
 import * as T from 'three';
+import {
+  Fn,
+  If,
+  Loop,
+  atomicAdd,
+  atomicLoad,
+  atomicStore,
+  attribute,
+  float,
+  globalId,
+  instanceIndex,
+  max,
+  positionGeometry,
+  storage,
+  texture,
+  textureLoad,
+  uint,
+  uniform,
+  uniformArray,
+  varying,
+  vec2,
+  vec3,
+  vec4,
+  vertexIndex,
+} from 'three/tsl';
 import { WL } from './shade.js';
-const RT = 1024,
-  TW = 512,
+const BW = 2048, // Bild mit den Kacheln
+  BH = 1024,
+  RT = 1024, // größte Kachel
+  MAX = 1 << 18, // so viele Flächen darf ein Bauwerk haben
+  CNT = 1 << 20, // Zähler: Kacheln mal Flächen
   FINE = 0.016,
   SIDE = 16, // so viele Ansichten prüft Runde 2
   ROUGH = 60, // mm: gröbste Stufe, gegen die auf Lücken geprüft wird
@@ -19,81 +48,165 @@ for (const [e, n, o] of [
 export class Lod {
   constructor(R) {
     this.R = R;
+
     this.jobs = [];
     this.k = 0.5; // so viele Bildpunkte breit muss eine Fläche sein
     this.px = 0.001; // Bildpunkt in Metern je Meter Abstand
     this.shadow = 0.02; // Texel der Schattenkarte in Metern
     this.eye = new T.Vector3();
-    this.rt = [0, 1].map(() => new T.WebGLRenderTarget(RT, RT, { count: 2, minFilter: T.NearestFilter, magFilter: T.NearestFilter }));
-    // je Fläche ein Texel: Zähler der Ansicht, Höchstwert aller Ansichten, Lückentreffer
-    [this.cnt, this.top, this.hole] = [0, 1, 2].map(
-      () =>
-        new T.WebGLRenderTarget(TW, TW, { type: T.HalfFloatType, depthBuffer: false, minFilter: T.NearestFilter, magFilter: T.NearestFilter }),
-    );
-    this.mat = new T.ShaderMaterial({
-      glslVersion: T.GLSL3,
-      side: T.DoubleSide,
-      vertexShader:
-        'in vec3 color;flat out vec4 id;flat out float lum;out float y;void main(){int q=gl_VertexID/4+1;id=vec4(ivec4(q,q>>8,q>>16,0)&255)/255.;lum=dot(color,vec3(.3,.6,.1));y=position.y;gl_Position=projectionMatrix*viewMatrix*vec4(position,1.);}',
-      fragmentShader:
-        'flat in vec4 id;flat in float lum;in float y;uniform float low;layout(location=0)out vec4 o0;layout(location=1)out vec4 o1;void main(){if(y<low)discard;o0=vec4(id.rgb,gl_FragCoord.z);o1=vec4(sqrt(lum));}',
-      uniforms: { low: { value: WL } },
-    });
-    // Zählen ohne Rücklesen: jeder Bildpunkt setzt einen Punkt auf das Texel seiner Fläche
-    const count = (cond) =>
-      new T.ShaderMaterial({
-        glslVersion: T.GLSL3,
-        vertexShader: `uniform sampler2D a,al,b,bl;uniform int s;uniform float far;int id(vec4 v){ivec4 i=ivec4(v*255.+.5);return i.r|(i.g<<8)|(i.b<<16);}
- void main(){ivec2 p=ivec2(gl_VertexID%s,gl_VertexID/s);vec4 A=texelFetch(a,p,0);int q=id(A);bool ok=q>0;${cond}
- q--;gl_PointSize=1.;gl_Position=ok?vec4((vec2(q%${TW},q/${TW})+.5)*${(2 / TW).toFixed(9)}-1.,0.,1.):vec4(2.,2.,2.,1.);}`,
-        fragmentShader: 'out vec4 o;void main(){o=vec4(1.);}',
-        uniforms: { a: { value: null }, al: { value: null }, b: { value: null }, bl: { value: null }, s: { value: 1 }, far: { value: 0 } },
-        depthTest: false,
-        depthWrite: false,
-        transparent: true,
-        blending: T.CustomBlending,
-        blendSrc: T.OneFactor,
-        blendDst: T.OneFactor,
-      });
-    this.mCount = count('');
-    // Lücke: ohne die Fläche sähe man weit dahinter, ins Leere oder auf etwas deutlich Helleres (dunkle Fugen stören nicht)
-    this.mGap = count(
-      'vec4 B=texelFetch(b,p,0);int o=id(B);float l=texelFetch(al,p,0).r,m=texelFetch(bl,p,0).r;ok=ok&&q!=o&&(o==0||B.a-A.a>far||m>l*1.25);',
-    );
-    this.mMax = new T.ShaderMaterial({
-      glslVersion: T.GLSL3,
-      vertexShader: 'void main(){gl_Position=vec4(position.xy,0.,1.);}',
-      fragmentShader: 'uniform sampler2D t;out vec4 o;void main(){o=texelFetch(t,ivec2(gl_FragCoord.xy),0);}',
-      uniforms: { t: { value: this.cnt.texture } },
-      depthTest: false,
-      depthWrite: false,
-      transparent: true,
-      blending: T.CustomBlending,
-      blendEquation: T.MaxEquation,
-      blendSrc: T.OneFactor,
-      blendDst: T.OneFactor,
-    });
-    this.dots = new T.Points(new T.BufferGeometry(), this.mCount);
-    this.full = new T.Mesh(new T.PlaneGeometry(2, 2), this.mMax);
-    this.dots.frustumCulled = this.full.frustumCulled = false;
-    this.s2 = new T.Scene();
-    this.s3 = new T.Scene();
-    this.s2.add(this.dots);
-    this.s3.add(this.full);
+    this.cam = new T.OrthographicCamera(); // wird nicht benutzt, die Ansichten stecken im Material
     this.sc = new T.Scene();
     this.sc.matrixWorldAutoUpdate = false;
-    this.me = new T.Mesh(new T.BufferGeometry(), this.mat);
-    this.me.frustumCulled = false;
-    this.sc.add(this.me);
-    this.cam = new T.OrthographicCamera(-1, 1, 1, -1, 0, 1);
     const me = this;
     this.before = function (r, s, c, g) {
-      const m = this.isMesh ? this : null;
-      g.setDrawRange(0, me.count(g, m, c));
+      g.setDrawRange(0, me.count(g, this, c));
     };
+    // Der Schattendurchlauf läuft mitten im ersten Zeichenaufruf des Bildes, darum danach zurückstellen
     this.beforeShadow = function (r, o, c, sc, g) {
+      me.kept = g.drawRange.count;
       g.setDrawRange(0, me.enough(g, me.shadow));
     };
+    this.afterShadow = function (r, o, c, sc, g) {
+      g.setDrawRange(0, me.kept);
+    };
+  }
+  // Bild, Zähler und Rechenschritte entstehen erst beim ersten Bauwerk
+  init() {
+    this.gpu = !!this.R.backend.isWebGPUBackend; // erst nach R.init() bekannt
+    const rt = () => {
+        // WebGL 2 kann ganzzahlige Bilder hier nicht löschen, dort steht die Nummer als Kommazahl
+        const t = new T.RenderTarget(BW, BH, {
+          ...(this.gpu ? { type: T.UnsignedIntType, format: T.RedIntegerFormat } : { type: T.FloatType, format: T.RedFormat }),
+          minFilter: T.NearestFilter,
+          magFilter: T.NearestFilter,
+          generateMipmaps: false,
+        });
+        if (this.gpu) t.depthTexture = new T.DepthTexture(BW, BH, T.FloatType);
+        return t;
+      },
+      buf = (n) => new T.StorageBufferAttribute(new Uint32Array(n), 1),
+      u = (this.u = {
+        s: uniform(1, 'uint'),
+        cols: uniform(1, 'uint'),
+        first: uniform(0, 'uint'),
+        tiles: uniform(1, 'uint'),
+        n: uniform(1, 'uint'),
+        step: uniform(1, 'uint'),
+        far: uniform(0),
+        fresh: uniform(1, 'uint'),
+        low: uniform(WL),
+        mid: uniform(new T.Vector3()),
+        rad: uniform(1),
+      });
+    this.rt = [rt(), rt()];
+    // je Fläche: Zähler je Kachel, Höchstwert aller Ansichten, Lückentreffer
+    this.cnt = buf(CNT);
+    this.top = buf(MAX);
+    this.hole = buf(MAX);
+    // Blickrichtungen: rechts, oben, zur Kamera
+    const ax = [[], [], []];
+    for (const [a, e] of VIEWS) {
+      const s = Math.sin(a),
+        c = Math.cos(a),
+        S = Math.sin(e),
+        C = Math.cos(e);
+      ax[0].push(new T.Vector4(c, 0, -s));
+      ax[1].push(new T.Vector4(-s * S, C, -c * S));
+      ax[2].push(new T.Vector4(s * C, S, c * C));
+    }
+    const [ri, up, to] = ax.map((l) => uniformArray(l, 'vec4')),
+      m = (this.mat = new T.NodeMaterial()),
+      i = instanceIndex.add(u.first),
+      d = positionGeometry.sub(u.mid),
+      // Flächennummer in 24 Bit, darüber die Helligkeit
+      id = varying(
+        vertexIndex
+          .div(4)
+          .add(1)
+          .bitOr(
+            uint(
+              attribute('color', 'vec4')
+                .rgb.dot(vec3(0.3, 0.6, 0.1))
+                .sqrt()
+                .saturate()
+                .mul(255),
+            ).shiftLeft(24),
+          ),
+        'vId',
+      ).setInterpolation('flat'),
+      y = varying(positionGeometry.y);
+    m.side = T.DoubleSide;
+    m.fog = false;
+    m.vertexNode = Fn(() => {
+      const t = vec2(instanceIndex.mod(u.cols), instanceIndex.div(u.cols)),
+        p = vec2(d.dot(ri.element(i).xyz), d.dot(up.element(i).xyz))
+          .div(u.rad)
+          .mul(0.5)
+          .add(0.5),
+        q = t.add(p).mul(float(u.s)).div(vec2(BW, BH));
+      return vec4(
+        q.x.mul(2).sub(1),
+        q.y.mul(-2).add(1),
+        u.rad
+          .add(1)
+          .sub(d.dot(to.element(i).xyz))
+          .div(u.rad.mul(2).add(2)),
+        1,
+      );
+    })();
+    m.fragmentNode = Fn(() => {
+      y.lessThan(u.low).discard();
+      return this.gpu ? id : float(id.bitAnd(0xffffff));
+    })();
+    this.me = new T.Mesh(new T.BufferGeometry(), m);
+    this.me.frustumCulled = this.me.matrixAutoUpdate = false;
+    this.sc.add(this.me);
+    if (!this.gpu) return;
+    const cnt = storage(this.cnt, 'uint', CNT).toAtomic(),
+      [a, b] = this.rt.map((r) => texture(r.texture)),
+      [za, zb] = this.rt.map((r) => texture(r.depthTexture)),
+      // jeder Bildpunkt zählt für seine Fläche
+      tally = (gap) =>
+        Fn(() => {
+          const p = globalId.xy,
+            A = textureLoad(a, p).r.toVar(),
+            q = A.bitAnd(0xffffff).toVar();
+          If(q.greaterThan(0), () => {
+            const t = p.y.div(u.s).mul(u.cols).add(p.x.div(u.s)),
+              hit = () => void atomicAdd(cnt.element(t.mul(u.step).add(q.sub(1))), 1);
+            if (!gap) return hit();
+            // Lücke: ohne die Fläche sähe man weit dahinter, ins Leere oder auf etwas deutlich Helleres (dunkle Fugen stören nicht)
+            const B = textureLoad(b, p).r.toVar(),
+              o = B.bitAnd(0xffffff).toVar();
+            If(
+              q.notEqual(o).and(
+                o
+                  .equal(0)
+                  .or(textureLoad(zb, p).r.sub(textureLoad(za, p).r).greaterThan(u.far))
+                  .or(float(B.shiftRight(24)).greaterThan(float(A.shiftRight(24)).mul(1.25))),
+              ),
+              hit,
+            );
+          });
+        })().computeKernel([8, 8]),
+      // Kacheln zusammenfassen und die Zähler leeren
+      fold = (to, gap) =>
+        Fn(() => {
+          const i = instanceIndex,
+            e = storage(to, 'uint', MAX).element(i),
+            v = e.mul(uint(1).sub(u.fresh)).toVar();
+          If(i.lessThan(u.n), () => {
+            Loop({ start: uint(0), end: u.tiles, type: 'uint', condition: '<' }, ({ i: t }) => {
+              const c = cnt.element(t.mul(u.step).add(i)),
+                x = atomicLoad(c).toVar();
+              v.assign(gap ? v.add(x) : max(v, x));
+              atomicStore(c, 0);
+            });
+            e.assign(v);
+          });
+        })().computeKernel([64]);
+    this.tally = [tally(false), tally(true)];
+    this.fold = [fold(this.top, false), fold(this.hole, true)];
   }
   // Mesh anmelden: Reihenfolge wird im Leerlauf bestimmt
   add(mesh) {
@@ -101,6 +214,7 @@ export class Lod {
     if (!g.userData.n || !g.attributes.aP || mesh.userData.bau || mesh.onBeforeRender === this.before) return;
     mesh.onBeforeRender = this.before;
     mesh.onBeforeShadow = this.beforeShadow;
+    mesh.onAfterShadow = this.afterShadow;
     if (!g.userData.lod) this.jobs.push((g.userData.lod = { g, v: 0, end: VIEWS.length }));
   }
   scan(scene) {
@@ -110,7 +224,8 @@ export class Lod {
   enough(g, s, k = this.k) {
     const l = g.userData.lod;
     if (!l?.ok || s < l.b * 0.6 || !k) return Infinity;
-    const t = Math.max(1, k * (g.userData.grob || 1) * s * 1000),
+    // ohne Lückensuche (WebGL 2) vorsichtiger weglassen
+    const t = Math.max(1, k * (this.gpu ? 1 : 0.55) * (g.userData.grob || 1) * s * 1000),
       c = l.cnt;
     let a = 0,
       b = c.length;
@@ -130,96 +245,106 @@ export class Lod {
       z = Math.max(b.min.z - e.z, 0, e.z - b.max.z);
     return this.enough(g, Math.hypot(x, y, z) * this.px);
   }
-  // Ein paar Ansichten rendern und auf der Grafikkarte auszählen; gelesen wird je Bauwerk nur zweimal ein kleines Bild.
+  // Ein paar Ansichten rendern und auf der Grafikkarte auszählen; gelesen werden je Bauwerk nur zweimal die Zähler.
   // Runde 1 misst die sichtbare Größe. Runde 2 sucht Flächen, ohne die eine Lücke auffiele, die bleiben.
   tick(n = 3) {
     if (!this.jobs.length) return;
     this.jobs = this.jobs.filter((o) => !o.g.userData.gone);
     const j = this.jobs.find((o) => o.v < o.end);
     if (!j) return;
+    if (!this.rt) this.init();
     const g = j.g,
       b = g.boundingSphere,
-      { R, rt } = this;
+      N = g.userData.n,
+      { R, u, rt } = this;
+    if (N > MAX) return void (g.userData.gone = true);
     if (!j.b) {
       j.b = Math.max(FINE, (b.radius * 2) / RT);
       j.s = Math.min(RT, Math.ceil((b.radius * 2) / j.b));
     }
-    if (g.userData.n > TW * TW) return void (g.userData.gone = true);
-    if (g.userData.n < 2500) n *= 3;
-    if (j.two) n = Math.ceil(n / 2);
-    const old = R.getRenderTarget(),
+    const cols = Math.floor(BW / j.s),
+      size = Math.min(cols * Math.floor(BH / j.s), Math.floor(CNT / N)),
+      old = R.getRenderTarget(),
       ac = R.autoClear,
       cc = R.getClearColor(new T.Color()),
-      ca = R.getClearAlpha(),
-      out = j.two ? this.hole : this.top;
+      ca = R.getClearAlpha();
     R.setClearColor(0, 0);
-    R.autoClear = false;
+    R.autoClear = true;
     this.me.geometry = g;
-    this.mat.uniforms.low.value = WL;
-    if (!j.v) {
-      R.setRenderTarget(out);
-      R.clear();
+    u.low.value = WL;
+    u.mid.value.copy(b.center);
+    u.rad.value = b.radius;
+    u.s.value = j.s;
+    u.cols.value = cols;
+    u.n.value = u.step.value = N;
+    u.far.value = 0.12 / (b.radius * 2 + 2);
+    for (let left = Math.max(n, (n * 30000) / N) / (j.two ? 2 : 1); left > 0 && j.v < j.end;) {
+      const t = Math.min(size, j.end - j.v, Math.ceil(left));
+      u.first.value = j.v;
+      u.tiles.value = this.me.count = t;
+      u.fresh.value = j.v ? 0 : 1;
+      this.shot(g, Infinity, rt[0]);
+      if (j.two) this.shot(g, j.two, rt[1]);
+      if (this.gpu) {
+        const q = +!!j.two;
+        R.compute(this.tally[q], [Math.ceil((Math.min(t, cols) * j.s) / 8), Math.ceil((Math.ceil(t / cols) * j.s) / 8), 1]);
+        R.compute(this.fold[q], [Math.ceil(N / 64), 1, 1]);
+      } else this.hand(j, t, cols);
+      j.v += t;
+      left -= t;
+      if (!this.gpu) break;
     }
-    for (let i = 0; i < n && j.v < j.end; i++) {
-      const v = VIEWS[j.v++],
-        m = (this.dots.material = j.two ? this.mGap : this.mCount),
-        u = m.uniforms;
-      this.shot(j, v, Infinity, rt[0]);
-      if (j.two) this.shot(j, v, j.two, rt[1]);
-      [u.a.value, u.al.value] = rt[0].textures;
-      [u.b.value, u.bl.value] = rt[1].textures;
-      u.s.value = j.s;
-      u.far.value = 0.12 / (b.radius * 2 + 2);
-      this.dots.geometry.setDrawRange(0, j.s * j.s);
-      R.setRenderTarget(j.two ? out : this.cnt);
-      if (!j.two) R.clear();
-      R.render(this.s2, this.cam);
-      if (!j.two) {
-        R.setRenderTarget(out);
-        R.render(this.s3, this.cam);
-      }
-    }
-    if (j.v >= j.end) this.read(j, out);
+    if (this.gpu && j.v >= j.end)
+      this.read(
+        j,
+        R.getArrayBufferAsync(j.two ? this.hole : this.top, null, 0, N * 4).then((d) => new Uint32Array(d)),
+      );
     R.setRenderTarget(old);
     R.setClearColor(cc, ca);
     R.autoClear = ac;
   }
-  shot(j, [a, e], count, rt) {
-    const { R, cam } = this,
-      b = j.g.boundingSphere,
-      q = Math.cos(e);
-    cam.left = cam.bottom = -b.radius;
-    cam.right = cam.top = b.radius;
-    cam.far = b.radius * 2 + 2;
-    cam.updateProjectionMatrix();
-    cam.position
-      .set(Math.sin(a) * q, Math.sin(e), Math.cos(a) * q)
-      .multiplyScalar(b.radius + 1)
-      .add(b.center);
-    cam.lookAt(b.center);
-    cam.updateMatrixWorld();
-    j.g.setDrawRange(0, count);
-    rt.viewport.set(0, 0, j.s, j.s);
-    R.setRenderTarget(rt);
-    R.clear();
-    R.render(this.sc, cam);
+  shot(g, count, rt) {
+    g.setDrawRange(0, count);
+    this.R.setRenderTarget(rt);
+    this.R.render(this.sc, this.cam);
   }
-  read(j, t) {
-    const g = j.g,
-      n = g.userData.n,
-      h = Math.ceil(n / TW);
-    this.R.readRenderTargetPixelsAsync(t, 0, 0, TW, h, new Uint16Array(TW * h * 4))
-      .then((d) => {
+  // Ohne WebGPU gibt es kein Compute: Bild ohne Warten zurücklesen und hier auszählen, die Lückensuche entfällt
+  hand(j, t, cols) {
+    const n = j.g.userData.n,
+      s = j.s,
+      w = Math.min(t, cols) * s,
+      h = Math.ceil(t / cols) * s,
+      last = j.v + t >= j.end;
+    j.sum ??= new Uint32Array(n);
+    // Zeile 0 ist in WebGL unten
+    const p = this.R.readRenderTargetPixelsAsync(this.rt[0], 0, BH - h, w, h).then((d) => {
+      const c = new Uint32Array(n * t);
+      for (let y = 0; y < h; y++)
+        for (let x = 0; x < w; x++) {
+          const q = d[y * w + x];
+          if (q) c[(cols * (((h - 1 - y) / s) | 0) + ((x / s) | 0)) * n + q - 1]++;
+        }
+      for (let i = 0; i < c.length; i++) if (c[i] > j.sum[i % n]) j.sum[i % n] = c[i];
+      return j.sum;
+    });
+    j.wait = Promise.all([j.wait, p]);
+    if (last)
+      this.read(
+        j,
+        j.wait.then(() => j.sum),
+      );
+  }
+  read(j, get) {
+    const g = j.g;
+    get
+      .then((a) => {
         if (g.userData.gone) return;
-        const F = T.DataUtils.fromHalfFloat,
-          a = new Uint32Array(n);
-        for (let i = 0; i < n; i++) a[i] = F(d[i * 4]);
         if (j.two) j.hole = a;
         else j.max = a;
         this.sort(j);
         j.ok = true;
-        if (j.two) {
-          j.max = null;
+        if (j.two || !this.gpu) {
+          j.max = j.px = null;
           this.jobs = this.jobs.filter((o) => o !== j);
         } else {
           j.two = this.enough(g, ROUGH / 1000, 1) || 6;

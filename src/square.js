@@ -1,5 +1,5 @@
 // Plätze: gepflasterte Flächen, die von selbst bis an die Häuser fließen, mit Brunnen und Bänken.
-// Dazu die Muster für jedes Pflaster, auch auf Wegen (it.pf).
+// Die Muster für jedes Pflaster, auch auf Wegen (it.pf), malt boden.js.
 import { FOOT, clamp, hyp, inside, rng, lerp, TAU, vary, hex, smooth } from './util.js';
 import { WL, U } from './shade.js';
 import { Frame, M, roundMap } from './geo.js';
@@ -129,7 +129,7 @@ export function male(w, c1, c2, c3, k, q) {
     c3.fill();
     c3.stroke();
     reich(it.x, it.z, it.r * 1.35 + 1);
-    U.uPl.value[n++].set(it.x, it.z, it.r, it.rot || 0);
+    U.uPl.array[n++].set(it.x, it.z, it.r, it.rot || 0);
   }
   // Pflaster für andere Bereiche: Vieleck aus {x, z}, t = Muster, an = Richtung
   return (P, t, an = 0) => {
@@ -151,21 +151,6 @@ export function male(w, c1, c2, c3, k, q) {
     for (const l of L) if (b + 1 > l.box.min.x && a - 1 < l.box.max.x && d + 1 > l.box.min.z && c - 1 < l.box.max.z) l.reich = true;
   };
 }
-// GLSL: ein Pflaster aus Steinen. Liefert Farbe, joint = Farbe der Fuge
-export const PAVE = `
-vec3 bond(vec2 q,vec2 s,float v){float r=floor(q.y/s.y),x=q.x/s.x+fract(r*.5)+v*(h21(vec2(r,3.))-.5);vec2 c=vec2(floor(x),r),f=vec2(fract(x),fract(q.y/s.y));vec2 e=min(f,1.-f)*s;return vec3(min(e.x,e.y),h21(c+.37),length((f-.5)*2.));}
-vec3 pave(vec2 p,float t,vec4 m3,float n,float n3,vec3 joint,float px){
- bool pl=m3.b>.5;vec4 P=pl?uPl[int(m3.g*31.9)]:vec4(0.,0.,1.,-m3.g*3.14159);vec2 d=p-P.xy;float c=cos(P.w),s=sin(P.w);d=vec2(c*d.x-s*d.y,s*d.x+c*d.y);vec3 b=vec3(0.),a1=vec3(0.),a2=vec3(0.);float g=.016;
- if(t<1.5){b=bond(d+(n3-.5)*.03,vec2(.27,.22),.5);b.x-=.035*smoothstep(.9,1.35,b.z);a1=vec3(.215,.215,.225);a2=vec3(.42,.40,.37);}
- else if(t<2.5){vec2 q=d/.2,i=floor(q),f=q-i;float k=mod(i.x-i.y,4.);vec2 e,o=i;if(k<2.){if(k>.5){f.x+=1.;o.x-=1.;}e=min(f,vec2(2.,1.)-f);}else{if(k<2.5){f.y+=1.;o.y-=1.;}e=min(f,vec2(1.,2.)-f);}b=vec3(min(e.x,e.y)*.2,h21(o+.7),k<2.?0.:1.);a1=vec3(.27,.085,.05);a2=vec3(.47,.215,.115);g=.012;}
- else if(t<3.5){b=bond(d,vec2(1.15,.78),.9);float r=floor(d.y/.78);if(b.y>.62){vec3 h=bond(d,vec2(1.15,.39),0.);b.x=min(b.x,abs(fract(d.y/.78)-.5)*.78);b.y=fract(b.y*7.3+step(.5,fract(d.y/.78))*.37);}a1=vec3(.36,.325,.265);a2=vec3(.56,.52,.44);g=.02;}
- else if(t<4.5){float S=1.7,k=floor(d.x/S),x=(fract(d.x/S)-.5)*2.,y=d.y+S*.42*x*x+mod(k,2.)*.06;b=bond(vec2(asin(clamp(x,-1.,1.)*.8)*S*.62+k*3.1,y),vec2(.2,.18),.3);b.x=min(b.x,(1.-abs(x))*S*.5);b.x-=.03*smoothstep(.95,1.4,b.z);a1=vec3(.24,.225,.215);a2=vec3(.47,.43,.375);}
- else if(t<5.5){float r=length(d),k=floor(r/.27),a=atan(d.x,d.y)/6.28318+.5,m=max(6.,floor(6.28318*(k+.5)*.27/.3)),x=a*m+k*.5;vec2 f=vec2(fract(x),fract(r/.27)),e=min(f,1.-f)*vec2(.3,.27);b=vec3(min(e.x,e.y),h21(vec2(mod(floor(x),m),k)),0.);
-  float R=P.z,v=r/R,st=abs(fract(a*8.)-.5)*2.;bool ro=v<.20+.42*st&&v>.12;bool dk=mod(k,7.)<1.||(v>.62&&abs(fract(a*16.)-.5)<.06);a1=dk?vec3(.13,.13,.145):ro?vec3(.33,.135,.085):vec3(.43,.39,.315);a2=a1*1.4;}
- else{vec3 k=mix(vec3(.47,.40,.29),vec3(.62,.55,.42),n3);a1=k*(.80+.34*vn(p*23.))*(.94+.12*n);}
- if(t>5.5)return a1;
- vec3 st=mix(a1,a2,b.y)*(.86+.28*n3)*(.90+.2*n);float cv=smoothstep(g*.5,g+.012+px,b.x);cv=mix(cv,.86,smoothstep(.06,.28,px));
- st*=.80+.20*smoothstep(g,.09,b.x);return mix(joint,st,cv);}`;
 // ---------- Aufbau: Mitte und Rand ----------
 export function platz(it, ctx) {
   const g = new ctx.G(it.seed),
