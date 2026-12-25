@@ -1,7 +1,8 @@
 import * as T from 'three';
-import { Fn, If, Loop, Continue, uniform, varying, positionGeometry, cameraProjectionMatrix, cameraViewMatrix, float, vec2, vec3, vec4, abs, atan, clamp as cl, dot, floor, fract, length, max, min, mix, mod, normalize, pow, sin, smoothstep, sqrt, step } from 'three/tsl';
+import { Fn, If, Loop, Continue, uniform, varying, positionGeometry, renderGroup, cameraProjectionMatrix, cameraViewMatrix, float, vec2, vec3, vec4, abs, atan, clamp as cl, dot, floor, fract, length, max, min, mix, mod, normalize, pow, sin, smoothstep, sqrt, step } from 'three/tsl';
 import { U, h21, h22, vA, fA } from './shade.js';
 import { lerp, clamp, smooth, TAU } from './util.js';
+const uni = (v) => uniform(v).setGroup(renderGroup); // gilt für den ganzen Durchgang
 const c = (h) => new T.Color(h);
 // Uhrzeit, Zenit, Horizont, Lichtfarbe, Lichtstärke, Umgebungsstärke, Schattenfarbe, Licht vom Boden, Ton der Tiefen, Ton der Lichter
 const KEYS = [
@@ -123,12 +124,12 @@ export class Sky {
     this.sun = new T.Vector3();
     this.dir = new T.Vector3();
     this.u = {
-      uTop: uniform(this.top),
-      uHor: uniform(this.hor),
-      uSun: uniform(this.sun),
-      uLc: uniform(this.lc),
-      uCloud: uniform(0.45),
-      uGrey: uniform(0),
+      uTop: uni(this.top),
+      uHor: uni(this.hor),
+      uSun: uni(this.sun),
+      uLc: uni(this.lc),
+      uCloud: uni(0.45),
+      uGrey: uni(0),
     };
     const m = new T.NodeMaterial();
     m.name = 'himmel';

@@ -222,7 +222,7 @@ export class Post {
     this.pass(this.mZ, this.z);
     const S = sky?.l.shadow,
       D = S?.map?.depthTexture,
-      k = ao && rays && D ? rays : 0;
+      k = ao && rays && D && r.backend.isWebGPUBackend ? rays : 0; // WebGL kann die Schattenkarte nicht roh lesen
     u.ao.value = +ao;
     u.ray.value = k;
     if (ao) {
