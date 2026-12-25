@@ -397,7 +397,7 @@ export class Terrain {
  float k=keep*step(iP.w,dn)*(1.-uSeason.w)*step(uSeason.z*.7,iP.z+.12);
  float part=normal.x;float y=transformed.y;float hh=.16+.12*md+.22*iP.z;
  if(li>.5){float s=(1.+.7*iP.z)*smoothstep(.5,1.,uSeason.z);float an=iP.w*40.;transformed.xz=mat2(cos(an),-sin(an),sin(an),cos(an))*transformed.xz*s*step(.9,y);transformed.y=max(gy+.02,(${WL.toFixed(2)})+.015)+(y-1.)*step(.9,y)*.7*iP.z;transformed.xz+=q;}
- else{transformed.xz*=(1.35+.5*iP.z)*k;transformed.y=y>.9?(hh+(y-1.)*1.3)*k:y*hh*k;transformed.xz+=wd*min(y,1.)*hh;transformed+=vec3(q.x,gy,q.y);}
+ else{transformed.xz*=(1.15+.5*iP.z)*k;transformed.y=y>.9?(hh+(y-1.)*1.3)*k:y*hh*k;transformed.xz+=wd*min(y,1.)*hh;transformed+=vec3(q.x,gy,q.y);}
  vX=q;vY=y;
  // je Fleck ein Farbklang aus zwei verwandten Tönen
  float hu=fract(fb(q*.028+5.)*4.3),h2=step(.55,fract(iP.z*7.));vec3 f=hu<.25?mix(vec3(.84,.79,.70),vec3(.86,.70,.30),h2):hu<.5?mix(vec3(.20,.17,.62),vec3(.44,.28,.70),h2):hu<.75?mix(vec3(.76,.24,.30),vec3(.86,.60,.58),h2):mix(vec3(.80,.27,.06),vec3(.86,.55,.10),h2);if(iP.w*23.-floor(iP.w*23.)<.08)f=vec3(.84,.80,.74);
