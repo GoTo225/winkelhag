@@ -13,12 +13,34 @@ export const U = {
   uM1: { value: null },
   uM2: { value: null },
   uFlat: { value: 0 },
+  uNz: { value: null },
 };
+// Schatten: erst Ecken und Mitte prüfen, nur am Rand weich filtern
+{
+  const C = T.ShaderChunk,
+    f = (s, a, b) => {
+      if (!s.includes(a)) console.warn('Shader anders als erwartet:', a.slice(0, 40));
+      return s.replace(a, b);
+    };
+  let s = f(C.shadowmap_pars_fragment, 'unpackRGBAToDepth( texture2D( depths, uv ) )', 'unpackRGBAToDepth( textureLod( depths, uv, 0. ) )');
+  const i = s.indexOf('SHADOWMAP_TYPE_PCF_SOFT');
+  C.shadowmap_pars_fragment =
+    s.slice(0, i) +
+    f(
+      s.slice(i),
+      'uv -= f * texelSize;',
+      `uv -= f * texelSize;
+float s5=texture2DCompare(shadowMap,uv-texelSize,shadowCoord.z)+texture2DCompare(shadowMap,uv+vec2(2.*dx,-dy),shadowCoord.z)+texture2DCompare(shadowMap,uv+vec2(-dx,2.*dy),shadowCoord.z)+texture2DCompare(shadowMap,uv+2.*texelSize,shadowCoord.z)+texture2DCompare(shadowMap,shadowCoord.xy,shadowCoord.z);
+if(s5<.5)shadow=0.;else if(s5<4.5)`,
+    );
+}
 export const GL = `
-uniform float uTime,uSnow,uWet,uNight,uWind;uniform vec4 uSeason;uniform sampler2D uHt,uM1,uM2;
+uniform float uTime,uSnow,uWet,uNight,uWind;uniform vec4 uSeason;uniform sampler2D uHt,uM1,uM2,uNz;
 float h21(vec2 p){p=fract(p*vec2(123.34,456.21));p+=dot(p,p+45.32);return fract(p.x*p.y);}
 vec2 h22(vec2 p){float n=h21(p);return vec2(n,h21(p+n+3.1));}
-float vn(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(h21(i),h21(i+vec2(1,0)),f.x),mix(h21(i+vec2(0,1)),h21(i+1.),f.x),f.y);}
+float vn(vec2 p){vec2 i=floor(p),f=p-i;return textureLod(uNz,(i+f*f*(3.-2.*f)+.5)/256.,0.).r;}
+float vA(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(h21(i),h21(i+vec2(1,0)),f.x),mix(h21(i+vec2(0,1)),h21(i+1.),f.x),f.y);}
+float fA(vec2 p){return vA(p)*.5+vA(p*2.1+7.)*.3+vA(p*4.3+3.)*.2;}
 float fb(vec2 p){return vn(p)*.5+vn(p*2.1+7.)*.3+vn(p*4.3+3.)*.2;}
 vec2 wuv(vec2 p){return p/${SIZE.toFixed(1)}+.5;}
 float inW(vec2 p){vec2 q=abs(p);return step(max(q.x,q.y),${(SIZE / 2).toFixed(1)});}
@@ -28,6 +50,32 @@ vec3 grassC(vec2 p){float a=fb(p*.045),b=fb(p*.3+20.);
 float snowAt(vec2 p,float up){return clamp(smoothstep(.35,.7,up+(fb(p*.9)-.5)*.5)*uSnow*1.05,0.,1.);}
 vec3 lampL(vec2 p){return inW(p)*texture2D(uM1,wuv(p)).b*vec3(1.9,.92,.32)*uNight;}
 `;
+// Rauschen einmal in eine Textur backen (r = h21, g = h22.y); vn liest daraus, vA und fA rechnen genau (Wasser, Himmel)
+export function bakeNoise(R) {
+  const t = (U.uNz.rt ??= new T.WebGLRenderTarget(256, 256, {
+      type: T.HalfFloatType,
+      format: T.RGFormat,
+      depthBuffer: false,
+      wrapS: T.RepeatWrapping,
+      wrapT: T.RepeatWrapping,
+    })),
+    m = new T.ShaderMaterial({
+      vertexShader: 'void main(){gl_Position=vec4(position.xy,0.,1.);}',
+      fragmentShader:
+        'float h21(vec2 p){p=fract(p*vec2(123.34,456.21));p+=dot(p,p+45.32);return fract(p.x*p.y);}void main(){vec2 p=floor(gl_FragCoord.xy);p-=256.*step(128.,p);float n=h21(p);gl_FragColor=vec4(n,h21(p+n+3.1),0.,1.);}',
+      depthTest: false,
+    }),
+    q = new T.Mesh(new T.PlaneGeometry(2, 2), m),
+    s = new T.Scene();
+  q.frustumCulled = false;
+  s.add(q);
+  R.setRenderTarget(t);
+  R.render(s, new T.OrthographicCamera());
+  R.setRenderTarget(null);
+  q.geometry.dispose();
+  m.dispose();
+  U.uNz.value = t.texture;
+}
 export function patch(m, { vert = '', vdecl = '', frag = '', fdecl = '', emis = '', key }) {
   m.onBeforeCompile = (s) => {
     Object.assign(s.uniforms, U, m.userData.u || {});

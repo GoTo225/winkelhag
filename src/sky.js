@@ -46,7 +46,7 @@ export class Sky {
  c+=uLc*(pow(s,900.)*14.*day+pow(s,28.)*.32*day+pow(s,5.)*.13*day);
  vec3 mo=-uSun;mo.y=abs(mo.y);mo=normalize(mo+vec3(.2,.25,0.));float m=dot(d,mo);c+=vec3(.95,.96,.88)*smoothstep(.99935,.9995,m)*1.7*uNight+vec3(.2,.25,.4)*pow(max(m,0.),90.)*uNight*.5;
  vec2 sp=d.xz/(d.y+.25)*70.;vec2 id=floor(sp);float st=h21(id);c+=vec3(.9,.95,1.)*step(.972,st)*smoothstep(.22,.03,length(fract(sp)-.5))*(.5+.5*sin(uTime*2.+st*400.))*uNight*smoothstep(.03,.3,y);
- vec2 q=d.xz/(d.y+.14)*1.25+uTime*.006;float n=fb(q)*.65+fb(q*2.7+3.)*.35;float cl=smoothstep(.98-uCloud,1.18-uCloud*.8,n+.16)*smoothstep(.015,.2,d.y);float lit=smoothstep(.0,.4,n-fb(q+uSun.xz*.22)*.8);
+ vec2 q=d.xz/(d.y+.14)*1.25+uTime*.006;float n=fA(q)*.65+fA(q*2.7+3.)*.35;float cl=smoothstep(.98-uCloud,1.18-uCloud*.8,n+.16)*smoothstep(.015,.2,d.y);float lit=smoothstep(.0,.4,n-fA(q+uSun.xz*.22)*.8);
  vec3 cc=mix(mix(uHor,uTop,.35)*.85,uHor*.55+uLc*(.42*day+.05),lit);c=mix(c,cc,cl*.88);gl_FragColor=vec4(c,1.);}`,
       }),
     );

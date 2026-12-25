@@ -69,11 +69,11 @@ export class Terrain {
  c=mix(c,dirt*.75,smoothstep(.25,.75,m1.g+(n-.5)*.5)*.8);
  float so=smoothstep(.4,.6,m2.g+(n-.5)*.15);c=mix(c,vec3(.155,.092,.05)*(.7+.6*n3),so);
  float pe=smoothstep(.36,.60,m1.r+(n-.5)*.42);
- vec2 q=p*1.55+fb(p*.8)*.35,iq=floor(q),fq=fract(q);float d1=9.,d2=9.,id=0.;for(int j=-1;j<=1;j++)for(int i=-1;i<=1;i++){vec2 o=vec2(float(i),float(j)),r=o+h22(iq+o)*.8+.1-fq;float d=dot(r,r);if(d<d1){d2=d1;d1=d;id=h21(iq+o+9.);}else if(d<d2)d2=d;}
+ if(pe>.002){vec2 q=p*1.55+fb(p*.8)*.35,iq=floor(q),fq=fract(q),io=vec2(0.);float d1=9.,d2=9.;for(int j=-1;j<=1;j++)for(int i=-1;i<=1;i++){vec2 o=vec2(float(i),float(j)),r=o+textureLod(uNz,(iq+o+.5)/256.,0.).rg*.8+.1-fq;float d=dot(r,r);if(d<d1){d2=d1;d1=d;io=o;}else if(d<d2)d2=d;}float id=textureLod(uNz,(iq+io+9.5)/256.,0.).r;
  float ed=sqrt(d2)-sqrt(d1);vec3 st=mix(vec3(.30,.265,.22),vec3(.50,.45,.375),id)*(.85+.3*n3);st*=.72+.28*smoothstep(.02,.35,ed);
  vec3 joint=mix(dirt*.75,grassC(p)*.7,smoothstep(.45,.7,n));
  vec3 cob=mix(joint,st,smoothstep(.05,.13,ed));vec3 dp=dirt*(1.05+.25*sin(n3*6.));dp=mix(dp,st,step(.80,id)*smoothstep(.12,.2,ed)*.7);
- c=mix(c,mix(dp,cob,smoothstep(.3,.7,m2.r)),pe);
+ c=mix(c,mix(dp,cob,smoothstep(.3,.7,m2.r)),pe);}
  c*=1.-uWet*.35*(.4+pe*.6);
  float pud=uWet*pe*smoothstep(.56,.66,fb(p*.7+3.));
  float sn=snowAt(p,up)*(1.-pe*.72*smoothstep(.3,.6,n+.12))*(1.-smoothstep(.1,-.1,vW.y-(${WL.toFixed(2)})));c=mix(c,vec3(.80,.86,.95)*(.93+.07*n3),sn);
@@ -200,7 +200,7 @@ export class Terrain {
         fragmentShader:
           GL +
           `varying vec3 vW;varying vec4 vR;uniform sampler2D uR;uniform vec3 uSun,uSunC,uSky,fogColor;uniform float fogDensity;
- float rip(vec2 p){return fb(p*.9+vec2(uTime*.18,uTime*.11))+.5*fb(p*2.3-vec2(uTime*.22,-uTime*.16));}
+ float rip(vec2 p){return fA(p*.9+vec2(uTime*.18,uTime*.11))+.5*fA(p*2.3-vec2(uTime*.22,-uTime*.16));}
  void main(){vec2 p=vW.xz;float dep=vW.y-texture2D(uHt,wuv(p)).r;if(dep<-.02)discard;float e=.12,a=rip(p),dx=rip(p+vec2(e,0))-a,dz=rip(p+vec2(0,e))-a;
  float ice=smoothstep(.75,1.,uSnow);vec3 n=normalize(vec3(-dx*.55*(1.-ice*.9),1.,-dz*.55*(1.-ice*.9)));
  #ifdef RAIN

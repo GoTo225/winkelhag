@@ -1,5 +1,5 @@
 import * as T from 'three';
-import { U, WL, pieceMat } from './shade.js';
+import { U, WL, pieceMat, bakeNoise } from './shade.js';
 import { Terrain, PLAY, N } from './terrain.js';
 import { World, buildAny, freeCtx, topOf } from './world.js';
 import { Sky } from './sky.js';
@@ -38,6 +38,8 @@ R.shadowMap.type = T.PCFSoftShadowMap;
 R.shadowMap.autoUpdate = false;
 R.toneMapping = T.NoToneMapping;
 R.info.autoReset = false;
+bakeNoise(R);
+cv.addEventListener('webglcontextrestored', () => setTimeout(() => bakeNoise(R)));
 const scene = new T.Scene(),
   cam = new T.PerspectiveCamera(34, 1, 0.8, 1500),
   ter = new Terrain(scene),
@@ -1552,7 +1554,7 @@ function frame(ms, once) {
   window.__g.calls = R.info.render.calls;
   window.__g.tris = R.info.render.triangles;
   window.__g.ms = ft;
-  if (!booting && !once && !act) {
+  if (!booting && !once && !act && window.__g.auto !== false) {
     slow = ft > 34 ? slow + 1 : 0;
     if (slow > 150) {
       slow = -200;
@@ -1592,6 +1594,11 @@ let slow = 0,
   booting = true,
   boot0 = 1;
 window.__g = {
+  R,
+  post,
+  sky,
+  scene,
+  cam,
   W,
   ter,
   E,
