@@ -14,9 +14,11 @@ import { Between } from './between.js';
 import { PAL } from './parts.js';
 import { plan, stages, quick, works, AFTER, strecke } from './site.js';
 import { Crew } from './crew.js';
-const WIND = 0.65;
+const WIND = 0.65,
+  NIX = new T.Vector3();
 import { LAND } from './land.js';
 import { BUILD } from './extra.js';
+import { tend, HAFEN } from './harbor-plan.js';
 export const topOf = (b) =>
   b.t === 'ruin'
     ? 0.5
@@ -263,6 +265,7 @@ export class World {
       J = lazy(JSON.stringify),
       B = lazy(bb);
     this.T.mold(this.items);
+    tend(this); // Häfen stellen Speicher und Anleger auf
     this.byId = new Map(this.items.map((i) => [i.id, i]));
     // Umkreis aller Änderungen seit dem letzten vollen Abgleich; nur dort Nachbarschaften vergleichen
     let zone = null;
@@ -423,12 +426,17 @@ export class World {
     }
     const n = { key, sig, hh, jk: c.J?.key, mesh, out: g.out, anim: [] };
     for (const a of g.out.anim) {
-      const m = a.k === 'wheel' ? new T.Mesh(this.wheelG, this.mat) : this.sails(a);
+      const m = a.k === 'wheel' ? new T.Mesh(this.wheelG, this.mat) : a.k === 'teil' ? new T.Mesh(a.g.isBufferGeometry ? a.g : a.g.geometry(), a.m || this.mat) : this.sails(a);
       m.position.set(...a.p);
       m.rotation.order = 'YXZ';
       m.rotation.y = a.r;
       m.castShadow = m.receiveShadow = true;
       if (a.k === 'wheel') m.scale.setScalar(a.R / 1.75);
+      if (a.k === 'teil') {
+        m.scale.setScalar(a.s || 1);
+        m.userData.f = a.f; // bewegt sich selbst: f(Mesh, Zeit, dt, Versatz)
+        if (a.m) m.raycast = () => {};
+      }
       m.userData.id = it.id;
       m.userData.p = m.position.clone();
       this.s.add(m);
@@ -588,7 +596,8 @@ export class World {
     let mv = false;
     for (const n of this.M.values()) {
       for (const [m, s] of n.anim) {
-        m.rotation.z += dt * s * (m.geometry === this.wheelG ? 1 : 0.5 + U.uWind.value * 0.6);
+        if (m.userData.f) m.userData.f(m, now, dt, n.mesh?.position || NIX);
+        else m.rotation.z += dt * s * (m.geometry === this.wheelG ? 1 : 0.5 + U.uWind.value * 0.6);
         mv = true;
       }
       if (n.bau) {
@@ -708,6 +717,7 @@ export class World {
         box(c1, b, 0.1, 'rgb(0,150,0)');
       } else if (b.t === 'field') box(c2, b, 0.25, 'rgb(0,255,0)');
       else if (b.t === 'wall' && b.pts.length > 1) line(c1, sample(b.pts, 1), b.kind === 'mauer' || !b.kind ? 1.1 : 0.5, 'rgb(0,110,0)');
+      else if (HAFEN[b.t]) HAFEN[b.t](b, { line, c1, c2 });
       else if (b.t === 'jetty' && b.pts.length > 1) line(c1, sample(b.pts, 1), b.w + 0.3, 'rgb(0,150,0)');
       else if (b.t === 'deco' && b.k !== 'boat') dot(c1, b.x, b.z, b.k === 'fountain' ? 3.4 : 1.5, '0,255,0');
       else if (b.t === 'flower') {
