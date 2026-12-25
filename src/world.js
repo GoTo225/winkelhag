@@ -598,12 +598,40 @@ export class World {
         }
       }
     }
+    this.warm(now);
     this.crew.tick(now, dt);
     if (this.nat.until > now - 0.1) {
       this.nat.tick(now);
       mv = true;
     }
     return mv;
+  }
+  // Die Grafikkarte übersetzt je Eckenformat neu. Deshalb beim Start ein Steinchen je Format unter der Wiese zeichnen
+  warm(now) {
+    if (this.pre === null) return;
+    if (!this.pre) {
+      const g = new G(1);
+      g.box(new Frame(0, -40, 0), 0, 0, 0, 0.1, 0.1, 0.1, [1, 1, 1]);
+      this.pre = [now + 1.5];
+      for (const k of [0, 2, 4]) {
+        const o = g.geometry(),
+          m = this.mats(),
+          e = new T.Mesh(o);
+        if (k) o.setAttribute('aS', new T.BufferAttribute(new Uint16Array(o.attributes.position.count * k), k));
+        this.wear(e, m);
+        e.castShadow = e.receiveShadow = true;
+        e.frustumCulled = false;
+        this.s.add(e);
+        this.pre.push([e, m]);
+      }
+    } else if (now > this.pre[0]) {
+      for (const [e, m] of this.pre.slice(1)) {
+        this.s.remove(e);
+        e.geometry.dispose();
+        this.back(m);
+      }
+      this.pre = null;
+    }
   }
   masks() {
     this.maskDirty = true;
