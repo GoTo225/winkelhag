@@ -110,7 +110,7 @@ export class Lod {
   enough(g, s, k = this.k) {
     const l = g.userData.lod;
     if (!l?.ok || s < l.b * 0.6 || !k) return Infinity;
-    const t = Math.max(1, k * s * 1000),
+    const t = Math.max(1, k * (g.userData.grob || 1) * s * 1000),
       c = l.cnt;
     let a = 0,
       b = c.length;
