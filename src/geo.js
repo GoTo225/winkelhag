@@ -107,7 +107,8 @@ export class G {
       this.P.push(q[0], q[1], q[2]);
       this.N.push(x, y, z);
       this.C.push(col[0], col[1], col[2]);
-      this.A.push(cen[0], cen[1], cen[2], k + w);
+      const v = this.piv || cen;
+      this.A.push(v[0], v[1], v[2], k + w);
     }
     flip ? this.I.push(n, n + 2, n + 1, n, n + 3, n + 2) : this.I.push(n, n + 1, n + 2, n, n + 2, n + 3);
   }
@@ -132,10 +133,13 @@ export class G {
       if (off && a >= 0) {
         const s = a / n,
           e = i / n;
+        // Reststücke behalten den Drehpunkt des ganzen Teils
+        this.piv = [0, 1, 2].map((j) => p.reduce((t, q) => t + q[j] / 8, 0));
         this.hex8(s === 0 && e === 1 ? p : [mix(0, 1, s), mix(0, 1, e), mix(3, 2, e), mix(3, 2, s), mix(4, 5, s), mix(4, 5, e), mix(7, 6, e), mix(7, 6, s)], col, k, s > 0 || e < 1 ? 0 : from, w);
         a = -1;
       }
     }
+    this.piv = null;
     this.in = 0;
   }
   hex8(p, col, k = 0, from = 0, w = null) {
