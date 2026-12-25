@@ -37,6 +37,7 @@ import {
 const GA = 2.399963; // Goldener Winkel
 // Streumuster je Bildpunkt, verteilt sich gleichmäßig über 4 mal 4 Punkte
 const rausch = () => fract(fract(dot(floor(screenCoordinate.xy).add(0.5), vec2(0.06711056, 0.00583715))).mul(52.9829189));
+const DUNST = 0.85; // so viel der Luft liegt im Schnitt in der Sonne
 export class Post {
   constructor(r) {
     this.r = r;
@@ -253,7 +254,8 @@ return A(vec4f(s.rgb/s.w,co*.25*n[1].y),z0);}`,
     this.main.resolveColorBuffer = true;
     this.mFi = null;
   }
-  // Sonnenstrahlen: zehn Schritte vom Auge bis zum Bildpunkt, tS = Schattenkarte
+  // Sonnenstrahlen: zehn Schritte vom Auge bis zum Bildpunkt, tS = Schattenkarte.
+  // WebGL kann die Karte nicht roh lesen, dort ist tS null: gleichmäßiger Dunst statt Strahlen
   rayF(tS) {
     const { u, zAt, vp } = this,
       v = screenUV,
@@ -263,14 +265,16 @@ return A(vec4f(s.rgb/s.w,co*.25*n[1].y),z0);}`,
       ry = float(0).toVar(),
       o = u.iV.mul(vec4(0, 0, 0, 1)).xyz.toConst(),
       e = u.iV.mul(vec4(p.mul(min(1, float(150).div(max(z, 1)))), 0)).xyz.toConst(),
-      ts = vec2(tS.size(int(0))).toConst();
+      ts = tS && vec2(tS.size(int(0))).toConst();
     Loop(10, ({ i }) => {
       const w = o.add(e.mul(float(i).add(a).div(10))).toConst(),
-        c = u.SM.mul(vec4(w, 1)).xyz.toConst(),
-        l = float(1).toVar();
-      If(max(abs(c.x.sub(0.5)), abs(c.y.sub(0.5))).lessThan(0.49), () => {
-        l.assign(step(c.z.sub(0.002), tS.load(ivec2(vec2(c.x, c.y.oneMinus()).mul(ts))).r));
-      });
+        l = float(tS ? 1 : DUNST).toVar();
+      if (tS) {
+        const c = u.SM.mul(vec4(w, 1)).xyz.toConst();
+        If(max(abs(c.x.sub(0.5)), abs(c.y.sub(0.5))).lessThan(0.49), () => {
+          l.assign(step(c.z.sub(0.002), tS.load(ivec2(vec2(c.x, c.y.oneMinus()).mul(ts))).r));
+        });
+      }
       ry.addAssign(
         exp(max(w.y, 0).mul(-0.1))
           .mul(smoothstep(-4, 1, w.y))
@@ -396,18 +400,21 @@ return A(vec4f(s.rgb/s.w,co*.25*n[1].y),z0);}`,
     if (!this.roh) this.pass(this.mZ, this.z);
     const S = sky?.l.shadow,
       D = S?.map?.depthTexture,
-      k = ao && rays && D && r.backend.isWebGPUBackend ? rays : 0; // WebGL kann die Schattenkarte nicht roh lesen
+      gpu = r.backend.isWebGPUBackend === true,
+      k = ao && rays && (D || !gpu) ? rays : 0;
     u.ao.value = +ao;
     u.ray.value = k;
     if (ao) {
       if (k) {
+        u.iV.value.copy(cam.matrixWorld);
+      }
+      if (k && gpu) {
         this.tS ??= texture(D);
         this.tS.value = D;
         u.SM.value.copy(S.matrix);
-        u.iV.value.copy(cam.matrixWorld);
         this.pass((this.mSk ??= this.M('strahlen karte', () => vec4(this.tS.load(ivec2(floor(screenUV.mul(vec2(this.tS.size(int(0))))))).r, 0, 0, 1))), this.sk);
-        this.pass((this.mRay ??= this.M('strahlen', () => this.rayF(texture(this.sk.texture)))), this.ray);
       }
+      if (k) this.pass((this.mRay ??= this.M('strahlen', () => this.rayF(gpu ? texture(this.sk.texture) : null))), this.ray);
       this.pass(this.mZ2, this.z2);
       this.pass((this.mAO[aoN] ??= this.M('schatten', () => this.aoF(aoN))), this.ao);
       this.pass((this.mBl[k ? 1 : 0] ??= this.wA(!!k)), this.ao2);
