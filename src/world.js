@@ -104,6 +104,11 @@ export class World {
     this.wheelG = this.mkWheel();
     this.wind = WIND;
     this.btw = new Between(this);
+    this.draft = new Set(); // Häuser, die gerade gezogen werden: stehen nur im Rohbau
+  }
+  // Baustelle für frisch gezogene Bauten, in dieser Reihenfolge entlang der Straße. step: Sekunden Versatz
+  site(ids, step = 0.5) {
+    for (const id of ids) this.draft.delete(id);
   }
   add(it) {
     it.id ??= this.id++;
