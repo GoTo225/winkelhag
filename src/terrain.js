@@ -111,7 +111,7 @@ export class Terrain {
  vec2 wa=waldAt(p);vec3 c=grassC(p)*.78;float n=fb(p*2.2),n3=fb(p*7.);
  vec3 dirt=mix(vec3(.20,.125,.065),vec3(.33,.22,.12),n);
  vec3 rock=mix(vec3(.13,.13,.115),vec3(.30,.275,.215),fb(vec2(p.x*.8+p.y,vW.y*2.)*.9))*(.7+.45*up);
- c=mix(c,rock,smoothstep(.80,.66,up+(n-.5)*.16));
+ c=mix(c,rock,smoothstep(.76,.60,up+(n-.5)*.16));
  // Laubteppich unter den Bäumen, im Frühling und Sommer nur ein dunkler, erdiger Grund
  float lb=smoothstep(.62,.40,n3+.12-wa.r*.62)*smoothstep(.02,.22,wa.r);vec3 lc=mix(vec3(.50,.27,.05),vec3(.44,.13,.035),smoothstep(.35,.65,fb(p*3.1+5.)))*(.55+.8*n3);
  c=mix(c,lc,lb*uSeason.z*.85);c=mix(c,vec3(.085,.068,.040)*(.7+.6*n),smoothstep(.35,.9,wa.g)*(1.-uSeason.z*.7)*.55*smoothstep(.62,.45,n));
@@ -345,7 +345,7 @@ export class Terrain {
     const vd = 'uniform vec3 uEye;attribute vec4 iP;varying vec3 vC;varying float vY;varying vec2 vX;';
     const common = `vec2 q=iP.xy;vec4 m1=texture2D(uM1,wuv(q)),m2=texture2D(uM2,wuv(q));float gy=texture2D(uHt,wuv(q)).r;vec2 e=vec2(.5,0.);float sl=abs(texture2D(uHt,wuv(q+e.xy)).r-gy)+abs(texture2D(uHt,wuv(q+e.yx)).r-gy);
  vec2 wa=waldAt(q);float jo=step(.80,iP.w)*step(m1.r,.6)*step(.53,fb(q*2.2)); // Halme auch zwischen den Steinen
- float keep=max(step(m1.r,.30+iP.z*.14),jo)*step(m1.g,.25+iP.z*.25)*step(m2.g,.3)*step(${(WL + 0.07).toFixed(2)}+iP.z*.13,gy)*step(sl,.62);`;
+ float keep=max(step(m1.r,.30+iP.z*.14),jo)*step(m1.g,.25+iP.z*.25)*step(m2.g,.3)*step(${(WL + 0.07).toFixed(2)}+iP.z*.13,gy)*step(sl,.80);`;
     const wind = `float gu=fb(q*.07-uTime*vec2(.35,.22));vec2 wd=vec2(.8,.5)*(gu-.32)*1.1*uWind+vec2(sin(uTime*2.7+iP.w*30.),cos(uTime*2.3+iP.z*30.))*.05*uWind;`;
     this.gm = patch(new T.MeshLambertMaterial({ side: T.DoubleSide }), {
       key: 'grass',

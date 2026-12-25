@@ -129,9 +129,9 @@ const ART = {
         R = 0.24 * Math.sqrt(i / 9),
         x = Math.sin(a) * R,
         z = Math.cos(a) * R,
-        h = r.r(0.75, 1.35),
+        h = r.r(0.85, 1.5),
         l = r.r(0.12, 0.42);
-      b.leaf([x, -0.25, z], [Math.sin(a) * l, 1, Math.cos(a) * l], [Math.cos(a), 0, -Math.sin(a)], h, 0.028, mixc(D, hex(0xa3a85e), r.r(0.25, 0.85)), [Math.sin(a) * 0.4, 0.8, Math.cos(a) * 0.4], 0.5, 0.35);
+      b.leaf([x, -0.25, z], [Math.sin(a) * l, 1, Math.cos(a) * l], [Math.cos(a), 0, -Math.sin(a)], h, 0.042, mixc(D, hex(0xa3a85e), r.r(0.25, 0.85)), [Math.sin(a) * 0.4, 0.8, Math.cos(a) * 0.4], 0.5, 0.35);
     }
     for (let i = 0; i < 3; i++) {
       const a = (i / 3) * TAU + r(),
@@ -185,12 +185,21 @@ const ART = {
   fels(b, r) {
     kante(b, new Frame(), r, [0, 0, 0], [1, 1.05, 0.82], 13, hex(0x948f78), 0);
   },
+  // Felswand: drei ineinander geschobene Blöcke
+  wand(b, r) {
+    for (const [x, y, z, s, t] of [
+      [0, 0, 0, 0.98, 1.1],
+      [0.7, -0.2, 0.25, 0.78, 0.85],
+      [-0.65, -0.25, -0.1, 0.76, 0.7],
+    ])
+      kante(b, new Frame(0, 0, 0, r() * 6), r, [x, y, z], [s, t, s * 0.85], 12, hex(0x948f78), 0, 1);
+  },
 };
 // Wo etwas wächst: d = Dichte der festen Orte, ok = Prüfung mit Höhe, Gefälle und Baumschatten.
 // Im Shader: k = Größe (0 = nicht), by = Höhe, tn = Blütenfarbe, dr = Anteil trocken. iP.w > 1: nur an Mauern und in gemalten Beeten
 const W0 = WL.toFixed(2),
   dr = (x, z, f, o, a, b) => smooth(a, b, fbm(x * f + o, z * f + o, 3)),
-  slope = (T_, x, z, h) => Math.abs(T_.h(x + 0.5, z) - h) + Math.abs(T_.h(x, z + 0.5) - h),
+  slope = (T_, x, z) => Math.hypot(T_.h(x + 0.4, z) - T_.h(x - 0.4, z), T_.h(x, z + 0.4) - T_.h(x, z - 0.4)) / 0.8,
   WO = {
     kerze: {
       n: 330,
@@ -215,8 +224,8 @@ const W0 = WL.toFixed(2),
       c: `k=keep*step(.08,wa.g)*(.7+.7*iP.z);dr=uSeason.w+uSeason.z*(.35+.5*iP.z);`,
     },
     schilf: {
-      n: 2600,
-      d: (x, z) => dr(x, z, 0.12, 55, 0.4, 0.54),
+      n: 4200,
+      d: (x, z) => dr(x, z, 0.12, 55, 0.3, 0.46),
       ok: (h) => h > WL - 0.7 && h < WL + 0.24,
       far: 85,
       wet: 1,
@@ -250,13 +259,14 @@ const W0 = WL.toFixed(2),
     },
     // Felswände an steilen Hängen
     klippe: {
-      art: 'fels',
-      n: 560,
+      art: 'wand',
+      n: 900,
+      grid: 30,
       d: () => 1,
-      ok: (h, s, w, u) => h > WL - 0.9 && s > 0.6 && u < (s - 0.62) * 3,
+      ok: (h, s, w, u) => (h > WL + 0.5 || (s > 1.7 && h > WL - 0.8)) && u < (s - 0.8) * 2,
       far: 200,
       fix: 1,
-      c: `k=smoothstep(.55,.75,sl)*step(m1.r,.06)*step(m1.g,.06)*step(m2.g,.1)*step(${W0}-.9,gy)*(.62+.75*iP.z);by=gy-.15*k;wv=0.;ty=.85+.75*fract(iP.w*17.);`,
+      c: `k=step(m1.r,.06)*step(m1.g,.06)*step(m2.g,.1)*step(${W0}-.9,gy)*(.60+.75*iP.z*iP.z);by=gy-.28*k;wv=0.;ty=.75+.65*fract(iP.w*17.);`,
     },
   };
 export function stauden(ter, scene, vd, common, wind) {
@@ -267,7 +277,7 @@ export function stauden(ter, scene, vd, common, wind) {
   for (const id in WO) {
     const o = WO[id],
       art = o.art || id,
-      rock = art === 'fels',
+      rock = art === 'fels' || art === 'wand',
       b = new B();
     if (!geo[art]) {
       ART[art](b, rng(art.length, art.charCodeAt(0)));
@@ -302,8 +312,8 @@ export function stauden(ter, scene, vd, common, wind) {
           a = [],
           g = new T.InstancedBufferGeometry();
         for (let e = 0; e < o.n; e++) {
-          const x = x0 + r() * cs,
-            z = z0 + r() * cs,
+          const x = x0 + (o.grid ? ((e % o.grid) + r()) / o.grid : r()) * cs,
+            z = z0 + (o.grid ? (((e / o.grid) | 0) + r()) / o.grid : r()) * cs,
             u = r(),
             w = r(),
             f = r();
@@ -335,7 +345,7 @@ export function sieve(ter) {
       const x = d.all[i],
         z = d.all[i + 1],
         h = ter.h(x, z);
-      if (!d.ok(h, d.far > 150 ? slope(ter, x, z, h) : 0, w ? w(x, z) : 0, d.all[i + 3])) continue;
+      if (!d.ok(h, d.far > 150 ? slope(ter, x, z) : 0, w ? w(x, z) : 0, d.all[i + 3])) continue;
       for (let e = 0; e < 4; e++) A[n * 4 + e] = d.all[i + e];
       n++;
     }

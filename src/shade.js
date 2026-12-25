@@ -68,7 +68,7 @@ vec2 wuv(vec2 p){return p/${SIZE.toFixed(1)}+.5;}
 vec2 waldAt(vec2 p){return texture2D(uWald,p/460.+.5).rg*step(max(abs(p.x),abs(p.y)),229.);} // Baumkronen von oben: r = Laub, g = alle
 float inW(vec2 p){vec2 q=abs(p);return step(max(q.x,q.y),${(SIZE / 2).toFixed(1)});}
 vec3 grassC(vec2 p){float a=fb(p*.045),b=fb(p*.3+20.),w=waldAt(p).g;a=smoothstep(.3,.7,a);
- vec3 su=mix(vec3(.074,.130,.046),vec3(.172,.205,.066),a),sp=mix(vec3(.078,.160,.046),vec3(.190,.255,.072),a),au=mix(vec3(.150,.135,.050),vec3(.290,.200,.070),a),wi=mix(vec3(.17,.16,.10),vec3(.26,.22,.13),a);
+ vec3 su=mix(vec3(.074,.130,.046),vec3(.172,.205,.066),a),sp=mix(vec3(.078,.160,.046),vec3(.190,.255,.072),a),au=mix(vec3(.128,.128,.058),vec3(.225,.182,.080),a),wi=mix(vec3(.17,.16,.10),vec3(.26,.22,.13),a);
  vec3 c=(su*uSeason.y+sp*uSeason.x+au*uSeason.z+wi*uSeason.w)*(.74+.52*b);c=mix(c,c*vec3(1.45,1.12,.95),smoothstep(.56,.74,b)*.5);
  return c*mix(vec3(1.),vec3(.50,.66,.80),min(w*1.1,.9));}
 float snowAt(vec2 p,float up){return clamp(smoothstep(.35,.7,up+(fb(p*.9)-.5)*.5)*uSnow*1.05,0.,1.);}

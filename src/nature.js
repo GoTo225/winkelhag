@@ -122,11 +122,13 @@ function stamm(g, f, r, h, w, col, o = {}) {
   return cen(1);
 }
 // Kantiger Fels: Körper aus Schnittebenen, je Fläche ein heller Rand nach oben hin
-export function kante(g, f, r, c, R, n, col, moss = 0.6) {
-  const E = [];
+// fuss: unten breit statt spitz, für Wände und alles, was aus dem Boden wächst
+export function kante(g, f, r, c, R, n, col, moss = 0.6, fuss = 0) {
+  const E = fuss ? [[[0, -1, 0], 0.9]] : [];
   for (let i = 0; i < n; i++) {
     const a = i * 2.39996 + r.r(-0.45, 0.45),
-      y = clamp(1 - (2 * (i + 0.5)) / n + r.r(-0.18, 0.18), -1, 1),
+      y0 = clamp(1 - (2 * (i + 0.5)) / n + r.r(-0.18, 0.18), -1, 1),
+      y = fuss && y0 < 0.2 ? r.r(0.02, 0.3) : y0,
       q = Math.sqrt(1 - y * y);
     E.push([[Math.cos(a) * q, y, Math.sin(a) * q], r.r(0.7, 0.98)]);
   }
@@ -253,7 +255,7 @@ const MK = {
       k = krone(g, r, f.p(t[0], h + R * 0.74, t[2]), [R, R * 0.92, R], { b: 5, amp: 0.34, n: 680, s: 0.38, p }),
       bl = w === 1 ? hex(0xf6e6dc) : hex(0xf2bccb);
     // Blüten sind nur im Frühling zu sehen, Früchte im Sommer und Herbst, siehe shade.js
-    for (let i = 0; i < 330; i++) {
+    for (let i = 0; i < 400; i++) {
       const d = k.dir(r.r(-0.55, 1), r() * TAU),
         N = k.nrm(d);
       blatt(g, k.at(d, r.r(0.98, 1.1)), norm(cross(N, [r.r(-1, 1), 0.3, r.r(-1, 1)])), norm(add(N, [0, 0.25, 0])), 0.26, 0.11, vary(r, mixc(bl, hex(0xfff3ea), r() * 0.7), 0.1));
@@ -266,8 +268,8 @@ const MK = {
       t = stamm(g, f, r, h, 0.3, bark, { sp: 1.3, ri: 1 }),
       c = f.p(t[0], h + 0.75, t[2]);
     krone(g, r, c, [1.55, 1.15, 1.5], { b: 5, amp: 0.25, n: 620, s: 0.42, p, up: -0.5, w: 0.17 });
-    for (let i = 0; i < 74; i++) {
-      const a = (i / 74) * TAU + r.r(-0.08, 0.08),
+    for (let i = 0; i < 96; i++) {
+      const a = (i / 96) * TAU + r.r(-0.08, 0.08),
         R = r.r(1.15, 1.95),
         L = r.r(1.5, 2.7) * (1.25 - Math.abs(R - 1.5) * 0.4),
         d = [Math.sin(a), 0, Math.cos(a)],
@@ -278,10 +280,10 @@ const MK = {
         blatt(
           g,
           [c[0] + d[0] * b, c[1] + 0.55 - (R - 1.1) * 0.5 - e * L, c[2] + d[2] * b],
-          norm([d[0] * 0.2 + r.r(-0.18, 0.18), -1, d[2] * 0.2 + r.r(-0.18, 0.18)]),
+          norm([d[0] * 0.2 + r.r(-0.3, 0.3), -1, d[2] * 0.2 + r.r(-0.3, 0.3)]),
           norm([d[0], 0.5 - e * 0.5, d[2]]),
-          0.52,
-          0.085,
+          0.56,
+          0.055,
           vary(r, ramp(p, 0.62 - e * 0.28 + v0), 0.12),
         );
       }
@@ -309,11 +311,11 @@ const MK = {
     const c = FELS[r.i(3)],
       a = r() * TAU,
       n = 2 + r.i(3);
-    kante(g, f.sub(0, 0, 0, a), r, [0, r.r(0.3, 0.5), 0], [r.r(1.05, 1.4), r.r(0.95, 1.45), r.r(0.85, 1.1)], 15, vary(r, c, 0.06));
+    kante(g, f.sub(0, 0, 0, a), r, [0, r.r(0.3, 0.5), 0], [r.r(1.05, 1.4), r.r(0.95, 1.45), r.r(0.85, 1.1)], 15, vary(r, c, 0.06), 0.6, 1);
     for (let i = 0; i < n; i++) {
       const b = a + ((i + r() * 0.6) / n) * TAU,
         s = r.r(0.35, 0.72);
-      kante(g, f.sub(Math.sin(b) * 1.15, 0, Math.cos(b) * 1.15, r() * 6), r, [0, s * 0.3, 0], [s * r.r(0.9, 1.3), s * r.r(0.8, 1.3), s], 11, vary(r, c, 0.08));
+      kante(g, f.sub(Math.sin(b) * 1.15, 0, Math.cos(b) * 1.15, r() * 6), r, [0, s * 0.3, 0], [s * r.r(0.9, 1.3), s * r.r(0.8, 1.3), s], 11, vary(r, c, 0.08), 0.6, 1);
     }
   },
 };
