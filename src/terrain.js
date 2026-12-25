@@ -2,6 +2,7 @@ import * as T from 'three';
 import { U, GL, SIZE, WL, patch } from './shade.js';
 import { fbm, clamp, lerp, smooth, hyp, rng, TAU } from './util.js';
 import { changed, shape, join } from './land.js';
+import { sea, seaAt, shore } from './sea.js';
 import { stauden, sieve } from './plants.js';
 import { press } from './harbor-ground.js';
 export const N = 289,
@@ -123,7 +124,8 @@ export class Terrain {
  // Laubteppich unter den Bäumen, im Frühling und Sommer nur ein dunkler, erdiger Grund
  if(uSeason.z>.01){float lb=smoothstep(.62,.40,n3+.12-wa.r*.62)*smoothstep(.02,.22,wa.r);vec3 lc=mix(vec3(.50,.27,.05),vec3(.44,.13,.035),smoothstep(.35,.65,fb(p*3.1+5.)))*(.55+.8*n3);
  c=mix(c,lc,lb*uSeason.z*.85);}c=mix(c,vec3(.085,.068,.040)*(.7+.6*n),smoothstep(.35,.9,wa.g)*(1.-uSeason.z*.7)*.55*smoothstep(.62,.45,n));
- float sh=smoothstep(.24,.02,vW.y-(${WL.toFixed(2)})+(n-.5)*.35);c=mix(c,mix(vec3(.30,.245,.15),vec3(.085,.085,.055),smoothstep(0.,-.8,vW.y-(${WL.toFixed(2)}))),sh);
+ vec2 se=seeAt(p);float bs=smoothstep(-19.,-11.,se.x+(n-.5)*9.)*smoothstep(.55,.25,se.y+(n-.5)*.3)*smoothstep(3.4,2.2,vW.y+(n-.5)*1.5);if(bs>.01){vec3 sd=mix(vec3(.50,.40,.245),vec3(.62,.52,.345),n)*(.86+.28*n3);sd*=.93+.07*sin(p.x*3.+p.y*2.+fb(p*.6)*16.);c=mix(c,sd,bs*smoothstep(.72,.86,up));}
+ float sh=smoothstep(.24,.02,vW.y-(${WL.toFixed(2)})+(n-.5)*.35);c=mix(c,mix(mix(vec3(.30,.245,.15),vec3(.40,.31,.185),bs),vec3(.085,.085,.055),smoothstep(0.,-.8,vW.y-(${WL.toFixed(2)}))),sh);
  c=mix(c,dirt*.75,smoothstep(.25,.75,m1.g+(n-.5)*.5)*.8);
  float so=smoothstep(.4,.6,m2.g+(n-.5)*.15);c=mix(c,vec3(.155,.092,.05)*(.7+.6*n3),so);
  float pe=smoothstep(.36,.60,m1.r+(n-.5)*.62+(n3-.5)*.12);
@@ -161,6 +163,8 @@ export class Terrain {
         r = Math.max(Math.abs(x), Math.abs(z));
       op.setY(i, r < 65 ? -9 : base(x, z) - (r < 71 ? 2.5 : r < 77 ? 0.12 : 0)); // schräg unter den Rand, sonst klafft eine Lücke
     }
+    this.fy = Float32Array.from({ length: op.count }, (_, i) => op.getY(i)); // ohne Meer
+    this.fz = this.fy.slice();
     o.computeVertexNormals();
     this.tf = tiles(o, 151, 10, [1], (...q) => q.every((i) => Math.max(Math.abs(op.getX(i)), Math.abs(op.getZ(i))) < 71) || q.some((i) => op.getY(i) < -8.9));
     this.tf.list.forEach(this.tf.fit);
@@ -203,13 +207,51 @@ export class Terrain {
     if (d) this.mv = join(this.mv, d);
     if (now && this.mv) {
       this.H.set(this.Z);
+      this.distant(0);
       const [a, b, c, e] = this.mv;
       this.mv = null;
       this.update(a, b, c, e);
     }
   }
+  // Fernsicht ans Meer anpassen und hingleiten
+  distant(dt) {
+    const g = this.far.geometry,
+      p = g.attributes.position,
+      A = p.array;
+    if (this.snr !== sea.nr) {
+      this.snr = sea.nr;
+      this.fm_ = true;
+      for (let i = 0; i < p.count; i++) {
+        const x = A[i * 3],
+          z = A[i * 3 + 2],
+          r = Math.max(Math.abs(x), Math.abs(z));
+        this.fz[i] = r < 65 || !sea.on ? this.fy[i] : shore(base(x, z), x, z) - (r < 71 ? 2.5 : r < 77 ? 0.12 : 0);
+      }
+      this.wmesh.scale.setScalar(sea.on ? 6 : 1);
+      this.wmesh.updateMatrixWorld();
+    }
+    if (!this.fm_) return;
+    const k = 1 - Math.exp(-Math.min(dt, 0.05) * 7);
+    let m = 0;
+    for (let i = 0; i < p.count; i++) {
+      const v = this.fz[i] - A[i * 3 + 1];
+      m = Math.max(m, Math.abs(v));
+      A[i * 3 + 1] += dt ? v * k : v;
+    }
+    if (!dt || m < 0.02) {
+      A.forEach((_, i) => i % 3 === 1 && (A[i] = this.fz[(i / 3) | 0]));
+      this.fm_ = false;
+    }
+    this.fn_ = (this.fn_ || 0) + 1;
+    if (!this.fm_ || this.fn_ % 4 === 0) {
+      g.computeVertexNormals();
+      this.tf.list.forEach(this.tf.fit);
+    }
+    p.needsUpdate = true;
+  }
   // je Bild ein Stück zum Ziel. 0 Ruhe, 1 unterwegs, 2 angekommen
   flow(dt) {
+    this.distant(dt);
     if (!this.mv) return 0;
     const [i0, j0, i1, j1] = this.zone(this.mv),
       k = 1 - Math.exp(-Math.min(dt, 0.05) * 8),
@@ -329,19 +371,21 @@ export class Terrain {
 
  // Risse im Eis: Kanten verbogener Zellen, dick und fein
  float crk(vec2 p){p+=(vec2(fb(p*1.3),fb(p*1.3+31.))-.5)*.5+(vec2(vn(p*7.),vn(p*7.+9.))-.5)*.07;vec2 i=floor(p),f=p-i;float d1=9.,d2=9.;for(int y=-1;y<=1;y++)for(int x=-1;x<=1;x++){vec2 o=vec2(float(x),float(y)),r=o+textureLod(uNz,(i+o+.5)/256.,0.).rg*.9-f;float d=dot(r,r);if(d<d1){d2=d1;d1=d;}else if(d<d2)d2=d;}float e=sqrt(d2)-sqrt(d1);return smoothstep(.030,.0,e)+smoothstep(.12,.0,e)*.22;}
- void main(){vec2 p=vW.xz;float dep=vW.y-texture2D(uHt,wuv(p)).r;if(dep<-.02)discard;float e=.12,a=rip(p),dx=rip(p+vec2(e,0))-a,dz=rip(p+vec2(0,e))-a;
- float ice=smoothstep(.75,1.,uSnow);vec3 n=normalize(vec3(-dx*.55*(1.-ice*.9),1.,-dz*.55*(1.-ice*.9)));
+ void main(){vec2 p=vW.xz;vec2 se=seeAt(p);float in1=inW(p),se1=clamp(se.x*.2,0.,1.);float dep=in1>.5?vW.y-texture2D(uHt,wuv(p)).r:clamp(se.x*.3,.02,2.5);if(dep<-.02)discard;float e=.12,a=rip(p),dx=rip(p+vec2(e,0))-a,dz=rip(p+vec2(0,e))-a;
+ float ice=smoothstep(.75,1.,uSnow)*(1.-smoothstep(1.,5.,se.x+(fb(p*.5)-.5)*7.));vec3 n=normalize(vec3(-dx*.55*(1.-ice*.9),1.,-dz*.55*(1.-ice*.9)));
+ if(se1>.01){float t=uTime*.55;vec2 w1=vec2(.8,.6),w2=vec2(-.35,.94);float far=1./(1.+length(cameraPosition-vW)*.012);n.xz+=se1*(1.-ice)*far*(w1*cos(dot(p,w1)*.62+t*1.7+fb(p*.09)*5.)*.085+w2*cos(dot(p,w2)*.93+t*2.1+fb(p*.07+9.)*6.)*.06);n=normalize(n);}
  #ifdef RAIN
  #endif
- vec2 rg=p*2.;vec2 id=floor(rg);float rt=fract(uTime*1.3+h21(id));float rr=length(fract(rg)-.5);n.xz+=uWet*(fract(rg)-.5)*4.*smoothstep(.06,.0,abs(rr-rt*.5))*(1.-rt)*(1.-ice);
+ float foam=0.;vec2 rg=p*2.;vec2 id=floor(rg);float rt=fract(uTime*1.3+h21(id));float rr=length(fract(rg)-.5);n.xz+=uWet*(fract(rg)-.5)*4.*smoothstep(.06,.0,abs(rr-rt*.5))*(1.-rt)*(1.-ice);
  vec3 V=normalize(cameraPosition-vW);float fr=.05+.95*pow(1.-max(dot(n,V),0.),4.);
  vec2 uv=vR.xy/vR.w+n.xz*.09;vec3 re=texture2D(uR,clamp(uv,.002,.998)).rgb;
- vec3 deep=vec3(.010,.046,.058),shal=vec3(.070,.135,.085);float day=1.-uNight*.9;vec3 c=mix(shal,deep,smoothstep(0.,1.1,dep))*day*(.6+uSky*.9);
+ vec3 deep=mix(vec3(.010,.046,.058),vec3(.006,.060,.090),se1),shal=mix(vec3(.070,.135,.085),vec3(.085,.215,.190),smoothstep(-.5,2.,se.x));float day=1.-uNight*.9;vec3 c=mix(shal,deep,smoothstep(0.,1.1,dep))*day*(.6+uSky*.9);
  c=mix(c,re,clamp(fr+.10,0.,.92));vec3 h=normalize(V+uSun);c+=uSunC*pow(max(dot(n,h),0.),340.)*2.2*(1.-ice);
  float fo=smoothstep(.17,.02,dep+(vn(p*5.+uTime*.35)-.5)*.13+sin(uTime*1.1+dep*30.)*.02);c=mix(c,vec3(.55,.62,.58)*day,fo*.22);
+ if(se.x>-3.&&se.x<16.){float wn=fb(p*.16+4.),ph=se.x*.62+uTime*.52+wn*5.,b=fract(ph/6.2832*1.6),am=smoothstep(12.,1.5,se.x)*smoothstep(.40,.60,fb(p*.10-uTime*.02)+.12);float cr=smoothstep(.80,.97,b)*smoothstep(1.,.985,b)+.35*smoothstep(.35,.9,b)*smoothstep(.45,.75,vn(p*3.2+uTime*.2));float ls=smoothstep(.30,.0,dep-.10-.10*sin(uTime*.52+wn*5.))*smoothstep(.25,.6,vn(p*4.+uTime*.25)+.35);float sf=clamp(cr*am*.6*smoothstep(.25,.7,vn(p*2.1-uTime*.12)+.1)+ls*.8,0.,1.)*(1.-ice);c=mix(c,vec3(.72,.79,.78)*day*(.55+uSky*.6),sf);foam=sf;}
  if(ice>.01){float k1=crk(p*.13),k2=crk(p*.41+7.)*.55,f2=fb(p*.6);vec3 ic=mix(vec3(.040,.105,.135),vec3(.115,.205,.225),f2)*(.8+.4*fb(p*.12));
   ic=mix(ic,vec3(.62,.74,.80),clamp(k1*.8+k2*.55*smoothstep(.35,.6,f2),0.,1.)*.75);float sw=smoothstep(.45,.1,dep+(f2-.5)*.6)+smoothstep(.58,.66,fb(p*.17+40.)+(f2-.5)*.12)*.9;ic=mix(ic,vec3(.80,.86,.95),clamp(sw,0.,1.));c=mix(c,(ic*(.5+uSky*.6)+re*fr*.4)*day,ice);}
- c+=lampL(p)*.06;float al=mix(smoothstep(-.02,.40,dep)*.78+.12,1.,max(fr*.8,ice));
+ c+=lampL(p)*.06;float al=mix(smoothstep(-.02,.40,dep)*.78+.12,1.,max(max(fr*.8,ice),foam*.9));
  float d=length(cameraPosition-vW);c=mix(c,fogColor,1.-exp(-d*d*fogDensity*fogDensity));gl_FragColor=vec4(c,clamp(al,0.,.97));}`,
       }),
     );
