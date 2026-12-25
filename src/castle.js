@@ -329,8 +329,7 @@ const kinds = (S, c, h) => {
     },
     fertig = (a) => {
       const it = a.it;
-      W.lite.delete(it.id);
-      W.sync();
+      W.voll(it.id);
       errichten(W, it);
       snd.clack(8);
       c.save();
@@ -526,8 +525,7 @@ const kinds = (S, c, h) => {
         if (b?.t === 'fest' || b?.t === 'fort') {
           b.mo = 1;
           W.sync(b);
-          W.lite.delete(b.id);
-          W.sync();
+          W.voll(b.id);
           if (b.t === 'fest') W.site([...W.virt.values()].filter((p) => p.of === b.id && p.t === 'festk').map((p) => p.id), 0.12);
           snd.glanz(5, true);
           c.save();

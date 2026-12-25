@@ -132,6 +132,12 @@ export class World {
     }
     this.sync();
   }
+  // Ein Ganzes ist fertig gezogen: seine Teile wieder in voller Pracht
+  voll(id) {
+    this.lite.delete(id);
+    for (const v of this.virt.values()) if (v.of === id) this.hot.push(bb(v));
+    this.sync();
+  }
   // Steht das Haus fertig da?
   ready(id) {
     return !this.draft.has(id) && (this.sites.get(id)?.done ?? true);
@@ -622,9 +628,7 @@ export class World {
     // Mauer zur Ruhe gekommen: jetzt in voller Pracht
     for (const [id, t] of this.lite)
       if (t0 - t > 260 && t < Infinity) {
-        this.lite.delete(id);
-        for (const v of this.virt.values()) if (v.of === id) this.hot.push(bb(v));
-        this.sync();
+        this.voll(id);
       }
     // Bodenmasken höchstens alle 50 ms neu malen
     if (this.maskDirty && t0 - (this.maskT || 0) > 50) this.paint();
