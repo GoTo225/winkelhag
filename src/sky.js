@@ -1,5 +1,6 @@
 import * as T from 'three';
-import { U, GL } from './shade.js';
+import { Fn, If, Loop, Continue, uniform, varying, positionGeometry, cameraProjectionMatrix, cameraViewMatrix, float, vec2, vec3, vec4, abs, atan, clamp as cl, dot, floor, fract, length, max, min, mix, mod, normalize, pow, sin, smoothstep, sqrt, step } from 'three/tsl';
+import { U, h21, h22, vA, fA } from './shade.js';
 import { lerp, clamp, smooth, TAU } from './util.js';
 const c = (h) => new T.Color(h);
 // Uhrzeit, Zenit, Horizont, Lichtfarbe, Lichtstärke, Umgebungsstärke, Schattenfarbe, Licht vom Boden, Ton der Tiefen, Ton der Lichter
@@ -17,6 +18,98 @@ const KEYS = [
   [22, 0x0a1a66, 0x2a3f9c, 0x86a2ff, 1.5, 1.5, 0x3350d8, 0x1c2a78, 0x0b1a6a, 0xfff0d2],
   [24, 0x0a1a66, 0x2a3f9c, 0x86a2ff, 1.5, 1.5, 0x3350d8, 0x1c2a78, 0x0b1a6a, 0xfff0d2],
 ].map((k) => [k[0], c(k[1]), c(k[2]), c(k[3]), k[4], k[5], c(k[6]), c(k[7]), c(k[8]), c(k[9])]);
+// weicher Übergang, auch abwärts (WGSL verlangt a < b)
+const st = (a, b, x) => (a < b ? smoothstep(a, b, x) : smoothstep(b, a, x).oneMinus());
+// x = Deckung, y = Blick zur Seite, z = Höhe auf der Kugel. Kugeln sitzen auf einer flachen Unterkante
+const puffs = (p, am, s, per) => {
+  const X = float(0).toVar(),
+    Y = float(0).toVar(),
+    Z = float(0).toVar(),
+    W = float(1e-4).toVar(),
+    ip = floor(p).toConst(),
+    wb = vA(p.mul(2.7).add(s)).sub(0.5).mul(0.34).add(vA(p.mul(6.3).add(s)).sub(0.5).mul(0.17)).toConst();
+  Loop({ start: -2, end: 2, condition: '<=', name: 'i' }, ({ i }) => {
+    // Höhe der Säule zuerst: gilt für alle drei Reihen
+    const x = ip.x.add(float(i)).toConst(),
+      ix = mod(x, per).toConst(),
+      h0 = vA(vec2(ix.mul(0.125).add(s * 17), s * 5)).add(vA(vec2(ix.mul(0.5), s * 9 + 2)).sub(0.5).mul(0.5)),
+      H = min(4.6, max(0, h0.sub(0.56).add(am.mul(0.3))).mul(11)).toConst();
+    Loop({ start: -1, end: 1, condition: '<=', name: 'j' }, ({ j }) => {
+      const iy = ip.y.add(float(j)).toConst();
+      If(iy.lessThan(0).or(iy.greaterThan(H)), () => {
+        Continue();
+      });
+      const id = vec2(ix, iy).toConst(),
+        h = h22(id.add(s * 13 + 3)).toConst(),
+        o = vec2(x.add(0.1).add(h.x.mul(0.8)), iy.add(h.y.mul(0.7))),
+        r = h21(id.add(7.7)).mul(0.5).add(0.85).mul(mix(1.1, 0.72, iy.div(max(H, 0.8)))),
+        e = p.sub(o).div(r).add(wb).toConst(),
+        d2 = dot(e, e).toConst();
+      If(d2.lessThan(1), () => {
+        const w = pow(d2.oneMinus(), 1.6).mul(h.x.mul(h.x).mul(2).add(0.3)).mul(float(1.25).sub(iy.mul(0.1))).toConst();
+        X.assign(max(X, st(1, 0.72, d2).mul(st(-0.1, 0.6, p.y))));
+        Y.addAssign(w.mul(e.x));
+        Z.addAssign(w.mul(mix(e.y.mul(0.55).add(0.5), cl(p.y.div(max(H.add(0.9), 1)), 0, 1), 0.4)));
+        W.addAssign(w);
+      });
+    });
+  });
+  return [X, Y.div(W), Z.div(W)];
+};
+const himmel = Fn(([u]) => {
+  const { uTop, uHor, uSun, uLc, uCloud, uGrey } = u,
+    { uNight, uTime } = U,
+    d = normalize(varying(positionGeometry)).toConst(),
+    y = max(d.y, 0).toConst(),
+    c = mix(uHor, uTop, pow(st(-0.04, 0.46, y), 0.6)).toVar(),
+    s = max(dot(d, uSun), 0).toConst(),
+    day = uNight.oneMinus().toConst();
+  c.addAssign(uLc.mul(pow(s, 900).mul(14).add(pow(s, 28).mul(0.32)).add(pow(s, 5).mul(0.13)).mul(day)));
+  If(uNight.greaterThan(0), () => {
+    const mo = normalize(normalize(vec3(uSun.x.negate(), abs(uSun.y), uSun.z.negate())).add(vec3(0.2, 0.25, 0))),
+      m = dot(d, mo).toConst();
+    c.addAssign(vec3(0.95, 0.96, 0.88).mul(st(0.99935, 0.9995, m)).mul(1.7).mul(uNight));
+    c.addAssign(vec3(0.2, 0.25, 0.4).mul(pow(max(m, 0), 90)).mul(uNight).mul(0.5));
+    const sp = d.xz.div(d.y.add(0.25)).mul(70).toConst(),
+      z = h21(floor(sp)).toConst();
+    c.addAssign(
+      vec3(0.9, 0.95, 1)
+        .mul(step(0.972, z))
+        .mul(st(0.22, 0.03, length(fract(sp).sub(0.5))))
+        .mul(sin(uTime.mul(2).add(z.mul(400))).mul(0.5).add(0.5))
+        .mul(uNight)
+        .mul(st(0.03, 0.3, y)),
+    );
+  });
+  // Schleierwolken oben
+  If(d.y.greaterThan(0.12), () => {
+    const q = d.xz.div(d.y.add(0.2)).mul(1.1).add(uTime.mul(0.004)).toConst(),
+      n = fA(q).mul(0.6).add(fA(q.mul(2.6).add(3)).mul(0.4)),
+      a = float(0.95).sub(uCloud.mul(0.7)).toConst();
+    c.assign(mix(c, mix(uHor, vec3(1), 0.35).mul(float(0.95).sub(uNight.mul(0.75))), smoothstep(a, a.add(0.3), n.add(0.18)).mul(st(0.12, 0.4, d.y)).mul(uGrey.mul(0.5).add(0.35))));
+  });
+  // Haufenwolken am Horizont aus vielen Kugeln
+  If(d.y.greaterThan(-0.02).and(d.y.lessThan(0.55)), () => {
+    const az = atan(d.x, d.z).div(6.28318).add(0.5).toConst(),
+      to = abs(dot(normalize(d.xz.add(1e-4)), normalize(uSun.xz.add(1e-4)))).oneMinus().toConst(),
+      sh = mix(uHor, uTop, 0.6).mul(mix(0.86, 0.68, uGrey)).toConst(),
+      hi = mix(uHor.mul(0.6).add(uLc.mul(0.62)), vec3(0.75), uGrey.mul(0.6)).mul(float(1).sub(uNight.mul(0.62))).toConst();
+    [
+      [136, 0.006, 0.03, 24, 0.57],
+      [88, 0.01, 0.07, 15, 0.12],
+    ].forEach(([per, v, y0, k, dunst], L) => {
+      const p = vec2(az.mul(per).add(uTime.mul(v)), d.y.sub(y0).mul(k)).toConst();
+      If(p.y.greaterThan(-0.1).and(p.y.lessThan(6.6)), () => {
+        const [X, Y, Z] = puffs(p, uCloud, L, per);
+        If(X.greaterThan(0), () => {
+          const li = st(0.3, 0.74, Z.add(Y.mul(0.16).mul(to)));
+          c.assign(mix(c, mix(mix(sh, hi, li), uHor, dunst), X.mul(float(0.94).sub(uNight.mul(0.25)))));
+        });
+      });
+    });
+  });
+  return c;
+});
 export class Sky {
   constructor(scene) {
     this.scene = scene;
@@ -30,39 +123,25 @@ export class Sky {
     this.sun = new T.Vector3();
     this.dir = new T.Vector3();
     this.u = {
-      ...U,
-      uTop: { value: this.top },
-      uHor: { value: this.hor },
-      uSun: { value: this.sun },
-      uLc: { value: this.lc },
-      uCloud: { value: 0.45 },
-      uGrey: { value: 0 },
+      uTop: uniform(this.top),
+      uHor: uniform(this.hor),
+      uSun: uniform(this.sun),
+      uLc: uniform(this.lc),
+      uCloud: uniform(0.45),
+      uGrey: uniform(0),
     };
-    this.dome = new T.Mesh(
-      new T.SphereGeometry(900, 32, 20),
-      new T.ShaderMaterial({
-        side: T.BackSide,
-        depthWrite: false,
-        uniforms: this.u,
-        vertexShader: 'varying vec3 vD;void main(){vD=position;gl_Position=projectionMatrix*mat4(mat3(viewMatrix))*vec4(position,1.);gl_Position.z=gl_Position.w;}',
-        fragmentShader:
-          GL +
-          `varying vec3 vD;uniform vec3 uTop,uHor,uSun,uLc;uniform float uCloud;uniform float uGrey;
- // x = Deckung, y = Blick zur Seite, z = Höhe auf der Kugel. Kugeln sitzen auf einer flachen Unterkante
- vec3 puffs(vec2 p,float am,float s,float per){vec3 R=vec3(0.);float W=1e-4;float wb=(vA(p*2.7+s)-.5)*.34+(vA(p*6.3+s)-.5)*.17;for(int j=-1;j<=1;j++)for(int i=-2;i<=2;i++){vec2 id=vec2(mod(floor(p.x)+float(i),per),floor(p.y)+float(j));if(id.y<0.)continue;float cl=vA(vec2(id.x*.125+s*17.,s*5.))+(vA(vec2(id.x*.5,s*9.+2.))-.5)*.5,H=min(4.6,max(0.,cl-.56+am*.3)*11.);if(id.y>H)continue;
-  vec2 h=h22(id+s*13.+3.),o=vec2(floor(p.x)+float(i)+.1+h.x*.8,id.y+h.y*.7);float r=(.85+.5*h21(id+7.7))*mix(1.1,.72,id.y/max(H,.8));vec2 e=(p-o)/r;e+=wb;float d2=dot(e,e);if(d2<1.){float z=sqrt(1.-d2),w=pow(1.-d2,1.6)*(.3+h.x*h.x*2.)*(1.25-id.y*.1);R.x=max(R.x,smoothstep(1.,.72,d2)*smoothstep(-.1,.6,p.y));R.yz+=w*vec2(e.x,mix(e.y*.55+.5,clamp(p.y/max(H+.9,1.),0.,1.),.4));W+=w;}}R.yz/=W;return R;}
- void main(){vec3 d=normalize(vD);float y=max(d.y,0.);vec3 c=mix(uHor,uTop,pow(smoothstep(-.04,.46,y),.6));float s=max(dot(d,uSun),0.);float day=1.-uNight;
- c+=uLc*(pow(s,900.)*14.*day+pow(s,28.)*.32*day+pow(s,5.)*.13*day);
- vec3 mo=-uSun;mo.y=abs(mo.y);mo=normalize(mo+vec3(.2,.25,0.));float m=dot(d,mo);c+=vec3(.95,.96,.88)*smoothstep(.99935,.9995,m)*1.7*uNight+vec3(.2,.25,.4)*pow(max(m,0.),90.)*uNight*.5;
- vec2 sp=d.xz/(d.y+.25)*70.;vec2 id=floor(sp);float st=h21(id);c+=vec3(.9,.95,1.)*step(.972,st)*smoothstep(.22,.03,length(fract(sp)-.5))*(.5+.5*sin(uTime*2.+st*400.))*uNight*smoothstep(.03,.3,y);
- // Schleierwolken oben
- vec2 q=d.xz/(d.y+.2)*1.1+uTime*.004;float n=fA(q)*.6+fA(q*2.6+3.)*.4;c=mix(c,mix(uHor,vec3(1.),.35)*(.95-.75*uNight),smoothstep(.95-uCloud*.7,1.25-uCloud*.7,n+.18)*smoothstep(.12,.4,d.y)*(.35+uGrey*.5));
- // Haufenwolken am Horizont aus vielen Kugeln
- if(d.y>-.02&&d.y<.55){vec2 sd=normalize(uSun.xz+1e-4);float az=atan(d.x,d.z);for(int L=0;L<2;L++){float f=L==0?1.:0.;vec3 K=puffs(vec2((az/6.28318+.5)*(L==0?136.:88.)+uTime*(L==0?.006:.01),(d.y-(L==0?.03:.07))*(L==0?24.:15.)),uCloud,float(L),L==0?136.:88.);
-  if(K.x>0.){float to=dot(normalize(d.xz+1e-4),sd);float li=smoothstep(.30,.74,K.z+K.y*.16*(1.-abs(to)));vec3 sh=mix(uHor,uTop,.6)*mix(.86,.68,uGrey),hi=mix(uHor*.6+uLc*.62,vec3(.75),uGrey*.6)*(1.-uNight*.62);c=mix(c,mix(mix(sh,hi,li),uHor,f*.45+.12),K.x*(.94-.25*uNight));}}}
- gl_FragColor=vec4(c,1.);}`,
-      }),
-    );
+    const m = new T.NodeMaterial();
+    m.name = 'himmel';
+    m.side = T.BackSide;
+    m.depthWrite = false;
+    m.fog = false;
+    m.lights = false;
+    m.vertexNode = Fn(({ renderer }) => {
+      const p = cameraProjectionMatrix.mul(vec4(cameraViewMatrix.mul(vec4(positionGeometry, 0)).xyz, 1)).toVar();
+      return vec4(p.xy, renderer.reversedDepthBuffer ? float(0) : p.w, p.w); // ganz hinten
+    })();
+    m.fragmentNode = vec4(himmel(this.u), 1);
+    this.dome = new T.Mesh(new T.SphereGeometry(900, 32, 20), m);
     this.dome.frustumCulled = false;
     this.dome.renderOrder = 1.5; // zuletzt, nur wo noch nichts ist
     scene.add(this.dome);
