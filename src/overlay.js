@@ -48,8 +48,8 @@ export class Overlay {
   shape(kind, it, m = 0.12) {
     if (it.pts) {
       if (it.pts.length < 2) return;
-      const s = sample(it.pts, 1),
-        w = (it.t === 'path' || it.t === 'river' ? it.w : 1) / 2 + m,
+      const s = sample(it.t === 'fort' ? it.pts.map((p) => [p[0], p[1], 1]) : it.pts, 1),
+        w = (it.t === 'path' || it.t === 'river' ? it.w : it.t === 'fort' ? 2.4 : 1) / 2 + m,
         side = (k) => s.map((q) => [q.x - q.tz * w * k, q.z + q.tx * w * k]);
       this.line(kind, [...side(1), ...side(-1).reverse()], true);
       return;
