@@ -75,14 +75,6 @@ export function male(w, c1, c2, c3, k, q) {
   c3.fillStyle = '#000';
   c3.fillRect(0, 0, 1024, 1024);
   c3.lineCap = c3.lineJoin = 'round';
-  // Kacheln merken, die ein Muster brauchen
-  const L = w.T.tl.list,
-    reich = (x, z, r) => {
-      for (const t of L) if (!t.reich && x + r > t.box.min.x && x - r < t.box.max.x && z + r > t.box.min.z && z - r < t.box.max.z) t.reich = true;
-    };
-  // eine Kachel in der Mitte bleibt es immer: so ist das Programm schon beim Start übersetzt und nicht erst beim ersten Platz
-  const mi = L[(L.length + Math.sqrt(L.length)) >> 1];
-  for (const t of L) t.reich = t === mi;
   for (const p of w.paths) {
     const t = muster(p.it);
     if (!t || p.it.cob === 0) continue;
@@ -94,7 +86,6 @@ export function male(w, c1, c2, c3, k, q) {
     c3.beginPath();
     p.pts.forEach((v, i) => c3[i ? 'lineTo' : 'moveTo'](q(v.x), q(v.z)));
     c3.stroke();
-    p.pts.forEach((v, i) => i % 4 === 0 && reich(v.x, v.z, p.w / 2 + 2));
   }
   let n = 0;
   for (const it of w.items) {
@@ -128,7 +119,6 @@ export function male(w, c1, c2, c3, k, q) {
     weg(c3);
     c3.fill();
     c3.stroke();
-    reich(it.x, it.z, it.r * 1.35 + 1);
     U.uPl.array[n++].set(it.x, it.z, it.r, it.rot || 0);
   }
   // Pflaster für andere Bereiche: Vieleck aus {x, z}, t = Muster, an = Richtung
@@ -145,10 +135,6 @@ export function male(w, c1, c2, c3, k, q) {
     f(c1, 'rgb(255,0,0)', 0);
     f(c2, 'rgb(255,0,0)', 0.8);
     f(c3, `rgb(${t * 16 + 8},${Math.round((((an % Math.PI) + Math.PI) % Math.PI / Math.PI) * 255)},0)`, 2);
-    const xs = P.map((v) => v.x),
-      zs = P.map((v) => v.z),
-      [a, b, c, d] = [Math.min(...xs), Math.max(...xs), Math.min(...zs), Math.max(...zs)];
-    for (const l of L) if (b + 1 > l.box.min.x && a - 1 < l.box.max.x && d + 1 > l.box.min.z && c - 1 < l.box.max.z) l.reich = true;
   };
 }
 // ---------- Aufbau: Mitte und Rand ----------

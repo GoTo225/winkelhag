@@ -4,6 +4,20 @@ Ein ruhiges Bauspiel für mittelalterliche Dörfer, inspiriert von Tiny Glade. K
 
 **Starten:** Doppelklick auf `Winkelhag.cmd` (braucht Node und Chrome oder Edge). Ohne Internet spielbar.
 
+## Grafik
+
+Das Spiel zeichnet mit WebGPU (three.js 0.188, `WebGPURenderer`). Alle Shader sind in TSL geschrieben, GLSL gibt es nicht mehr. Fehlt WebGPU, läuft es auf WebGL 2 weiter, dort startet es beim ersten Mal langsamer. `#webgl` in der Adresse erzwingt diesen Weg zum Testen.
+
+- `src/shade.js` Mauern, Dächer, Fenster, Licht und Schatten, dazu die gemeinsamen Werte `U`. `src/boden.js` Wiese, Pflaster und Wasser
+- `src/post.js` Kantenglättung, Umgebungsschatten, Leuchten, Unschärfe, Farbstimmung. `src/fx-shade.js` und `src/festival-shade.js` Teilchen und Fest
+- `src/gras.js` Gras und Blumen, `src/sieb.js` sortiert auf der Grafikkarte aus, was nicht im Bild ist
+- `src/lod.js` lässt aus der Ferne weg, was man nicht sieht. `src/ruhe.js` frischt Ruhendes nicht in jedem Bild auf
+- `src/post.js` und `src/ruhe.js` greifen in das Innere von three.js 0.188 ein. Fehlt dort etwas, nehmen sie den normalen Weg. Nach einem Update von three.js beides prüfen
+- Neue Werkstoffe beim Laden einmal mitzeichnen, sonst ruckelt ihr erster Auftritt (Beispiel: `vor` in `src/fx.js`)
+- `mat2` und `mat3` aus reinen Zahlen liest TSL zeilenweise, GLSL spaltenweise
+
+## Dateien
+
 - `src/land.js` Flüsse, Seen und Hügel als Dinge, die das Gelände formen. `src/terrain.js` lässt die Höhen weich in die neue Form gleiten
 - `src/square.js` Plätze und alle Pflastermuster
 - `src/sea.js` das Meer mit seiner Küste, `src/magic.js` Funken, Töne und Geisterhand beim Bauen
