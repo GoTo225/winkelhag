@@ -410,7 +410,8 @@ export class Terrain {
           BX.max.y = 2 * wl - t.box.min.y;
           if (!FR.intersectsBox(BX)) continue;
         }
-        const d = t.box.distanceToPoint(cam.position);
+        // Ufer bleiben länger fein, sonst franst die Wasserlinie aus
+        const d = t.box.distanceToPoint(cam.position) / (t.box.min.y < WL + 0.1 ? 2.5 : 1);
         g.addGroup(...(t.lv[d < near ? 0 : d < near * 1.8 ? 1 : 2] || t.lv[0]), 0);
       }
     }
