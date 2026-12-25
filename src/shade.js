@@ -3,6 +3,8 @@ import * as T from 'three';
 import {
   array,
   normalView,
+  normalWorldGeometry,
+  shadowPositionWorld,
   BRDF_GGX,
   BRDF_Lambert,
   diffuseContribution,
@@ -1107,6 +1109,14 @@ const schatten = Fn(({ depthTexture, shadowCoord, shadow }) => {
     .add(q(u1.x, u1.y).mul(w1.x.mul(w1.y)))
     .div(9);
 });
+// Wo im Schatten nachgesehen wird: ein Stück entlang der Fläche, wie sie gebaut ist. three nimmt sonst die
+// gekippte Normale der weichen Kanten, dann blitzt unter Traufen und Simsen die Sonne durch
+const versatz = uniform(0).setGroup(renderGroup);
+class Schatten extends T.ShadowNode {
+  setupShadowPosition({ material: m }) {
+    shadowPositionWorld.assign((m.receivedShadowPositionNode || positionWorld).add((m.flaeche || normalWorldGeometry).mul(versatz)));
+  }
+}
 // Sonne fällt in weichen Inseln durch die Wolken, zum Waldrand hin wird es dunkler
 export function sonne(l) {
   const c = new T.Color(),
@@ -1116,6 +1126,9 @@ export function sonne(l) {
     .onRenderUpdate(() => c.copy(l.color).multiplyScalar(l.intensity))
     .mul(pool(positionWorld));
   s.filterNode = schatten;
+  versatz.value = s.normalBias;
+  Object.defineProperty(s, 'normalBias', { get: () => 0, set: (v) => (versatz.value = v) }); // sky.js stellt ihn wie gewohnt
+  s.shadowNode = new Schatten(l);
   s.autoUpdate = false;
   s.needsUpdate = true;
   s.camera.layers.enable(1); // Ebene 1 gibt es nur in der Schattenkarte
@@ -1673,6 +1686,7 @@ export function pieceMat({ bau = null, decid = 1, leaf = 0, bloom = 0, side = T.
   m.colorNode = farbe(o);
   m.emissiveNode = leuchten(o);
   m.normalNode = normale();
+  m.flaeche = normalize(vWN);
   // Kronen werfen auf sich selbst nur weiche, große Schatten
   if (leaf) m.receivedShadowPositionNode = positionWorld.add(vWN.mul(select(vS.x.greaterThan(2.5).and(vS.x.lessThan(3.5)), 0.55, 0)));
   return m;
