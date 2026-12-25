@@ -89,7 +89,7 @@ export function photo(c) {
   };
   P.save = () => {
     const r = rect(),
-      max = Math.min(3840, R.capabilities.maxTextureSize),
+      max = Math.min(3840, R.backend.device?.limits.maxTextureDimension2D ?? R.backend.gl?.getParameter(R.backend.gl.MAX_TEXTURE_SIZE) ?? 4096),
       k = Math.min(max / Math.max(r.w, r.h), 2160 / Math.min(r.w, r.h)),
       w = Math.round(r.w * k),
       h = Math.round(r.h * k),

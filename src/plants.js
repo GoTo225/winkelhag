@@ -8,9 +8,12 @@ import {
   cameraViewMatrix,
   cos,
   diffuseColor,
+  distance,
   dot,
   float,
+  floor,
   fract,
+  instanceIndex,
   mat2,
   max,
   mix,
@@ -21,12 +24,14 @@ import {
   sin,
   smoothstep,
   step,
+  storage,
+  uniform,
   varyingProperty,
   vec3,
   vec4,
 } from 'three/tsl';
-import { U, WL, SIZE, fb, lampL } from './shade.js';
-import { ort, wind, vC, vX, vY } from './gras.js';
+import { U, WL, SIZE, fb, h21, lampL } from './shade.js';
+import { ort, wind, vC, vL, vX, vY } from './gras.js';
 import { verbaut } from './land.js';
 import { seaAt } from './sea.js';
 import { amWerk } from './land.js';
@@ -273,7 +278,7 @@ const ART = {
   },
 };
 // Wo etwas wächst: d = Dichte der festen Orte, ok = Prüfung mit Höhe, Gefälle und Baumschatten.
-// c, je Ecke: k = Größe (0 = nicht), by = Höhe, tn = Blütenfarbe, dr = Anteil trocken. iP.w > 1: nur an Mauern und in gemalten Beeten
+// c: k = Größe (0 = nicht), by = Höhe, tn = Blütenfarbe, dr = Anteil trocken, wv = Wind, ty = Streckung, bl = 0 ohne Blüte. iP.w > 1: nur an Mauern und in gemalten Beeten
 const dr = (x, z, f, o, a, b) => smooth(a, b, fbm(x * f + o, z * f + o, 3)),
   slope = (T_, x, z) => Math.hypot(T_.h(x + 0.4, z) - T_.h(x - 0.4, z), T_.h(x, z + 0.4) - T_.h(x, z - 0.4)) / 0.8,
   WO = {
@@ -354,11 +359,9 @@ const dr = (x, z, f, o, a, b) => smooth(a, b, fbm(x * f + o, z * f + o, 3)),
       ok: (h) => h < WL - 0.22,
       far: 70,
       wet: 1,
-      c: ({ iP, pc, m1, gy, k, by, tn, dr, wv }) => {
+      c: ({ iP, m1, gy, k, by, tn, dr, wv, bl }) => {
         k.assign(step(gy, -0.72).mul(step(m1.r, 0.1)).mul(step(m1.g, 0.1)).mul(uSeason.w.oneMinus()).mul(iP.z.mul(0.6).add(0.8)));
-        If(pc.a.greaterThan(0.5), () => {
-          k.mulAssign(step(iP.w, 0.24).mul(step(uSeason.z, 0.5)));
-        });
+        bl.assign(step(iP.w, 0.24).mul(step(uSeason.z, 0.5)));
         by.assign(
           sin(uTime.mul(0.8).add(iP.z.mul(30)))
             .mul(0.01)
@@ -418,45 +421,71 @@ const dr = (x, z, f, o, a, b) => smooth(a, b, fbm(x * f + o, z * f + o, 3)),
     },
   };
 const vN = varyingProperty('vec3', 'vN');
-function werkstoff(id, o, rock) {
+// Je Pflanze: a = Ort und Größe, b = Wind, Drehung (unter 0: ohne Blüte), Anteil trocken oder Streckung,
+// c = Blütenfarbe, dazu Zufall und Baumschatten in einer Zahl. Bei Fels ist c die Steinfarbe
+const staudenOrt = (o, rock, iP, O) => {
+  const q = iP.xy,
+    { gy, wa } = O,
+    k = float(0).toVar(),
+    by = gy.toVar(),
+    dr = float(0).toVar(),
+    wv = float(1).toVar(),
+    ty = float(1).toVar(),
+    bl = float(1).toVar(),
+    tn = vec3(1).toVar();
+  o.c({ ...O, iP, q, k, by, dr, wv, ty, tn, bl });
+  const an = iP.w.mul(97).toConst(),
+    a = vec4(q.x, by, q.y, k);
+  if (rock)
+    return {
+      a,
+      b: vec4(0, 0, an, ty),
+      c: vec4(
+        mix(vec3(0.88, 0.84, 0.78), vec3(0.72, 0.8, 0.88), fract(iP.z.mul(13)))
+          .mul(fract(iP.w.mul(31)).mul(0.35).add(0.8))
+          .mul(wa.g.mul(0.35).oneMinus()),
+        0,
+      ),
+    };
+  return { a, b: vec4(wind(q, iP).mul(k).mul(0.55).mul(wv), select(bl.greaterThan(0.5), an, an.negate().sub(1)), dr.clamp()), c: vec4(tn, floor(iP.z.mul(255)).add(wa.g.mul(0.99))) };
+};
+const staudenEcke = (rock, a, b, c) => {
+  const pc = attribute('pc', 'vec4').toConst(),
+    p = positionGeometry,
+    y = p.y.toConst(),
+    an = select(b.z.lessThan(0), b.z.negate().sub(1), b.z).toConst(),
+    ro = mat2(cos(an), sin(an).negate(), sin(an), cos(an)).toConst(),
+    t = vec3(ro.mul(p.xz), y).xzy.toVar();
+  vN.assign(vec3(ro.mul(normalGeometry.xz), normalGeometry.y).xzy);
+  if (rock) t.mulAssign(vec3(a.w, a.w.mul(b.w), a.w));
+  else {
+    t.mulAssign(a.w.mul(select(b.z.lessThan(0).and(pc.a.greaterThan(0.5)), 0, 1)));
+    t.xz.addAssign(b.xy.mul(y).mul(y));
+  }
+  t.addAssign(a.xyz);
+  vX.assign(a.xz);
+  vL.assign(lampL(a.xz));
+  vY.assign(y);
+  if (rock) vC.assign(pc.rgb.mul(c.rgb).mul(mix(0.55, 1, smoothstep(-0.6, -0.28, t.y)).mul(mix(0.62, 1, smoothstep(-0.7, 0.5, y)))));
+  else {
+    const z = floor(c.w).div(255).toConst(),
+      wa = fract(c.w).toConst(),
+      gg = step(0.75, pc.a).oneMinus().toConst();
+    vC.assign(mix(pc.rgb.mul(c.rgb), pc.rgb, gg));
+    vC.mulAssign(mix(vec3(1), mix(vec3(0.86, 0.95, 1.05), vec3(1.12, 1.05, 0.85), z), gg));
+    vC.assign(mix(vC, mix(vec3(0.34, 0.21, 0.1), vec3(0.5, 0.36, 0.19), y.clamp()).mul(dot(pc.rgb, vec3(1.1)).mul(0.5).add(0.45)), b.w.mul(mix(0.75, 1, gg))));
+    vC.mulAssign(mix(0.6, 1.12, smoothstep(0, 0.5, y)).mul(wa.mul(0.3).mul(gg).oneMinus()));
+  }
+  return t;
+};
+function werkstoff(id, o, rock, gesiebt) {
   const m = new T.MeshLambertNodeMaterial({ side: rock ? T.FrontSide : T.DoubleSide });
   m.name = 'staude ' + id;
   m.positionNode = Fn(() => {
+    if (gesiebt) return staudenEcke(rock, attribute('iA', 'vec4'), attribute('iB', 'vec4'), attribute('iC', 'vec4'));
     const iP = attribute('iP', 'vec4').toConst(),
-      pc = attribute('pc', 'vec4').toConst(),
-      q = iP.xy.toConst(),
-      O = ort(q, iP),
-      { gy, wa } = O,
-      t = positionGeometry.toVar(),
-      k = float(0).toVar(),
-      by = gy.toVar(),
-      dr = float(0).toVar(),
-      wv = float(1).toVar(),
-      ty = float(1).toVar(),
-      tn = vec3(1).toVar();
-    o.c({ ...O, iP, pc, q, k, by, dr, wv, ty, tn });
-    const an = iP.w.mul(97).toConst(),
-      ro = mat2(cos(an), sin(an).negate(), sin(an), cos(an)).toConst(),
-      y = t.y.toConst();
-    vN.assign(vec3(ro.mul(normalGeometry.xz), normalGeometry.y).xzy);
-    t.xz.assign(ro.mul(t.xz));
-    t.mulAssign(vec3(k, k.mul(ty), k));
-    if (!rock) t.xz.addAssign(wind(q, iP).mul(y).mul(y).mul(k).mul(0.55).mul(wv));
-    t.addAssign(vec3(q.x, by, q.y));
-    vX.assign(q);
-    vY.assign(y);
-    if (rock) {
-      vC.assign(pc.rgb.mul(fract(iP.w.mul(31)).mul(0.35).add(0.8)).mul(mix(vec3(0.88, 0.84, 0.78), vec3(0.72, 0.8, 0.88), fract(iP.z.mul(13)))));
-      vC.mulAssign(mix(0.55, 1, smoothstep(-0.6, -0.28, t.y)).mul(mix(0.62, 1, smoothstep(-0.7, 0.5, y))));
-      vC.mulAssign(wa.g.mul(0.35).oneMinus());
-    } else {
-      vC.assign(mix(pc.rgb, pc.rgb.mul(tn), step(0.75, pc.a)));
-      const gg = step(0.75, pc.a).oneMinus().toConst();
-      vC.mulAssign(mix(vec3(1), mix(vec3(0.86, 0.95, 1.05), vec3(1.12, 1.05, 0.85), iP.z), gg));
-      vC.assign(mix(vC, mix(vec3(0.34, 0.21, 0.1), vec3(0.5, 0.36, 0.19), y.clamp()).mul(dot(pc.rgb, vec3(1.1)).mul(0.5).add(0.45)), dr.clamp().mul(mix(0.75, 1, gg))));
-      vC.mulAssign(mix(0.6, 1.12, smoothstep(0, 0.5, y)).mul(wa.g.mul(0.3).mul(gg).oneMinus()));
-    }
-    return t;
+      { a, b, c } = staudenOrt(o, rock, iP, ort(iP.xy, iP));
+    return staudenEcke(rock, a.toConst(), b.toConst(), c.toConst());
   })();
   m.colorNode = Fn(() => {
     if (!rock) return vec4(mix(vC, vec3(0.8, 0.86, 0.95), uSnow.mul(smoothstep(0.35, 0.95, vY)).mul(0.55)).mul(uWet.mul(0.18).oneMinus()), 1);
@@ -483,15 +512,55 @@ function werkstoff(id, o, rock) {
     );
     return vec4(c, 1);
   })();
-  m.emissiveNode = diffuseColor.rgb.mul(rock ? lampL(vX) : lampL(vX).add(uNight.oneMinus().mul(0.05)));
+  m.emissiveNode = diffuseColor.rgb.mul(rock ? vL : vL.add(uNight.oneMinus().mul(0.05)));
   m.normalNode = cameraViewMatrix.mul(vec4(vN, 0)).xyz.normalize();
   return m;
+}
+// WebGPU: je Art ein Aufruf, ein Rechenschritt wählt die sichtbaren aus
+function sieben(ter, scene, s, o, rock, id, geo, alle, m) {
+  const n = alle.length / 4,
+    p = new T.StorageBufferAttribute(new Float32Array(alle), 4),
+    P = storage(p, 'vec4', n).toReadOnly(),
+    z = s.zug(geo, n, ['iA', 'iB', 'iC']),
+    zahl = uniform(n, 'uint'),
+    menge = uniform(1),
+    R = id === 'klippe' ? 3.5 : 1.6,
+    k = s.schritt(
+      Fn(() => {
+        If(instanceIndex.lessThan(zahl), () => {
+          const iP = P.element(instanceIndex).toConst(),
+            d = distance(vec3(iP.x, 0.5, iP.y), s.auge).toConst(),
+            gr = max(o.fix || 0, menge.mul(d.div(o.far).negate().add(1.5).clamp()))
+              .sub(h21(iP.xy))
+              .mul(14)
+              .clamp()
+              .toConst();
+          If(gr.greaterThan(0), () => {
+            const O = ort(iP.xy, iP);
+            If(s.sieht(vec3(iP.x, max(O.gy, WL).add(0.4), iP.y), R), () => {
+              const e = staudenOrt(o, rock, iP, O);
+              If(e.a.w.greaterThan(0), () => z.an(vec4(e.a.xyz, e.a.w.mul(gr)), vec4(e.b.xy.mul(gr), e.b.zw), e.c));
+            });
+          });
+        });
+      }),
+      n,
+      'Stauden ' + id,
+    ),
+    e = new T.Mesh(z.geo, m);
+  e.receiveShadow = true;
+  e.frustumCulled = false;
+  e.renderOrder = rock ? 0.4 : 0.45;
+  e.userData = { all: alle, ok: o.ok, n, puffer: p, far: o.far, wet: o.wet, schritt: k, zahl, menge, sieb: 1 };
+  scene.add(e);
+  ter.chunks.push(e);
 }
 export function stauden(ter, scene) {
   const r = rng(8),
     C = 4,
     cs = SIZE / C,
-    geo = {};
+    geo = {},
+    s = ter.wiese.sicht;
   for (const id in WO) {
     const o = WO[id],
       art = o.art || id,
@@ -501,13 +570,13 @@ export function stauden(ter, scene) {
       ART[art](b, rng(art.length, art.charCodeAt(0)));
       geo[art] = b.geo();
     }
-    const m = werkstoff(id, o, rock);
+    const m = werkstoff(id, o, rock, !!s),
+      alle = [];
     for (let j = 0; j < C; j++)
       for (let i = 0; i < C; i++) {
         const x0 = i * cs - SIZE / 2,
           z0 = j * cs - SIZE / 2,
-          a = [],
-          g = new T.InstancedBufferGeometry();
+          a = s ? alle : [];
         for (let e = 0; e < o.n; e++) {
           const x = x0 + (o.grid ? ((e % o.grid) + r()) / o.grid : r()) * cs,
             z = z0 + (o.grid ? (((e / o.grid) | 0) + r()) / o.grid : r()) * cs,
@@ -517,6 +586,8 @@ export function stauden(ter, scene) {
           if (f < o.d(x, z)) a.push(x, z, u, w);
           else if (w < o.wall) a.push(x, z, u, 1 + r());
         }
+        if (s) continue;
+        const g = new T.InstancedBufferGeometry();
         for (const k of ['position', 'normal', 'pc']) g.setAttribute(k, geo[art].attributes[k]);
         g.setIndex(geo[art].index);
         g.setAttribute('iP', new T.InstancedBufferAttribute(new Float32Array(a), 4));
@@ -528,6 +599,7 @@ export function stauden(ter, scene) {
         scene.add(e);
         ter.chunks.push(e);
       }
+    if (s) sieben(ter, scene, s, o, rock, id, geo[art], alle, m);
   }
 }
 // Nach Änderungen an Gelände oder Bäumen die möglichen Orte neu prüfen
@@ -535,7 +607,7 @@ export function sieve(ter) {
   const w = U.uWald.value?.px;
   for (const { geometry: g, userData: d } of ter.chunks) {
     if (!d.ok) continue;
-    const p = g.attributes.iP,
+    const p = d.puffer || g.attributes.iP,
       A = p.array;
     let n = 0;
     for (let i = 0; i < d.all.length; i += 4) {
