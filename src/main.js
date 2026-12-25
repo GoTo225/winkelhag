@@ -59,7 +59,7 @@ const Q = {
   mittel: { px: 1, s: 4, g: 0.6, ao: true, dof: 1, sh: 2048, n: 4, w: 3 },
   flott: { px: 0.8, s: 0, g: 0.22, ao: false, dof: 0, sh: 1024, n: 8, w: 6 },
 };
-const E = { t: 16.6, run: false, season: 1, wx: 0, q: 'hoch', ...store.get('env') };
+const E = { t: 16.6, run: false, season: 1, wx: 0, fest: false, q: 'hoch', ...store.get('env') };
 let wx = { grey: 0, rain: 0, snow: 0, s: new T.Vector4(0, 1, 0, 0) };
 wx.s.setComponent(1, 0).setComponent(E.season, 1);
 const view = { x: 0, z: 0, y: 1, d: 62, a: 0.7, e: 0.52 },
@@ -181,6 +181,7 @@ const I = {
   pen: '<path d="M4 20l1-4L16 5l3 3L8 19zM14 7l3 3"/>',
   dorf: '<path d="M2 12l5-5 5 5v8H2zM12 11l5-4 5 4v9H12M6 20v-4h2v4"/>',
   snap: '<path d="M7 4v7a5 5 0 0 0 10 0V4M4 4h6M14 4h6M4 8h6M14 8h6"/>',
+  fest: '<path d="M2.500 5c5 4 14 4 19 0M5 6.600l1 6 3-4.600M10 8l2 6 2-6M15 8l3 4.600 1-6"/><path d="M12 18v3M7 18l-1.500 2M17 18l1.500 2"/>',
   gear: '<path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/>',
 };
 const ic = (k) => `<svg viewBox="0 0 24 24" aria-hidden="true">${I[k]}</svg>`;
@@ -574,7 +575,7 @@ const SEA = [
   ];
 function envUI() {
   $('#env').innerHTML =
-    `<div class="t"><b></b><button id="run" title="Tageslauf" aria-label="Tageslauf an oder aus" aria-pressed="${E.run}">${ic(E.run ? 'pause' : 'play')}</button><input type="range" id="time" aria-label="Uhrzeit" min="0" max="24" step=".05" value="${E.t}"></div><div class="row">${SEA.map(([k, n], i) => `<button data-s="${i}" title="${n}" aria-label="${n}" aria-pressed="${E.season === i}">${ic(k)}</button>`).join('')}</div><div class="row">${WX.map(([k, n], i) => `<button data-w="${i}" title="${n}" aria-label="${n}" aria-pressed="${E.wx === i}">${ic(k)}</button>`).join('')}</div>`;
+    `<div class="t"><b></b><button id="run" title="Tageslauf" aria-label="Tageslauf an oder aus" aria-pressed="${E.run}">${ic(E.run ? 'pause' : 'play')}</button><input type="range" id="time" aria-label="Uhrzeit" min="0" max="24" step=".05" value="${E.t}"></div><div class="row">${SEA.map(([k, n], i) => `<button data-s="${i}" title="${n}" aria-label="${n}" aria-pressed="${E.season === i}">${ic(k)}</button>`).join('')}</div><div class="row">${WX.map(([k, n], i) => `<button data-w="${i}" title="${n}" aria-label="${n}" aria-pressed="${E.wx === i}">${ic(k)}</button>`).join('')}<button id="fest" title="Dorffest" aria-label="Dorffest an oder aus" aria-pressed="${!!E.fest}">${ic('fest')}</button></div>`;
   clock();
 }
 const clock = () => {
@@ -585,6 +586,7 @@ $('#env').onclick = (e) => {
   const b = e.target.closest('button');
   if (!b) return;
   if (b.id === 'run') E.run = !E.run;
+  if (b.id === 'fest') E.fest = !E.fest;
   if (b.dataset.s) E.season = +b.dataset.s;
   if (b.dataset.w) E.wx = +b.dataset.w;
   keep($('#env'), envUI);
@@ -1167,7 +1169,7 @@ function mirror() {
   P[10] = clip.z + 1;
   P[14] = clip.w;
   rcam.projectionMatrixInverse.copy(rcam.projectionMatrix).invert();
-  const hid = [ter.wmesh, cursor, life.smoke, ...ter.chunks, ...life.parts].filter((o) => o.visible);
+  const hid = [ter.wmesh, cursor, life.smoke, life.glow, ...ter.chunks, ...life.parts].filter((o) => o.visible);
   hid.forEach((o) => (o.visible = false));
   R.setRenderTarget(ter.refl);
   R.setClearColor(0, 1);
@@ -1233,7 +1235,7 @@ function frame(ms, once) {
   U.uWind.value = lerp(U.uWind.value, [0.8, 1.1, 1.7][E.wx], f);
   U.uSeason.value.copy(wx.s);
   U.uTime.value = time;
-  Object.assign(env, { rain: wx.rain, snowfall: wx.snow, wind: U.uWind.value - 0.8, night: U.uNight.value, warm: E.season < 2, birds: E.season < 3 });
+  Object.assign(env, { t: E.t, fest: !!E.fest, season: E.season, cold: E.season === 3, rain: wx.rain, snowfall: wx.snow, wind: U.uWind.value - 0.8, night: U.uNight.value, warm: E.season < 2, birds: E.season < 3 });
   sky.set(E.t, wx.grey, U.uSnow.value);
   const sm = sky.follow(view, view.d);
   const w = ter.wu;
@@ -1253,7 +1255,7 @@ function frame(ms, once) {
   }
   const mv = W.tick(time, dt, booting ? 26 : 8);
   life.tick(time, dt, cam, view, env);
-  if (fr % 6 === 0) snd.tick(env);
+  if (fr % 6 === 0) snd.tick(env, time, cam, view, life);
   ter.lod(cam.position, curQ.g);
   const br = once ? null : inp.brush();
   cursor.visible = !!br;
