@@ -367,8 +367,8 @@ export class Flotte {
     const l = [];
     for (const st of this.M.values()) {
       if (!st.da || st.trocken) continue;
-      if (st.P) for (const p of st.en || []) p && l.push([kapsel(p.x, p.z, p.a, st.L, st.B), p.b.id]);
-      else if (st.b) l.push([kapsel(...(st.ziel || [st.x, st.z, st.a]), st.L, st.B), st.b.id]);
+      if (st.P) for (const p of st.en || []) p && l.push([kapsel(p.x, p.z, p.a, st.L, st.B), p.b.it]);
+      else if (st.b) l.push([kapsel(...(st.ziel || [st.x, st.z, st.a]), st.L, st.B), st.b.it]);
     }
     const v = l.map(([k, id]) => id + ':' + k.map((q) => q.toFixed(1))).join();
     if (v === (this.lv ?? '')) return;

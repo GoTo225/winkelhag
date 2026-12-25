@@ -35,7 +35,7 @@ export function sperren(W) {
     if (it.t === 'jetty' && it.pts?.length > 1) for (let i = 1; i < it.pts.length; i++) l.push([it.pts[i - 1][0], it.pts[i - 1][1], it.pts[i][0], it.pts[i][1], it.w / 2 + 0.2]);
     else if (FOOT[it.t] && W.T.h(it.x, it.z) < WL) l.push([it.x, it.z, it.x, it.z, it.r || Math.max(it.w, it.d) / 2]);
   }
-  for (const p of W.paths)
+  for (const p of [...W.paths, ...(W.stege || [])])
     for (const [a, b] of p.pts.br || [])
       for (let i = a; i < b; i += 3) {
         const u = p.pts[i],
@@ -52,15 +52,15 @@ export function plaetze(W) {
   for (const b of Hafen.berths?.(W) || []) {
     const a = b.rot || 0;
     let [nx, nz] = [Math.cos(a), -Math.sin(a)];
-    // zum Wasser hin, dort wo es tief ist
+    // side +1: der Kai liegt auf der +x-Seite, das Wasser also gegenüber
     const d = (s) => W.T.h(b.x + nx * s * 1.6, b.z + nz * s * 1.6);
-    const s = b.side || (d(1) <= d(-1) ? 1 : -1);
+    const s = -b.side || (d(1) <= d(-1) ? 1 : -1);
     nx *= s;
     nz *= s;
-    l.push({ x: b.x, z: b.z, a, nx, nz, len: b.len || 8, y: b.y ?? WL + 0.8, id: b.id });
+    l.push({ x: b.x, z: b.z, a, nx, nz, len: b.len || 8, y: b.y ?? WL + 0.8, id: b.id, it: parseInt(b.id) });
   }
   for (const it of W.items) {
-    if (it.t !== 'jetty' || !(it.pts?.length > 1) || l.some((b) => b.id === it.id)) continue;
+    if (it.t !== 'jetty' || !(it.pts?.length > 1) || l.some((b) => b.it === it.id)) continue;
     const s = sample(it.pts, 0.5),
       wet = s.map((q) => frei(q.x, q.z)),
       y = WL + 0.72;
@@ -75,7 +75,7 @@ export function plaetze(W) {
         for (const k of [-1, 1]) {
           const nx = Math.cos(a) * k,
             nz = -Math.sin(a) * k;
-          l.push({ x: m.x + (nx * it.w) / 2, z: m.z + (nz * it.w) / 2, a, nx, nz, len, y, id: it.id });
+          l.push({ x: m.x + (nx * it.w) / 2, z: m.z + (nz * it.w) / 2, a, nx, nz, len, y, id: it.id + ':' + i + k, it: it.id });
         }
       }
       i = Math.min(j, i - 1);
