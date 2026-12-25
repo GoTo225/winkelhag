@@ -442,7 +442,7 @@ export class Fx {
     return o;
   }
   tall(it) {
-    return it.t === 'field' || it.t === 'path' ? 0.2 : it.t === 'deco' ? 1.1 : it.t === 'wall' ? it.h || 1.3 : it.t === 'jetty' ? 0.6 : topOf(it);
+    return it.t === 'field' || it.t === 'path' || it.t === 'platz' ? 0.2 : it.t === 'deco' ? 1.1 : it.t === 'wall' ? it.h || 1.3 : it.t === 'jetty' ? 0.6 : topOf(it);
   }
   // ganzer Bau neu
   rise(it) {
