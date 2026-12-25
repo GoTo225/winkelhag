@@ -15,6 +15,7 @@ export const U = {
   uFlat: { value: 0 },
   uNz: { value: null },
   uWald: { value: null },
+  uSee: { value: null },
   uCk: { value: new T.Vector3() },
   uEye: { value: new T.Vector3() },
   uLeaf: { value: new T.Vector2(60, 0.25) },
@@ -55,7 +56,7 @@ if(s5<.5)shadow=0.;else if(s5<4.5)`,
 export const GL = `
 #define WHGL
 uniform vec3 uCk;
-uniform float uTime,uSnow,uWet,uNight,uWind;uniform vec4 uSeason;uniform sampler2D uHt,uM1,uM2,uNz,uWald;
+uniform float uTime,uSnow,uWet,uNight,uWind;uniform vec4 uSeason;uniform sampler2D uHt,uM1,uM2,uNz,uWald,uSee;
 float h21(vec2 p){p=fract(p*vec2(123.34,456.21));p+=dot(p,p+45.32);return fract(p.x*p.y);}
 vec2 h22(vec2 p){float n=h21(p);return vec2(n,h21(p+n+3.1));}
 float vn(vec2 p){vec2 i=floor(p),f=p-i;return textureLod(uNz,(i+f*f*(3.-2.*f)+.5)/256.,0.).r;}
@@ -65,6 +66,7 @@ float fb(vec2 p){return vn(p)*.5+vn(p*2.1+7.)*.3+vn(p*4.3+3.)*.2;}
 float pool(vec3 w){vec2 q=w.xz-uCk.xy*w.y;float n=vn(q*.048+uTime*vec2(.012,.008))*.62+vn(q*.11-uTime*.01+9.)*.38,r=length(q);
  return mix(1.,mix(.16,1.12,smoothstep(.38,.62,n+.13*smoothstep(50.,8.,r)-.12*smoothstep(48.,80.,r))),uCk.z);}
 vec2 wuv(vec2 p){return p/${SIZE.toFixed(1)}+.5;}
+vec2 seeAt(vec2 p){return texture2D(uSee,p/460.+.5).rg;} // Abstand zur Küste, im Meer positiv; Steilküste
 vec2 waldAt(vec2 p){return texture2D(uWald,p/460.+.5).rg*step(max(abs(p.x),abs(p.y)),229.);} // Baumkronen von oben: r = Laub, g = alle
 float inW(vec2 p){vec2 q=abs(p);return step(max(q.x,q.y),${(SIZE / 2).toFixed(1)});}
 vec3 grassC(vec2 p){float a=fb(p*.045),b=fb(p*.3+20.),w=waldAt(p).g;a=smoothstep(.3,.7,a);

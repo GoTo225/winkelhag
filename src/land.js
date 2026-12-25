@@ -1,7 +1,8 @@
 // Flüsse, Seen und Hügel: Dinge wie Häuser, die das Gelände formen. Rechnet nur Höhen, zeichnet nichts.
 import { rng, clamp, lerp, smooth, hyp, noise, sample, TAU } from './util.js';
 import { WL } from './shade.js';
-export const LAND = { river: 1, lake: 1, hill: 1 };
+import { sea, field, shore, seaAt } from './sea.js';
+export const LAND = { river: 1, lake: 1, hill: 1, sea: 1 };
 const REACH = 9; // so weit wirkt das Ufer in die Wiese
 // b: Abstand zur Wasserlinie (innen negativ), hw: halbe Breite. Ufer erst flach, dann steiler
 const bank = (b, hw, g) => {
@@ -22,6 +23,7 @@ const rim = (seed, amp) => {
   return (a) => 1 + f.reduce((s, [n, p, k]) => s + Math.sin(a * n + p) * k, 0);
 };
 const box = (it) => {
+  if (it.t === 'sea') return [-99, -99, 99, 99];
   if (it.pts) {
     const m = it.w * 0.65 + REACH,
       x = it.pts.map((p) => p[0]),
@@ -35,7 +37,7 @@ const hit = (a, b) => a[0] < b[2] && a[2] > b[0] && a[1] < b[3] && a[3] > b[1];
 export const join = (a, b) => (!a ? b : !b ? a : [Math.min(a[0], b[0]), Math.min(a[1], b[1]), Math.max(a[2], b[2]), Math.max(a[3], b[3])]);
 // Fluss umgelegt: nur das Stück zwischen den Punkten, die gleich geblieben sind
 const part = (a, b) => {
-  if (!a?.pts || a.w !== b.w || a.seed !== b.seed) return null;
+  if (!a?.pts || a.t === 'sea' || a.w !== b.w || a.seed !== b.seed) return null;
   const same = (p, q) => p && q && p[0] === q[0] && p[1] === q[1],
     n = a.pts.length,
     m = b.pts.length;
@@ -49,7 +51,8 @@ const part = (a, b) => {
 // Welche Ecke der Karte hat sich geändert? old: Stand vom letzten Mal
 export function changed(items, old) {
   const now = new Map();
-  let d = null;
+  let d = null,
+    m = false; // hat sich ein Meer geändert?
   for (const it of items) {
     if (!LAND[it.t] || (it.pts && it.pts.length < 2)) continue;
     const k = JSON.stringify(it),
@@ -59,10 +62,15 @@ export function changed(items, old) {
       continue;
     }
     const b = box(it);
+    m ||= it.t === 'sea';
     now.set(it.id, { k, b, it: JSON.parse(k) });
     d = join(d, (it.pts && part(o?.it, it)) || join(b, o?.b));
   }
-  for (const [id, o] of old) if (!now.has(id)) d = join(d, o.b);
+  for (const [id, o] of old) if (!now.has(id)) {
+      d = join(d, o.b);
+      m ||= o.it.t === 'sea';
+    }
+  if (m) field([...now.values()].map((o) => o.it).filter((i) => i.t === 'sea'));
   return [d, now];
 }
 // Höhen T im Bereich z = [i0, j0, i1, j1] aus der Wiese G und allen Dingen neu bestimmen
@@ -72,6 +80,7 @@ export function shape(G, T, feats, z, { N, S, SIZE }) {
     c = (v) => Math.round((v + SIZE / 2) / S),
     area = [X(i0), X(j0), X(i1), X(j1)];
   for (let j = j0; j <= j1; j++) for (let a = j * N + i0, e = j * N + i1; a <= e; a++) T[a] = G[a];
+  if (sea.on) for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) T[j * N + i] = shore(G[j * N + i], X(i), X(j));
   const each = (b, f) => {
     for (let j = Math.max(j0, c(b[1])); j <= Math.min(j1, c(b[3])); j++) for (let i = Math.max(i0, c(b[0])); i <= Math.min(i1, c(b[2])); i++) f(j * N + i, X(i), X(j), i, j);
   };
@@ -83,7 +92,7 @@ export function shape(G, T, feats, z, { N, S, SIZE }) {
       const dx = x - it.x,
         dz = z - it.z,
         d = hyp(dx, dz) / (it.r * e(Math.atan2(dz, dx)));
-      if (d < 1) T[a] = clamp(T[a] + it.h * smooth(1, 0.1, d) * (1 + 0.14 * (noise(x * 0.16 + it.seed, z * 0.16) - 0.5)), -3, 16);
+      if (d < 1) T[a] = clamp(T[a] + (it.h + (it.h > 0 ? Math.max(0, WL - T[a]) : 0)) * smooth(1, 0.1, d) * (1 + 0.14 * (noise(x * 0.16 + it.seed, z * 0.16) - 0.5)), -3, 16);
     });
   }
   const w = i1 - i0 + 1,
@@ -131,6 +140,7 @@ export function landAt(items, p, h, hills = true) {
   for (const it of items) {
     let d = 9;
     if (it.t === 'river' && it.pts.length > 1 && h < WL + 0.08) for (const q of sample(it.pts, 0.8)) d = Math.min(d, hyp(q.x - p.x, q.z - p.z) / (it.w * 0.75));
+    else if (it.t === 'sea' && h < WL + 0.08 && seaAt(p.x, p.z) > 0) d = 0.95;
     else if (it.t === 'lake' && h < WL + 0.08) d = hyp(it.x - p.x, it.z - p.z) / (it.r * 1.25);
     else if (it.t === 'hill' && hills && h > WL) d = 0.4 + hyp(it.x - p.x, it.z - p.z) / it.r;
     if (d < 1 && (!b || d < b.d)) b = { d, it };

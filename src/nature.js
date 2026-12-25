@@ -1,4 +1,5 @@
 import * as T from 'three';
+import { sea, seaAt, shore } from './sea.js';
 import { G, Frame, K, M as WS, SOFT } from './geo.js';
 import { pieceMat, leafDepth, leafKeep, U, WL } from './shade.js';
 import { hex, vary, rng, lerp, TAU, clamp, smooth, hyp, inside, FOOT, fbm, noise, mixc } from './util.js';
@@ -422,6 +423,25 @@ export class Nature {
     U.uWald.value = w;
     this.floor();
   }
+  // Wo jetzt Meer oder Strand ist, steht kein Wald
+  coast() {
+    if (this.snr === sea.nr) return;
+    this.snr = sea.nr;
+    for (const t of this.wood) {
+      const d = seaAt(t.x, t.z);
+      t.nass = d > -9 - 3 * t.s;
+      const y = (sea.on ? shore(base(t.x, t.z), t.x, t.z) : base(t.x, t.z)) - 0.15;
+      t.cy += y - t.y;
+      t.y = y;
+    }
+    const b = this.wb.getContext('2d');
+    b.globalCompositeOperation = 'source-over';
+    b.fillStyle = '#000';
+    b.fillRect(0, 0, 1024, 1024);
+    b.globalCompositeOperation = 'lighter';
+    for (const t of this.wood) if (!t.nass) this.spot(b, t, 1.25);
+    this.fk = this.key = null;
+  }
   spot(b, t, k = 1) {
     if (/^(fels|busch)/.test(t.k)) return;
     const s = 1024 / WM,
@@ -515,6 +535,7 @@ export class Nature {
     for (const k in map) map[k].visible = map[k].count > 0;
   }
   sync(w, now) {
+    this.coast();
     this.vis = [];
     this.own = [];
     for (const t of w.items) {
@@ -575,6 +596,7 @@ export class Nature {
         return FR.intersectsSphere(SP);
       },
       one = (t, n) => {
+        if (t.nass) return;
         if (!see(t.x, t.cy, t.z, t.r)) return;
         const d = Math.hypot(t.x - p.x, t.y - p.y, t.z - p.z),
           k = leafKeep(d, n);
