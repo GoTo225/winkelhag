@@ -7,7 +7,10 @@ export const K = { solid: 0, glow: 1, cloth: 2, leaf: 3, fire: 4 };
 // Art 5 = Stoff mit eigenem Gewicht je Ecke (Zufallsteil 0 fest bis .97 frei), 6 = schwingt am Angelpunkt.
 export const SOFT = 7;
 // Werkstoff je Viereck (Farbe.a, siehe shade.js): 0 glatt, sonst weiche Kanten und eigene Malerei
-export const M = { box: 1, stone: 2, wood: 3, putz: 4, tile: 5, raute: 20, blei: 21, tuch: 1024 };
+// Ab 32 malt der Shader Muster: feld Gefach mit Begleitstrich (feld + 1 abgeplatzt), zier + 0..7 Ornamente, verband + 0..4 Ziegel
+// (Läufer, Fischgrat, Flecht, schräg, Zickzack), bruch Steine, fries + 0..6 Zierbänder, quader gemalte Ecksteine links und rechts,
+// laden + 0..6 Fensterläden, ziffer + 0..9, schuppe Wandschindeln, schiefer, stuelp waagerechte Bretter
+export const M = { box: 1, stone: 2, wood: 3, putz: 4, tile: 5, biber: 6, spitz: 7, pfanne: 8, raute: 20, blei: 21, klar: 22, feld: 32, zier: 40, verband: 48, bruch: 53, fries: 56, quader: 64, laden: 68, ziffer: 76, schuppe: 88, schiefer: 89, stuelp: 90, tuch: 1024 };
 export class Frame {
   constructor(x = 0, y = 0, z = 0, r = 0) {
     this.x = x;
@@ -69,11 +72,26 @@ export class G {
     this.mk = M.box; // Werkstoff der Körper
     this.qk = 0; // Werkstoff loser Vierecke
     this.r = rng(seed, 77);
+    this.hw = rng(seed, 78)(); // eigener Zufall des Hauses für Muster, siehe house()
+    this.hn = 0;
     // Schnittregel verbundener Häuser, siehe join.js
     this.cut = null;
     this.part = '';
     this.nrm = null;
     this.out = { smoke: [], lamps: [], anim: [], fire: [] };
+  }
+  // Zufallsteil, der für das ganze Haus gleich ist (256 Stufen), damit Muster über Wandstücke hinweg laufen.
+  // Das letzte Bit wechselt, sonst hielte lod.js benachbarte Stücke für einen Körper.
+  house() {
+    this.hn ^= 1;
+    return (((this.hw * 256) | 0) / 256) * 0.98 + this.hn * 0.0006;
+  }
+  // Gemalte Fläche dicht vor der Wand
+  bild(m, u0, u1, v0, v1, o, mark, col) {
+    const q = this.qk;
+    this.qk = mark;
+    this.quad(m.at(u0, v0, o), m.at(u1, v0, o), m.at(u1, v1, o), m.at(u0, v1, o), col, 0, null, this.house());
+    this.qk = q;
   }
   quad(a, b, c, d, col, k = 0, cen = null, w = null, nrm = null) {
     if (this.cut && !this.in) {
@@ -199,7 +217,7 @@ export class G {
       yt = Math.max(p[0][1], p[2][1], p[3][1], p[7][1]),
       yu = Math.max(p[1][1], p[2][1], p[6][1]);
     let a = -1;
-    const w = this.r() * 0.98;
+    const w = this.same ? this.house() : this.r() * 0.98;
     this.in = 1;
     const mix = (i, j, t) => [lerp(p[i][0], p[j][0], t), lerp(p[i][1], p[j][1], t), lerp(p[i][2], p[j][2], t)];
     for (let i = 0; i <= n; i++) {
@@ -230,7 +248,7 @@ export class G {
       c[1] += q[1] / 8;
       c[2] += q[2] / 8;
     }
-    w ??= this.r() * 0.98;
+    w ??= this.same ? this.house() : this.r() * 0.98;
     this.soft = +(k === K.cloth);
     this.h8 = 1;
     for (let i = from; i < 6; i++) {

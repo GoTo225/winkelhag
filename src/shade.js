@@ -187,6 +187,101 @@ export function leafDepth(decid) {
   m.customProgramCacheKey = () => 'leafdepth' + decid;
   return m;
 }
+// Gemalte Muster je Haus (Marken ab 32, siehe M in geo.js). q in Metern entlang der Wand, hs = Zufall des Hauses,
+// px = Meter je Bildpunkt: feine Linien werden mit der Entfernung zum Mittelton.
+const must = `
+const int ZF[10]=int[10](31599,11415,29671,29647,23497,31183,31215,29257,31727,31695);
+vec3 akz(float h){h=fract(h)*5.;return h<1.?vec3(.33,.095,.065):h<2.?vec3(.60,.38,.12):h<3.?vec3(.15,.23,.31):h<4.?vec3(.17,.25,.14):vec3(.17,.105,.06);}
+float ed(float d,float w){return 1.-smoothstep(-w,w,d);}
+// Ziegel: x Abstand zur Fuge, y Zufall des Steins
+vec2 zieg(vec2 q,float b){vec2 o,g,i,f;
+ if(b>1.5&&b<2.5){g=q/.27;i=floor(g);f=g-i;float w=mod(i.x+i.y,2.);if(w>.5)f=f.yx;float r=floor(f.y*3.),y=f.y*3.-r;o=vec2(min(min(f.x,1.-f.x)*.27,min(y,1.-y)*.09),h21(i*3.+r+w*.37));}
+ else if(b>.5&&b<1.5){g=mat2(.7071,.7071,-.7071,.7071)*q/.095;i=floor(g);f=g-i;float k=mod(i.x-i.y,6.);bool l=k<2.5;vec2 a=l?vec2(f.x+k,f.y):vec2(f.y+5.-k,f.x),e=l?i-vec2(k,0.):i-vec2(-.5,5.-k);
+  o=vec2(min(min(a.x,3.-a.x),min(a.y,1.-a.y))*.095,h21(e+11.));}
+ else{if(b>2.5&&b<3.5)q=mat2(.7071,.7071,-.7071,.7071)*q;vec2 s=vec2(.26,.088);bool z=b>3.5;if(z){q.y+=abs(fract(q.x/.6)-.5)*.6;s.x=.3;}
+  g=q/s;float r=floor(g.y);if(!z)g.x+=mod(r,2.)*.5+h21(vec2(r,3.))*.12;i=floor(g);f=g-i;vec2 d=min(f,1.-f)*s;o=vec2(min(d.x,d.y),h21(i+5.));}
+ return o;}
+vec3 mauer(vec2 q,float b,vec3 c,float hs,float px){vec2 z=zieg(q,b);float e=.010+.55*px,av=smoothstep(.012,.05,px),fu=mix(1.-smoothstep(.004,.004+e,z.x),.2,av);
+ vec3 k=c*(.86+.28*z.y);k=mix(k,c*vec3(.55,.55,.62),step(.9,z.y)*.8);k=mix(k,c*vec3(1.25,1.12,.9),step(z.y,.12)*.7);k*=1.+.12*smoothstep(.012,.03,z.x)*(1.-av);
+ return mix(k,mix(vec3(.40,.35,.28),c,.4)*(.85+.3*hs),fu*.78);}
+// Bruchstein im Gefach
+vec3 bruch(vec2 q,vec3 c,float px){vec2 g=q*vec2(3.6,5.2),i=floor(g),f=g-i;float a=9.,b=9.,id=0.;
+ for(int y=-1;y<2;y++)for(int x=-1;x<2;x++){vec2 o=vec2(float(x),float(y)),h=h22(i+o+31.),d=o+.2+.6*h-f;float l=dot(d,d);if(l<a){b=a;a=l;id=h.x;}else b=min(b,l);}
+ float e=sqrt(b)-sqrt(a),fu=mix(1.-smoothstep(.06,.13+px*5.,e),.25,smoothstep(.02,.07,px));vec3 k=c*(.76+.5*id)*mix(vec3(1.08,1.,.86),vec3(.88,.97,1.08),fract(id*7.));
+ return mix(k*(.92+.16*smoothstep(.1,.5,e)),c*vec3(.52,.48,.43),fu*.9);}
+// Schuppen: Reihen mit runden oder geraden Enden, unter jeder Kante Schatten
+vec3 schup(vec2 q,vec2 s,float ru,vec3 c,float px){vec2 g=q/s;float r=floor(g.y),y=g.y-r,x=fract(g.x+mod(r,2.)*.5)-.5,o=ru*(1.-sqrt(max(0.,1.-4.*x*x)))*.55;
+ if(y<o){r-=1.;y+=1.;x=fract(g.x+mod(r,2.)*.5)-.5;}
+ float id=h21(vec2(floor(g.x+mod(r,2.)*.5),r)+17.),av=smoothstep(.02,.07,px),o2=ru*(1.-sqrt(max(0.,1.-4.*x*x)))*.55;
+ float sh=mix(smoothstep(0.,.30,y-o2)*.3+.7,.9,av)*mix(1.-.35*smoothstep(.72,1.,y),.92,av),ga=mix(smoothstep(.5,.5-.05-px/s.x,abs(x))*.3+.7,.93,av);
+ return c*(.84+.36*id)*sh*ga;}
+vec3 gefach(float m,vec3 c,vec2 q,vec2 p,vec2 h,float hs,float px){
+ float ph=h21(floor(vCen.xz*7.)+floor(vCen.y*5.)),b=min(h.x-abs(p.x),h.y-abs(p.y)),k=0.,k2=0.,fd=1.-.75*smoothstep(.015,.06,px);
+ vec3 a1=akz(hs*3.7),a2=akz(hs*3.7+.4);
+
+  // Gefach: eigener Ton, eigene Pinselrichtung
+  float an=ph*3.;vec2 bq=mat2(cos(an),sin(an),-sin(an),cos(an))*q;
+  c*=mix(vec3(1.04,1.,.93),vec3(.95,.985,1.03),fract(ph*5.))*(.955+.09*ph)*(.93+.14*vn(bq*vec2(2.2,8.)));
+  c*=mix(vec3(.90,.87,.80),vec3(1.),smoothstep(-.02,.16,b));
+  if(m>32.5&&m<33.5){float t=vn(q*1.9+3.)*.62+vn(q*6.3)*.28+vn(q*17.)*.1,g=.36+.12*ph;if(t<g+.05){vec3 z=mauer(q,0.,mix(vec3(.36,.17,.11),vec3(.42,.30,.18),step(.5,hs)),hs,px);c=mix(z*.95,c*mix(.72,1.,smoothstep(g,g+.05,t)),smoothstep(g-.006-px,g+.006,t));}}
+  float ls=fract(hs*7.3);
+  if(ls<.62&&m<33.5&&min(h.x,h.y)>.16){k=ed(abs(b-.075)-.009,px*.7)*step(.02,b);if(ls<.2)k=max(k,ed(abs(b-.115)-.005,px*.7));c=mix(c,a1,k*.62*fd);}
+  else if(m>39.5){
+  float R=min(h.x,h.y)*.80,w=.7*px/R+.012;vec2 u=p/R;float r=length(u),a=atan(u.x,u.y);
+  if(m<40.5){u=vec2(p.x,p.y+h.y-.03);R=min(h.x*.94,2.*h.y*.9);u/=R;w=.7*px/R+.01;r=length(u);a=atan(u.x,u.y);float n=a*7./1.5708*1.0,pt=abs(fract(n*.5)-.5)*2.;
+   k=ed(r-.80-.12*sqrt(1.-pow(abs(fract(n*.5+.5)*2.-1.),2.)),w)*step(.17,r);k*=.35+.65*smoothstep(.10,.22,pt);k2=ed(r-.13,w)+ed(abs(r-.97)-.018,w);}
+  else if(m<41.5){float f=mod(a+.5236,1.0472)-.5236;vec2 l=r*vec2(cos(f),sin(f));k=ed(max(length(l-vec2(.45,.78)),length(l-vec2(.45,-.78)))-.9,w);k2=ed(abs(r-1.02)-.035,w);}
+  else if(m<42.5){k=ed(r-.62-.30*pow(abs(cos(a*6.)),1.6),w)*step(.44,r)+ed(r-.36,w);k2=ed(abs(r-.40)-.02,w);}
+  else if(m<43.5){float x=p.x/.34,y=p.y-.07*sin(x*3.1416),s=abs(fract(x)-.5),sg=mod(floor(x),2.)*2.-1.;vec2 l=vec2((fract(x)-.5)*.34,p.y+sg*.10);k=ed(abs(y)-.010,px*.7);k=max(k,ed(length(l*vec2(1.,1.9-sg*l.x*6.))-.062,px*.7));k*=step(.05,b);k2=ed(length(vec2(s*.34-.17,p.y-sg*.02))-.022,px*.7)*step(.05,b);}
+  else if(m<44.5){float d=abs(p.x)/h.x+abs(p.y)/h.y,e=px/min(h.x,h.y);k=ed(abs(d-.80)-.045,e)+ed(d-.22,e);k2=ed(abs(d-.55)-.025,e);}
+  else if(m<45.5){vec2 t=u*1.05-vec2(0.,.12);t.y-=.55*sqrt(abs(t.x)+.02)-.1;k=ed(length(t)-.52,w);k2=ed(max(abs(u.x)-.035,abs(u.y+.62)-.3),w)+ed(length(vec2(abs(u.x)-.2,(u.y+.66-abs(u.x)*.8)*2.4))-.17,w);}
+  else if(m<46.5){float z=abs(fract(p.x/.24)-.5)*.24,y=p.y+h.y*.45;k=ed(abs(y-z)-.018,px*.7)+ed(abs(p.y-h.y*.45+z)-.018,px*.7);k*=step(.05,b);k2=ed(abs(p.y)-.008,px*.7)*step(.05,b);}
+  else{vec2 g=p/.17;float rr=floor(g.y);g.x+=mod(rr,2.)*.5;vec2 f=fract(g)-vec2(.5,0.);k=ed(abs(length(f)-.46)-.05,px/.17)*.5*step(.05,b);}
+  c=mix(mix(c,a1,min(k,1.)*.62*fd),a2,min(k2,1.)*.62*fd);}
+  return c;}
+vec3 fries(float m,vec3 c,vec2 q,vec2 p,vec2 h,float hs,float px){
+ float k=0.,k2=0.,fd=1.-.75*smoothstep(.015,.06,px);
+
+  // Zierband: geschnitzt oder bemalt, Grund = Farbe des Balkens
+  float y=p.y/h.y,x=q.x,w=.7*px/h.y+.03,wx=px*.7;vec3 li=mix(vec3(.62,.47,.24),vec3(.66,.60,.47),step(.5,fract(hs*9.1)));
+  if(m<56.5){float z=abs(fract(x/.26)-.5)*4.-1.;k=ed(abs(y-z*.62)-.2,w*1.6);}
+  else if(m<57.5){float d=abs(fract(x/.24)-.5)*2.+abs(y)*.62;k=ed(d-.55,w*1.4);k2=ed(d-.2,w*1.4);}
+  else if(m<58.5){k=smoothstep(.35,.5,abs(fract(x/.16+y*.35)-.5));}
+  else if(m<59.5){k=step(.5,fract(x/.17))*step(-.1,y);}
+  else if(m<60.5){k=ed(abs(y-.45*sin(x*13.))-.15,w*1.5);k2=ed(length(vec2(abs(fract(x/.2417)-.5)*.2417/h.y,y+.45*sin(x*13.)))-.2,w*1.5);}
+  else{vec2 u=vec2((fract(x/.42)-.5)*.42/h.y,y+.85);float r=length(u),a=atan(u.x,u.y);k=ed(r-1.6,w)*(.3+.7*step(.35,abs(fract(a*3.5)-.5)*2.))*step(.3,r);k2=ed(r-.3,w);}
+  c=mix(c*.96,li,min(k,1.)*.62*fd);c=mix(c,akz(hs*5.1),min(k2,1.)*.7*fd);
+  return c*(1.+.10*smoothstep(.8,.95,y)-.25*smoothstep(.8,1.,-y));}
+vec3 laden(float m,vec3 c,vec2 q,vec2 p,vec2 h,float hs,float px){
+ float k=0.,k2=0.,fd=1.-.75*smoothstep(.015,.06,px);
+
+  // Läden
+  vec2 u=p/h,e=abs(p);float w=px*.7;vec3 li=mix(vec3(.60,.55,.44),c,.25);
+  if(m<68.5){vec2 t=(p-vec2(0.,h.y*.45))/.075;t.y-=.6*sqrt(abs(t.x)+.02)-.2;c=mix(c,c*.12,ed(length(t)-.62,w/.075)*fd);}
+  else if(m<69.5){c=mix(c,c*.12,ed(abs(p.x)*1.3+abs(p.y-h.y*.45)-.06,w)*fd);}
+  else if(m<70.5){float d=(p.x+p.y)/.30;c=mix(c,li,smoothstep(-w*3.,w*3.,(abs(fract(d)-.5)-.25)*.3)*.85);}
+  else if(m<71.5)c=mix(c,li,smoothstep(-w,w,(abs(fract(p.y/.34)-.5)-.25)*.34)*.8);
+  else if(m<72.5){float d=min(h.x-e.x,h.y-e.y);c=mix(c,li,ed(abs(d-.055)-.016,w)*.8*fd);}
+  else if(m<73.5){vec2 t=(p-vec2(0.,h.y*.45))/.07;c=mix(c,c*.12,ed(max(length(t)-.9,.75-length(t-vec2(.4,.1))),w/.07)*fd);}
+  else c=mix(c,li,ed(abs(p.x)/h.x+abs(p.y)/h.y-.8,w*4.)*.8);
+  return c;}
+vec3 muster(float m,vec3 c,float hs,float lu,float lv,float px){
+ vec3 tq=normalize(vec3(vWN.z,0.,-vWN.x)+1e-5);
+ vec2 q=vec2(dot(vW,tq)+hs*13.,vW.y+hs*5.),p=vec2(dot(vW-vCen,tq),vW.y-vCen.y),h=.5*vec2(lu,lv);
+ if(m<47.5)c=gefach(m,c,q,p,h,hs,px);
+ else if(m<52.5)c=mauer(q,m-48.,c,hs,px);
+ else if(m<53.5)c=bruch(q,c,px);
+ else if(m<63.5)c=fries(m,c,q,p,h,hs,px);
+ else if(m<65.5){float k,fd=1.-.75*smoothstep(.015,.06,px);
+  // gemalte Ecksteine, kurz und lang im Wechsel
+  float x=(m<64.5?p.x:-p.x)+h.x,r=floor(q.y/.36),y=fract(q.y/.36)*.36,l=mod(r,2.)>.5?lu*.94:lu*.62;
+  k=ed(x-l,px*.7)*(1.-ed(min(y,.36-y)-.012,px*.7)*fd);c=mix(c,mix(vec3(.60,.55,.45),vec3(.50,.40,.29),step(.6,fract(hs*4.3)))*(.93+.14*h21(vec2(r,2.))),k*.88);}
+ else if(m<75.5)c=laden(m,c,q,p,h,hs,px);
+ else if(m<85.5){float fd=1.-.75*smoothstep(.015,.06,px);vec2 g=(p/h*.5+.5)*vec2(3.,5.);ivec2 i=clamp(ivec2(g),ivec2(0),ivec2(2,4));int bit=14-((4-i.y)*3+i.x);c=mix(c,vec3(.70,.60,.38),float((ZF[int(m-75.5)]>>bit)&1)*.85*fd);}
+ else if(m<89.5)c=schup(q,m<88.5?vec2(.17,.15):vec2(.24,.17),m<88.5?1.:.25,c,px);
+ else{float r=floor(q.y/.2);c*=(.86+.28*h21(vec2(r,floor(q.x/2.7+h21(vec2(r,1.))))))*mix(.62+.38*smoothstep(0.,.2,fract(q.y/.2)),.9,smoothstep(.02,.07,px));}
+ return c;}
+`;
 // Werkstoffe (vM, siehe M in geo.js). vQ läuft auf jedem Viereck von 0 bis 1, die Ableitungen geben daraus Meter.
 const colr = `vec2 wp=vec2(vW.x*.9+vW.z*1.1,vW.y*1.2);float n1=fb(abs(vWN.y)>.7?vW.xz*1.7:wp*1.25);
  vec3 bvN=vec3(0.);float gLit=1.;
@@ -195,7 +290,7 @@ const colr = `vec2 wp=vec2(vW.x*.9+vW.z*1.1,vW.y*1.2);float n1=fb(abs(vWN.y)>.7?
   vec3 nn=cross(dX,dY),r1=cross(dY,nn),r2=cross(nn,dX);float de=1./max(dot(nn,nn),1e-20);
   vec3 gu=(qX.x*r1+qY.x*r2)*de,gv=(qX.y*r1+qY.y*r2)*de;
   float lu=1./max(length(gu),1e-4),lv=1./max(length(gv),1e-4),px=max(length(dX),length(dY));
-  if(vM<3.5||vM>4.5){
+  if(vM<3.5||vM>4.5&&vM<31.5){
    // weiche Kante: Normale kippt am Rand nach außen, die Kante ist heller gemalt
    float R=min(vM<1.5?.016:vM<2.5?.05:vM<3.5?.024:.022,.32*min(lu,lv)),fa=1.-smoothstep(R*.7,R*2.6,px);
    vec2 dd=min(vQ,1.-vQ)*vec2(lu,lv),ee=(1.-smoothstep(vec2(0.),vec2(R),dd))*fa;
@@ -211,17 +306,30 @@ const colr = `vec2 wp=vec2(vW.x*.9+vW.z*1.1,vW.y*1.2);float n1=fb(abs(vWN.y)>.7?
    diffuseColor.rgb*=1.+(gr-.5)*.62*(1.-smoothstep(.006,.035,px));
   }else if(vM>3.5&&vM<4.5){
    // Putz: breite Pinselflächen, unten dunkler und wärmer
-   float n2=vn(wp*vec2(1.1,.75)+3.),n3=vn(wp*vec2(5.,2.2)+9.),h=vW.y-texture2D(uHt,wuv(vW.xz)).r;
+   // Jedes Haus hat eigene Pinselrichtung, Flecken, Regenfahnen und Alter
+   float hs=floor(vR*256.+.02)/256.,h2=fract(hs*7.7),h3=fract(hs*13.3),an=(h2-.5)*1.6;vec2 wq=wp+hs*61.,bq=mat2(cos(an),sin(an),-sin(an),cos(an))*wq;
+   float n2=vn(wq*vec2(1.1,.75)*(.65+.8*h3)),n3=vn(bq*vec2(5.,2.2)),h=vW.y-texture2D(uHt,wuv(vW.xz)).r;
    diffuseColor.rgb*=mix(vec3(.84,.83,.80),vec3(1.07,1.05,1.02),smoothstep(.2,.8,n2*.7+n3*.3));
+   diffuseColor.rgb*=mix(vec3(1.),mix(vec3(1.10,1.,.86),vec3(.92,1.,1.06),h2),smoothstep(.45,.75,vn(wq*.42+8.))*.55);
+   diffuseColor.rgb*=1.-(.05+.17*h3)*smoothstep(.55,.9,vn(vec2(wq.x*3.6,wq.y*.22)))*smoothstep(.3,.7,vn(wq*.5+2.));
+   diffuseColor.rgb=mix(diffuseColor.rgb,vec3(dot(diffuseColor.rgb,vec3(.3,.6,.1)))*vec3(1.12,1.06,.94),smoothstep(1.5,8.,h)*.28*h2);
    diffuseColor.rgb*=mix(vec3(.74,.70,.60),vec3(1.),smoothstep(-.1,1.5,h+n3*.7-.2));
-  }
+  }else if(vM>5.5&&vM<8.5&&lu>.14&&lv>.14){
+   // Dachziegel: rundes oder spitzes Ende, Pfanne mit Welle
+   vec2 t=vec2((vQ.x-.5)*lu,vQ.y*lv);float fa=1.-smoothstep(.02,.07,px),R=lu*.5;
+   if(vM<7.5){float d=vM<6.5?(t.y<R*.8?length(vec2(t.x,(t.y-R*.8)*1.25))-R:-1.):abs(t.x)*.8-t.y-R*.12;diffuseColor.rgb*=1.-.62*smoothstep(-px*.6,px*.6+.004,d)*fa;}
+   else{float x=(vQ.x-.5)*2.;bvN+=gu*lu*x*x*x*1.1*fa;diffuseColor.rgb*=1.-(.42*smoothstep(.62,1.,abs(x))-.08)*fa;}
+  }else if(vM>31.5&&vM<99.5)diffuseColor.rgb=muster(floor(vM+.5),diffuseColor.rgb,floor(vR*256.+.02)/256.,lu,lv,px);
  }else if(vK>.5&&vK<1.5&&vM>19.5&&vM<22.5){
   // Bleiglas: Scheiben mit eigener Farbe, dazwischen dunkle Ruten. Der Angelpunkt ist die Fenstermitte.
   vec3 tq=normalize(vec3(vWN.z,0.,-vWN.x)+1e-5);vec2 q=vec2(dot(vW-vCen,tq),vW.y-vCen.y);
   vec2 c=vM<20.5?vec2(q.x/.17+q.y/.25,q.x/.17-q.y/.25)+.5:q/vec2(.15,.2)+.5;
   vec2 fw=fwidth(c),d=.5-abs(fract(c)-.5),ln=1.-smoothstep(vec2(.065),vec2(.065)+fw,d);float w=max(ln.x,ln.y),av=smoothstep(.35,.9,max(fw.x,fw.y));
-  float ce=h21(floor(c)+floor(vR*50.)+3.);w=mix(w,.24,av);
+  if(vM>21.5){w=0.;av=1.;}
+  float ce=h21(floor(c)+floor(vR*50.)+3.);w=mix(w,.24*step(vM,21.5),av);
   diffuseColor.rgb=mix(mix(diffuseColor.rgb*.75,vec3(.16,.27,.28),ce*ce*.8),vec3(.022,.020,.019),w);gLit=(1.-w*.93)*mix(.62+.6*ce,.95,av);
+  // in manchen Fenstern hängen Vorhänge
+  float vh=fract(vR*37.3);if(vh<.34){float x=abs(vQ.x-.5)*2.,y=vQ.y,s=vh<.12?step(y,.42):smoothstep(0.,.03,x-.42-.38*(1.-y)*(1.-y)+.12*y);diffuseColor.rgb=mix(diffuseColor.rgb,mix(vec3(.50,.46,.38),vec3(.36,.15,.11),step(.24,vh))*(.75+.25*sin(vQ.x*60.)),s*(1.-w)*.8);gLit*=1.-.45*s;}
  }else if(vM>1023.5){
   // Gestickte Wappen: Zeichen (3 bit), Zeile (3 bit), Spalte (4 bit)
   float code=vM-1024.,em=floor(code/128.),rw=floor(mod(code,128.)/16.),cl=mod(code,16.);
@@ -268,7 +376,7 @@ export function pieceMat({ grow: gu = null, decid = 1, leaf = 0, bloom = 0, side
               '\n#endif\n'
           : '',
       ) + 'vT=ir;',
-    fdecl: `varying vec3 vW,vWN,vCen;varying float vK,vR,vT,vM;varying vec2 vQ;\n#define DECID ${decid.toFixed(1)}\n`,
+    fdecl: `varying vec3 vW,vWN,vCen;varying float vK,vR,vT,vM;varying vec2 vQ;\n#define DECID ${decid.toFixed(1)}\n` + must,
     frag: colr,
     emis: em,
     // Rückseiten: Stoff und feste Teile von hinten nicht wie von vorn beleuchten

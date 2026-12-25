@@ -1,7 +1,7 @@
 // Verbundene Häuser: Baupläne, wer an wen anschließt und welche Teile im Nachbarn verschwinden.
 // Ein Haus wächst bis zu 1,2 m auf seinen Nachbarn zu (P.gx, P.gz), so entstehen geschlossene Zeilen.
 import { Frame } from './geo.js';
-import { rng, hyp, hex, sample, clamp } from './util.js';
+import { rng, hyp, hex, mixc, sample, clamp } from './util.js';
 import { PAL } from './parts.js';
 const pick = (it, k, l, r) => (it[k] ? l[(it[k] - 1) % l.length] : r.p(l));
 const WEDGE = 4.8,
@@ -69,7 +69,7 @@ export function look(it, v = it.ls?.[0] === it.seed ? it.ls[1] : 0) {
       jk: W.i(4), // Balkenköpfe
       jet: mat === 'fach' || mat === 'putz' ? R(9).p([0, 0.16, 0.28, 0.34]) : 0,
       shut: R(10).is(0.55),
-      sf: R(12).i(8), // Form der Läden
+      sf: R(12).p([0, 0, 1, 1, 2, 3, 4, 4, 5, 6, 7, 7, 7]), // Form der Läden
       box: R(11).is(0.5),
       wt: R(49).i(6), // Fenster: 0 normal, 1 Paare, 2 Bänder, 3 hoch, 4 klein, 5 gemischt
       ld: R(51).i(6),
@@ -80,8 +80,9 @@ export function look(it, v = it.ls?.[0] === it.seed ? it.ls[1] : 0) {
       js: it.seed,
     };
   s.bu = B.is(0.4) ? B.i(12) : s.bs;
-  s.fc = B.p([null, null, null, PAL.plaster[3], PAL.wood[2], s.pt]); // Farbe der Fensterrahmen
-  if (fach && !inf) s.orn = W.p([0, 0, 0, 1, 1, 2, 3, 4, 5, 6]);
+  s.fc = B.p([null, null, null, PAL.plaster[3], PAL.wood[2], mixc(s.pt, s.tc, 0.4)]); // Farbe der Fensterrahmen
+  if (inf && inf < 6) s.tc = TIM[(s.tk = W.p([0, 2, 5, 7, 7, 5]))]; // Ziegel brauchen dunkles oder silbernes Holz
+  if (fach && !inf) s.orn = W.p([0, 0, 0, 0, 1, 1, 2, 3, 4, 5, 6]);
   s.p = it.pitch || (barn ? q.r(0.85, 1.05) : rk === 'stroh' ? q.r(1.1, 1.4) : q.r(0.95, 1.5));
   s.hip = it.hip != null ? it.hip : q.p([0, 0, 0, 0.5, 0.5, 1]);
   s.sag = q.is(0.6) ? q.r(0.05, 0.22) : 0;
@@ -203,7 +204,7 @@ function plan(it, s, y0, flip = false) {
     }
   }
   const st = s.rk === 'stroh',
-    P = { it, s, swap, L, D, barn, n, fh, lv, y0, eave: y, hw, hd, ov: st ? 0.6 : 0.45, ox: s.gab === 1 && !st ? 0.03 : st ? 0.45 : 0.38 };
+    P = { it, s, swap, L, D, barn, n, fh, lv, y0, eave: y, hw, hd, ov: st ? 0.6 : 0.45, ox: (s.gab === 1 || s.gab === 6) && !st ? 0.03 : st ? 0.45 : 0.38 };
   P.f = new Frame(it.x, y0, it.z, (it.rot || 0) + (swap ? Math.PI / 2 : 0));
   P.hips = [s.hip, s.hip];
   P.gx = [0, 0]; // Wachstum an den Giebelseiten (+x, -x), ab Erdgeschosswand
@@ -212,6 +213,7 @@ function plan(it, s, y0, flip = false) {
   P.rel = [];
   P.close = [];
   P.side = [];
+  P.tight = [0, 0, 0, 0]; // +x, -x, +z, -z: Wand an Wand, dort kragt nichts aus
   P.setP = (p) => {
     P.p = p;
     P.W = P.hd + P.ov;
@@ -254,7 +256,7 @@ function within(P, lx, lz, y, m, d) {
   const l = y - P.y0 < P.lv[0].h + 0.06 ? P.lv[0] : P.lv[P.lv.length - 1],
     ex = P.gx[lx > 0 ? 0 : 1],
     ez = P.gz[lz > 0 ? 0 : 1];
-  if (Math.abs(lx) > Math.max(l.hw, ex && P.L / 2 + ex) + m || Math.abs(lz) > Math.max(l.hd, ez && P.D / 2 + ez) + m) return false;
+  if (Math.abs(lx) > (P.tight?.[lx > 0 ? 0 : 1] ? P.L / 2 : Math.max(l.hw, ex && P.L / 2 + ex)) + m || Math.abs(lz) > (P.tight?.[lz > 0 ? 2 : 3] ? P.D / 2 : Math.max(l.hd, ez && P.D / 2 + ez)) + m) return false;
   return y + d < roofY(P, lx, lz);
 }
 // Liegt ein Punkt im Haus? m = Rand nach außen, d = Tiefe unter dem Dach
@@ -394,6 +396,11 @@ const tips = (A, B) =>
       return Math.abs(x) < B.hw + 0.6 && Math.abs(z) < B.hd + 0.6;
     }),
   );
+// Auf welcher Seite steht der Nachbar bündig?
+const snug = (A, B) => {
+  const [x, z] = loc(A, B.f.x, B.f.z);
+  A.tight[Math.abs(x) - A.L / 2 > Math.abs(z) - A.D / 2 ? (x > 0 ? 0 : 1) : z > 0 ? 2 : 3] = 1;
+};
 const need = (X, O) => (O.y0 + O.ridge - 0.04 - X.y0 - X.eave - 0.05) / X.hd;
 export function joins(items, y0of, h) {
   const H = items.filter((i) => (i.t === 'house' || i.t === 'barn') && i.w).sort((a, b) => a.id - b.id),
@@ -455,6 +462,7 @@ export function joins(items, y0of, h) {
       if (d > -0.95) {
         A.close.push({ O: B });
         if (!B.box) B.close.push({ O: A });
+        if (!B.box && d > -0.4 && Math.abs(Math.sin(2 * (A.f.r - B.f.r))) < 0.3) (snug(A, B), snug(B, A));
       }
       return;
     }
@@ -503,7 +511,7 @@ export function joins(items, y0of, h) {
       hp = O.hips[i];
     if (hp && Math.abs(lx) + X.hd * 0.6 > endX(O, i) + O.ox - hipE(O, hp)) O.hips[i] = 0;
   }
-  for (const p of P) p.sig = [p.y0, p.p, p.swap, p.hips, p.gx, p.gz, p.ext, p.s.fh, p.s.js, Object.values(p.s).filter((v) => typeof v !== 'function')].join();
+  for (const p of P) p.sig = [p.y0, p.p, p.swap, p.hips, p.gx, p.gz, p.ext, p.tight, p.s.fh, p.s.js, Object.values(p.s).filter((v) => typeof v !== 'function')].join();
   for (const p of P) {
     p.key = p.sig + p.rel.concat(p.close).map((r) => JSON.stringify(r.O.it) + (r.O.sig || '')).join();
     out.set(p.it.id, p);

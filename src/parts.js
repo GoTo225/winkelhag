@@ -10,7 +10,7 @@ export const PAL = {
   schiefer: [hex(0x5a6c79), hex(0x4f8279), hex(0x65696d), hex(0x667857), hex(0x5c6276)],
   stroh: [hex(0xab9060), hex(0x9c8357), hex(0x958869), hex(0xb39c6c), hex(0x878160)],
   schindel: [hex(0x7b6248), hex(0x8f7f69), hex(0x6a5344), hex(0x6c724c), hex(0x968671)],
-  brick: [hex(0xa35f48), hex(0x8f4f3e), hex(0xb5795a), hex(0xa98a62), hex(0x7d4a40)],
+  brick: [hex(0xa36a52), hex(0x8e5a48), hex(0xb38564), hex(0xa8906a), hex(0x80584c)],
   paint: [hex(0x3f6b5c), hex(0x8e2f2a), hex(0x35557a), hex(0xb9822f), hex(0x5b4a78), hex(0x55702f), hex(0x2f7d86)],
 };
 export const IRON = hex(0x2c2b2d),
@@ -71,7 +71,7 @@ export function stoneC(r, c, a = 1) {
   return i < 0 ? k : mixc(k, TINT[i], (0.24 + 0.36 * r()) * a);
 }
 // Mauerwerk: große, ungleich hohe Blöcke, manche über zwei Schichten, Lagen leicht krumm
-export function masonry(g, m, L, v0, v1, c, r, { t = 0.28, row = 0.36, len = 0.6, both = false, seg = 9, rough = 1, op = [], lim = null, keep = null } = {}) {
+export function masonry(g, m, L, v0, v1, c, r, { t = 0.28, row = 0.36, len = 0.6, both = false, seg = 9, rough = 1, op = [], lim = null, keep = null, bev = 0.018, tint = 1 } = {}) {
   // Jede Lage und jeder Abschnitt hat eigenen Zufall: ändert sich ein Fenster, bleiben die übrigen Steine liegen
   const sd = (r() * 1e6) | 0,
     mk = g.mk,
@@ -112,10 +112,10 @@ export function masonry(g, m, L, v0, v1, c, r, { t = 0.28, row = 0.36, len = 0.6
   const ph = (sd % 97) / 16,
     wob = (u, v) => (0.03 * Math.sin(u * 1.9 + v * 2.3 + ph) + 0.018 * Math.sin(u * 4.3 - v * 3.1 + ph * 2)) * clamp(Math.min(v - v0, v1 - v) * 5),
     put = (p, q, a, b) => {
-      const k = stoneC(r, c),
+      const k = stoneC(r, c, tint),
         d = 0.028 + r() ** 1.6 * 0.085 * rough,
         x = r.r(-0.01, 0.01),
-        s = 0.018,
+        s = Math.min(bev, (q - p) * 0.3, (b - a) * 0.3),
         P = (u, v, o) => m.at(u, v + wob(u, v), o),
         [u0, u1, a0, a1, b0, b1] = [p + 0.01, q - 0.01, a + 0.01 + x, a + 0.01 - x, b - 0.01 + x, b - 0.01 - x],
         o0 = both ? -t - d : -0.04;
@@ -156,6 +156,36 @@ export function masonry(g, m, L, v0, v1, c, r, { t = 0.28, row = 0.36, len = 0.6
 }
 export function stone(g, m, L, v0, v1, op, c, r, o = {}) {
   masonry(g, m, L, v0, v1, c, r, { ...o, op, row: (o.row ?? 0.27) * 1.28, len: (o.len ?? 0.5) * 1.2 });
+}
+// Mauer nach Art des Hauses. st: 0 Bruchstein, 1 Quader, 2 Feldsteine, 3 Ziegel, 4 Ziegel mit Steinlagen; bc = Ziegelton
+export function mauer(g, m, L, v0, v1, op, c, r, { st = 0, bc = PAL.brick[0], lim = null, ...o } = {}) {
+  if (st < 3 || m.round || !g.fm) return stone(g, m, L, v0, v1, op, c, r, { lim, ...o, ...[{}, { row: 0.4, len: 0.8, rough: 0.3, tint: 0.45 }, { row: 0.235, len: 0.36, bev: 0.055, rough: 1.2, tint: 0.85 }][st] });
+  g.same = 1;
+  const mk = g.mk;
+  g.mk = M.verband;
+  if (lim) flat(g, m, v1, op, lim, bc, 0.25, v0);
+  else for (const [a, b] of bands(v0, v1, op)) for (const [p, q] of spans(0, L, (a + b) / 2, op)) g.hx(m, p, q, a, b, -0.25, 0.01, bc);
+  g.mk = mk;
+  g.same = 0;
+  if (st === 4)
+    for (let v = v0 + 0.55, i = 0; v < v1 - 0.4; v += 0.86, i++) masonry(g, m, L, v, v + 0.24, c, rng(r.i(1e6), i), { t: 0.1, row: 0.3, len: 0.8, rough: 0.25, tint: 0.5, op, lim });
+}
+// Glatte Giebelwand mit Öffnungen, folgt der Dachschräge
+function flat(g, m, top, wn, lim, c, t = 0.2, v0 = 0) {
+  for (const [a, b] of bands(v0, top, wn, top / 5)) {
+    const [l0, r0] = lim(a),
+      [l1, r1] = lim(b),
+      on = wn.filter((o) => (a + b) / 2 > o.v && (a + b) / 2 < o.v + o.h);
+    let p0 = l0,
+      p1 = l1;
+    for (const o of on) {
+      const w = spans(-99, 99, (a + b) / 2, [o]);
+      if (w.length < 2) continue;
+      g.hq(m, p0, w[0][1], p1, w[0][1], a, b, -t, 0, c);
+      p0 = p1 = w[1][0];
+    }
+    g.hq(m, p0, r0, p1, r1, a, b, -t, 0, c);
+  }
 }
 // Eckquader und Gewände: lang und kurz im Wechsel. e: Seite, auf der sie liegen (1 = nach rechts)
 export function quoins(g, m, u, e, v0, v1, c, r, { o0 = -0.05, o1 = 0.1, w = [0.28, 0.46], over = 0.09, h = 0.42 } = {}) {
@@ -230,15 +260,17 @@ function scar(g, m, u, v, w, h, r, c, s = 0) {
     q = q1;
   }
 }
-export function plaster(g, m, L, v0, v1, op, c, r, seg = 9, t = 0.25, sc = PAL.stone[2], wear = 1) {
+export function plaster(g, m, L, v0, v1, op, c, r, seg = 9, t = 0.25, sc = PAL.stone[2], wear = 1, mark = M.putz) {
   r = rng((r() * 1e6) | 0); // wer danach kommt, würfelt immer gleich
   const mk = g.mk;
-  g.mk = M.putz;
+  g.mk = mark;
+  g.same = 1;
   for (const [a, b] of bands(v0, v1, op))
     for (const [p, q] of spans(0, L, (a + b) / 2, op))
       for (let k = 0, z = Math.max(1, Math.ceil((q - p) / seg)); k < z; k++) g.hx(m, lerp(p, q, k / z), lerp(p, q, (k + 1) / z), a, b, -t, 0, c);
+  g.same = 0;
   // abgeplatzter Putz zeigt Stein: Ecken, Sockel, mitten in der Wand
-  if (v1 - v0 > 1.5 && L > 1.3 && !m.round && t < 0.4) {
+  if (v1 - v0 > 1.5 && L > 1.3 && !m.round && t < 0.4 && wear > 0.01) {
     const free = (u, w, a, b) => op.every((o) => Math.abs(o.u - u) > (o.w ?? 1) / 2 + w / 2 + 0.12 || a > (o.v ?? 0) + (o.h ?? 9) || b < (o.v ?? 0)),
       N = { ...m, L };
     for (const s of [-1, 1])
@@ -307,23 +339,36 @@ export function boards(g, m, L, v0, v1, op, c, r, { lim = null, w = 0.25 } = {})
   }
   g.mk = mk;
 }
-// Fachwerk: Balken leicht krumm, jeder mit eigenem Holzton. door = {u, w, h}: dort bleiben Streben weg
-export function timber(g, m, L, h, bays, c, r, style, door = null) {
-  const w = 0.17,
+// Fachwerk: Balken leicht krumm, jeder mit eigenem Holzton. door = {u, w, h}: dort bleiben Streben weg.
+// X = Aussehen des Hauses (look in join.js): bl Muster unter den Fenstern, tw Balkenstärke, inf Gefach, orn Ornament
+const SILL = { 1: 2, 3: 3, 4: 1, 5: 4, 6: 1 };
+export function timber(g, m, L, h, bays, c, r, style, door = null, X = null) {
+  const w = X?.tw ?? 0.17,
     o = 0.055,
     mk = g.mk,
     c2 = mixc(c, PAL.wood[2], 0.35),
+    orn = X && !X.inf ? X.orn : 0,
+    bl = orn ? 0 : (X?.bl ?? SILL[style] ?? 0),
     q = () => vary(r, r.is(0.3) ? mixc(c, c2, r()) : c, 0.13),
     j = (a = 0.022) => (r() - 0.5) * 2 * a,
+    // Gefach: gemalte Fläche knapp vor dem Putz
+    feld = (a, z, v0, v1, art = 0) => {
+      if (!X || z - a < 0.2 || v1 - v0 < 0.2) return;
+      const t = rng(g.wid | 0, bi, (v0 * 9) | 0, X.js | 0);
+      if (X.inf > 5) return;
+      if (X.inf) {
+        if (t.is(X.inf > 1 ? 0.72 : 0.12)) g.bild(m, a, z, v0, v1, 0.012, M.verband + (X.inf > 1 ? X.inf - 1 : t.p([1, 2, 4])), vary(t, X.bc, 0.12));
+      } else g.bild(m, a, z, v0, v1, 0.012, art && orn && (art > 1 || (g.wid >> 3 === 1 + (X.js & 1) && (orn === 1 || (bi + X.js) % 2))) ? M.zier + orn - 1 : t.is(0.05) ? M.feld + 1 : M.feld, X.pc);
+    },
     H = (u0, u1, v0, v1, o1) => {
       const a = j(0.015),
         b = j(0.015);
       g.hex8([m.at(u0, v0 + a, -0.05), m.at(u1, v0 + b, -0.05), m.at(u1, v1 + b * 0.4, -0.05), m.at(u0, v1 + a * 0.4, -0.05), m.at(u0, v0 + a, o1), m.at(u1, v0 + b, o1), m.at(u1, v1 + b * 0.4, o1), m.at(u0, v1 + a * 0.4, o1)], q());
     },
-    V = (u, v0, v1) => {
+    V = (u, v0, v1, n = 1) => {
       const a = j(),
         b = j(),
-        k = (w / 2) * r.r(0.88, 1.16);
+        k = (w / 2) * r.r(0.88, 1.16) * n;
       g.hq(m, u - k + a, u + k + a, u - k * 0.92 + b, u + k * 0.92 + b, v0, v1, -0.03, o, q());
     };
   g.mk = M.wood;
@@ -331,29 +376,56 @@ export function timber(g, m, L, h, bays, c, r, style, door = null) {
   H(-0.06, L + 0.06, h - w, h, o + 0.03);
   g.hx(m, -0.06, w, 0, h, -0.05, o + 0.03, q());
   g.hx(m, L - w, L + 0.06, 0, h, -0.05, o + 0.03, q());
-  let u = 0;
+  let u = 0,
+    bi = 0;
   bays.forEach((b, i) => {
+    bi = i;
     const e = u + b.w,
       dr = door && Math.abs(door.u - (u + e) / 2) < (door.w + b.w) / 2;
     if (i) V(u, door && Math.abs(u - door.u) < door.w / 2 + 0.2 ? Math.min(h - w - 0.05, door.h + 0.15) : w, h - w);
     const a = u + w * 0.5,
       z = e - w * 0.5,
+      c = (a + z) / 2,
       si = b.sill - 0.09,
-      B = (p, s, x, y, k = w * 0.85) => g.beam(m, p + j(0.012), s + j(0.014), x + j(0.012), y + j(0.014), k * r.r(0.88, 1.14), -0.03, o - 0.012 + r() * 0.012, q());
+      B = (p, s, x, y, k = w * 0.85) => g.beam(m, p + j(0.012), s + j(0.014), x + j(0.012), y + j(0.014), k * r.r(0.88, 1.14), -0.03, o - 0.012 + r() * 0.012, q()),
+      // gebogene Strebe: f = Bauch quer zur Linie
+      C = (p, s, x, y, f, k = w * 0.8) => {
+        const col = q(),
+          l = hyp(x - p, y - s) || 1,
+          cx = (p + x) / 2 - ((y - s) / l) * f * 2,
+          cy = (s + y) / 2 + ((x - p) / l) * f * 2,
+          at = (t) => [(1 - t) ** 2 * p + 2 * t * (1 - t) * cx + t * t * x, (1 - t) ** 2 * s + 2 * t * (1 - t) * cy + t * t * y];
+        for (let i = 0; i < 4; i++) {
+          const [A, D] = [at(i / 4 - 0.015), at((i + 1) / 4 + 0.015)];
+          g.beam(m, ...A, ...D, k, -0.03, o - 0.008 + (i % 2) * 0.003, col);
+        }
+      },
+      split = (v, k = 0) => (feld(a, z, w, v), feld(a, z, v, h - w, k));
     if (dr) {
       if (door.h + 0.3 < h - w) B(a, door.h + 0.22, z, door.h + 0.22);
     } else if (b.blank) {
-      if (style === 0) B(a, w, z, h - w);
+      const zier = orn && g.wid > 7 && b.w > 0.8 && b.w < 2 && i === rng(X.js | 0, g.wid | 0).i(bays.length * 1.6);
+      if (zier) {
+        const v = h * 0.42;
+        split(v, 2);
+        B(a, v, z, v);
+      } else if (style === 2 || style === 3 || style === 7) split(h * (style === 3 ? 0.55 : 0.5));
+      else if (style === 6 || style === 11) {
+        feld(a, z, w, h * 0.36);
+        feld(a, z, h * 0.36, h * 0.68);
+        feld(a, z, h * 0.68, h - w);
+      } else feld(a, z, w, h - w);
+      if (zier);
+      else if (style === 0) i % 2 ? B(a, h - w, z, w) : B(a, w, z, h - w);
       else if (style === 1) {
         B(a, w, z, h - w);
         B(a, h - w, z, w);
       } else if (style === 2) {
         B(a, h * 0.5, z, h * 0.5);
-        B(a, w, (a + z) / 2, h * 0.5);
-        B(z, w, (a + z) / 2, h * 0.5);
+        B(a, w, c, h * 0.5);
+        B(z, w, c, h * 0.5);
       } else if (style === 4) {
         // Wilder Mann
-        const c = (a + z) / 2;
         V(c, w, h - w);
         B(c, h * 0.32, a, h * 0.72);
         B(c, h * 0.32, z, h * 0.72);
@@ -363,8 +435,8 @@ export function timber(g, m, L, h, bays, c, r, style, door = null) {
         // Fischgrat
         for (let k = 0; k < 3; k++) {
           const v = lerp(w, h - w - 0.55, k / 2);
-          B(a, v, (a + z) / 2, v + 0.5, w * 0.6);
-          B(z, v, (a + z) / 2, v + 0.5, w * 0.6);
+          B(a, v, c, v + 0.5, w * 0.6);
+          B(z, v, c, v + 0.5, w * 0.6);
         }
       } else if (style === 6) {
         // Riegel und kleine Kreuze
@@ -372,12 +444,24 @@ export function timber(g, m, L, h, bays, c, r, style, door = null) {
         B(a, w, z, h * 0.36, w * 0.65);
         B(a, h * 0.36, z, w, w * 0.65);
       } else if (style === 7) {
-        const c = (a + z) / 2;
         V(c, w, h - w);
         B(a, h * 0.5, z, h * 0.5);
         B(i % 2 ? c : a, h * 0.5, i % 2 ? z : c, h - w, w * 0.7);
-      } else {
-        const c = (a + z) / 2;
+      } else if (style === 8) {
+        // gebogene Streben an den Ständern
+        C(a, h * 0.66, c, w, -0.13);
+        C(z, h * 0.66, c, w, 0.13);
+      } else if (style === 9) {
+        // enge Ständer
+        const n = Math.max(2, Math.round((z - a) / 0.36));
+        for (let k = 1; k < n; k++) V(lerp(a, z, k / n), w, h - w, 0.72);
+      } else if (style === 10) {
+        // Riegel mit runden Bügen
+        B(a, h * 0.62, z, h * 0.62);
+        C(a, h * 0.5, a + (z - a) * 0.42, w, 0.1);
+        C(z, h * 0.5, z - (z - a) * 0.42, w, -0.1);
+      } else if (style === 11) for (const v of [0.36, 0.68]) B(a, h * v, z, h * v);
+      else {
         B(a, h * 0.55, z, h * 0.55);
         B(a, h * 0.55, c, h - w);
         B(z, h * 0.55, c, h - w);
@@ -385,13 +469,13 @@ export function timber(g, m, L, h, bays, c, r, style, door = null) {
         B(z, h * 0.55, c, w);
       }
     } else {
+      feld(a, z, w, si, 1);
       B(a, si, z, si);
-      if (style === 6 || style === 4) {
+      if (bl === 1) {
         B(a, w, z, si, w * 0.55);
         B(a, si, z, w, w * 0.55);
-      } else if (style === 5) {
-        const c = (a + z) / 2,
-          v = (w + si) / 2;
+      } else if (bl === 4) {
+        const v = (w + si) / 2;
         for (const [p, s, x, y] of [
           [a, v, c, si],
           [c, si, z, v],
@@ -399,14 +483,23 @@ export function timber(g, m, L, h, bays, c, r, style, door = null) {
           [c, w, a, v],
         ])
           B(p, s, x, y, w * 0.55);
-      } else if (style === 1) {
-        B(a, w, (a + z) / 2, si, w * 0.6);
-        B(z, w, (a + z) / 2, si, w * 0.6);
-      } else if (style === 3)
+      } else if (bl === 2) {
+        B(a, w, c, si, w * 0.6);
+        B(z, w, c, si, w * 0.6);
+      } else if (bl === 3)
         for (let k = 1; k < 4; k++) {
           const x = lerp(a, z, k / 4);
           g.hx(m, x - 0.05, x + 0.05, w, si, -0.03, o - 0.02, q());
         }
+      else if (bl === 5) {
+        C(a, si, c, w, -0.09, w * 0.6);
+        C(z, si, c, w, 0.09, w * 0.6);
+      } else if (bl === 6) i % 2 ? B(a, si, z, w, w * 0.6) : B(a, w, z, si, w * 0.6);
+      else if (bl === 7) {
+        B(a, (w + si) / 2, a + (z - a) * 0.3, w, w * 0.7);
+        B(z, (w + si) / 2, z - (z - a) * 0.3, w, w * 0.7);
+        g.hx(m, c - 0.05, c + 0.05, w, si, -0.03, o - 0.02, q());
+      }
     }
     u = e;
   });
@@ -473,7 +566,7 @@ export function flowerBox(g, m, u, v, w, r) {
   }
 }
 // Fenster. deep > 0: die Wand ist dort offen, die Scheibe liegt so tief in der Laibung. lead: Rauten, Rechtecke oder 0 = Sprossen
-export function win(g, m0, u, v, w, h, r, { kind = 'rect', cols = 2, frame, paint = null, box = false, lit = null, sh = kind === 'rect' ? 0 : 0.075, deep = 0, lead = M.raute, mull = null } = {}) {
+export function win(g, m0, u, v, w, h, r, { kind = 'rect', cols = 2, frame, paint = null, box = false, lit = null, sh = kind === 'rect' ? 0 : 0.075, deep = 0, lead = M.raute, mull = null, sf = 7 } = {}) {
   if (kind !== 'rect' && !lead) lead = M.raute; // Sprossen gibt es nur in eckigen Fenstern
   const // ohne offene Wand liegt die Scheibe vor den vorstehenden Steinen
     lift = deep || kind === 'slit' ? 0 : sh ? 0.095 : 0.085,
@@ -598,6 +691,12 @@ export function win(g, m0, u, v, w, h, r, { kind = 'rect', cols = 2, frame, pain
         S = Math.sin(a),
         q = { at: (x, y, z) => m.at(x0 + s * (x * C - z * S), y, zo + x * S + z * C) },
         c = vary(r, paint, 0.1);
+      if (sf < 7) {
+        // ein Blatt, das Muster malt der Shader
+        g.hx(q, 0.004, l - 0.004, v - 0.03, v + h + 0.02, 0, 0.045, c);
+        g.bild(q, ...(s > 0 ? [0.012, l - 0.012] : [l - 0.012, 0.012]), v - 0.02, v + h + 0.01, 0.05, M.laden + sf, c);
+        continue;
+      }
       for (let i = 0; i < 2; i++) g.hx(q, (i * l) / 2 + 0.004, ((i + 1) * l) / 2 - 0.004, v - 0.02 - r() * 0.015, v + h + 0.02, 0, 0.045, vary(r, c, 0.12));
       for (const y of [0.2, 0.8])
         g.hx(
@@ -620,7 +719,7 @@ const strap = (g, m, a, b, v, o) => {
   g.hx(m, Math.min(a, b), Math.max(a, b), v - 0.03, v + 0.03, o - 0.02, o + 0.018, IRON);
   g.arc(m, b, v, 0, 0.065, 0, TAU, 4, o - 0.02, o + 0.018, IRON);
 };
-export function door(g, m0, u, r, { w = 1.05, h = 2.05, paint, frame, arch = true, stoneC: sc = PAL.stone[0], porch = 0, roofC, v = 0, step = true, deep = 0, goth = 0 } = {}) {
+export function door(g, m0, u, r, { w = 1.05, h = 2.05, paint, frame, arch = true, stoneC: sc = PAL.stone[0], porch = 0, roofC, v = 0, step = true, deep = 0, goth = 0, leaf = 0, year = 0 } = {}) {
   const m = deep ? m0 : { ...m0, at: (a, b, o) => m0.at(a, b, o > 0 ? o + 0.075 : o) },
     mk = g.mk,
     n = w > 1.3 ? 6 : 4,
@@ -646,7 +745,10 @@ export function door(g, m0, u, r, { w = 1.05, h = 2.05, paint, frame, arch = tru
   } else {
     for (const k of [-1, 1]) g.hx(m, u + k * (w / 2 + 0.06) - 0.08, u + k * (w / 2 + 0.06) + 0.08, v, v + h + 0.05, oi, 0.13, vary(r, frame, 0.1));
     g.hx(m, u - w / 2 - 0.25, u + w / 2 + 0.25, v + h, v + h + 0.2, oi, 0.15, vary(r, frame, 0.1));
+    if (year) [...String(year)].forEach((z, i) => g.bild(m, u - 0.31 + i * 0.17, u - 0.2 + i * 0.17, v + h + 0.035, v + h + 0.165, 0.155, M.ziffer + +z, frame));
   }
+  // Füllung mit Muster statt nackter Bretter
+  if (leaf && w < 1.3) for (const [y0, y1] of [[0.1, 0.52], [0.66, (s - v) / h - 0.04]]) if (y1 - y0 > 0.1) g.bild(m, u - w / 2 + 0.07, u + w / 2 - 0.07, v + h * y0, v + h * y1, o + 0.056, leaf, vary(r, paint, 0.1));
   g.mk = mk;
   const z = o + 0.05,
     ring = (x) => g.arc(m, x, v + h * 0.44, 0.04, 0.07, 0, TAU, 6, z, z + 0.035, IRON);
@@ -680,7 +782,24 @@ export function door(g, m0, u, r, { w = 1.05, h = 2.05, paint, frame, arch = tru
       ])
         g.brick(m, p + 0.006, q - 0.006, v - 0.5, y - r() * 0.015, deep ? o - 0.02 : -0.05, 0.78 - i * 0.34 + r() * 0.03, stoneC(r, sc, 0.5));
     }
-  if (porch) {
+  if (porch === 2) {
+    // Brett auf geschwungenen Bügen
+    const y = v + h + 0.42;
+    g.mk = M.wood;
+    for (const k of [-1, 1]) for (const [a, b, c] of [[-0.42, -0.2, 0.14], [-0.2, -0.08, 0.34], [-0.08, 0, 0.58]]) g.hx(m, u + k * (w / 2 + 0.16) - 0.05, u + k * (w / 2 + 0.16) + 0.05, y + a, y + b, 0, c, frame);
+    g.hq(m, u - w / 2 - 0.36, u + w / 2 + 0.36, u - w / 2 - 0.3, u + w / 2 + 0.3, y, y + 0.09, 0, 0.72, vary(r, frame, 0.1));
+    g.hq(m, u - w / 2 - 0.3, u + w / 2 + 0.3, u - w / 2 - 0.24, u + w / 2 + 0.24, y + 0.09, y + 0.15, 0, 0.62, roofC || PAL.schindel[0]);
+    g.mk = mk;
+  } else if (porch === 3) {
+    // kleiner Giebel
+    const a = m.at(u, v + h + 0.32, 0.4),
+      b = m.at(u, v + h + 0.32, 1.4),
+      f = new Frame(a[0], a[1], a[2], Math.atan2(b[0] - a[0], b[2] - a[2]) - Math.PI / 2),
+      pt = g.part;
+    for (const k of [-1, 1]) g.tube(m.at(u + k * (w / 2 + 0.12), v + h - 0.35, 0.1), m.at(u + k * (w / 2 + 0.12), v + h + 0.3, 0.72), 0.05, frame, 4);
+    gableRoof(g, f, { L: 0.8, D: w / 2 + 0.16, y: 0, p: 0.95, ov: 0.12, ox: 0.06, kind: 'schindel', col: roofC || PAL.schindel[0], mat: 'putz', pc: frame, tc: frame, seed: 3, winr: 0, ends: [1, 0] });
+    g.part = pt;
+  } else if (porch) {
     const y = v + h + 0.45;
     for (const k of [-1, 1]) {
       g.beam(m, u + k * (w / 2 + 0.3), y - 0.6, u + k * (w / 2 + 0.3), y + 0.02, 0.1, 0.0, 0.12, frame);
@@ -723,6 +842,22 @@ export function roofTone(g, kind, c) {
     return w > 0.02 ? mixc(k, vary(r, ms, 0.12), w * 0.85) : k;
   };
 }
+// Ziegelform je Haus (rs) und Muster im Dach (rp): 1 Streifen, 2 Rauten, 3 Zickzack, 4 geflickte Stelle
+const DACH = { ziegel: [0, M.biber, M.pfanne, M.biber, 0], schiefer: [0, M.biber, M.spitz, 0, M.spitz], schindel: [0, M.biber, 0, 0, 0] };
+function dachMuster({ rs, rp, sd }, kind, n) {
+  if (!rp || kind === 'stroh' || n < 7 || (kind === 'schindel' && rp < 4)) return null;
+  const q = rng(sd, 95),
+    t = kind === 'ziegel' ? q.p([[0.62, 0.55, 0.6], [1.3, 1.24, 1.05], [0.72, 0.8, 0.9]]) : q.p([[0.66, 0.68, 0.74], [1.28, 1.22, 1.12], [1.18, 0.98, 0.9]]),
+    put = (k) => k.forEach((x, i) => (k[i] = x * t[i])),
+    P = q.r(1.9, 2.7),
+    a = 2 + q.i(3),
+    u0 = q.r(1, 4),
+    v0 = q.r(0.12, 0.5) * n;
+  if (rp === 1) return (k, u, v, i) => i % 7 > a && i % 7 < a + 3 && i < n - 1 && put(k);
+  if (rp === 2) return (k, u, v) => Math.abs((((u / P) % 1) + 1) % 1 - 0.5) + Math.abs((((v / P) % 1) + 1) % 1 - 0.5) < 0.24 && put(k);
+  if (rp === 3) return (k, u, v, i) => Math.abs(v - 1.5 - Math.abs((((u / 1.7) % 1) + 1) % 1 - 0.5) * 1.5) < 0.24 && put(k);
+  return (k, u, v, i) => Math.abs(u - u0 + 0.13 * (i % 3)) < 0.75 && Math.abs(i - v0) < 2.4 && put(k);
+}
 // Ziegelreihen auf einer geneigten Fläche
 export function tiles(g, m, S, lim, kind, c, r, round = false) {
   const T = { ziegel: [0.4, 0.33, 0.05], schiefer: [0.41, 0.36, 0.032], stroh: [0.5, 0.2, 0.075], schindel: [0.46, 0.31, 0.045] }[kind],
@@ -733,6 +868,9 @@ export function tiles(g, m, S, lim, kind, c, r, round = false) {
     st = kind === 'stroh',
     tone = roofTone(g, kind, c),
     mk = g.mk,
+    fm = g.fm,
+    form = (fm && DACH[kind]?.[fm.rs]) || M.tile,
+    muster = fm && dachMuster(fm, kind, n, m),
     dv = (i) => (i <= 0 || i >= n ? i * h : (i + Math.sin(i * 2.7 + S * 9) * 0.09) * h);
   for (let i = 0; i < n; i++) {
     const v0 = dv(i),
@@ -743,7 +881,7 @@ export function tiles(g, m, S, lim, kind, c, r, round = false) {
       z = round ? 14 : Math.max(1, Math.ceil(L / 4));
     g.mk = 0;
     for (let k = 0; k < z; k++) g.hq(m, lerp(a0, b0, k / z), lerp(a0, b0, (k + 1) / z), lerp(a1, b1, k / z), lerp(a1, b1, (k + 1) / z), v0, v1, st ? -0.2 : -0.12, 0, deck);
-    g.mk = st ? M.wood : M.tile;
+    g.mk = st ? M.wood : form;
     const cnt = Math.max(round ? 5 : 1, Math.round(L / T[1])),
       off = i % 2 ? 0.5 : 0,
       row = 1 + (r() - 0.5) * 0.07;
@@ -762,6 +900,7 @@ export function tiles(g, m, S, lim, kind, c, r, round = false) {
         gp = st ? -0.012 : 0.007,
         [x0, x1, y0, y1] = [lerp(a0, b0, p) + gp, lerp(a0, b0, q) - gp, lerp(a1, b1, p) + gp, lerp(a1, b1, q) - gp];
       for (let e = 0; e < 3; e++) k[e] *= dk;
+      muster?.(k, lerp(a0, b0, (p + q) / 2), v0, i);
       g.hex8([m.at(x0, j0 + tl, -0.01), m.at(x1, j0 - tl, -0.01), m.at(y1, v1, -0.01), m.at(y0, v1, -0.01), m.at(x0, j0 + tl, l), m.at(x1, j0 - tl, l), m.at(y1, v1, 0.02), m.at(y0, v1, 0.02)], k, 0, 1);
     }
   }
@@ -794,8 +933,9 @@ export function gableRoof(
     gw = true,
     add = [0, 0], // Verlängerung am Giebel (geschlossene Zeile)
     ext = [0, 0], // Dach läuft weiter in den Nachbarn hinein
-    gable = 0, // 0 glatt, 1 Treppengiebel, 2 Freigespärre, 3 gekreuzte Windbretter, 4 Kranbalken
+    gable = 0, // 0 glatt, 1 Treppengiebel, 2 Freigespärre, 3 gekreuzte Windbretter, 4 Kranbalken, 5 verzierte Windbretter, 6 geschweift
     clear = null,
+    X: LK = null, // Aussehen des Hauses, siehe look() in join.js
   },
 ) {
   const r = rng(seed, 31),
@@ -828,7 +968,8 @@ export function gableRoof(
     tiles(g, slope(s, -X * s), S, (v) => [cut(v / S, a), 2 * X - cut(v / S, 1 - a)], kind, col, r);
   });
   const edge = kind === 'stroh' ? mixc(col, tc, 0.35) : tc,
-    step = gable === 1 && kind !== 'stroh';
+    step = (gable === 1 || gable === 6) && kind !== 'stroh',
+    clad = LK && !step && mat !== 'stein' && mat !== 'holz' ? LK.clad : 0;
   for (const e of [0, 1]) {
     const s = e ? -1 : 1,
       m = add[e] || ext[e],
@@ -867,8 +1008,19 @@ export function gableRoof(
             vary(r, edge, 0.1),
           );
         if (gable === 3 && !hp[e]) g.hx(V, s * z * xe - 0.05, s * z * xe + 0.05, S - 0.1, S + 0.55, -0.16, 0.08, vary(q, edge, 0.1));
+        if (gable === 5 && !hp[e]) {
+          // geschnitztes Windbrett: Muster außen, unten ein Zapfen
+          const F = { at: (u, v, o) => V.at(s * z * (xe + 0.06 + o), z * s > 0 ? S * tm - u : u, v) };
+          for (let k = 0; k < 3; k++) g.bild({ at: (u, v, o) => F.at(u, v, o) }, (S * tm * k) / 3, (S * tm * (k + 1)) / 3, -0.23, 0.09, 0.012, M.fries + (LK?.band && LK.band !== 4 ? LK.band - 1 : 0), edge);
+          g.hx(V, s * z * xe - 0.07, s * z * xe + 0.07, -0.1, 0.12, -0.42, -0.2, edge);
+        }
         g.mk = mk0;
       }
+    if (gable === 5 && !hp[e]) {
+      const x = s * (xe - 0.02);
+      g.box(f, x, ye + H - 0.5, 0, 0.12, 1.15, 0.13, edge);
+      g.sphere(f.p(x, ye + H + 0.72, 0), 0.1, 0.13, 0.1, edge, 0, 6, 4);
+    }
     if (gable === 2 && !hp[e] && D > 1.6) {
       // Freigespärre vor dem Giebel
       const x = s * (xe - 0.08),
@@ -952,25 +1104,18 @@ export function gableRoof(
       const wn = [],
         kr = gable === 4 && top > 2.2 && i === (seed & 1);
       if (winr && top > 1.5 && !kr && D > 1.4 && (!clear || clear(m, D, 0.55, 0.8, 0.9))) for (const k of D > 2.5 && style % 3 === 1 ? [-0.42, 0.42] : [0]) wn.push({ u: D + k, v: 0.55, w: k ? 0.51 : 0.6, h: k ? 0.8 : 0.78, arch: mat === 'stein' });
-      if (mat === 'stein') stone(g, m, 2 * D, 0, top, wn, pc, r, { lim });
+      if (mat === 'stein') mauer(g, m, 2 * D, 0, top, wn, pc, r, { lim, st: LK?.st, bc: LK?.bc });
       else if (mat === 'holz')
         boards(g, m, 2 * D, 0, top, wn, pc, r, { lim: (u) => Math.min(top, Math.max(0, (1 - Math.abs(u - D) / D) * p * D - gd)) });
       else {
-        g.mk = M.putz;
-        for (const [a, b] of bands(0, top, wn, top / 5)) {
-          const [l0, r0] = lim(a),
-            [l1, r1] = lim(b),
-            on = wn.filter((o) => (a + b) / 2 > o.v && (a + b) / 2 < o.v + o.h);
-          let p0 = l0,
-            p1 = l1;
-          for (const o of on) {
-            g.hq(m, p0, o.u - o.w / 2, p1, o.u - o.w / 2, a, b, -0.2, 0, pc);
-            p0 = p1 = o.u + o.w / 2;
-          }
-          g.hq(m, p0, r0, p1, r1, a, b, -0.2, 0, pc);
-        }
+        const inf = LK?.inf || 0;
+        g.mk = clad ? [M.stuelp, M.schuppe, M.schiefer][clad - 1] : inf ? (inf > 5 ? M.bruch : M.verband) : M.putz;
+        g.same = 1;
+        flat(g, m, top, wn, lim, clad ? [PAL.wood[(LK.jk + 1) % 4], PAL.schindel[LK.jk], PAL.schiefer[[0, 2, 4, 2][LK.jk]]][clad - 1] : inf ? (inf > 5 ? LK.sc : LK.bc) : pc);
+        g.same = 0;
         g.mk = mk0;
-        if (mat === 'fach') {
+        if (clad) g.hx(m, -0.02, 2 * D + 0.02, -0.02, 0.14, -0.05, 0.1, vary(r, tc, 0.1));
+        else if (mat === 'fach') {
           g.mk = M.wood;
           const q = () => vary(r, tc, 0.15),
             h2 = Math.min(1.75, top * 0.5);
@@ -982,8 +1127,11 @@ export function gableRoof(
               const u = D + k * D;
               g.hx(m, u - 0.08, u + 0.08, 0, Math.min(h2, (1 - Math.abs(k)) * p * D), -0.03, 0.05, q());
             }
-            if (style % 2) for (const k of [-1, 1]) g.beam(m, D + k * w2 * 0.92, h2 * 0.1, D + k * w2 * 0.35, h2, 0.13, -0.03, 0.045, q());
-            if (style % 4 === 2) for (const k of [-1, 1]) g.beam(m, D + k * w2 * 0.3, h2, D + k * hw(top * 0.8), top * 0.8, 0.12, -0.03, 0.045, q());
+            if (style > 7) {
+              const n = Math.round(D / (style === 9 ? 0.42 : 0.8));
+              for (let k = 1; k < n; k++) for (const e of [-1, 1]) g.hx(m, D + e * (D * k) / n - 0.055, D + e * (D * k) / n + 0.055, 0, Math.min(h2, (1 - k / n) * p * D - 0.05), -0.03, 0.045, q());
+            } else if (style % 2) for (const k of [-1, 1]) g.beam(m, D + k * w2 * 0.92, h2 * 0.1, D + k * w2 * 0.35, h2, 0.13, -0.03, 0.045, q());
+            if (style % 4 === 2 && style < 8) for (const k of [-1, 1]) g.beam(m, D + k * w2 * 0.3, h2, D + k * hw(top * 0.8), top * 0.8, 0.12, -0.03, 0.045, q());
             if (style === 5 || style === 6)
               for (const k of [-1, 1]) {
                 g.beam(m, D + k * D * 0.3, 0.1, D + k * D * 0.62, h2 * 0.75, 0.12, -0.03, 0.045, q());
@@ -997,10 +1145,38 @@ export function gableRoof(
       if (step && !hp[i]) {
         // Treppengiebel: Mauer steigt in Stufen über das Dach
         const q = rng(seed, 34, i),
-          c = mat === 'stein' ? pc : PAL.stone[2],
+          c = mat === 'stein' ? pc : LK?.sc || PAL.stone[2],
           n = Math.max(3, Math.round(D / 0.62)),
           w = D / n;
-        for (const k of [-1, 1])
+        if (gable === 6) {
+          // Schweifgiebel: Bögen und Kehlen steigen zur Spitze, oben ein Halbrund
+          const N = 14,
+            w = D / N,
+            hi = (x) => {
+              const t = clamp(x / D);
+              return p * D * t + 0.34 + 0.3 * Math.sin(t * TAU * 1.5) * (1 - t) + (t < 0.05 ? 0.25 : 0);
+            },
+            wc = mat === 'stein' ? stoneC(q, c, 0.4) : pc,
+            lt = mixc(c, PAL.plaster[3], 0.35);
+          for (const k of [-1, 1])
+            for (let j = 0; j < N; j++) {
+              const [x0, x1] = [j * w, (j + 1) * w],
+                [a, b] = k < 0 ? [x0, x1] : [2 * D - x1, 2 * D - x0],
+                [ha, hb] = k < 0 ? [hi(x0), hi(x1)] : [hi(x1), hi(x0)],
+                lo = (h) => Math.max(-0.25, h - 1.0),
+                bx = (a, b, l0, l1, h0, h1, o0, o1, col) => g.hex8([m.at(a, l0, o0), m.at(b, l1, o0), m.at(b, h1, o0), m.at(a, h0, o0), m.at(a, l0, o1), m.at(b, l1, o1), m.at(b, h1, o1), m.at(a, h0, o1)], col);
+              g.same = 1;
+              g.mk = mat === 'stein' ? (LK?.st > 2 ? M.verband : M.stone) : M.putz;
+              bx(a, b, lo(ha), lo(hb), ha, hb, -0.34, 0.012, mat === 'stein' && LK?.st > 2 ? LK.bc : wc);
+              g.same = 0;
+              g.mk = M.stone;
+              bx(a - 0.005, b + 0.005, ha, hb, ha + 0.1, hb + 0.1, -0.39, 0.14, vary(q, lt, 0.08));
+              g.mk = mk0;
+            }
+          g.arc(m, D, D * p + 0.3, 0, 0.42, 0, Math.PI, 7, -0.33, 0.08, wc);
+          g.arc(m, D, D * p + 0.3, 0.42, 0.52, 0, Math.PI, 7, -0.38, 0.14, () => vary(q, lt, 0.1));
+          g.sphere(m.at(D, D * p + 0.92, -0.12), 0.13, 0.15, 0.13, lt, 0, 7, 5);
+        } else for (const k of [-1, 1])
           for (let j = 0; j < n; j++) {
             const a = D + k * (D - j * w),
               b = a - k * w,
@@ -1012,8 +1188,8 @@ export function gableRoof(
               g.brick(m, l + 0.01, h - 0.01, v, Math.min(t, v + 0.29), -0.34, 0.09 + q() * 0.03, vary(q, c, 0.16));
             g.hx(m, l - 0.05, h + 0.05, t, t + 0.1, -0.39, 0.15, vary(q, mixc(c, PAL.plaster[3], 0.3), 0.1));
           }
-        g.hx(m, D - 0.22, D + 0.22, D * p + 0.3, D * p + 0.75, -0.3, 0.1, vary(q, c, 0.12));
-        g.hx(m, D - 0.28, D + 0.28, D * p + 0.75, D * p + 0.85, -0.35, 0.15, vary(q, mixc(c, PAL.plaster[3], 0.3), 0.1));
+        if (gable === 1) g.hx(m, D - 0.22, D + 0.22, D * p + 0.3, D * p + 0.75, -0.3, 0.1, vary(q, c, 0.12));
+        if (gable === 1) g.hx(m, D - 0.28, D + 0.28, D * p + 0.75, D * p + 0.85, -0.35, 0.15, vary(q, mixc(c, PAL.plaster[3], 0.3), 0.1));
       }
       if (winr && top > 1.5 && (!clear || clear(m, D, 0.55, 0.8, 0.9))) {
         const fr = mat === 'stein' ? mixc(pc, PAL.plaster[3], 0.3) : tc,
