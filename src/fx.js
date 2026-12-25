@@ -27,11 +27,12 @@ export const F = {
   uPx: { value: 0.001 }, // Bildpunkt in Metern je Meter Abstand
   uFire: { value: 0.6 },
   uC: { value: new T.Vector3() },
+  uBox: { value: 44 }, // Kantenlänge des Wetters, nah kleiner und damit dichter
 };
 export const FX =
   GL +
   `
-uniform sampler2D uTop,uSh;uniform mat4 uShM;uniform vec3 uAmb,uSunC,uDir,uFogC,uC;uniform float uFog,uPx,uFire;
+uniform sampler2D uTop,uSh;uniform mat4 uShM;uniform vec3 uAmb,uSunC,uDir,uFogC,uC;uniform float uFog,uPx,uFire,uBox;
 float hs(float n){return fract(sin(n*12.9898)*43758.5453);}
 vec3 h3(float n){return vec3(hs(n),hs(n+17.3),hs(n+41.7));}
 float gnd(vec2 p){return textureLod(uHt,wuv(p),0.).r;}
@@ -67,7 +68,7 @@ const SMOKE_F =
  float n=fb(vec2(q.x*1.3+s*30.,t*H*1.5-uTime*1.3+s*9.));float k=smoothstep(1.,mix(.55,.1,t),x)*mix(1.,smoothstep(t*.62-.12,t*.62+.22,n),smoothstep(.12,.5,t));
  k*=a*.86;if(k<.004)discard;
  vec3 N=normalize(vS*q.x+vL*sqrt(max(0.,1.-x*x)));float l=dot(N,uDir)*.5+.5;
- vec3 al=vec3(.80,.79,.78)*(.84+.26*n);if(s>=10.)al*=vec3(.42,.40,.41);vec3 c=al*(uAmb*(.75+.3*N.y)+uSunC*.62*l*l);
+ vec3 al=vec3(.98,.95,.91)*(.88+.22*n);if(s>=10.)al*=vec3(.42,.40,.41);vec3 c=al*(uAmb*(.95+.25*N.y)+uSunC*(.22+.55*l*l));
  float fg=1.-exp(-vD*vD*uFog*uFog);gl_FragColor=vec4(mix(c,uFogC,fg*.7)*k,k);}`;
 // ---------- Kurze Wirbel: Staub 0, Splitter 1, Span 2, Halm 3, Funkeln 4, Blatt 5, Blüte 6, Tropfen 7, Ring 8, Herz 9, Note 10, Hauch 11 ----------
 const B_V =
@@ -117,7 +118,7 @@ void main(){vec3 o=c.rgb*sh;float a=c.a,add=0.,d=length(q);
 const A_V =
   FX +
   `attribute vec4 iR,iT;uniform int uM;uniform float uA;varying vec2 q;varying vec4 c;varying float r,sh;
-vec3 wrap(vec3 o,vec3 B){return vec3(mod(o.xz-uC.xz+B.xz*.5,B.xz)-B.xz*.5+uC.xz,0.).xzy;}
+vec3 wrap(vec3 o,vec3 B){vec2 C=uM==4||uM==6?mix(uC.xz,cameraPosition.xz,.3):uC.xz;return vec3(mod(o.xz-C+B.xz*.5,B.xz)-B.xz*.5+C,0.).xzy;}
 void fly(float an,vec3 n,vec3 p,float s,out vec4 e){vec3 a=normalize(abs(n.y)<.9?cross(n,vec3(0.,1.,0.)):cross(n,vec3(1.,0.,0.))),b=cross(n,a);float C=cos(an),S=sin(an);vec3 u=a*C+b*S,v=b*C-a*S;e=viewMatrix*vec4(p+(u*q.x+v*q.y)*s,1.);vec3 w=n;if(dot(w,cameraPosition-p)<0.)w=-w;sh=.6+.65*max(0.,dot(w,uDir));}
 void main(){q=position.xy;r=iR.w;sh=1.;float t=uTime,a=uA;vec3 p;vec4 e;float s=.05;vec3 al=vec3(1.);
  vec3 wv=vec3(.8,0.,.5)*uWind;
@@ -129,7 +130,7 @@ void main(){q=position.xy;r=iR.w;sh=1.;float t=uTime,a=uA;vec3 p;vec4 e;float s=
   p.y=surf(p.xz)+mix(8.5,.05,f);s=uM==2?.10:.065;s*=smoothstep(0.,.08,f)*smoothstep(1.,.96,f);float w=t*(1.6+r*2.2)+r*40.;vec3 n=normalize(vec3(sin(w)*1.1,cos(w*.7),cos(w*.8+r*6.)));s=max(s,distance(p,cameraPosition)*uPx*step(.001,s)*1.1);fly(w*.6,n,p,s,e);}
  else if(uM==8||uM==9){
   // iT = Krone (Ort, Höhe, Halbmesser), iR = Zufall
-  float T=uM==8?46.+20.*iR.y:30.,cy=t/T+r,i=floor(cy),f=fract(cy)*T;vec3 h=h3(i*3.7+r*97.+iR.x*31.);float an=h.x*6.283,R=iT.w*sqrt(h.y);
+  float T=uM==8?70.+30.*iR.y:34.,cy=t/T+r,i=floor(cy),f=fract(cy)*T;vec3 h=h3(i*3.7+r*97.+iR.x*31.);float an=h.x*6.283,R=iT.w*sqrt(h.y);
   vec2 o=iT.xz+vec2(cos(an),sin(an))*R;float y0=gnd(iT.xz)+iT.y*(.75+.35*h.z);float fall=(uM==8?4.5:6.)+3.*h.z;vec2 dr=normalize(wv.xz)*(.5+1.9*h.x)*uWind;vec2 en=o+dr;float g=surf(en);
   float u=clamp(f/fall,0.,1.);p=vec3(mix(o,en,u)+vec2(sin(f*2.1+r*30.),cos(f*1.7+r*20.))*.38*sin(u*3.14),0.).xzy;p.y=mix(y0,g+.035,u*u*.4+u*.6);s=(uM==8?.115:.07)*(.75+.5*iR.z);
   vec3 n;float w=f*(2.2+r*2.)+r*40.;vec3 rest=vec3(0.,1.,0.);vec4 ro=roof(en);
@@ -138,10 +139,10 @@ void main(){q=position.xy;r=iR.w;sh=1.;float t=uTime,a=uA;vec3 p;vec4 e;float s=
   else{vec2 um=wuv(en);if(textureLod(uM1,um,0.).r<.3&&textureLod(uM1,um,0.).g<.3&&textureLod(uM2,um,0.).g<.3)g+=.10+.20*h.y;float ee=.4;rest=normalize(vec3(gnd(en-vec2(ee,0.))-gnd(en+vec2(ee,0.)),2.*ee,gnd(en-vec2(0.,ee))-gnd(en+vec2(0.,ee))));p.y=mix(y0,g+.035,u*u*.4+u*.6);}
   n=normalize(mix(vec3(sin(w)*1.1,cos(w*.7),cos(w*.8+r*6.)),rest,smoothstep(.9,1.,u)));p+=rest*.03*step(1.,u);
   s*=smoothstep(0.,.6,f)*smoothstep(T,T-2.5,f);s=max(s,distance(p,cameraPosition)*uPx*step(.001,s)*1.1);fly(mix(w*.6,r*30.,step(1.,u)),n,p,s,e);}
- else if(uM==4){vec3 B=vec3(52.,24.,52.);float z=pow(iR.w,3.),v=.75+z*1.1;p=wrap(iR.xyz*B+wv*t*.45+vec3(sin(t*.7+r*20.),0.,cos(t*.6+r*30.))*(.35+.5*(1.-z)),B);p.y=uC.y-4.+mod(iR.y*B.y-t*v,B.y);float g=surf(p.xz);if(p.y<g){gl_Position=OFF;return;}e=viewMatrix*vec4(p,1.);s=.026+.062*z;float m=-e.z*uPx*1.35;a*=min(1.,s/m*1.9)*smoothstep(4.,11.,-e.z)*(.72+.28*z);s=max(s,m);e.xy+=q*s;al=lit(p,.7)*1.25;}
+ else if(uM==4){vec3 B=vec3(uBox,uBox*.6,uBox);float z=pow(iR.w,3.),v=.75+z*1.1;p=wrap(iR.xyz*B+wv*t*.45+vec3(sin(t*.7+r*20.),0.,cos(t*.6+r*30.))*(.35+.5*(1.-z)),B);p.y=uC.y-4.+mod(iR.y*B.y-t*v,B.y);float g=surf(p.xz);if(p.y<g){gl_Position=OFF;return;}e=viewMatrix*vec4(p,1.);s=.034+.066*z;float m=-e.z*uPx*1.35;a*=min(1.,s/m*1.9)*smoothstep(4.,11.,-e.z)*(.72+.28*z);s=max(s,m);e.xy+=q*s;al=lit(p,.7)*1.4;}
  else if(uM==5){vec3 B=vec3(38.,0.,38.);p=wrap(iR.xyz*B,B);p.y=surf(p.xz)+.05;float su=sunAt(p+vec3(0.,.1,0.));if(su<.05||p.y<${(WL + 0.1).toFixed(2)}){gl_Position=OFF;return;}vec3 V=normalize(cameraPosition-p),H=normalize(V+uDir),n=normalize(h3(r*77.+iR.x)-.5+vec3(0.,.35,0.));
   float g=pow(max(0.,dot(H,n)),26.)+pow(.5+.5*sin(t*1.1+r*200.+dot(V,vec3(60.,40.,50.))),30.)*.5;a*=su*g;if(a<.02){gl_Position=OFF;return;}e=viewMatrix*vec4(p,1.);s=max(.035,-e.z*uPx*2.2);e.xy+=q*s;al=uSunC*vec3(.85,.95,1.15);}
- else if(uM==6){vec3 B=vec3(50.,26.,50.);float v=17.+7.*r;p=wrap(iR.xyz*B+wv*1.3*t,B);p.y=uC.y-4.+mod(iR.y*B.y-t*v,B.y);float g=surf(p.xz);if(p.y<g){gl_Position=OFF;return;}vec3 d=normalize(vec3(wv.x*1.3,-v,wv.z*1.3));float L=min(.6+.4*r,p.y-g);e=viewMatrix*vec4(p,1.);vec3 dv=(viewMatrix*vec4(d,0.)).xyz;vec2 sd=normalize(vec2(dv.y,-dv.x)+1e-5);float w=max(.006,-e.z*uPx*.72);e.xyz-=dv*L*(q.y*.5+.5);e.xy+=sd*q.x*w;a*=smoothstep(3.,14.,-e.z)*(.45+.55*r);al=uAmb*1.5+uSunC*.4+.05;}
+ else if(uM==6){vec3 B=vec3(uBox,uBox*.65,uBox);float v=17.+7.*r;p=wrap(iR.xyz*B+wv*1.3*t,B);p.y=uC.y-4.+mod(iR.y*B.y-t*v,B.y);float g=surf(p.xz);if(p.y<g){gl_Position=OFF;return;}vec3 d=normalize(vec3(wv.x*1.3,-v,wv.z*1.3));float L=min(.6+.4*r,p.y-g);e=viewMatrix*vec4(p,1.);vec3 dv=(viewMatrix*vec4(d,0.)).xyz;vec2 sd=normalize(vec2(dv.y,-dv.x)+1e-5);float w=max(.006,-e.z*uPx*.72);e.xyz-=dv*L*(q.y*.5+.5);e.xy+=sd*q.x*w;a*=smoothstep(3.,14.,-e.z)*(.45+.55*r);al=uAmb*1.5+uSunC*.4+.05;}
  else{float T=.32+.2*r,cy=t/T+r*7.,i=floor(cy),u=fract(cy);vec3 B=vec3(44.,0.,44.);p=wrap(h3(mod(i,997.)*1.31+r*77.+iR.x*13.)*B,B);p.y=surf(p.xz);bool wa=p.y<=${(WL + 0.001).toFixed(3)};e=viewMatrix*vec4(p,1.);float D=-e.z;
   if(wa){s=.05+.26*u;e=viewMatrix*vec4(p+vec3(q.x*s,.02,q.y*s),1.);a*=(1.-u)*.8;r=2.;}else{s=max(.06+.05*iR.y,D*uPx*2.4);e.xy+=vec2(q.x,q.y*.8+.7)*s;a*=smoothstep(60.,22.,D)*smoothstep(8.,16.,D);r=u;}al=uAmb*1.35+uSunC*.4;}
  // Farben der festen Teilchen
@@ -157,7 +158,7 @@ const A_F =
  else if(uM==3||uM==9){float w=.8*sqrt(max(0.,1.-q.y*q.y))*(.75+.35*q.y);if(abs(q.x)>w)discard;o*=.86+.2*q.y;}
  else if(uM==4)a*=smoothstep(1.,.25,d);
  else if(uM==5){float f=max(0.,1.-d);a*=min(1.,exp(-abs(q.x*q.y)*50.)*f*f*1.5+exp(-d*d*24.));o*=1.6;add=1.;}
- else if(uM==6)a*=(1.-abs(q.x))*(.35+.65*(q.y*.5+.5))*.56;
+ else if(uM==6)a*=(1.-abs(q.x))*(.35+.65*(q.y*.5+.5))*.85;
  else{if(r>1.)a*=smoothstep(.22,0.,abs(d-.76))*.5;else{vec2 p=q;float s=0.;for(int i=-1;i<=1;i++){float x=float(i)*r*.75,y=-.75+(1.7-abs(float(i))*.5)*r*(1.-r)*2.1;s+=smoothstep(.2*(1.2-r),.03,length(p-vec2(x,y)));}s+=smoothstep(.16,0.,abs(length((p+vec2(0.,.75))*vec2(1.,2.4))-r*.9))*.6*(1.-r);a*=min(1.,s)*.6*(1.-r*r);}}
  if(a<.004)discard;gl_FragColor=vec4(o*a,a*(1.-add));}`;
 // ---------- Am Ort: 0 Schmetterling, 1 Biene, 2 Libelle, 3 Glühwürmchen, 4 sein Schein, 5 Falter, 6 Funken, 7 Schmiedefunken, 8 Traufe ----------
@@ -301,7 +302,7 @@ export class Fx {
         e.userData.n = n;
         return e;
       };
-    this.air = [420, 26, 46, 46, 1900, 420, 2300, 900].map((n, m) => air(m, n));
+    this.air = [420, 26, 46, 46, 2600, 420, 2600, 1100].map((n, m) => air(m, n));
     this.fall = [8, 9].map((m) => air(m, 0));
     // Flieger und Funken
     this.cg = winged();
@@ -766,7 +767,7 @@ export class Fx {
         dark = n.out.fire.some((f) => f[3]);
       n.out.smoke.forEach((p, i) => {
         const h = rng((p[0] * 61) | 0, (p[2] * 53) | 0, i),
-          th = dark ? 0.2 : fire ? 0.1 : h.r(0.055, 0.115),
+          th = dark ? 0.2 : fire ? 0.1 : h.r(0.075, 0.15),
           cold = fire ? 0 : h.is(0.12) ? 9 : h() * 0.95;
         iO.push(p[0], p[1] - 0.12, p[2], h() + (dark ? 10 : 0));
         iS.push(th, h.r(0.35, 1), cold, dark ? 6.5 : h.r(3.2, 5.6));
@@ -871,10 +872,10 @@ export class Fx {
       const iT = [],
         iR = [],
         L = (j ? cr.filter((t) => /^obst/.test(t.k)) : cr).sort((a, b) => !!b.id - !!a.id),
-        max = (j ? 400 : 1000) * k;
+        max = (j ? 500 : 1700) * k;
       // eigene Bäume zuerst und reichlich, der Waldrand bekommt den Rest
       const own = L.filter((t) => t.id).length,
-        per = clamp((max * 0.8) / Math.max(1, own), 5, 34);
+        per = clamp((max * 0.8) / Math.max(1, own), 5, 55);
       for (const t of L) for (let i = 0; i < (t.id ? per : 5) && iR.length < max * 4; i++) {
         const b = W.nat.g[t.k].boundingBox;
         iT.push(t.x, b.max.y * t.s * 0.8, t.z, Math.min(2.2, b.max.x) * t.s);
@@ -916,6 +917,10 @@ export class Fx {
     F.uFog.value = sky.scene.fog.density;
     F.uPx.value = (Math.tan((cam.fov * Math.PI) / 360) * 2) / R.domElement.height;
     F.uC.value.set(tgt.x, tgt.y, tgt.z);
+    // mit etwas Spiel, damit es beim Zoomen nicht hin und her springt
+    const far = cam.position.distanceTo(F.uC.value) * 1.25,
+      box = F.uBox.value;
+    if (far > box * 1.15 || far < box * 0.6) F.uBox.value = far < 34 ? 30 : far < 60 ? 46 : 72;
     // geheizt wird morgens und abends, im Winter immer
     const eve = Math.max(smooth(5, 6.5, h) * smooth(10, 8, h), smooth(16.5, 18, h) * smooth(23.5, 21.5, h)),
       sleep = h > 22.5 || h < 4.5 ? 0.22 : 0;

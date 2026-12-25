@@ -86,7 +86,7 @@ void main(){vec3 p=position;float f=iB.y;
  float n=iB.z,ro=iC.w;p.xy=mat2(cos(ro),sin(ro),-sin(ro),cos(ro))*p.xy;p.yz=mat2(cos(n),-sin(n),sin(n),cos(n))*p.yz;
  float y=iA.w;p=vec3(p.x*cos(y)+p.z*sin(y),p.y,-p.x*sin(y)+p.z*cos(y));float D=distance(iA.xyz,cameraPosition);
  // was zwischen Kamera und Dorf fliegt, bleibt unsichtbar, sonst stehen große Schatten im Bild
- w=iA.xyz+p*iB.w*smoothstep(.42,.62,D/distance(uC,cameraPosition))*(1.+smoothstep(40.,120.,D)*.6);
+ w=iA.xyz+p*iB.w*smoothstep(.58,.74,D/distance(uC,cameraPosition))*(1.+smoothstep(40.,120.,D)*.6);
  c=iC.rgb*(aW.x>.5?(aW.y>.5?.72:.9):aW.y>1.5?.0:aW.y>.5?1.12:1.)+(aW.x<.5&&aW.y>1.5?vec3(.75,.45,.12):vec3(0.));gl_Position=projectionMatrix*viewMatrix*vec4(w,1.);}`,
         fragmentShader:
           FX +
@@ -134,7 +134,7 @@ void main(){vec3 p=position;float f=iB.y;
       L = this.lines.filter((l) => l !== g.line && far(l[0][0], l[0][2]));
     if (L.length && Math.random() < 0.72) {
       const l = L[(Math.random() * L.length) | 0],
-        s = l.map((_, i) => i).sort(() => Math.random() - 0.5);
+        s = l.map((_, i) => i).filter((i) => i % 2 === 0).sort(() => Math.random() - 0.5);
       g.line = l;
       return g.L.map((_, i) => (i < s.length ? [...l[s[i]], 1] : null));
     }
@@ -149,7 +149,7 @@ void main(){vec3 p=position;float f=iB.y;
           q = rr(0.3, 1.7),
           X = x + Math.cos(a) * q,
           Z = z + Math.sin(a) * q;
-        return ok(X, Z) ? [X, ter.h(X, Z), Z, 0] : null;
+        return ok(X, Z) ? [X, ter.h(X, Z) + 0.12, Z, 0] : null; // über den Halmen, sonst sieht man sie nicht
       });
     }
     return null;
@@ -247,7 +247,7 @@ void main(){vec3 p=position;float f=iB.y;
           if (grass && Math.random() < 0.6) {
             const x = b.p[0] + Math.sin(b.ta) * 0.22,
               z = b.p[2] + Math.cos(b.ta) * 0.22;
-            if (hyp(x - g.at[0], z - g.at[2]) < 2.6 && this.fx.roof(x, z) < b.p[1] + 0.25) b.to = [x, this.fx.ter.h(x, z), z];
+            if (hyp(x - g.at[0], z - g.at[2]) < 2.6 && this.fx.roof(x, z) < b.p[1] + 0.25) b.to = [x, this.fx.ter.h(x, z) + 0.12, z];
           }
         }
         b.jump = Math.min(1, b.jump + dt * 6);
