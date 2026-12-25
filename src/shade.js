@@ -76,7 +76,7 @@ export function bakeNoise(R) {
   m.dispose();
   U.uNz.value = t.texture;
 }
-export function patch(m, { vert = '', vdecl = '', frag = '', fdecl = '', emis = '', key }) {
+export function patch(m, { vert = '', vdecl = '', frag = '', fdecl = '', emis = '', nrm = '', key }) {
   m.onBeforeCompile = (s) => {
     Object.assign(s.uniforms, U, m.userData.u || {});
     s.vertexShader = s.vertexShader
@@ -85,14 +85,15 @@ export function patch(m, { vert = '', vdecl = '', frag = '', fdecl = '', emis = 
     s.fragmentShader = s.fragmentShader
       .replace('#include <common>', '#include <common>\n' + GL + fdecl)
       .replace('#include <color_fragment>', '#include <color_fragment>\n' + frag)
-      .replace('#include <normal_fragment_begin>', '#include <normal_fragment_begin>\nnormal=normalize(vNormal);')
+      .replace('#include <normal_fragment_begin>', '#include <normal_fragment_begin>\nnormal=normalize(vNormal);' + nrm)
       .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n' + emis);
   };
   m.customProgramCacheKey = () => key;
   return m;
 }
 const vd = `attribute vec4 aP;varying vec3 vW,vWN,vCen;varying float vK,vR;uniform float uGrow,uBase,uHi;`;
-const grow = `float kd=floor(aP.w),rd=fract(aP.w)/.98;vec3 wn=normal;vec3 piv=aP.xyz;
+const grow = `float kw=aP.w*8.,kd=floor(kw),rd=fract(kw)/.98;vec3 wn=normal;vec3 piv=position+aP.xyz*16.;bool soft=kd>4.5;if(soft)kd=2.;
+ LEAFLOD
  #ifdef USE_INSTANCING
  float ir=fract(instanceMatrix[3].x*3.17+instanceMatrix[3].z*1.73);rd=fract(rd+ir);
  #else
@@ -104,7 +105,22 @@ const grow = `float kd=floor(aP.w),rd=fract(aP.w)/.98;vec3 wn=normal;vec3 piv=aP
  w0=(instanceMatrix*vec4(transformed,1.)).xyz;wn=mat3(instanceMatrix)*normal;
  #endif
  w0=(modelMatrix*vec4(w0,1.)).xyz;wn=normalize(mat3(modelMatrix)*wn);
- if(kd>1.5&&kd<2.5)transformed+=vec3(sin(uTime*2.6+w0.x*2.+w0.y*1.7),.25*sin(uTime*3.3+w0.x*3.),cos(uTime*2.2+w0.z*2.4+w0.y))*.055*uWind;
+ if(soft)transformed+=vec3(sin(uTime*2.6+w0.x*2.+w0.y*1.7),.25*sin(uTime*3.3+w0.x*3.),cos(uTime*2.2+w0.z*2.4+w0.y))*.055*uWind;
+
+ else if(kd>1.5&&kd<2.5){
+  #ifdef USE_INSTANCING
+  vec3 pw=(modelMatrix*instanceMatrix*vec4(piv,1.)).xyz;
+  #else
+  vec3 pw=(modelMatrix*vec4(piv,1.)).xyz;
+  #endif
+  vec3 fd=w0-pw;float fl=length(fd),f0=pw.x*.9+pw.z*1.1,ph=fl*4.6-uTime*5.4+f0,fa=min(.35,.24*fl*uWind)*(.72+.28*sin(uTime*.7+f0*.6));
+  vec3 fn=normalize(vec3(wn.x,wn.y*.3,wn.z)+vec3(1e-4,0.,0.));fn*=dot(fn,vec3(.73,.05,.68))<0.?-1.:1.;
+  vec3 dp=fn*fa*(.74*sin(ph)+.26*sin(ph*1.7-uTime*1.3+1.))+vec3(0.,fa*.16*sin(ph*.6+.8),0.);transformed+=transpose(mat3(modelMatrix))*dp;
+  wn=normalize(fn-fd/max(fl,.01)*fa*(3.4*cos(ph)+2.*cos(ph*1.7-uTime*1.3+1.))*.8);
+  #ifdef CLOTHN
+  vNormal=normalize(mat3(viewMatrix)*wn);
+  #endif
+ }
  if(kd>2.5&&kd<3.5){float bare=(uSeason.w)*DECID;if(rd<bare*.93)transformed=piv;float g=sin(uTime*.9+w0.x*.12+w0.z*.1)*.5+.5;
   transformed+=(vec3(sin(uTime*2.3+rd*40.+w0.x),sin(uTime*1.9+rd*70.),cos(uTime*2.1+rd*50.+w0.z))*.035+vec3(.05,0.,.03)*g)*uWind;}
  if(kd>3.5){float t=uTime*7.+rd*30.;transformed.x+=sin(t)*.05;transformed.y+=(transformed.y-piv.y+.2)*(sin(t*1.3)*.35);}
@@ -126,11 +142,12 @@ export function pieceMat({ grow: gu = null, decid = 1, side = T.DoubleSide } = {
   const m = new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.88, metalness: 0, side, shadowSide: T.DoubleSide });
   m.userData.u = gu || { uGrow: { value: 1 }, uBase: { value: 0 }, uHi: { value: 1 } };
   return patch(m, {
-    vdecl: vd + `varying float vT;\n#define DECID ${decid.toFixed(1)}\n`,
-    vert: grow + 'vT=ir;',
+    vdecl: vd + `varying float vT;\n#define DECID ${decid.toFixed(1)}\n#define CLOTHN\n`,
+    vert: grow.replace('LEAFLOD', '') + 'vT=ir;',
     fdecl: `varying vec3 vW,vWN,vCen;varying float vK,vR,vT;\n#define DECID ${decid.toFixed(1)}\n`,
     frag: colr,
     emis: em,
+    nrm: 'if(vK>1.5&&vK<2.5&&dot(normal,vViewPosition)<0.)normal=-normal;',
     key: 'piece' + decid,
   });
 }

@@ -239,6 +239,7 @@ export class World {
     if (m.mesh) {
       this.s.remove(m.mesh);
       m.mesh.geometry.dispose();
+      m.mesh.geometry.userData.gone = true;
     }
     m.gm?.dispose();
     for (const [a] of m.anim) {

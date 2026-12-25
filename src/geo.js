@@ -2,6 +2,9 @@
 import * as T from 'three';
 import { hyp, lerp, TAU, vary, rng } from './util.js';
 export const K = { solid: 0, glow: 1, cloth: 2, leaf: 3, fire: 4 };
+// Stoff mit eigenem Angelpunkt (cen) weht wie eine Fahne: fest am Angelpunkt, weiter weg immer stärker.
+// Stoff ohne Angelpunkt und Stoffkörper flattern nur leicht (SOFT).
+const SOFT = 5;
 export class Frame {
   constructor(x = 0, y = 0, z = 0, r = 0) {
     this.x = x;
@@ -55,11 +58,9 @@ const F = [
 ];
 export class G {
   constructor(seed = 1) {
-    this.P = [];
-    this.N = [];
-    this.C = [];
-    this.A = [];
-    this.I = [];
+    // je Viereck 22 Zahlen: 4 Ecken, Normale, Farbe, Angelpunkt, Art + Zufall
+    this.D = new Float32Array(22 * 1024);
+    this.n = 0;
     this.r = rng(seed, 77);
     this.out = { smoke: [], lamps: [], anim: [], fire: [] };
   }
@@ -88,17 +89,39 @@ export class G {
         y = -y;
         z = -z;
       }
-    } else cen = [(a[0] + c[0]) / 2, (a[1] + c[1]) / 2, (a[2] + c[2]) / 2];
+    } else {
+      cen = [(a[0] + c[0]) / 2, (a[1] + c[1]) / 2, (a[2] + c[2]) / 2];
+      if (k === K.cloth) k = SOFT;
+    }
     if (nrm) [x, y, z] = nrm;
     if (w === null) w = this.r() * 0.98;
-    const n = this.P.length / 3;
-    for (const q of [a, b, c, d]) {
-      this.P.push(q[0], q[1], q[2]);
-      this.N.push(x, y, z);
-      this.C.push(col[0], col[1], col[2]);
-      this.A.push(cen[0], cen[1], cen[2], k + w);
+    let D = this.D,
+      o = this.n++ * 22;
+    if (o + 22 > D.length) {
+      const old = D;
+      D = this.D = new Float32Array(D.length * 2);
+      D.set(old);
     }
-    flip ? this.I.push(n, n + 2, n + 1, n, n + 3, n + 2) : this.I.push(n, n + 1, n + 2, n, n + 2, n + 3);
+    if (flip) {
+      const t = b;
+      b = d;
+      d = t;
+    }
+    for (const q of [a, b, c, d]) {
+      D[o++] = q[0];
+      D[o++] = q[1];
+      D[o++] = q[2];
+    }
+    D[o++] = x;
+    D[o++] = y;
+    D[o++] = z;
+    D[o++] = col[0];
+    D[o++] = col[1];
+    D[o++] = col[2];
+    D[o++] = cen[0];
+    D[o++] = cen[1];
+    D[o++] = cen[2];
+    D[o++] = k + w;
   }
   hex8(p, col, k = 0, from = 0) {
     const c = [0, 0, 0];
@@ -108,6 +131,7 @@ export class G {
       c[2] += q[2] / 8;
     }
     const w = this.r() * 0.98;
+    if (k === K.cloth) k = SOFT;
     for (let i = from; i < 6; i++) {
       const f = F[i];
       this.quad(p[f[0]], p[f[1]], p[f[2]], p[f[3]], col, k, c, w);
@@ -162,6 +186,7 @@ export class G {
   }
   // Drehkörper
   cyl(f, x, y, z, r0, r1, h, n, col, k = 0, cap = true) {
+    if (k === K.cloth) k = SOFT;
     const c = f.p(x, y + h / 2, z),
       w = this.r() * 0.98,
       q = (a, r, v) => f.p(x + Math.sin(a) * r, y + v, z + Math.cos(a) * r);
@@ -220,6 +245,7 @@ export class G {
     }
   }
   sphere(c, rx, ry, rz, col, k = 0, n = 8, m = 6) {
+    if (k === K.cloth) k = SOFT;
     const w = this.r() * 0.98,
       q = (i, j) => {
         const a = (i / n) * TAU,
@@ -229,24 +255,84 @@ export class G {
     for (let j = 0; j < m; j++) for (let i = 0; i < n; i++) this.quad(q(i, j), q(i + 1, j), q(i + 1, j + 1), q(i, j + 1), col, k, c, w);
   }
   get empty() {
-    return !this.I.length;
+    return !this.n;
   }
+  // 32 Byte je Ecke. aP = Abstand zum Angelpunkt / 16, (Art + Zufall) / 8
   geometry() {
-    const g = new T.BufferGeometry();
-    g.setAttribute('position', new T.Float32BufferAttribute(this.P, 3));
-    g.setAttribute(
-      'normal',
-      new T.BufferAttribute(
-        Int8Array.from(this.N, (v) => v * 127),
-        3,
-        true,
-      ),
-    );
-    g.setAttribute('color', new T.Float32BufferAttribute(this.C, 3));
-    g.setAttribute('aP', new T.Float32BufferAttribute(this.A, 4));
-    g.setIndex(this.P.length / 3 > 65535 ? new T.Uint32BufferAttribute(this.I, 1) : new T.Uint16BufferAttribute(this.I, 1));
-    g.computeBoundingSphere();
-    g.computeBoundingBox();
+    const g = new T.BufferGeometry(),
+      n = this.n,
+      D = this.D,
+      P = new Float32Array(n * 12),
+      N = new Int8Array(n * 16),
+      C = new Uint16Array(n * 16),
+      A = new Int16Array(n * 16),
+      I = new (n * 4 > 65535 ? Uint32Array : Uint16Array)(n * 6),
+      H = T.DataUtils.toHalfFloat,
+      one = H(1),
+      l = 32767 / 16,
+      cl = (v) => (v > 32767 ? 32767 : v < -32767 ? -32767 : v);
+    let x0 = 1e9,
+      y0 = 1e9,
+      z0 = 1e9,
+      x1 = -1e9,
+      y1 = -1e9,
+      z1 = -1e9;
+    for (let q = 0; q < n; q++) {
+      const o = q * 22,
+        nx = D[o + 12] * 127,
+        ny = D[o + 13] * 127,
+        nz = D[o + 14] * 127,
+        r = H(D[o + 15]),
+        v = H(D[o + 16]),
+        b = H(D[o + 17]),
+        cx = D[o + 18],
+        cy = D[o + 19],
+        cz = D[o + 20],
+        w = Math.ceil((D[o + 21] * 32767) / 8);
+      for (let i = 0; i < 4; i++) {
+        const p = o + i * 3,
+          e = q * 16 + i * 4,
+          t = q * 12 + i * 3,
+          x = D[p],
+          y = D[p + 1],
+          z = D[p + 2];
+        P[t] = x;
+        P[t + 1] = y;
+        P[t + 2] = z;
+        if (x < x0) x0 = x;
+        if (x > x1) x1 = x;
+        if (y < y0) y0 = y;
+        if (y > y1) y1 = y;
+        if (z < z0) z0 = z;
+        if (z > z1) z1 = z;
+        N[e] = nx;
+        N[e + 1] = ny;
+        N[e + 2] = nz;
+        C[e] = r;
+        C[e + 1] = v;
+        C[e + 2] = b;
+        C[e + 3] = one;
+        A[e] = cl((cx - x) * l);
+        A[e + 1] = cl((cy - y) * l);
+        A[e + 2] = cl((cz - z) * l);
+        A[e + 3] = w;
+      }
+      const a = q * 4,
+        i = q * 6;
+      I[i] = I[i + 3] = a;
+      I[i + 1] = a + 1;
+      I[i + 2] = I[i + 4] = a + 2;
+      I[i + 5] = a + 3;
+    }
+    g.setAttribute('position', new T.BufferAttribute(P, 3));
+    g.setAttribute('normal', new T.BufferAttribute(N, 4, true));
+    g.setAttribute('color', new T.Float16BufferAttribute(C, 4));
+    g.setAttribute('aP', new T.BufferAttribute(A, 4, true));
+    g.setIndex(new T.BufferAttribute(I, 1));
+    g.boundingBox = new T.Box3(new T.Vector3(x0, y0, z0), new T.Vector3(x1, y1, z1));
+    const s = (g.boundingSphere = g.boundingBox.getBoundingSphere(new T.Sphere()));
+    s.radius += 0.4;
+    g.userData.n = n;
     return g;
   }
 }

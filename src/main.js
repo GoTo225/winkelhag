@@ -4,6 +4,7 @@ import { Terrain, PLAY, N } from './terrain.js';
 import { World, buildAny, freeCtx, topOf } from './world.js';
 import { Sky } from './sky.js';
 import { Post } from './post.js';
+import { Lod } from './lod.js';
 import { Life } from './life.js';
 import { Sound } from './audio.js';
 import { village } from './gen.js';
@@ -46,13 +47,14 @@ const scene = new T.Scene(),
   W = new World(scene, ter),
   sky = new Sky(scene),
   post = new Post(R),
+  lod = new Lod(R),
   life = new Life(scene, W),
   snd = new Sound();
 // ---------- Einstellungen und Umgebung ----------
 const Q = {
-  hoch: { px: 1.5, s: 4, g: 1, ao: true, dof: 1, sh: 4096, n: 2, w: 2 },
-  mittel: { px: 1, s: 4, g: 0.6, ao: true, dof: 1, sh: 2048, n: 4, w: 3 },
-  flott: { px: 0.8, s: 0, g: 0.22, ao: false, dof: 0, sh: 1024, n: 8, w: 6 },
+  hoch: { px: 1.5, s: 4, g: 1, ao: true, dof: 1, sh: 4096, n: 2, w: 2, lod: 0.7 },
+  mittel: { px: 1, s: 4, g: 0.6, ao: true, dof: 1, sh: 2048, n: 4, w: 3, lod: 0.9 },
+  flott: { px: 0.8, s: 0, g: 0.22, ao: false, dof: 0, sh: 1024, n: 8, w: 6, lod: 1.2 },
 };
 const E = { t: 16.6, run: false, season: 1, wx: 0, q: 'hoch', ...store.get('env') };
 let wx = { grey: 0, rain: 0, snow: 0, s: new T.Vector4(0, 1, 0, 0) };
@@ -1415,7 +1417,10 @@ function resize() {
 addEventListener('resize', resize);
 resize();
 W.on = (ev) => {
-  if (ev === 'settled') life.settle();
+  if (ev === 'settled') {
+    life.settle();
+    lodNew = true;
+  }
 };
 // Spiegelung im Wasser
 const rcam = new T.PerspectiveCamera(),
@@ -1460,7 +1465,8 @@ function mirror() {
   R.render(scene, rcam);
   hid.forEach((o) => (o.visible = true));
 }
-let last = 0,
+let lodNew = false,
+  last = 0,
   fr = 0,
   ft = 16,
   time = 0;
@@ -1547,8 +1553,18 @@ function frame(ms, once) {
     }
   }
   if (sm || fr % curQ.n === 0 || once || act) R.shadowMap.needsUpdate = true;
+  if (lodNew || fr % 90 === 0) {
+    lodNew = false;
+    lod.scan(scene);
+  }
+  if (!act && !once) lod.tick(booting ? 1 : 3);
+  const tan = Math.tan((cam.fov * Math.PI) / 360) * 2;
+  lod.k = window.__g.k ?? curQ.lod;
+  lod.shadow = (sky.l.shadow.camera.right * 2) / curQ.sh;
   R.info.reset();
+  lod.px = tan / ter.refl.height;
   if (fr % curQ.w === 0 || once) mirror();
+  lod.px = tan / post.h;
   post.render(scene, cam, { foc: view.d, dof: curQ.dof * (once || view.d < 120 ? 1 : 0.4), night: U.uNight.value, ao: curQ.ao, t: time });
   placeHandles();
   window.__g.calls = R.info.render.calls;
@@ -1597,6 +1613,7 @@ window.__g = {
   R,
   post,
   sky,
+  lod,
   scene,
   cam,
   W,
