@@ -47,6 +47,7 @@ class Block {
     m.name = 'Häuser ' + name;
     m.frustumCulled = m.matrixAutoUpdate = false;
     m.receiveShadow = true;
+    m.renderOrder = -5; // zuerst, sonst wird viel verdeckte Wiese gemalt
     m.raycast = () => {};
     m.userData.haus = true;
     H.scene.add(m);
@@ -123,7 +124,7 @@ export class Haus {
     this.namen = ['bild', 'spiegel', 'schatten'];
     this.blocks = [];
     this.liste = new Map(); // Mesh → Ort im Block
-    this.an = true;
+    this.an = false; // Schalter: bringt auf Intel nichts, darum aus
     // Stellvertreter: das Mesh bleibt für Klicks und Dachkarte in der Szene, wird aber nicht gezeichnet
     this.still = new T.MeshBasicMaterial({ visible: false, side: T.DoubleSide });
     this.sicht = {};
