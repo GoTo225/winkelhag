@@ -59,7 +59,7 @@ const scene = new T.Scene(),
   snd = new Sound();
 // ---------- Einstellungen und Umgebung ----------
 const Q = {
-  hoch: { px: 1.5, s: 4, g: 1, ao: true, dof: 1, sh: 4096, n: 2, w: 2, lod: 0.7, leaf: [80, 0.45] },
+  hoch: { px: 1.5, s: 4, g: 1, ao: true, dof: 1, ray: 1, sh: 4096, n: 2, w: 2, lod: 0.7, leaf: [80, 0.45] },
   mittel: { px: 1, s: 4, g: 0.6, ao: true, dof: 1, sh: 2048, n: 4, w: 3, aoN: 9, lod: 0.9, leaf: [60, 0.35] },
   flott: { px: 0.87, s: 4, g: 0.3, ao: false, dof: 0, sh: 2048, n: 8, w: 6, lod: 1.2, leaf: [36, 0.22] },
 };
@@ -1296,7 +1296,7 @@ function frame(ms, once) {
   lod.px = (tan / ter.refl.height) * 2; // im gekräuselten Wasser reicht grob
   if (fr % curQ.w === 0 || once) mirror();
   lod.px = tan / post.h;
-  post.render(scene, cam, { foc: pho.foc(view.d), dof: pho.on ? pho.dof : curQ.dof * (once || view.d < 120 ? 1 : 0.4), night: U.uNight.value, ao: curQ.ao, aoN: curQ.aoN || 14, t: time });
+  post.render(scene, cam, { foc: pho.foc(view.d), dof: pho.on ? pho.dof : curQ.dof * (once || view.d < 120 ? 1 : 0.4), night: U.uNight.value, ao: curQ.ao, aoN: curQ.aoN || 14, t: time, sky, rays: curQ.ray || 0 });
   if (!once) inp.draw();
   window.__g.calls = R.info.render.calls;
   window.__g.tris = R.info.render.triangles;
