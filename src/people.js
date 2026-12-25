@@ -378,15 +378,16 @@ export class People {
       eve = h > 17.6 || h < 4;
     if (this.asleep(p, h) || (this.wet > 0.5 && Math.random() < 0.55 && !p.watch && !this.fest)) return { k: 'heim' };
     if (this.fest) {
-      const l = this.fest.spots.filter((s) => !s.u && (s.kid === undefined || s.kid === p.kid) && (s.k !== 'musik' || !p.kid));
-      if (l.length && Math.random() < 0.93) {
+      const l = this.fest.spots.filter((s) => !s.u && (s.kid === undefined || s.kid === p.kid));
+      if (l.length && Math.random() < (p.kid ? 0.6 : 0.95)) {
         let b = l[0];
-        for (const s of l) if (s.pr > b.pr || (s.pr === b.pr && Math.random() < 0.3)) b = s;
+        const v = (s) => s.pr * 20 - hyp((s.e || [s.x])[0] - p.x, (s.e || [0, s.z])[1] - p.z);
+        for (const s of l) if (v(s) > v(b)) b = s;
         return b;
       }
     } else if (p.job && h > 7.4 && h < 18.6 && !p.job.u) return p.job;
     if (p.watch && (h > 20 || h < 6)) return { k: 'runde' };
-    const L = eve ? { ...EVE, ...(p.kid ? { spiel: h < 20 ? 5 : 0, tisch: 1 } : {}), ...(p.kind === 'gaukler' ? { spielmann: 5 } : {}), ...(p.kind === 'wache' ? { posten: 5, runde: 6 } : {}) } : LIKE[p.kind] || LIKE.kleid,
+    const L = this.fest ? { chat: 4, bummel: 3, tisch: 5, feuer: 2, spiel: p.kid ? 9 : 0, spielmann: p.kind === 'gaukler' ? 6 : 0 } : eve ? { ...EVE, ...(p.kid ? { spiel: h < 20 ? 5 : 0, tisch: 1 } : {}), ...(p.kind === 'gaukler' ? { spielmann: 5 } : {}), ...(p.kind === 'wache' ? { posten: 5, runde: 6 } : {}) } : LIKE[p.kind] || LIKE.kleid,
       noon = h > 11.7 && h < 13.2,
       c = [];
     let sum = 0;
@@ -680,8 +681,9 @@ export class People {
       };
     for (let i = 0; i < L.length; i++) {
       const p = L[i];
-      if (p.st !== 'geh' && !(p.st === 'tu' && p.game)) continue;
-      for (let j = 0; j < L.length; j++) {
+      const w = p.st === 'geh' || (p.st === 'tu' && p.game);
+      if (!w && !(p.st === 'such' || p.st === 'pause' || (p.st === 'tu' && ['bummel', 'reifen', 'karre', 'lesen', 'runde'].includes(p.sp?.k)))) continue;
+      if (w) for (let j = 0; j < L.length; j++) {
         const q = L[j];
         if (i === j || q.st === 'heim' || q.st === 'tuer') continue;
         const dx = p.x - q.x,
@@ -785,8 +787,14 @@ export class People {
           }
           break;
         }
-        const there = this.to(p, s.x, s.z, dt, p.v * 0.75);
-        if (there && (s.a === undefined || Math.abs(this.face(p, s.a, dt, 5)) < 0.12)) this.start(p, s);
+        // nur kurze Wege quer, sonst lieber etwas anderes suchen
+        if (!s.move && !s.py && hyp(s.x - p.x, s.z - p.z) > 1.3 && !this.nav.los(p.x, p.z, s.x, s.z, 80)) {
+          this.free(p);
+          p.st = 'neu';
+          break;
+        }
+        const there = this.to(p, s.x, s.z, dt, s.move ? 1.9 : p.v * 0.75) || (s.move && hyp(s.x - p.x, s.z - p.z) < 0.15);
+        if (there && (s.a === undefined || s.move || Math.abs(this.face(p, s.a, dt, 5)) < 0.12)) this.start(p, s);
         break;
       }
       case 'tu':
@@ -796,7 +804,8 @@ export class People {
           break;
         }
         if (p.game) break;
-        if (p.sp.a !== undefined && !p.sp.free) this.face(p, p.sp.a, dt, 4);
+        if (p.sp.move) p.sp.move(p, t, dt);
+        else if (p.sp.a !== undefined) this.face(p, p.sp.a, dt, 4);
         {
           const s = p.sp,
             late = this.asleep(p, this.h) || (s.k === 'stand' && (this.h < 7.3 || this.h > 18.7)) || (this.wet > 0.6 && !['stand', 'posten', 'musik', 'tanz', 'paar', 'schau'].includes(s.k) && p.va > 0.35);
@@ -866,7 +875,7 @@ export class People {
     }
     const w = Math.atan2(tx - p.x, tz - p.z),
       d = this.face(p, w, dt, 5.5),
-      v = p.v * (1 + this.wet * 0.45) * (p.carry?.k === 'karre' ? 0.75 : 1) * clamp(1.25 - Math.abs(d) * 0.55, 0.25, 1),
+      v = p.v * (1 + this.wet * 0.45) * (this.fest && p.sp?.fest ? 1.45 : 1) * (p.carry?.k === 'karre' ? 0.75 : 1) * clamp(1.25 - Math.abs(d) * 0.55, 0.25, 1),
       nx = p.x + Math.sin(p.a) * v * dt,
       nz = p.z + Math.cos(p.a) * v * dt;
     if (nav.free(nx, nz)) {
@@ -933,7 +942,7 @@ export class People {
         } else if (g.ball) g.ball = this.props.give(g.ball);
       }
       for (const p of K) {
-        if (p.T > p.dur || this.asleep(p, this.h) || this.fest || this.wet > 0.5) {
+        if (p.T > p.dur || this.asleep(p, this.h) || this.wet > 0.5) {
           this.finish(p);
           continue;
         }

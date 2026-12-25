@@ -1535,7 +1535,7 @@ function frame(ms, once) {
   }
   const mv = W.tick(time, dt, booting ? 26 : 8);
   life.tick(time, dt, cam, view, env);
-  if (fr % 6 === 0) snd.tick(env);
+  if (fr % 6 === 0) snd.tick(env, time, cam, view, life);
   ter.lod(cam.position, curQ.g);
   const br = tool.size && ptr && !act?.cam;
   cursor.visible = !!br && !once;

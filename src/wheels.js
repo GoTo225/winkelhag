@@ -14,12 +14,12 @@ const Z0 = new Frame(),
     return d > Math.PI ? d - TAU : d < -Math.PI ? d + TAU : d;
   },
   CL = [0xc23b2e, 0x2f6d8f, 0xd9a233, 0x55803a, 0x7a4a86, 0xd9d0bc].map(hex);
-// Wagen: 0 Kasten 1/2 Räder hinten 3/4 Räder vorn. Ursprung über der Hinterachse, vorn ist +z
+// Wagen: 0 Kasten 1/2 Räder hinten 3/4 Räder vorn 5 Deichsel mit Vorderachse. Ursprung über der Hinterachse, vorn ist +z
 const KIND = {
   karren: { R: 0.5, W: 0.52, ax: [0], hitch: 2.2, seat: [0, 1.02, 0.62], pull: 'pferd', n: 1 },
-  heu: { R: 0.52, W: 0.55, ax: [0, 1.55], hitch: 3.15, seat: [0, 1.16, 1.75], pull: 'ochse', n: 1 },
-  plane: { R: 0.48, W: 0.52, ax: [0, 1.4], hitch: 2.95, seat: [0, 1.05, 1.62], pull: 'pferd', n: 1 },
-  faesser: { R: 0.46, W: 0.5, ax: [0, 1.3], hitch: 2.8, seat: [0, 1.02, 1.55], pull: 'pferd', n: 1 },
+  heu: { R: 0.52, W: 0.55, ax: [0, 1.55], hitch: 3.55, seat: [0, 1.16, 1.5], pull: 'ochse', n: 1 },
+  plane: { R: 0.48, W: 0.52, ax: [0, 1.4], hitch: 3.3, seat: [0, 1.05, 1.36], pull: 'pferd', n: 1 },
+  faesser: { R: 0.46, W: 0.5, ax: [0, 1.3], hitch: 3.15, seat: [0, 1.02, 1.26], pull: 'pferd', n: 1 },
 };
 function wagon(kind, seed) {
   const g = new Rig(seed),
@@ -34,7 +34,7 @@ function wagon(kind, seed) {
     m = { at: (u, v, o) => [o, v, u] };
   g.on(0);
   for (let i = 0; i < 5; i++) g.box(Z0, -0.36 + i * 0.18, y0, (z0 + z1) / 2, 0.17, 0.06, z1 - z0, vary(r, w, 0.12));
-  for (const z of k.ax) g.box(Z0, 0, k.R - 0.05, z, k.W * 2, 0.1, 0.12, PAL.timber[0]);
+  g.box(Z0, 0, k.R - 0.05, 0, k.W * 2, 0.1, 0.12, PAL.timber[0]);
   if (long) for (const x of [-0.2, 0.2]) g.box(Z0, x, k.R + 0.05, (z0 + z1) / 2, 0.08, 0.1, z1 - z0 - 0.2, PAL.timber[1]);
   const zb = long ? z1 - 0.62 : z1;
   if (kind === 'heu') {
@@ -97,7 +97,16 @@ function wagon(kind, seed) {
   for (const x of [-0.32, 0.32]) g.box(Z0, x, y0, sz, 0.06, sy - 0.07 - y0, 0.22, PAL.timber[1]);
   g.box(Z0, 0, sy - 0.48, sz + 0.42, 0.7, 0.05, 0.26, w);
   // Deichsel oder Gabel
-  for (const e of [-1, 1]) g.tube([e * 0.34, y0 + 0.02, z1 - 0.05], [e * 0.34, k.pull === 'ochse' ? 0.85 : 0.88, k.hitch + 0.5], 0.032, vary(r, w, 0.1), 5);
+  if (long) {
+    const f = k.ax[1],
+      L = k.hitch - f + 0.45;
+    g.on(5).box(Z0, 0, k.R * 0.9 - 0.05, 0, k.W * 2, 0.1, 0.12, PAL.timber[0]);
+    for (const e of [-1, 1]) {
+      g.tube([e * 0.2, k.R * 0.9 + 0.02, 0], [e * 0.37, y0 - 0.02, 0.5], 0.035, PAL.timber[1], 5);
+      g.tube([e * 0.37, y0 - 0.02, 0.5], [e * 0.36, 0.86, L], 0.03, vary(r, w, 0.1), 5);
+    }
+    g.on(0);
+  } else for (const e of [-1, 1]) g.tube([e * 0.36, y0 + 0.02, z1 - 0.05], [e * 0.36, 0.9, k.hitch + 0.45], 0.032, vary(r, w, 0.1), 5);
   // Laterne am Bock
   g.box(Z0, 0.45, sy + 0.12, sz - 0.12, 0.1, 0.15, 0.1, hex(0xffc868), K.glow);
   g.loft([[sy + 0.27, 0.08, 0.08, sz - 0.12, 0.45], [sy + 0.34, 0.01, 0.01, sz - 0.12, 0.45]], 4, IRON);
@@ -196,7 +205,7 @@ export class Wheels {
       const w = wagon(kind, i * 7 + 301),
         k = w.k,
         an = quad(k.pull, i * 5 + 320, k.pull === 'pferd' ? HC[i % 3] : { c: i % 2 ? hex(0x9a5a34) : hex(0xb98a5e) });
-      return { ...w, b: C.add(w.g, 5), hb: C.add(an.g, QB), man: crew[i], on: false, ph: Math.random(), v: 0, stop: 0, roll: 0, o: Math.random() * 40, tempo: k.pull === 'ochse' ? 0.75 : rr(1.0, 1.25), x: 0, z: 0, a: 0 };
+      return { ...w, b: C.add(w.g, 6), hb: C.add(an.g, QB), man: crew[i], on: false, ph: Math.random(), v: 0, stop: 0, roll: 0, o: Math.random() * 40, tempo: k.pull === 'ochse' ? 0.75 : rr(1.0, 1.25), x: 0, z: 0, a: 0 };
     });
     this.boats = ['ruder', 'kahn', 'fischer', 'ruder'].map((kind, i) => {
       const b = boat(kind, i * 9 + 341);
@@ -204,7 +213,7 @@ export class Wheels {
     });
   }
   // Fahrspur eines Wegs: rechts halten, Hindernissen ausweichen, an beiden Enden eine Wendeschleife, das Ganze geschlossen
-  route(p, R) {
+  route(p, R, lazy = 0.55) {
     const nav = this.nav,
       n = p.pts.length,
       br = nav.brk[this.W.paths.indexOf(p)],
@@ -219,7 +228,7 @@ export class Wheels {
             bc = 1e9;
           for (let j = -9; j <= 9; j++) {
             const u = want + j * 0.26,
-              c = Math.abs(u - want) + (prev === null ? 0 : Math.abs(u - prev) * 1.3);
+              c = Math.abs(u - want) + (prev === null ? 0 : Math.abs(u - prev) * lazy);
             if (c >= bc || Math.abs(u) > p.w / 2 + 1.2 || (prev !== null && Math.abs(u - prev) > 0.6)) continue;
             const x = s.x - s.tz * u,
               z = s.z + s.tx * u;
@@ -321,20 +330,29 @@ export class Wheels {
       ps = W.paths.filter((p) => p.w >= 1.95 && p.pts.length > 50).sort((a, b) => b.w - a.w || b.pts.length - a.pts.length),
       R = [];
     for (const p of ps) {
-      const r = this.route(p, 1.95) || this.route(p, 1.5);
+      const r = this.route(p, 1.95) || this.route(p, 1.95, 1.3) || this.route(p, 1.5) || this.route(p, 1.5, 1.3);
       if (r) R.push(r);
     }
     // lange Gespanne nur dort, wo Platz zum Wenden ist; auf breiten Straßen fahren mehrere und begegnen sich
-    const cap = R.map((r) => (r.two ? Math.min(3, Math.floor(r.n / 280)) || 1 : 1)),
+    const cap = R.map((r) => (r.two ? Math.min(3, Math.floor(r.n / 200)) || 1 : 1)),
       got = this.cars.map(() => null);
     for (const pass of [0, 1])
       this.cars.forEach((c, i) => {
         if (got[i]) return;
-        const j = R.findIndex((r, j) => cap[j] > (pass ? 0 : r.two ? cap[j] - 1 : 0) && (r.R > 1.9 || c.k.hitch < 2.5));
+        const j = R.findIndex((r, j) => cap[j] > 0 && (pass || !got.includes(r)) && (r.R > 1.9 || c.k.hitch < 2.5));
         if (j < 0) return;
         cap[j]--;
         got[i] = R[j];
       });
+    // zu enge Strecken teilen sich zwei Wagen nicht: nur einer auf einmal
+    got.forEach((r, i) => {
+      if (!r) return;
+      const more = got.some((q, j) => j < i && q === r);
+      this.zones([...new Set(got.filter(Boolean))]);
+      if (more && r.big > r.n * 0.5) got[i] = null;
+    });
+    this.zones([...new Set(got.filter(Boolean))]);
+    this.hold = new Map();
     nav.road ??= new Uint8Array(NN * NN);
     nav.road.fill(0);
     for (const r of new Set(got))
@@ -367,11 +385,14 @@ export class Wheels {
         c.s = b * 0.25;
         if (bd < 1.5) return;
       } else {
-        const o = this.cars.filter((q) => q !== c && q.on && q.r === r);
-        for (let j = 0; j < 20; j++) {
+        c.on = false;
+        const o = this.cars.filter((q) => q !== c && q.on);
+        for (let j = 0; ; j++) {
+          if (j > 60) return this.off(c);
           c.s = Math.random() * r.n * 0.25;
           this.P(r, c.s, q2);
-          if (!o.some((q) => hyp(q.hx - q2[0], q.hz - q2[1]) < 9)) break;
+          const z = this.inZone(c);
+          if (!o.some((q) => hyp(q.hx - q2[0], q.hz - q2[1]) < 8 || this.inZone(q).some((e) => z.includes(e)))) break;
         }
       }
       this.reset(c);
@@ -396,7 +417,7 @@ export class Wheels {
   }
   off(c) {
     c.on = false;
-    this.C.hide(c.b, 5);
+    this.C.hide(c.b, 6);
     this.C.hide(c.hb, QB);
     this.C.hide(c.man.b, 15);
   }
@@ -412,6 +433,68 @@ export class Wheels {
       b = r.l[(i + 1) % r.n];
     o[0] = lerp(a[0], b[0], u - i);
     o[1] = lerp(a[1], b[1], u - i);
+    return o;
+  }
+  // Strecken, auf denen sich zwei Gespanne berühren würden, über alle Spuren hinweg zusammengefasst
+  zones(rs) {
+    const D = 1.5,
+      G = new Map(),
+      key = (x, z) => Math.floor(x / D) * 4096 + Math.floor(z / D),
+      all = [],
+      up = [],
+      root = (i) => {
+        while (up[i] !== i) i = up[i] = up[up[i]];
+        return i;
+      };
+    for (const r of rs) {
+      r.o = all.length;
+      r.l.forEach((q, i) => {
+        const k = key(q[0], q[1]);
+        G.has(k) ? G.get(k).push(all.length) : G.set(k, [all.length]);
+        up.push(all.length);
+        all.push([q[0], q[1], r, i, 0]);
+      });
+    }
+    for (let a = 0; a < all.length; a++) {
+      const A = all[a];
+      for (let i = -1; i < 2; i++)
+        for (let j = -1; j < 2; j++)
+          for (const b of G.get(key(A[0] + i * D, A[1] + j * D)) || []) {
+            if (b <= a) continue;
+            const B = all[b],
+              d = Math.abs(A[3] - B[3]);
+            if (hyp(A[0] - B[0], A[1] - B[1]) > D || (A[2] === B[2] && Math.min(d, A[2].n - d) < 44)) continue;
+            A[4] = B[4] = 1;
+            up[root(a)] = root(b);
+          }
+    }
+    for (const r of rs) {
+      // Lücken, in die kein Gespann passt, gehören dazu
+      let last = -1;
+      for (let i = 0; i < r.n * 2; i++) {
+        const k = i % r.n;
+        if (all[r.o + k][4] !== 1) continue;
+        if (last >= 0 && i - last < 48)
+          for (let j = last; j < i; j++) {
+            all[r.o + (j % r.n)][4] ||= 2;
+            up[root(r.o + (j % r.n))] = root(r.o + k);
+          }
+        last = i;
+      }
+    }
+    for (const r of rs) {
+      r.z = Int32Array.from({ length: r.n }, (_, i) => (all[r.o + i][4] ? root(r.o + i) : -1));
+      const c = new Map();
+      for (const z of r.z) if (z >= 0) c.set(z, (c.get(z) || 0) + 1);
+      r.big = Math.max(0, ...c.values());
+    }
+  }
+  inZone(c) {
+    const o = [];
+    for (let u = 1.2; u > -c.k.hitch - 1.6; u -= 0.7) {
+      const z = c.r.z[(Math.floor((c.s + u) * 4) + c.r.n * 2) % c.r.n];
+      if (z >= 0 && !o.includes(z)) o.push(z);
+    }
     return o;
   }
   // Zugtier läuft auf der Spur, der Wagen wird an der Deichsel hinterhergezogen
@@ -431,26 +514,36 @@ export class Wheels {
     c.next = rr(5, 40);
   }
   blocked(c, i) {
-    const p = [0, 0];
-    // andere Wagen: wer die kleinere Nummer hat, fährt zuerst; wer schon drin steht, räumt die Stelle
+    const p = [0, 0],
+      z = this.stopAt;
+    // beim Fest ist der Platz gesperrt
+    if (z)
+      for (let u = 0.8; u < 3.2; u += 0.8) {
+        this.P(c.r, c.s + u, p);
+        if (hyp(p[0] - z.x, p[1] - z.z) < z.R) return 1;
+      }
+    // enge Strecke: erst hinein, wenn sie frei ist, und sie behalten, bis das Ende heraus ist
+    const H = this.hold,
+      mine = this.inZone(c),
+      n = c.r.n;
+    for (const [e, o] of H) if (o === c && !mine.includes(e)) H.delete(e);
+    for (const e of mine) if (!H.has(e) || !H.get(e).on) H.set(e, c);
+    const nx = c.r.z[Math.floor((c.s + 1.6) * 4) % n];
+    if (nx >= 0 && H.get(nx) !== c) {
+      if (H.has(nx) && H.get(nx).on && (c.halt || 0) < 45) return 1;
+      H.set(nx, c);
+    }
+    // wer vor einem steht oder langsamer fährt
     for (let j = 0; j < this.cars.length; j++) {
       const o = this.cars[j];
       if (o === c || !o.on) continue;
-      for (let u = 1.2; u < 6; u += 0.8) {
+      for (let u = 1.2; u < 3.6; u += 0.8) {
         this.P(c.r, c.s + u, p);
-        const n1 = hyp(o.hx - p[0], o.hz - p[1]),
-          n2 = hyp(o.x - p[0], o.z - p[1]),
-          n3 = hyp((o.x + o.hx) / 2 - p[0], (o.z + o.hz) / 2 - p[1]);
-        if (Math.min(n1, n2, n3) < 1.35) {
+        if (Math.min(hyp(o.hx - p[0], o.hz - p[1]), hyp(o.x - p[0], o.z - p[1]), hyp((o.x + o.hx) / 2 - p[0], (o.z + o.hz) / 2 - p[1])) < 1.3) {
           // gegenseitig blockiert: der mit der kleineren Nummer darf nach einer Weile weiter
           if (o.halt && j > i && c.halt > 5) continue;
           return 1;
         }
-        if (j < i && !o.halt)
-          for (let w = 0.8; w < 6.5; w += 1.1) {
-            this.P(o.r, o.s + w, q2);
-            if (hyp(q2[0] - p[0], q2[1] - p[1]) < 1.35 && hyp(c.hx - q2[0], c.hz - q2[1]) > 1.5) return 1;
-          }
       }
     }
     if (c.wait > 7) return 0;
@@ -466,6 +559,22 @@ export class Wheels {
       if (u > 0.4 && u < 2.3 && v < 0.62) return 2;
     }
     return 0;
+  }
+  // Platz räumen: Wagen, die mitten drin stehen, warten draußen
+  clear(z) {
+    this.stopAt = z;
+    const p = [0, 0];
+    if (z)
+      for (const c of this.cars)
+        if (c.on && (hyp(c.hx - z.x, c.hz - z.z) < z.R + 0.5 || hyp(c.x - z.x, c.z - z.z) < z.R + 0.5))
+          for (let j = 0; j < 60; j++) {
+            c.s = Math.random() * c.r.n * 0.25;
+            this.P(c.r, c.s, p);
+            if (hyp(p[0] - z.x, p[1] - z.z) > z.R + 5 && !this.cars.some((q) => q !== c && q.on && (hyp(q.hx - p[0], q.hz - p[1]) < 7 || this.inZone(q).some((e) => this.inZone(c).includes(e))))) {
+              this.reset(c);
+              break;
+            }
+          }
   }
   tick(t, dt, env, people) {
     this.people = people;
@@ -493,7 +602,7 @@ export class Wheels {
       if (c.rest) {
         c.rest = 0;
         c.next = rr(20, 70);
-      } else if (br >= 0 && !nav.brk[br][nav.pk[nav.k(c.hx, c.hz)]]) {
+      } else if (!this.inZone(c).length && c.r.z[Math.floor((c.s + 1.6) * 4) % c.r.n] < 0 && br >= 0 && !nav.brk[br][nav.pk[nav.k(c.hx, c.hz)]]) {
         c.rest = 1;
         c.next = rr(5, 16);
       } else c.next = 2;
@@ -536,27 +645,34 @@ export class Wheels {
     c.y = lerp(c.y ?? y0, y0, Math.min(1, dt * 10));
     c.pit = lerp(c.pit ?? pit, pit, Math.min(1, dt * 6));
     C.set(c.b, c.x, c.y + 0.01, c.z, c.a, c.pit, rol, 1);
+    // Vorderachse lenkt zum Zugtier hin
+    if (wl) {
+      const fx = c.x + sn * wl,
+        fz = c.z + cs * wl;
+      C.sub(c.b + 5, c.b, 0, 0, wl, clamp(wrap(Math.atan2(c.hx - fx, c.hz - fz) - c.a), -0.95, 0.95), 0, 0, 1);
+    } else C.hide(c.b + 5);
     for (let w = 0; w < 4; w++) {
       if (w >= k.ax.length * 2) {
         C.hide(c.b + 1 + w);
         continue;
       }
       const R = w > 1 ? k.R * 0.9 : k.R;
-      C.sub(c.b + 1 + w, c.b, (w % 2 ? 1 : -1) * (k.W + 0.06), R, w > 1 ? k.ax[1] : 0, 0, (c.roll * k.R) / R + w, 0, 1);
+      C.sub(c.b + 1 + w, w > 1 ? c.b + 5 : c.b, (w % 2 ? 1 : -1) * (k.W + 0.06), R, 0, 0, (c.roll * k.R) / R + w, 0, 1);
     }
     // Zugtier
-    const b4 = K4[k.pull],
+    const ha = wl ? c.ha : c.a + clamp(wrap(c.ha - c.a), -0.22, 0.22),
+      b4 = K4[k.pull],
       amp = c.v > 0.05 ? clamp(0.12 + c.v * 0.16, 0, 0.34) * b4.H : 0,
       hl = b4.zf,
-      hs = Math.sin(c.ha),
-      hc = Math.cos(c.ha),
+      hs = Math.sin(ha),
+      hc = Math.cos(ha),
       yf = nav.y(c.hx + hs * hl, c.hz + hc * hl),
       yb = nav.y(c.hx - hs * hl, c.hz - hc * hl),
       hy = (yf + yb) / 2;
     c.hy = lerp(c.hy ?? hy, hy, Math.min(1, dt * 12));
     if (amp) c.ph = (c.ph + (c.v * dt) / (4 * amp)) % 1;
     c.hp = lerp(c.hp || 0, c.v > 0.05 ? 0.08 + Math.sin(c.ph * TAU * 2) * 0.05 : c.rest ? 0.75 + Math.sin(t * 0.6 + c.o) * 0.35 : 0, Math.min(1, dt * 2));
-    pose4(C, c.hb, b4, c.hx, c.hy, c.hz, c.ha, 1, c.ph, amp, {
+    pose4(C, c.hb, b4, c.hx, c.hy, c.hz, ha, 1, c.ph, amp, {
       tilt: -Math.atan2(yf - yb, 2 * hl) * 0.9,
       hp: c.hp,
       hy: Math.sin(t * 0.4 + c.o) * 0.15,

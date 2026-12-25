@@ -1,4 +1,8 @@
-// Klang: Wind, Vögel, Grillen, Regen, Bach und leise Harfe, alles erzeugt
+// Klang: Wind, Vögel, Grillen, Regen, Wasser, Stimmen, Tiere, Glocke, leise Harfe und Tanzmusik, alles erzeugt
+const hyp = Math.hypot,
+  cl = (v, a = 0, b = 1) => Math.min(b, Math.max(a, v)),
+  R = (a, b) => a + Math.random() * (b - a),
+  BEAT = 0.5;
 export class Sound {
   constructor() {
     this.on = false;
@@ -43,6 +47,11 @@ export class Sound {
     };
     this.wind = loop(b, 420, 0.4, 'lowpass');
     this.rain = loop(wh, 5200, 0.3, 'highpass');
+    this.water = loop(wh, 950, 0.7, 'bandpass');
+    this.deep = loop(b, 260, 0.9, 'bandpass');
+    this.crowd = loop(b, 520, 1.3, 'bandpass');
+    this.near = { w: 0, p: 0, m: 0 };
+    this.na = this.nv = c.currentTime + 2;
     const v = (this.rev = c.createConvolver()),
       ir = c.createBuffer(2, c.sampleRate * 2.6, c.sampleRate);
     for (let k = 0; k < 2; k++) {
@@ -103,12 +112,13 @@ export class Sound {
     }
     this.tone([392, 440, 523, 587, 659][(Math.random() * 5) | 0], c.currentTime + 0.05, 0.5, 0.05, 'triangle');
   }
-  tick(env) {
+  tick(env, time, cam, view, life) {
     if (!this.on) return;
     const c = this.c,
       t = c.currentTime;
     this.wind.gain.setTargetAtTime(0.05 + 0.05 * Math.sin(t * 0.23) + env.wind * 0.05, t, 0.8);
     this.rain.gain.setTargetAtTime(env.rain * 0.05, t, 0.6);
+    if (life?.nav?.wd) this.around(env, time, cam, view, life, t);
     if (t > this.nb) {
       this.nb = t + (env.night > 0.5 ? 0.5 + Math.random() * 0.9 : 1.2 + Math.random() * 4);
       if (env.night > 0.5) {
@@ -120,7 +130,7 @@ export class Sound {
           this.tone(f * (1 + Math.random() * 0.25), t + i * (0.09 + Math.random() * 0.05), 0.09, 0.022, 'sine', f * (0.8 + Math.random() * 0.5), 0.8);
       }
     }
-    if (t > this.nm) {
+    if (t > this.nm && this.near.m < 0.12) {
       const S = env.night > 0.5 ? [220, 261.6, 293.7, 329.6, 392, 440] : [293.7, 329.6, 392, 440, 493.9, 587.3, 659.3],
         k = this.step++;
       this.nm = t + (k % 8 === 7 ? 2.8 : 0.42 * (1 + (Math.random() < 0.35)));
@@ -130,5 +140,293 @@ export class Sound {
         if (k % 8 === 0) this.tone(S[(k / 8) % 2 ? 2 : 0] / 2, t, 4.5, 0.045, 'sine', undefined, 0.9);
       }
     }
+  }
+  // ---------- was in der Nähe der Kamera zu hören ist ----------
+  around(env, time, cam, view, life, t) {
+    const N = this.near,
+      nav = life.nav,
+      P = cam.position,
+      // gehört wird zwischen Kamera und Blickpunkt, von hoch oben fast nichts
+      x = P.x * 0.45 + view.x * 0.55,
+      z = P.z * 0.45 + view.z * 0.55,
+      up = cl(1.25 - view.d / 46) ** 2;
+    this.k = (this.k || 0) + 1;
+    if (this.k % 5 === 0) {
+      let w = 99;
+      for (let i = 0; i < 40; i++) {
+        const a = i * 2.4,
+          q = Math.sqrt(i / 40) * 15,
+          X = x + Math.sin(a) * q,
+          Z = z + Math.cos(a) * q;
+        if (nav.wd[nav.k(X, Z)] > 2) w = Math.min(w, q);
+      }
+      for (const i of life.W.items) if (i.t === 'deco' && i.k === 'fountain') w = Math.min(w, hyp(i.x - x, i.z - z) + 2);
+      N.w = w > 15 ? 0 : up / (1 + (w / 5) ** 2);
+      let n = 0;
+      for (const p of life.people.L) if (p.st !== 'heim' && hyp(p.x - x, p.z - z) < 13) n += p.moving ? 0.5 : 1;
+      N.p = up * cl((n - 2) / 16);
+      const c = life.fest.c;
+      N.m = c && env.fest ? cl(1.15 - hyp(c.x - x, c.z - z) / 45) * cl(1.3 - view.d / 95) : 0;
+      this.water.gain.setTargetAtTime(N.w * (env.snowfall > 0.5 ? 0.012 : 0.022), t, 0.7);
+      this.deep.gain.setTargetAtTime(N.w * 0.05, t, 0.7);
+    }
+    // Gemurmel schwillt unregelmäßig an und ab
+    this.crowd.gain.setTargetAtTime(N.p * (0.05 + 0.03 * Math.sin(t * 1.7) * Math.sin(t * 0.63)), t, 0.25);
+    if (N.w > 0.15 && Math.random() < N.w * 0.5) {
+      const f = R(380, 1150);
+      this.tone(f, t + Math.random() * 0.1, R(0.04, 0.09), 0.012 * N.w, 'sine', f * R(1.2, 1.7), 0.2);
+    }
+    if (N.p > 0.05 && t > this.nv) {
+      this.nv = t + R(0.25, 2.2) / (0.4 + N.p);
+      this.voice(t, N.p);
+    }
+    if (t > this.na) {
+      this.na = t + R(1.4, 6);
+      this.beast(life, x, z, up, t, env);
+    }
+    this.bell(env, life, x, z, t);
+    if (life.fest.pop) {
+      for (let i = 0; i < Math.min(3, life.fest.pop); i++) this.boom(t + R(0.15, 0.4) + i * 0.12);
+      life.fest.pop = 0;
+    }
+    if (N.m > 0.02) this.dance(time, t, N.m);
+    else this.bt = null;
+  }
+  // Geräusch: Rauschen durch ein Band
+  puff(t, l, f, q, g, to = f, rev = 0.3, at = 0.01) {
+    const c = this.c,
+      s = c.createBufferSource(),
+      b = c.createBiquadFilter(),
+      a = c.createGain();
+    s.buffer = this.white;
+    b.type = 'bandpass';
+    b.Q.value = q;
+    b.frequency.setValueAtTime(f, t);
+    b.frequency.exponentialRampToValueAtTime(to, t + l);
+    a.gain.setValueAtTime(0, t);
+    a.gain.linearRampToValueAtTime(g, t + at);
+    a.gain.exponentialRampToValueAtTime(0.0001, t + l);
+    s.connect(b).connect(a).connect(this.m);
+    if (rev) {
+      const r = c.createGain();
+      r.gain.value = rev;
+      a.connect(r).connect(this.rev);
+    }
+    s.start(t, Math.random());
+    s.stop(t + l + 0.05);
+  }
+  // Laut mit zwei Formanten: f Grundton über die Zeit, F1/F2 Mundform, vib Zittern
+  cry(t, l, fs, F1, F2, g, vib = 0, rate = 9, rough = 0) {
+    const c = this.c,
+      o = c.createOscillator(),
+      a = c.createGain(),
+      end = c.createGain();
+    o.type = 'sawtooth';
+    fs.forEach((f, i) => (i ? o.frequency.linearRampToValueAtTime(f, t + (l * i) / (fs.length - 1)) : o.frequency.setValueAtTime(f, t)));
+    if (vib) {
+      const v = c.createOscillator(),
+        k = c.createGain();
+      v.type = rough ? 'square' : 'sine';
+      v.frequency.value = rate;
+      k.gain.value = vib;
+      v.connect(k).connect(o.frequency);
+      v.start(t);
+      v.stop(t + l);
+    }
+    for (const [F, q, m] of [
+      [F1, 5, 1],
+      [F2, 7, 0.55],
+    ]) {
+      const b = c.createBiquadFilter(),
+        h = c.createGain();
+      b.type = 'bandpass';
+      b.frequency.setValueAtTime(F[0], t);
+      b.frequency.linearRampToValueAtTime(F[1], t + l * 0.7);
+      b.Q.value = q;
+      h.gain.value = m;
+      o.connect(b).connect(h).connect(a);
+    }
+    a.gain.setValueAtTime(0, t);
+    a.gain.linearRampToValueAtTime(g, t + l * 0.18);
+    a.gain.setValueAtTime(g, t + l * 0.6);
+    a.gain.linearRampToValueAtTime(0, t + l);
+    end.gain.value = 0.3;
+    a.connect(this.m);
+    a.connect(end).connect(this.rev);
+    o.start(t);
+    o.stop(t + l + 0.02);
+  }
+  // ein paar Silben aus der Menge, nie zu verstehen
+  voice(t, v) {
+    const f = Math.random() < 0.5 ? R(105, 150) : R(190, 270),
+      n = (2 + Math.random() * 5) | 0;
+    let u = t;
+    if (Math.random() < 0.12) {
+      // Lachen
+      for (let i = 0; i < 4 + n / 2; i++) this.cry(t + i * 0.15, 0.1, [f * (1.5 - i * 0.05), f * (1.3 - i * 0.05)], [700, 650], [1250, 1200], 0.03 * v);
+      return;
+    }
+    for (let i = 0; i < n; i++) {
+      const l = R(0.09, 0.2),
+        a = R(320, 720),
+        b = R(900, 1900),
+        p = f * (1 + 0.16 * Math.sin(i * 1.3) - i * 0.02);
+      this.cry(u, l, [p, p * R(0.9, 1.08)], [a, a * R(0.8, 1.2)], [b, b * R(0.85, 1.15)], 0.028 * v);
+      u += l * R(0.9, 1.4);
+    }
+  }
+  beast(life, x, z, up, t, env) {
+    const L = [];
+    for (const k in life.beasts.pool)
+      for (const b of life.beasts.pool[k]) {
+        if (!b.on) continue;
+        const d = hyp(b.x - x, b.z - z);
+        if (d < 24) L.push([k, (1 - d / 24) ** 1.5 * up]);
+      }
+    for (const c of life.wheels.cars) if (c.on && hyp(c.x - x, c.z - z) < 20) L.push([c.k.pull, (1 - hyp(c.x - x, c.z - z) / 20) * up]);
+    if (!L.length) return;
+    const [k, v] = L[(Math.random() * L.length) | 0],
+      q = R(0.88, 1.14);
+    if (v < 0.03 || (env.night > 0.7 && !/hund|katze|schaf/.test(k)) || (env.night > 0.7 && Math.random() < 0.7)) return;
+    if (k === 'schaf') this.cry(t, R(0.5, 0.9), [330 * q, 345 * q, 300 * q], [620, 800], [1500, 1300], 0.07 * v, 26, 8.5);
+    else if (k === 'ziege') this.cry(t, R(0.4, 0.7), [430 * q, 460 * q, 390 * q], [800, 900], [1900, 1600], 0.06 * v, 45, 11);
+    else if (k === 'kuh' || k === 'ochse') this.cry(t, R(1.1, 1.8), [118 * q, 150 * q, 142 * q, 105 * q], [260, 560], [700, 1000], 0.13 * v, 3, 5);
+    else if (k === 'schwein') for (let i = 0, n = 1 + Math.random() * 3; i < n; i++) this.cry(t + i * R(0.2, 0.3), R(0.1, 0.2), [95 * q, 120 * q, 90 * q], [420, 520], [1100, 950], 0.1 * v, 30, 34, 1);
+    else if (k === 'hund') for (let i = 0, n = 1 + Math.random() * 3; i < n; i++) (this.cry(t + i * R(0.24, 0.4), 0.13, [260 * q, 420 * q, 210 * q], [600, 850], [1300, 1100], 0.11 * v), this.puff(t + i * 0.3, 0.06, 1200, 2, 0.02 * v));
+    else if (k === 'katze') this.cry(t, R(0.45, 0.8), [520 * q, 720 * q, 560 * q], [700, 1250], [2100, 1500], 0.045 * v, 6, 6);
+    else if (k === 'huhn') {
+      const n = 3 + ((Math.random() * 4) | 0);
+      for (let i = 0; i < n; i++) {
+        const e = i === n - 1 && Math.random() < 0.5;
+        this.cry(t + i * R(0.16, 0.24), e ? 0.32 : 0.07, e ? [430 * q, 620 * q, 480 * q] : [390 * q, 330 * q], [900, 1000], [1900, 1700], 0.05 * v);
+      }
+    } else if (k === 'ente') for (let i = 0, n = 2 + Math.random() * 4; i < n; i++) this.cry(t + i * 0.21, 0.13, [250 * q, 215 * q], [950, 850], [1700, 1500], 0.07 * v * (1 - i * 0.12), 14, 40, 1);
+    else if (k === 'schwan') this.cry(t, 0.35, [330 * q, 390 * q, 340 * q], [700, 800], [1400, 1500], 0.035 * v);
+    else if (k === 'pferd') {
+      if (Math.random() < 0.5) this.puff(t, 0.5, 420, 1.2, 0.05 * v, 260);
+      else this.cry(t, 1.1, [720 * q, 900 * q, 700 * q, 420 * q], [900, 700], [1900, 1300], 0.045 * v, 45, 12);
+    }
+  }
+  // Glocke: volle Stunde ein Schlag, morgens, mittags und abends geläutet
+  bell(env, life, x, z, t) {
+    const h = Math.floor(env.t),
+      o = this.hr,
+      e = this.ht;
+    this.hr = h;
+    this.ht = env.t;
+    if (o === undefined || h === o || (h - o + 24) % 24 !== 1 || (env.t - e + 24) % 24 > 0.12) return;
+    let v = 0;
+    for (const i of life.W.items) if (i.t === 'church') v = Math.max(v, 1 / (1 + (hyp(i.x - x, i.z - z) / 32) ** 2));
+    if (!v || h > 22 || h < 5) return;
+    const n = h === 6 || h === 12 || h === 18 ? 4 : 1;
+    for (let i = 0; i < n; i++) {
+      const u = t + i * 1.55 + R(0, 0.05),
+        f = i % 2 ? 293 : 261;
+      // Teiltöne einer Glocke: Unterton, Grundton, kleine Terz, Quint, Oktave
+      for (const [m, g, l] of [
+        [0.5, 0.5, 5],
+        [1, 0.6, 3.6],
+        [1.19, 0.42, 2.8],
+        [1.5, 0.2, 2],
+        [2, 0.42, 2.2],
+        [2.52, 0.14, 1.2],
+        [3.01, 0.1, 0.8],
+      ])
+        this.tone(f * m * R(0.999, 1.001), u, l, 0.055 * g * v, 'sine', undefined, 0.6);
+      this.puff(u, 0.05, 2600, 2, 0.012 * v);
+    }
+  }
+  boom(t) {
+    const g = this.near.m || 0.2;
+    this.tone(R(85, 120), t, 0.55, 0.11 * g, 'sine', 38, 0.8);
+    this.puff(t, 0.5, 500, 0.6, 0.06 * g, 140, 0.7);
+    if (Math.random() < 0.6) for (let i = 0; i < 14; i++) this.puff(t + 0.5 + Math.random() * 0.9, 0.03, R(2500, 5500), 3, 0.014 * g, 2500, 0.4);
+  }
+  // Tanzmusik im Takt der Tänzer. Jedes Stück hat eigene Tonart, Takte und Besetzung, die Melodie wächst aus Motiven
+  dance(time, t, v) {
+    const off = t - time;
+    if (!this.bt) {
+      this.bt = Math.ceil((time + 0.1) / BEAT);
+      this.tune = null;
+    }
+    while (this.bt * BEAT + off < t + 0.32) {
+      if (!this.tune || this.bt >= this.tune.end) this.tune = this.compose(this.bt);
+      const T = this.tune,
+        b = this.bt - T.at,
+        at = Math.max(t, this.bt * BEAT + off);
+      if (b >= 0) this.beat(T, b, at, v);
+      this.bt++;
+    }
+  }
+  compose(at) {
+    const scale = [
+        [0, 2, 3, 5, 7, 9, 10],
+        [0, 2, 4, 5, 7, 9, 10],
+        [0, 2, 4, 5, 7, 9, 11],
+      ][(Math.random() * 3) | 0],
+      sub = Math.random() < 0.55 ? 3 : 2,
+      motif = () => {
+        let d = [0, 2, 4][(Math.random() * 3) | 0];
+        const m = [];
+        for (let i = 0; i < 4 * sub; i++) {
+          const strong = i % sub === 0;
+          if (!strong && Math.random() < (sub === 3 ? 0.36 : 0.3)) m.push(null);
+          else {
+            m.push(d);
+            d += [-1, 1, -1, 1, 2, -2, 0, -3, 3][(Math.random() * 9) | 0];
+            d = cl(d, -2, 9);
+          }
+        }
+        return m;
+      },
+      part = () => {
+        const a = motif(),
+          b = motif(),
+          e = motif();
+        e[2 * sub] = 0;
+        for (let i = 2 * sub + 1; i < 4 * sub; i++) e[i] = null;
+        return [a, b, a, e];
+      },
+      A = part(),
+      B = part(),
+      bars = Math.random() < 0.5 ? [A, A, B, B, A] : [A, B, A, B, B, A],
+      n = bars.length * 16;
+    return { at, end: at + n + 4 + ((Math.random() * 6) | 0), n, scale, sub, bars, root: [146.8, 164.8, 174.6, 196, 130.8][(Math.random() * 5) | 0], bass: [0, 0, 3, 4, 0, 6, 4, 0].map((d) => (Math.random() < 0.8 ? d : 0)), seed: Math.random() };
+  }
+  beat(T, b, at, v) {
+    if (b >= T.n) return;
+    const { sub, scale } = T,
+      note = (d) => T.root * 2 ** (Math.floor(d / 7) + scale[((d % 7) + 7) % 7] / 12),
+      sec = (b / 16) | 0,
+      bar = ((b % 16) / 4) | 0,
+      m = T.bars[sec][bar],
+      s = BEAT / sub,
+      // Besetzung wechselt von Teil zu Teil
+      flute = (sec + ((T.seed * 3) | 0)) % 3 !== 0,
+      lute = sec % 2 === 0 || !flute,
+      last = b === T.n - 1;
+    for (let i = 0; i < sub; i++) {
+      const d = m[(b % 4) * sub + i],
+        u = at + i * s + R(0, 0.012);
+      if (d === null || d === undefined) continue;
+      const f = note(d);
+      if (flute) {
+        this.tone(f * 4, u, s * (i ? 1.1 : 1.5), 0.021 * v, 'sine', undefined, 0.5);
+        this.tone(f * 8, u, s, 0.004 * v, 'sine', undefined, 0.4);
+        if (!i) this.puff(u, 0.05, f * 4, 3, 0.006 * v);
+        if (Math.random() < 0.12) this.tone(note(d + 1) * 4, u - 0.03, 0.05, 0.012 * v, 'sine', undefined, 0.3);
+      }
+      if (lute) this.tone(f * 2, u, 0.55, 0.036 * v, 'triangle', f * 1.998, 0.35);
+    }
+    const r = T.bass[((b / 2) | 0) % 8];
+    if (b % 2 === 0) this.tone(note(r) / 2, at, 0.6, 0.065 * v, 'triangle', undefined, 0.3);
+    else for (const q of [0, 2, 4]) this.tone(note(r + q), at + q * 0.007, 0.32, 0.017 * v, 'triangle', undefined, 0.3);
+    // Trommel und Schellen
+    if (sec > 0 || T.seed > 0.4) {
+      this.tone(b % 2 ? 125 : 88, at, 0.2, (b % 2 ? 0.05 : 0.1) * v, 'sine', b % 2 ? 90 : 50, 0.2);
+      if (sub === 3 ? Math.random() < 0.7 : b % 4 === 3) this.tone(130, at + s * (sub - 1), 0.1, 0.035 * v, 'sine', 95, 0.2);
+      if (b % 2 || Math.random() < 0.3) this.puff(at, 0.09, 6800, 1.5, 0.014 * v, 6000, 0.2);
+    }
+    if (last) for (const q of [0, 2, 4, 7]) this.tone(note(q), at + q * 0.012, 1.6, 0.03 * v, 'triangle', undefined, 0.6);
   }
 }

@@ -17,7 +17,7 @@ export class Life {
     this.people = new People(C, W, this.nav);
     this.beasts = new Beasts(C, W, this.nav);
     this.wheels = new Wheels(C, W, this.nav, this.people.crew);
-    this.fest = new Festival(scene, C, W, this.nav, this.people);
+    this.fest = new Festival(scene, W, this.nav, this.people, this.wheels);
     C.build();
     this.glow = this.pools(scene);
     this.need = 0;
@@ -204,6 +204,7 @@ export class Life {
     this.people.tick(t, dt, env);
     this.wheels.tick(t, dt, env, this.people);
     this.beasts.tick(t, dt, env);
+    if (this.fest.c) this.fest.glow(this.people.glow);
     this.C.flush();
     const G = this.people.glow,
       g = this.glow.geometry,
