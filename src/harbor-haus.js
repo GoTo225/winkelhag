@@ -180,7 +180,8 @@ export function speicher(it, ctx) {
   const R = (...a) => rng(it.seed, 58, ...a),
     mat = it.mat || 'ziegel',
     mauer = mat === 'stein' || mat === 'ziegel',
-    h = { ...it, t: 'house', mat: mauer ? 'stein' : mat, hip: 0, pitch: R(2).r(1.15, 1.45), roof: it.roof || R(3).p(['ziegel', 'ziegel', 'ziegel', 'schiefer', 'schindel']) },
+    sd = [0, 1, 2, 3, 4, 5, 6, 7].map((i) => it.seed + i * 977).find((q) => !rng(q, 42).is(0.45)) ?? it.seed, // ohne Eckturm
+    h = { ...it, seed: sd, t: 'house', mat: mauer ? 'stein' : mat, hip: 0, pitch: R(2).r(1.15, 1.45), roof: it.roof || R(3).p(['ziegel', 'ziegel', 'ziegel', 'schiefer', 'schindel']) },
     PL = single(h, ctx.y0),
     X = PL.s,
     f = new Frame(it.x, ctx.y0, it.z, it.rot || 0);
@@ -193,7 +194,8 @@ export function speicher(it, ctx) {
         dz = z - f.z;
       return Math.abs(dx * f.c - dz * f.s) < 0.95 && dx * f.s + dz * f.c > 0;
     },
-    g = house(h, { ...ctx, J: PL, paths: [], hit: (x, y, z) => streif(x, z) || ctx.hit(x, y, z), street: () => false }),
+    hof = [-0.3, 0.3].map((u) => (([x, , z]) => ({ x, z }))(f.p(u, 0, -it.d / 2 - 1))), // die Haustür liegt hinten
+    g = house(h, { ...ctx, J: PL, near: () => true, paths: [{ w: 1, pts: hof }], hit: (x, y, z) => streif(x, z) || ctx.hit(x, y, z), street: () => false }),
     r = R(8),
     vor = (k) => PL.lv[k].hw - PL.L / 2,
     m = wallMap(f, -it.w / 2, it.d / 2, it.w / 2, it.d / 2, 0),

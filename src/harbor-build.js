@@ -10,6 +10,8 @@ const { P, PAL, IRON, mini, G, Frame, K, M, bar, ROPE, holz, steinig } = H;
 export const ZELLE = 3.2; // Länge eines Abschnitts
 export const NASS = [hex(0x5e6650), hex(0x585f52), hex(0x666a55)];
 const UP = [0, 1, 0];
+// Platte im Boden, immer von oben zu sehen, gleich wie die Ecken laufen
+const platte = (g, a, b, c, d, col) => ((b[2] - a[2]) * (d[0] - a[0]) - (b[0] - a[0]) * (d[2] - a[2]) < 0 ? g.quad(a, d, c, b, col, 0, null, null, UP) : g.quad(a, b, c, d, col, 0, null, null, UP));
 export const kaiW = (it) => it.w || 4.4;
 // Was in welchem Abschnitt liegt: Kran, Wassertreppe oder frei. Auch Anlegeplätze und angehängte Bauten richten sich danach
 export function teilung(it, L) {
@@ -203,7 +205,7 @@ export function kai(it, ctx) {
     });
   else {
     const n = Math.max(3, Math.round((w - 0.7) / 0.6)),
-      gr = mixc(st.sc, PAL.stone[1], 0.4),
+      gr = mixc(st.sc, PAL.stone[1], 0.55),
       zi = st.mat === 'ziegel',
       qk = g.qk;
     g.qk = M.stone;
@@ -219,7 +221,7 @@ export function kai(it, ctx) {
           const c = zi && j % 4 ? mixc(st.bc, PAL.stone[1], 0.35) : P.stoneC(r, gr, 0.55),
             h = 0.004 + r() * 0.022,
             k = () => 0.018 + r() * 0.03;
-          g.quad(at(a + k(), o0 + k(), h), at(b - k(), o0 + k(), h), at(b - k(), o1 - k(), h), at(a + k(), o1 - k(), h), vary(r, c, 0.07), 0, null, null, UP);
+          platte(g, at(a + k(), o0 + k(), h), at(b - k(), o0 + k(), h), at(b - k(), o1 - k(), h), at(a + k(), o1 - k(), h), vary(r, c, 0.07));
         }
         a = b;
       }
@@ -457,7 +459,7 @@ export function anleger(it, ctx) {
           o0 = -W / 2 + 0.4 + ((W - 0.8) * j) / nr,
           o1 = o0 + (W - 0.8) / nr - 0.03,
           y = q() * 0.02;
-        g.quad(pt(a + 0.015, o0, y), pt(b - 0.015, o0, y), pt(b - 0.015, o1, y), pt(a + 0.015, o1, y), P.stoneC(q, st.sc, 0.5), 0, null, null, UP);
+        platte(g, pt(a + 0.015, o0, y), pt(b - 0.015, o0, y), pt(b - 0.015, o1, y), pt(a + 0.015, o1, y), P.stoneC(q, st.sc, 0.5));
         a = b;
       }
     g.qk = qk;

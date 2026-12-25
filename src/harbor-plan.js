@@ -143,16 +143,31 @@ export const HAFEN = {
   kai(it, { line, c1, c2 }) {
     if (it.pts.length < 2) return;
     const F = kante(it),
-      w = kaiW(it) + (it.sp ? 1.4 : 0.3),
-      p = [];
-    for (let s = 0.4; s < F.L; s += 0.8) p.push(auf(F, Math.min(s, F.L - 0.4), w / 2 + 0.5));
+      bahn = (w) => {
+        const p = [];
+        for (let s = 0.4; s < F.L; s += 0.8) p.push(auf(F, Math.min(s, F.L - 0.4), w / 2 + 0.5));
+        return p;
+      },
+      w = kaiW(it) + 0.3,
+      p = bahn(w);
     if (p.length < 2) return;
     line(c1, p, w + 0.6, 'rgb(70,0,0)');
     line(c1, p, w - 0.2, 'rgb(150,0,0)');
     line(c2, p, w + 0.8, 'rgb(255,0,0)');
+    // mit Speichern ist der ganze Platz dahinter gepflastert
+    if (it.kids?.some((k) => k[0] === 's')) {
+      const b = flach(it) - 0.6;
+      for (let o = w + 1; o < b; o += 1.4) {
+        const q = [];
+        for (let s = 1.5 + (o - w) * 0.25; s < F.L - 1 - (o - w) * 0.25; s += 0.8) q.push(auf(F, s, o + 0.5));
+        if (q.length < 2) continue;
+        line(c1, q, 2.9, 'rgb(85,0,0)');
+        line(c2, q, 2.8, 'rgb(255,0,0)');
+      }
+    }
   },
   mole(it, { line, c1 }) {
-    if (it.pts.length > 1) line(c1, sample(it.pts, 1), it.w || 3.4, 'rgb(150,0,0)');
+    if (it.pts.length > 1) line(c1, sample(it.pts, 1), (it.w || 3.4) + 4, 'rgb(0,150,0)');
   },
   anleger() {},
 };
