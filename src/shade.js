@@ -246,7 +246,7 @@ const colr = `vec2 wp=vec2(vW.x*.9+vW.z*1.1,vW.y*1.2);float n1=fb(abs(vWN.y)>.7?
   diffuseColor.rgb*=1.-uWet*.32;}
  if(vK>2.5&&vK<3.5){vec3 c=diffuseColor.rgb;float gr=step(c.r,c.g*1.02),tw=vT>0.?fract(vT*7.3):.45,tq=fract(vT*5.1);
   c*=mix(vec3(1.),mix(vec3(.80,.94,1.16),vec3(1.20,1.04,.78),clamp(tw*.75+n1*.9-.3,0.,1.)),gr);float l=dot(c,vec3(.3,.6,.1));
-  vec3 au=mix(vec3(.66,.40,.075),vec3(.70,.255,.04),smoothstep(.15,.6,tq+n1*.5-.25));au=mix(au,vec3(.50,.105,.035),smoothstep(.72,.95,tq+n1*.4-.2));
+  vec3 au=mix(vec3(.66,.345,.078),vec3(.70,.255,.04),smoothstep(.15,.6,tq+n1*.5-.25));au=mix(au,vec3(.50,.105,.035),smoothstep(.72,.95,tq+n1*.4-.2));
   au*=mix(vec3(.62,.36,.42),vec3(1.12,1.12,1.05),smoothstep(.02,.22,l))*(.16+l*3.3);
   vec3 wi=mix(vec3(.62,.33,.12),vec3(.56,.21,.10),tq)*mix(vec3(.55,.5,.62),vec3(1.),smoothstep(.02,.2,l))*(.2+l*2.6);
   c=mix(c,au,uSeason.z*gr*DECID);c=mix(c,wi,uSeason.w*gr*DECID);c=mix(c,c*vec3(1.12,1.24,.84)+vec3(.012,.02,0.),uSeason.x*gr*DECID);diffuseColor.rgb=c;}
