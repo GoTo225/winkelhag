@@ -113,13 +113,15 @@ export class Post {
       If(co.greaterThan(0.01), () => {
         const s = c.toVar(),
           w = float(1).toVar(),
-          far = d.sub(u.foc.mul(0.2)).toConst();
+          far = (roh ? co.sub(0.21) : d.sub(u.foc.mul(0.2))).toConst();
         const r = vec2(co.mul(0.0085).div(u.asp), co.mul(0.0085)).toConst();
         for (let i = 0; i < 20; i++) {
           const k = Math.sqrt((i + 0.5) / 20),
             q = v.add(vec2(Math.cos(i * GA) * k, Math.sin(i * GA) * k).mul(r)).toConst(),
-            ww = zAt(q).lessThan(far).select(0.25, 1).toConst();
-          s.addAssign(min(tm.sample(q).level(0).rgb, vec3(10)).mul(ww));
+            x = tm.sample(q).level(0).toConst(),
+            // Vorderes blutet nicht in den weichen Grund. Auf WebGPU steht die Unschärfe im Alpha, das spart das Lesen der Tiefe
+            ww = (roh ? x.a.lessThan(far) : zAt(q).lessThan(far)).select(0.25, 1).toConst();
+          s.addAssign(min(x.rgb, vec3(10)).mul(ww));
           w.addAssign(ww);
         }
         c.assign(s.div(w));
