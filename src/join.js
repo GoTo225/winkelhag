@@ -74,10 +74,10 @@ function inherit(it, s, o, po, part) {
   s.tc = o.tc;
   s.sc = o.sc;
   const r = rng(it.seed, 60);
-  if (!it.roof && it.t === po.t && !(o.rk === 'stroh' && it.h > 2) && r.is(0.8)) {
+  if (!it.roof && it.t === po.t && !(o.rk === 'stroh' && it.h > 2) && r.is(0.55)) {
     if (s.rk === 'stroh' || o.rk === 'stroh') s.p = o.p;
     s.rk = o.rk;
-    if (!it.rc) s.rc = vary(r, mixc(o.rc, r.p(PAL[o.rk]), 0.35), 0.1);
+    if (!it.rc) s.rc = vary(r, mixc(o.rc, r.p(PAL[o.rk]), 0.8), 0.14);
   }
 }
 // Maße: Stockwerke, Traufe, First
