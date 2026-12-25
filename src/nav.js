@@ -81,8 +81,8 @@ export class Nav {
       for (let j = ci(z0); j <= d; j++) for (let i = a; i <= b; i++) f(j * NN + i, cc(i), cc(j));
     };
     // Boden und Wasser
-    if (this.tv !== W.tv) {
-      this.tv = W.tv;
+    if (this.tv !== W.tv + W.lv) {
+      this.tv = W.tv + W.lv;
       const e = (this.hh ??= new Float32Array(n)),
         g = (this.g0 ??= new Uint8Array(n)),
         w = (this.w0 ??= new Uint8Array(n));

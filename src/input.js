@@ -8,6 +8,8 @@ import { clamp, lerp, hyp, TAU, FOOT, inside, local, sample } from './util.js';
 import { align, dock, stretch, corner, wallEnd } from './snap.js';
 import { makeHandles, shift } from './handles.js';
 import { Overlay } from './overlay.js';
+import * as R from './row.js';
+import { LAND, landAt } from './land.js';
 const m1 = (v) => (Math.round(v * 10) / 10).toLocaleString('de-DE');
 const seed = () => (Math.random() * 1e6) | 0;
 export function input(c) {
@@ -70,6 +72,11 @@ export function input(c) {
     aim(e);
     return W.pick(rc)?.it || (soft ? flowerAt(e) : null) || null;
   };
+  // Fluss, See oder Hügel unter der Maus
+  const pickLand = (e, hills) => {
+    const p = ground(e);
+    return p && landAt(W.items, p, ter.h(p.x, p.z), hills);
+  };
   // ---------- Maße ----------
   S.dim = (s, e) => {
     dimEl.hidden = !s;
@@ -84,6 +91,9 @@ export function input(c) {
   S.measure = (it, what) => {
     if (c.group.length > 1) return '';
     if (what === 'rot') return Math.round((((it.rot * 180) / Math.PI) % 360) + 360) % 360 + ' Grad';
+    if (it.t === 'hill') return m1(Math.abs(it.h)) + (it.h < 0 ? ' m tief' : ' m hoch') + ', ' + m1(it.r * 2) + ' m breit';
+    if (it.t === 'path' && what === 'arch') return 'Brücke ' + m1(Math.max(...W.paths.find((p) => p.id === it.id).pts.map((q) => q.y)) - WL) + ' m über dem Wasser';
+    if (it.t === 'river' && what === 'w') return m1(it.w) + ' m breit';
     if (it.pts) return what === 'h' ? m1(it.h) + ' m hoch' : m1(sample(it.pts, 0.5).at(-1)?.s || 0) + ' m lang';
     if (what === 'h') return floors(it);
     const f = floors(it);
@@ -149,17 +159,247 @@ export function input(c) {
     } else if (t.kind === 'spot') it.rot = t.o.k === 'boat' ? n.rot : lookPath(p);
     return it;
   };
-  const snapEnd = (p, t) => {
+  const snapEnd = (p, t, self = S.act?.it) => {
     if (!S.snapping()) return p;
     let b = null;
+    const far = t === 'river' ? 4 : 1.5;
     for (const q of W.items)
-      if (q.t === t && q.pts && q !== S.act?.it)
-        for (const s of t === 'path' ? W.paths.find((k) => k.id === q.id)?.pts || [] : [q.pts[0], q.pts.at(-1)].map((a) => ({ x: a[0], z: a[1] }))) {
+      if (q.t === t && q.pts && q !== self)
+        for (const s of t === 'river' ? sample(q.pts, 0.8) : t === 'path' ? W.paths.find((k) => k.id === q.id)?.pts || [] : [q.pts[0], q.pts.at(-1)].map((a) => ({ x: a[0], z: a[1] }))) {
           const d = hyp(s.x - p.x, s.z - p.z);
-          if (d < 1.5 && (!b || d < b.d)) b = { d, x: s.x, z: s.z };
+          if (d < far && (!b || d < b.d)) b = { d, x: s.x, z: s.z };
         }
     return b || (t === 'wall' && wallEnd(W, p)) || p;
   };
+  // ---------- Häuserzeile ----------
+  const turnUp = (x, z) => x * Math.sin(view.a) + z * Math.cos(view.a) >= 0; // schaut zur Kamera
+  function rowStart(p, t) {
+    const a = { kind: 'row', t, p0: p, k: 0, h: t.o.h || 2, plot: R.plots(seed(), t.o), my: new Map(), ids: new Set(), raw: [[p.x, p.z]], flip: 1 };
+    if (t.road) {
+      const s = snapEnd(p, 'path');
+      a.raw = [[s.x, s.z]];
+      a.road = { ...t.road, pts: a.raw.map((q) => [...q]), seed: seed() };
+      return a;
+    }
+    if (!S.snapping()) return a;
+    const c = R.frontCorner(W, p);
+    if (c) {
+      a.raw = [[c.x, c.z]];
+      a.at = c;
+    }
+    a.st = R.street(W, c || p);
+    return a;
+  }
+  // Bauflucht von der Startstelle bis zur Maus
+  const rowLines = (a, p) => {
+    if (a.road) {
+      const l = R.curve(a.raw);
+      return [1, -1].map((k) => ({ line: R.beside(l, a.road.w / 2 + R.STREET, k), k: -k }));
+    }
+    if (a.st) {
+      const { q, k } = a.st,
+        l = R.beside(q.pts, q.w / 2 + R.STREET, k * a.flip),
+        i = R.nearest(l, a.raw[0].length ? { x: a.raw[0][0], z: a.raw[0][1] } : a.p0),
+        j = R.nearest(l, p),
+        s = i <= j ? l.slice(i, j + 1) : l.slice(j, i + 1).reverse();
+      return s.length > 1 ? [{ line: s, k: (i <= j ? -k : k) * a.flip, own: q.id }] : [];
+    }
+    const l = R.curve(a.raw);
+    if (l.length < 2) return [];
+    // Vorderseiten zur Kamera, beim Weiterbauen wie das Haus daneben
+    if (!a.k) {
+      const m = l[Math.min(l.length - 1, 16)],
+        x = -(m.z - l[0].z),
+        z = m.x - l[0].x;
+      a.k = (a.at ? x * Math.sin(a.at.rot) + z * Math.cos(a.at.rot) >= 0 : turnUp(x, z)) ? 1 : -1;
+    }
+    return [{ line: l, k: a.k * a.flip }];
+  };
+  function rowDrag(e, p) {
+    const a = S.act;
+    // von der Straße weg gezogen: freie Zeile
+    if (a.st && !a.on) {
+      const s = a.st.q.pts[a.st.i],
+        dx = p.x - a.raw[0][0],
+        dz = p.z - a.raw[0][1],
+        l = hyp(dx, dz);
+      if (l < 2.5) return;
+      if (Math.abs(dx * s.tx + dz * s.tz) / l < 0.55) a.st = null;
+    }
+    if (!a.st) {
+      if (e.shiftKey) {
+        if (!straight(a, p)) return;
+      } else {
+        if (a.sq) {
+          a.sq = null;
+          a.raw.at(-1)[2] = 1;
+        }
+        // zurückgezogen: die Zeile wird wieder kürzer
+        const n = a.raw.length;
+        if (n > 4) {
+          let m = n - 1,
+            b = hyp(p.x - a.raw[m][0], p.z - a.raw[m][1]);
+          for (let i = 0; i < n - 1; i++) {
+            const d = hyp(p.x - a.raw[i][0], p.z - a.raw[i][1]);
+            if (d < b - 0.01 && d < 3.2) {
+              b = d;
+              m = i;
+            }
+          }
+          if (m < n - 2) a.raw.length = Math.max(1, m + 1);
+        }
+        const l = a.raw.at(-1);
+        if (hyp(p.x - l[0], p.z - l[1]) >= 1.1) a.raw.push([p.x, p.z]);
+        else if (n === a.raw.length) return;
+      }
+    }
+    a.p = p;
+    rowBuild(e);
+  }
+  function rowBuild(e) {
+    const a = S.act,
+      p = a.p;
+    if (!p) return;
+    let fresh = false;
+    if (a.road) {
+      if (a.raw.length < 2) return;
+      a.road.pts = a.raw.map((q) => [...q]);
+      if (!a.on) {
+        W.add(a.road);
+        a.ids.add(a.road.id);
+      }
+    }
+    const want = new Map(),
+      done = [];
+    rowLines(a, p).forEach(({ line, k, own }, s) => {
+      const l = R.lots(W, line, k, { plot: s ? (i) => a.plot(i + 50) : a.plot, o: a.t.o, h: a.h, mine: a.ids, own, done });
+      done.push(...l);
+      l.forEach((it, i) => want.set(s * 100 + i, it));
+    });
+    let last = null;
+    for (const [k, it] of a.my)
+      if (!want.has(k)) {
+        W.del(it);
+        W.draft.delete(it.id);
+        a.ids.delete(it.id);
+        a.my.delete(k);
+        fresh = true;
+      }
+    for (const [k, n] of want) {
+      let it = a.my.get(k);
+      if (!it) {
+        it = W.add(n);
+        a.my.set(k, it);
+        a.ids.add(it.id);
+        W.draft.add(it.id);
+        fresh = true;
+        snd.clack(3, 0.9 + (a.my.size % 5) * 0.08);
+      } else Object.assign(it, n);
+      last = it;
+    }
+    if (!a.on && (a.my.size || a.road)) a.on = true;
+    const now = performance.now(),
+      full = fresh || now - lastSync > 150;
+    if (full) lastSync = now;
+    W.sync(a.road || last, full);
+    const n = a.my.size;
+    S.dim(n ? (n === 1 ? '1 Haus' : n + ' Häuser') : '', e);
+  }
+  // ---------- Flüsse, Seen, Hügel, Brücken ----------
+  const LANDS = ['river', 'lake', 'hill', 'bridge'];
+  function landDrag(e, p) {
+    const a = S.act,
+      it = a.it;
+    if (a.kind === 'river') {
+      const n = a.raw.length;
+      // zurückgezogen: der Fluss wird wieder kürzer
+      for (let i = 0; i < n - 3; i++)
+        if (hyp(p.x - a.raw[i][0], p.z - a.raw[i][1]) < 1.6) {
+          a.raw.length = i + 1;
+          break;
+        }
+      const l = a.raw.at(-1);
+      if (hyp(p.x - l[0], p.z - l[1]) >= 1.2) a.raw.push([p.x, p.z]);
+      else if (a.raw.length === n) return;
+      if (a.raw.length < 3) return;
+      it.pts = smoothLine(a.raw);
+    } else if (a.kind === 'bridge') {
+      const s = snapEnd(p, 'path');
+      if (hyp(s.x - a.raw[0][0], s.z - a.raw[0][1]) < 3.4) return;
+      it.pts = [a.raw[0], [s.x, s.z]];
+    } else if (a.kind === 'lake') it.r = clamp(hyp(p.x - a.p0.x, p.z - a.p0.z), 2.5, 24);
+    else {
+      const dy = a.y - e.clientY,
+        dx = Math.abs(e.clientX - a.x);
+      if (!a.on && Math.abs(dy) < 6) return;
+      it.h = clamp((dy * view.d) / 1500, -5, 12);
+      it.r = clamp(a.r + Math.max(0, dx - 25) * view.d * 0.0008, 3, 30);
+    }
+    if (!a.on) {
+      a.on = true;
+      W.add(it);
+    }
+    landShow(e);
+  }
+  function landShow(e) {
+    const a = S.act,
+      now = performance.now(),
+      full = now - lastSync > 150;
+    if (full) lastSync = now;
+    if (a.kind === 'bridge') W.sync(a.it, full);
+    else ter.mold(W.items); // Häuser und Wege ziehen nach, während das Gelände gleitet
+    S.dim(S.measure(a.it, a.kind === 'river' ? '' : a.kind === 'bridge' ? '' : 'h') || m1(a.it.r * 2) + ' m breit', e);
+  }
+  const landWheel = (e) => {
+    const a = S.act,
+      d = -Math.sign(e.deltaY);
+    if (a.kind === 'river') a.it.w = clamp(a.it.w + d * 0.7, 1.8, 16);
+    else if (a.kind === 'bridge') a.it.arch = Math.round(clamp((a.it.arch ?? 1) + d * 0.2, 0, 5) * 10) / 10;
+    else if (a.kind === 'hill') a.it.r = a.r = clamp(a.r + d, 3, 30);
+    else return;
+    if (a.on) landShow(e);
+    if (a.kind === 'river') S.dim(m1(a.it.w) + ' m breit', e);
+  };
+  function landEnd(a) {
+    const it = a.it;
+    if (!a.on) {
+      if (a.kind === 'river' || a.kind === 'bridge') {
+        c.revert();
+        hint(a.kind === 'river' ? 'Halte die Maustaste gedrückt und zieh den Lauf des Flusses.' : 'Zieh die Brücke von einem Ufer zum anderen.');
+        return;
+      }
+      // einfacher Klick
+      if (a.kind === 'hill') it.h = 3;
+      else it.r = 5;
+      W.add(it);
+    } else if (a.kind === 'river') {
+      const l = it.pts.at(-1),
+        n = snapEnd({ x: l[0], z: l[1] }, 'river', it);
+      a.raw[a.raw.length - 1] = [n.x, n.z];
+      it.pts = smoothLine(a.raw);
+    }
+    W.sync(a.kind === 'bridge' ? it : null);
+    snd.clack(5);
+    c.save();
+    c.select(it);
+  }
+  function rowEnd(a) {
+    if (!a.my.size) {
+      c.revert();
+      hint('Halte die Maustaste gedrückt und zieh eine Linie. Daraus wird eine Häuserzeile.');
+      return;
+    }
+    if (a.road) a.road.pts = smoothLine(a.raw);
+    W.sync();
+    // Baustellen wandern die Straße entlang, bei zwei Seiten abwechselnd
+    const l = [...a.my].sort((p, q) => (p[0] % 100) - (q[0] % 100) || p[0] - q[0]).map((q) => q[1].id);
+    W.site(l, clamp(7 / l.length, 0.35, 0.9));
+    snd.clack(7);
+    c.save();
+    if (!rowTold) hint('Zieh an der Ecke des letzten Hauses weiter, dann wächst die Zeile. Rechtsklick wählt ein Haus aus.', 7000);
+    rowTold = true;
+  }
+  let rowTold = false;
   const top = (it) => (it.t === 'field' || it.t === 'deco' ? 0 : it.t === 'barn' ? 3.4 : it.h * 2.6);
   S.stale = () => (next = ghost = hover = rest = null);
   const isMouse = () => S.ptr && S.ptr.pointerType !== 'touch';
@@ -171,10 +411,23 @@ export function input(c) {
     ghost = null;
     if (rest && S.ptr && hyp(S.ptr.clientX - rest[0], S.ptr.clientY - rest[1]) > 24) rest = null;
     if (!a && !S.hd && !rest && isMouse() && !c.photo.on) {
-      if (t && ['box', 'round', 'spot', 'line'].includes(t.kind)) {
+      if (t && ['box', 'round', 'spot', 'line', 'row', 'river', 'lake', 'hill', 'bridge'].includes(t.kind)) {
         const p = ground(S.ptr);
         if (p && !p.out) {
-          if (t.kind === 'line') {
+          if (t.kind === 'row') {
+            const s = t.road ? snapEnd(p, 'path') : (S.snapping() && R.frontCorner(W, p)) || p;
+            ov.ring(s === p ? 'ghost' : 'dock', s.x, s.z, t.road ? t.road.w / 2 : 0.6);
+            const q = !t.road && S.snapping() && R.street(W, s);
+            if (q) {
+              const l = R.beside(q.q.pts, q.q.w / 2 + R.STREET, q.k),
+                i = R.nearest(l, s);
+              ov.line('dock', l.slice(Math.max(0, i - 14), i + 15).map((v) => [v.x, v.z]));
+            }
+          } else if (t.kind === 'river' || t.kind === 'bridge') {
+            const s = snapEnd(p, t.o.t);
+            ov.ring(s === p ? 'ghost' : 'dock', s.x, s.z, t.o.w / 2);
+          } else if (t.kind === 'lake' || t.kind === 'hill') ov.ring('ghost', p.x, p.z, t.kind === 'hill' ? size.land * 1.5 : 4);
+          else if (t.kind === 'line') {
             const s = snapEnd(p, t.o.t);
             ov.ring(s === p ? 'ghost' : 'dock', s.x, s.z, Math.max(0.5, (t.o.w || 0.8) / 2));
           } else {
@@ -187,12 +440,13 @@ export function input(c) {
         if (S.ptr !== hoverP && n - hoverT > 90) {
           hoverT = n;
           hoverP = S.ptr;
-          hover = pick(S.ptr, c.tool.id === 'weg-damit');
+          hover = pick(S.ptr, c.tool.id === 'weg-damit') || pickLand(S.ptr, false);
         }
         if (hover && W.get(hover.id) && !c.group.includes(hover)) ov.shape(c.tool.id === 'sel' ? 'over' : 'gone', hover);
       }
     }
     if (a?.it && a.on) ov.shape('ghost', a.it, 0);
+    if (a?.kind === 'row') for (const it of a.my.values()) ov.shape('ghost', it, 0);
     if (!c.photo.on) for (const it of c.group) ov.shape('sel', it);
     if (a?.kind || S.hd || ghost) for (const l of S.docks) ov.line('dock', l);
     ov.end();
@@ -200,7 +454,7 @@ export function input(c) {
     cv.style.cursor = a?.cam ? 'grabbing' : c.tool.id === 'sel' || c.photo.on ? (hover && isMouse() ? 'pointer' : 'default') : 'crosshair';
   };
   // Pinselkreis: Punkt auf dem Boden oder null
-  S.brush = () => (c.tool.size && S.ptr && !S.act?.cam && !c.photo.on ? ground(S.ptr) : null);
+  S.brush = () => (c.tool.size && ['land', 'spray'].includes(c.cur()?.kind) && S.ptr && !S.act?.cam && !c.photo.on ? ground(S.ptr) : null);
   // ---------- Zeiger ----------
   const two = () => {
     const [a, b] = [...pts.values()];
@@ -214,6 +468,7 @@ export function input(c) {
     S.act = null;
     S.docks = [];
     S.dim(null);
+    W.draft.clear();
     if (a?.kind && a.kind !== 'arm') c.revert();
   };
   addEventListener(
@@ -239,7 +494,7 @@ export function input(c) {
     if (pts.size > 2) return;
     if (e.button === 2 || e.button === 1) {
       if (S.act) return;
-      S.act = { cam: e.button === 1 || e.shiftKey ? 'pan' : 'orb', x: e.clientX, y: e.clientY };
+      S.act = { cam: e.button === 1 || e.shiftKey ? 'pan' : 'orb', x: e.clientX, y: e.clientY, m: 0, right: e.button === 2 };
       return;
     }
     if (e.button) return;
@@ -257,7 +512,17 @@ export function input(c) {
           return;
         }
       }
+      // Bauwerk direkt anfassen und schieben, ohne es vorher zu wählen
+      if (it && !it.pts && !touch && !e.shiftKey) {
+        const p = ground(e);
+        if (p) {
+          S.act = { kind: 'move', p0: p, x: e.clientX, y: e.clientY, dead: 7, take: it };
+          return;
+        }
+      }
       S.act = { cam: 'orb', x: e.clientX, y: e.clientY, click: it, m: 0, dead: touch ? 12 : 4, add: e.shiftKey };
+      // Wasser und Hügel wählt nur ein Klick, Ziehen dreht weiter die Ansicht
+      if (!it) S.act.click = pickLand(e, !c.sel);
       if (touch && it) hold(e, it);
       return;
     }
@@ -289,12 +554,20 @@ export function input(c) {
     if (c.tool.id === 'weg-damit') {
       c.mark();
       S.act = { kind: 'del' };
-      erase(e);
+      if (!erase(e)) {
+        const l = pickLand(e, true);
+        if (l) {
+          W.del(l);
+          W.sync();
+          snd.clack(3, 0.5);
+        }
+      }
       return;
     }
     c.select(null);
     c.mark();
-    if (t.kind === 'box') {
+    if (t.kind === 'row') S.act = rowStart(p, t);
+    else if (t.kind === 'box') {
       const n = nextFor(t),
         rot = S.snapping() ? align(W, p, view) : view.a,
         it = { ...t.o, rot, x: p.x, z: p.z, w: MIN[t.o.t] || 2.6, d: MIN[t.o.t] || 2.6, h: n.h, seed: n.seed };
@@ -304,7 +577,12 @@ export function input(c) {
     else if (t.kind === 'line') {
       const s = snapEnd(p, t.o.t);
       S.act = { kind: 'line', it: { ...t.o, pts: [[s.x, s.z]], seed: seed() }, raw: [[s.x, s.z]] };
-    } else if (t.kind === 'land') S.act = { kind: 'land', m: t.m, ref: ter.h(p.x, p.z), p };
+    } else if (t.kind === 'river' || t.kind === 'bridge') {
+      const s = snapEnd(p, t.o.t);
+      S.act = { kind: t.kind, it: { ...t.o, pts: [[s.x, s.z]], seed: seed() }, raw: [[s.x, s.z]], w: t.o.w };
+    } else if (t.kind === 'lake' || t.kind === 'hill')
+      S.act = { kind: t.kind, it: { ...t.o, x: p.x, z: p.z, r: t.kind === 'hill' ? size.land * 1.5 : 4, h: 0, seed: seed() }, p0: p, x: e.clientX, y: e.clientY, r: size.land * 1.5 };
+    else if (t.kind === 'land') S.act = { kind: 'land', m: t.m, ref: ter.h(p.x, p.z), p };
     else if (t.kind === 'spray') {
       S.act = { kind: 'spray', t };
       spray(p, true);
@@ -318,10 +596,11 @@ export function input(c) {
   }
   const erase = (e) => {
     const it = pick(e, true);
-    if (!it) return;
+    if (!it) return false;
     W.del(it);
     W.sync();
     snd.clack(3, 0.5);
+    return true;
   };
   function spray(p, first) {
     const k = S.act.t.k,
@@ -436,6 +715,7 @@ export function input(c) {
       const dx = e.clientX - a.x,
         dy = e.clientY - a.y;
       a.m = (a.m || 0) + Math.abs(dx) + Math.abs(dy);
+      if (a.right && a.m <= 5) return;
       a.x = e.clientX;
       a.y = e.clientY;
       if (a.m > (a.dead || 4) || a.click === undefined) a.cam === 'pan' ? pan(dx, dy) : orbit(dx, dy);
@@ -452,8 +732,28 @@ export function input(c) {
   function drag(e) {
     const a = S.act;
     if (a.kind === 'del') return erase(e);
+    // rechte Taste beim Ziehen: Zeile auf die andere Seite, Haus neu würfeln
+    const two = (e.buttons & 2) > 0;
+    if (two && !a.two) {
+      if (a.kind === 'row' && !a.road) a.flip *= -1;
+      else if (a.kind === 'row') a.plot = R.plots(seed(), a.t.o);
+      else if (a.on && a.it?.seed !== undefined && a.kind !== 'line') a.it.seed = seed();
+      snd.clack(4, 1.2);
+      if (a.kind === 'row') {
+        const n = a.my.size;
+        rowBuild(e);
+        // drüben ist kein Platz: hier bleiben
+        if (n && !a.my.size && !a.road) {
+          a.flip *= -1;
+          rowBuild(e);
+        }
+      }
+    }
+    a.two = two;
     const p = ground(e);
     if (!p) return;
+    if (a.kind === 'row') return rowDrag(e, p);
+    if (LANDS.includes(a.kind)) return landDrag(e, p);
     const it = a.it,
       now = performance.now();
     if (a.kind === 'box') {
@@ -461,8 +761,8 @@ export function input(c) {
       if (!a.on && hyp(lx, lz) < 1.2) return;
       if (!a.on) {
         a.on = true;
-        W.add(it);
-        if (a.wing) W.add(a.wing);
+        W.draft.add(W.add(it).id);
+        if (a.wing) W.draft.add(W.add(a.wing).id);
         next = null;
       }
       const m = MIN[it.t] || 2.6,
@@ -481,7 +781,7 @@ export function input(c) {
       if (!a.on && d < 0.8) return;
       if (!a.on) {
         a.on = true;
-        W.add(it);
+        W.draft.add(W.add(it).id);
         next = null;
       }
       it.r = clamp(d, 1.2, 4.5);
@@ -513,6 +813,10 @@ export function input(c) {
     } else if (a.kind === 'move') {
       if (!a.st) {
         if (hyp(e.clientX - a.x, e.clientY - a.y) < a.dead) return;
+        if (a.take) {
+          c.select(a.take);
+          c.mark();
+        }
         a.st = S.grab();
       }
       S.move(a.st, p.x - a.p0.x, p.z - a.p0.z);
@@ -590,6 +894,15 @@ export function input(c) {
     S.dim(null);
     if (!a) return;
     if (a.cam) {
+      if (a.right) {
+        if (a.m <= 5 && !c.photo.on) {
+          // Rechtsklick: das Ding unter der Maus wählen, daneben zurück zum Auswählen
+          const it = pick(e, true) || pickLand(e, true);
+          if (c.tool.id !== 'sel') c.setTool(c.TOOLS[0]);
+          c.select(it);
+        }
+        return;
+      }
       if (a.click === 'foto') {
         if (a.m <= 6) c.photo.focus(e);
       } else if (a.click !== undefined && a.m <= (a.dead || 4)) {
@@ -598,7 +911,14 @@ export function input(c) {
       }
       return;
     }
+    if (a.take && !a.st) {
+      aim(e);
+      if (!c.pet(rc)) c.select(a.take);
+      return;
+    }
     rest = [e.clientX, e.clientY];
+    if (a.kind === 'row') return rowEnd(a);
+    if (LANDS.includes(a.kind)) return landEnd(a);
     let it = a.it;
     if (a.kind === 'box' && !a.on) {
       it = placed(a.p0, a.t);
@@ -619,7 +939,7 @@ export function input(c) {
       }
       const l = a.raw.at(-1),
         f = a.raw[0],
-        n = snapEnd({ x: l[0], z: l[1] }, it.t);
+        n = snapEnd({ x: l[0], z: l[1] }, it.t, it);
       if (a.raw.length > 5 && hyp(l[0] - f[0], l[1] - f[1]) < 2.6) a.raw[a.raw.length - 1] = [f[0], f[1]];
       else if (!a.sq) a.raw[a.raw.length - 1] = [n.x, n.z];
       it.pts = smoothLine(a.raw);
@@ -629,6 +949,7 @@ export function input(c) {
     W.sync(it);
     if (['box', 'round', 'line'].includes(a.kind)) {
       next = null;
+      W.site(a.wing ? [it.id, a.wing.id] : [it.id]);
       snd.clack(7);
       c.save();
       c.select(it);
@@ -645,7 +966,19 @@ export function input(c) {
     'wheel',
     (e) => {
       e.preventDefault();
-      if (S.act?.on && S.act.it.h && FOOT[S.act.it.t]) {
+      if (LANDS.includes(S.act?.kind)) return landWheel(e);
+      if (S.act?.kind === 'land') {
+        size.land = clamp(size.land - Math.sign(e.deltaY), 2, 16);
+        return;
+      }
+      if (S.act?.kind === 'row') {
+        S.act.h = clamp(S.act.h - Math.sign(e.deltaY), 1, 5);
+        rowBuild(e);
+        S.dim('Etwa ' + (S.act.h === 1 ? '1 Stockwerk' : S.act.h + ' Stockwerke'), e);
+        snd.clack(2);
+        return;
+      }
+      if (S.act?.on && S.act.it?.h && FOOT[S.act.it.t]) {
         S.act.it.h = clamp(S.act.it.h - Math.sign(e.deltaY), 1, 6);
         if (S.act.wing) S.act.wing.h = S.act.it.h;
         W.sync(S.act.it, false);

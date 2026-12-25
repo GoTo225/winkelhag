@@ -14,6 +14,7 @@ import { PAL } from './parts.js';
 import { plan, stages, quick, works, AFTER } from './site.js';
 import { Crew } from './crew.js';
 const WIND = 0.65;
+import { LAND } from './land.js';
 export const topOf = (b) =>
   b.t === 'ruin'
     ? 0.5
@@ -92,7 +93,10 @@ export class World {
     this.items = [];
     this.M = new Map();
     this.id = 1;
-    this.tv = 0;
+    this.tv = 0; // Gelände überall neu
+    this.lv = 0; // Gelände irgendwo zur Ruhe gekommen, für Leute und Tiere
+    this.pv = new Map();
+    this.hot = [];
     this.queue = [];
     this.mat = pieceMat();
     this.nat = new Nature(scene);
@@ -235,6 +239,11 @@ export class World {
   base(it) {
     return this.ctx({ ...it, id: null }, [], [], []).y0;
   }
+  // Gelände hat sich nur im Bereich b bewegt
+  ground(b) {
+    this.hot.push(b);
+    for (const p of this.paths) if (near(p.b, b, 1)) this.pv.set(p.id, (this.pv.get(p.id) || 0) + 1);
+  }
   // Umgebung prüfen und Neubau einreihen; act = Ding, das gerade gezogen wird (sofort)
   sync(act = null, full = true) {
     // Beim Ziehen (full = false) nur anfassen, was gebraucht wird
@@ -244,6 +253,7 @@ export class World {
       },
       J = lazy(JSON.stringify),
       B = lazy(bb);
+    this.T.mold(this.items);
     this.byId = new Map(this.items.map((i) => [i.id, i]));
     // Umkreis aller Änderungen seit dem letzten vollen Abgleich; nur dort Nachbarschaften vergleichen
     let zone = null;
@@ -257,6 +267,8 @@ export class World {
         s.set(it.id, e);
         if (zone && o?.[0] !== e[0]) zone.push(e[1], ...(o ? [o[1]] : []));
       }
+      zone?.push(...this.hot);
+      this.hot = [];
       if (zone) for (const [id, o] of p) if (!s.has(id)) zone.push(o[1]);
       this.seen = s;
       this.seenTv = this.tv;
@@ -266,12 +278,12 @@ export class World {
     this.paths = this.items
       .filter((i) => i.t === 'path' && i.pts.length > 1)
       .map((it) => {
-        const k = J.get(it.id) + this.tv,
+        const k = J.get(it.id) + this.tv + '.' + (this.pv.get(it.id) || 0),
           o = old.get(it.id);
         if (o && o.key === k) return o;
         return { id: it.id, key: k, w: it.w, it, b: B.get(it.id), pts: pathHeights(it, (x, z) => this.T.h(x, z)) };
       });
-    const solid = this.items.filter((i) => i.t !== 'tree' && i.t !== 'flower'),
+    const solid = this.items.filter((i) => i.t !== 'tree' && i.t !== 'flower' && !LAND[i.t]),
       alive = new Set(solid.map((i) => i.id));
     for (const [id, m] of this.M)
       if (!alive.has(id)) {
@@ -297,10 +309,11 @@ export class World {
       else
         for (let i = 0; i <= 4; i++)
           for (let j = 0; j <= 4; j++) hh += this.T.h(b[0] + ((b[2] - b[0]) * i) / 4, b[1] + ((b[3] - b[1]) * j) / 4).toFixed(1);
-      const key = J.get(it.id) + nb.map((o) => J.get(o.id)).join() + hh + (this.J.get(it.id)?.key ?? '') + (this.draft.has(it.id) ? 'roh' : ''),
+      const sig = J.get(it.id) + nb.map((o) => J.get(o.id)).join() + (this.J.get(it.id)?.key ?? '') + (this.draft.has(it.id) ? 'roh' : ''),
+        key = sig + hh,
         m = this.M.get(it.id);
       if (m && m.key === key) continue;
-      const job = { it, key, nb, act: it === act };
+      const job = { it, key, sig, nb, act: it === act };
       if (this.draft.has(it.id)) this.shell(job);
       else if (it === act) this.glide(m, it) || this.make(job);
       else {
@@ -372,7 +385,7 @@ export class World {
     g.u.uLit.value = 1;
     this.wear(n.mesh, g);
   }
-  make({ it, key, nb, act }) {
+  make({ it, key, sig, nb, act }) {
     const t0 = performance.now();
     if (this.late === it) this.late = null;
     const bs = nb.filter((o) => FOOT[o.t]),
@@ -399,7 +412,7 @@ export class World {
       mesh.userData.id = it.id;
       this.s.add(mesh);
     }
-    const n = { key, jk: c.J?.key, mesh, out: g.out, anim: [] };
+    const n = { key, sig, jk: c.J?.key, mesh, out: g.out, anim: [] };
     for (const a of g.out.anim) {
       const m = a.k === 'wheel' ? new T.Mesh(this.wheelG, this.mat) : this.sails(a);
       m.position.set(...a.p);
@@ -422,6 +435,8 @@ export class World {
     if (s && mesh) this.raise(n, s, it, c, g, bs);
     else if (!o || o.roh) n.grow = this.now;
     else if (o.grow !== null && !o.new) n.grow = o.grow;
+    // nur das Gelände hat sich bewegt: still austauschen
+    else if (o.sig === sig && o.grow === null) n.grow = null;
     else if (o.mesh && mesh) {
       const f = fresh(o.mesh.geometry, mesh.geometry, o.new, !act || o.h !== it.h);
       if (f) {
@@ -589,10 +604,20 @@ export class World {
       c.stroke();
     };
     for (const p of this.paths) {
-      line(c1, p.pts, p.w + 0.9, 'rgb(70,0,0)');
-      line(c1, p.pts, p.w + 0.2, 'rgb(110,0,0)');
-      line(c1, p.pts, p.w - 0.5, 'rgb(120,0,0)');
-      if (p.it.cob !== 0) line(c2, p.pts, p.w + 1.2, 'rgb(255,0,0)');
+      // unter Brücken bleibt der Boden Wiese
+      const on = [];
+      let a = 0;
+      for (const [b, e] of p.pts.br) {
+        if (b - a > 0) on.push(p.pts.slice(a, b + 2));
+        a = e - 1;
+      }
+      if (p.pts.length - a > 1) on.push(p.pts.slice(a));
+      for (const s of on) {
+        line(c1, s, p.w + 0.9, 'rgb(70,0,0)');
+        line(c1, s, p.w + 0.2, 'rgb(110,0,0)');
+        line(c1, s, p.w - 0.5, 'rgb(120,0,0)');
+        if (p.it.cob !== 0) line(c2, s, p.w + 1.2, 'rgb(255,0,0)');
+      }
     }
     const box = (c, b, m, col) => {
       c.save();

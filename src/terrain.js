@@ -1,6 +1,7 @@
 import * as T from 'three';
 import { U, GL, SIZE, WL, patch } from './shade.js';
 import { fbm, clamp, lerp, smooth, hyp, rng, TAU } from './util.js';
+import { changed, shape, join } from './land.js';
 import { stauden, sieve } from './plants.js';
 export const N = 289,
   PLAY = 60;
@@ -70,7 +71,11 @@ function tiles(g, V, n, levels, skip = () => false) {
 }
 export class Terrain {
   constructor(scene) {
-    this.H = new Float32Array(N * N);
+    this.H = new Float32Array(N * N); // was man sieht
+    this.G = new Float32Array(N * N); // Wiese ohne Flüsse, Seen und Hügel, das wird gespeichert
+    this.Z = new Float32Array(N * N); // Ziel, dahin gleitet H
+    this.feats = new Map();
+    this.mv = null;
     this.reset();
     const g = new T.BufferGeometry(),
       p = new Float32Array(N * N * 3);
@@ -166,7 +171,62 @@ export class Terrain {
     this.update();
   }
   reset() {
-    for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) this.H[j * N + i] = base(i * S - SIZE / 2, j * S - SIZE / 2);
+    for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) this.G[j * N + i] = base(i * S - SIZE / 2, j * S - SIZE / 2);
+    this.feats.clear();
+    this.mv = null;
+    this.Z.set(this.G);
+    this.H.set(this.G);
+  }
+  zone(b) {
+    const c = (v) => clamp(Math.round((v + SIZE / 2) / S), 0, N - 1);
+    return [c(b[0]), c(b[1]), c(b[2]), c(b[3])];
+  }
+  // Wiese aus einem Speicherstand. soft: hingleiten statt springen
+  load(h, soft) {
+    this.G.set(h);
+    this.feats.clear();
+    this.all = true;
+    if (!soft) this.mv = null;
+  }
+  // Flüsse, Seen und Hügel haben sich geändert: neues Ziel bestimmen. now: sofort dort sein
+  mold(items, now) {
+    let [d, f] = changed(items, this.feats);
+    this.feats = f;
+    if (this.all) d = [-99, -99, 99, 99];
+    this.all = false;
+    if (d) {
+      shape(this.G, this.Z, f, this.zone(d), { N, S, SIZE });
+      this.mv = join(this.mv, d);
+    }
+    if (now && this.mv) {
+      this.H.set(this.Z);
+      const [a, b, c, e] = this.mv;
+      this.mv = null;
+      this.update(a, b, c, e);
+    }
+  }
+  // je Bild ein Stück zum Ziel. 0 Ruhe, 1 unterwegs, 2 angekommen
+  flow(dt) {
+    if (!this.mv) return 0;
+    const [i0, j0, i1, j1] = this.zone(this.mv),
+      k = 1 - Math.exp(-Math.min(dt, 0.05) * 8),
+      { H, Z } = this,
+      [a, b, c, e] = this.mv;
+    let m = 0;
+    for (let j = j0; j <= j1; j++)
+      for (let q = j * N + i0, r = j * N + i1; q <= r; q++) {
+        const v = Z[q] - H[q];
+        if (v > m) m = v;
+        else if (-v > m) m = -v;
+        H[q] += v * k;
+      }
+    if (m < 0.012) {
+      for (let j = j0; j <= j1; j++) for (let q = j * N + i0, r = j * N + i1; q <= r; q++) H[q] = Z[q];
+      this.mv = null;
+    }
+    this.update(a, b, c, e);
+    this.moved = [a, b, c, e];
+    return this.mv ? 1 : 2;
   }
   h(x, z) {
     const u = clamp((x + SIZE / 2) / S, 0, N - 1.001),
@@ -224,7 +284,7 @@ export class Terrain {
         if (d >= 1 || hyp(X, Z) > PLAY + 6) continue;
         const f = (1 - d * d) ** 2,
           a = j * N + i,
-          H = this.H;
+          H = this.G;
         if (mode === 'up') H[a] = Math.min(14, H[a] + amt * f);
         else if (mode === 'down') H[a] = Math.max(-3, H[a] - amt * f);
         else if (mode === 'flat') H[a] = lerp(H[a], ref, clamp(f * amt * 2));
@@ -233,7 +293,11 @@ export class Terrain {
           if (H[a] > t) H[a] = lerp(H[a], t, clamp(smooth(1, 0.45, d) * amt));
         }
       }
-    this.update(x - r, z - r, x + r, z + r);
+    const b = [x - r, z - r, x + r, z + r],
+      [i0, j0, i1, j1] = this.zone(b);
+    shape(this.G, this.Z, this.feats, [i0, j0, i1, j1], { N, S, SIZE });
+    for (let j = j0; j <= j1; j++) for (let q = j * N + i0, e = j * N + i1; q <= e; q++) this.H[q] = this.Z[q];
+    this.update(...b);
   }
   water(scene) {
     this.refl = new T.WebGLRenderTarget(768, 432, { type: T.HalfFloatType });

@@ -4,7 +4,8 @@ import { WL } from './shade.js';
 import { PLAY } from './terrain.js';
 import { topOf } from './world.js';
 import { Frame } from './geo.js';
-import { clamp, hyp, FOOT, half, local } from './util.js';
+import { clamp, hyp, FOOT, half, local, sample } from './util.js';
+import { LAND } from './land.js';
 import { stretch } from './snap.js';
 // Ding um dx, dz verschieben, s = Zustand vor dem Ziehen
 export const shift = (it, s, dx, dz) => {
@@ -168,6 +169,46 @@ export function makeHandles(c, S) {
           },
         );
       });
+      // Breite des Flusses am Ufer ziehen
+      if (it.t === 'river') {
+        const mid = () => {
+          const l = sample(it.pts, 1);
+          return l[(l.length * 0.4) | 0];
+        };
+        add(
+          'dot wide',
+          '',
+          'Breite ändern',
+          () => {
+            const q = mid();
+            return gp([q.x - (q.tz * it.w) / 2, 0, q.z + (q.tx * it.w) / 2]);
+          },
+          (e, { p }) => {
+            if (!p) return;
+            const q = mid();
+            it.w = clamp(2 * hyp(p.x - q.x, p.z - q.z), 1.8, 16);
+          },
+          { what: 'w', tip: 'Breite ändern' },
+        );
+      }
+      // Brücken höher oder flacher ziehen
+      if (it.t === 'path')
+        (W.paths.find((q) => q.id === it.id)?.pts.br || []).forEach((_, i) =>
+          add(
+            '',
+            'high',
+            'Brücke höher oder flacher',
+            () => {
+              const l = W.paths.find((q) => q.id === it.id)?.pts,
+                b = l?.br[i];
+              if (!b) return null;
+              const q = l[(b[0] + b[1]) >> 1];
+              return [q.x, q.y + 1.6, q.z];
+            },
+            (e, { s, dy }) => (it.arch = clamp((s.arch ?? 1) + dy / 60, 0, 5)),
+            { what: 'arch' },
+          ),
+        );
       if (it.t === 'wall')
         add(
           '',
@@ -236,6 +277,15 @@ export function makeHandles(c, S) {
         (e, { s, dy }) => (it.h = clamp(Math.round(s.h + dy / 42), 1, it.t === 'tower' ? 8 : it.t === 'church' ? 7 : 6)),
         { what: 'h' },
       );
+    if (it.t === 'hill')
+      add(
+        '',
+        'high',
+        'Höhe ändern',
+        () => [it.x, Math.max(y(), WL) + 2.4, it.z],
+        (e, { s, dy }) => (it.h = clamp(s.h + (dy * cam.position.distanceTo(pv.set(it.x, 0, it.z))) / 1500, -5, 12)),
+        { what: 'h' },
+      );
     if (it.t === 'tree')
       add(
         '',
@@ -244,7 +294,7 @@ export function makeHandles(c, S) {
         () => [it.x, y() + 5 * it.s, it.z],
         (e, { s, dy }) => (it.s = clamp(s.s + dy / 150, 0.4, 2.2)),
       );
-    if (it.t !== 'flower' && it.t !== 'tree' && it.t !== 'tower' && it.t !== 'mill')
+    if (!LAND[it.t] && it.t !== 'flower' && it.t !== 'tree' && it.t !== 'tower' && it.t !== 'mill')
       add(
         '',
         'rot',
@@ -269,7 +319,7 @@ export function makeHandles(c, S) {
         'Größe ändern',
         () => gp([it.x + it.r, 0, it.z]),
         (e, { p }) => {
-          if (p) it.r = clamp(hyp(p.x - it.x, p.z - it.z), it.t === 'flower' ? 1 : 1.2, it.t === 'flower' ? 9 : 4.5);
+          if (p) it.r = clamp(hyp(p.x - it.x, p.z - it.z), ...({ flower: [1, 9], lake: [2.5, 24], hill: [3, 30] }[it.t] || [1.2, 4.5]));
         },
       );
     if (it.w)

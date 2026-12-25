@@ -42,12 +42,14 @@ export function pathHeights(it, h) {
     if (b > a + 2) br.push([a, b]);
     i = j + 5;
   }
+  // Brücke von Hand: ein Bogen von Ende zu Ende, auch über ein trockenes Tal
+  if (it.bridge && p.length > 5) br.splice(0, br.length, [1, p.length - 2]);
   const ys = [...gy];
   for (const [a, b] of br) {
     const l = p[b].s - p[a].s,
       ya = Math.max(gy[a], WL + 0.35),
       yb = Math.max(gy[b], WL + 0.35),
-      ar = Math.min(1.7, 0.35 + l * 0.085);
+      ar = Math.min(1.7, 0.35 + l * 0.085) * (it.arch ?? 1);
     for (let k = a; k <= b; k++) {
       const t = (k - a) / (b - a);
       ys[k] = lerp(ya, yb, t) + Math.sin(Math.PI * t) * ar;
@@ -81,7 +83,8 @@ export function path(it, ctx) {
       for (let u = s0; u < s1; u += 0.26) g.hx(m, u + 0.012, u + 0.248, -0.1, 0.03 + r() * 0.03, -hw, hw, vary(r, PAL.wood[r.i(4)], 0.15));
       for (let u = s0 + 0.3; u < s1; u += 1.7)
         for (const e of [-1, 1]) {
-          g.hx(m, u - 0.07, u + 0.07, -3, 1.05, e * hw - 0.07, e * hw + 0.07, vary(r, tc, 0.12));
+          const q = m.at(u, 0, e * hw);
+          g.hx(m, u - 0.07, u + 0.07, Math.min(-3, ctx.h(q[0], q[2]) - q[1] - 0.6), 1.05, e * hw - 0.07, e * hw + 0.07, vary(r, tc, 0.12));
         }
       for (const e of [-1, 1])
         for (const y of [0.5, 0.95])
@@ -97,7 +100,9 @@ export function path(it, ctx) {
         q = m.at(u + w / 2, 0, 0),
         pier = Math.abs(t) > 0.84,
         top = q[1],
-        bot = pier ? -3.4 : Math.min(top - 0.32, WL - 0.25 + Math.sqrt(1 - (t / 0.86) ** 2) * Math.max(0.3, top - WL - 0.15)),
+        gd = ctx.h(q[0], q[2]),
+        spr = Math.max(WL - 0.25, gd - 0.3, top - al * 0.75), // Kämpfer: hohe Brücken stehen auf Pfeilern
+        bot = pier ? Math.min(top - 1, gd - 0.8, WL - 0.6) : Math.min(top - 0.32, spr + Math.sqrt(1 - (t / 0.86) ** 2) * Math.max(0.3, top - spr - 0.4)),
         d = bot - top;
       for (const e of [-1, 1]) {
         let v = d;
@@ -137,7 +142,8 @@ export function path(it, ctx) {
     for (let k = 0; k <= n; k++)
       for (const e of [-1, 1]) {
         const u = clamp(s0 + k * al, s0 + 0.2, s1 - 0.2);
-        g.hx(m, u - 0.24, u + 0.24, -3, 1.0, e * hw - 0.24, e * hw + 0.26, vary(r, sc, 0.12));
+        const f = m.at(u, 0, e * hw);
+        g.hx(m, u - 0.24, u + 0.24, Math.min(-3, ctx.h(f[0], f[2]) - f[1] - 0.6), 1.0, e * hw - 0.24, e * hw + 0.26, vary(r, sc, 0.12));
         g.hx(m, u - 0.3, u + 0.3, 1, 1.13, e * hw - 0.3, e * hw + 0.32, vary(r, lt, 0.1));
         if ((k === 0 || k === n) && W > 2.2) {
           const q = m.at(u, 1.13, e * hw);
