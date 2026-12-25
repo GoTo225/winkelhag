@@ -846,7 +846,7 @@ export class Fx {
     }
     // Glühwürmchen: Ufer, Büsche, Waldrand, Wiesen
     const trees = W.items.filter((i) => i.t === 'tree' && i.k !== 'fels');
-    for (let i = 0, n = 0; i < 700 && n < 110 * k; i++) {
+    for (let i = 0, n = 0; i < 1400 && n < 230 * k; i++) {
       const q = r();
       let x = r.r(-54, 54),
         z = r.r(-54, 54);
