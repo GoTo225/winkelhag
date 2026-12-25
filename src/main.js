@@ -1262,6 +1262,7 @@ function resize() {
     sky.l.shadow.mapSize.set(q.sh, q.sh);
     sky.l.shadow.needsUpdate = true;
   }
+  bdl.alles();
   curQ = q;
 }
 addEventListener('resize', resize);
