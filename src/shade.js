@@ -94,7 +94,7 @@ export function patch(m, { vert = '', vdecl = '', frag = '', fdecl = '', emis = 
   return m;
 }
 const vd = `attribute vec4 aP;varying vec3 vW,vWN,vCen;varying float vK,vR;uniform float uGrow,uBase,uHi;uniform vec2 uLeaf;uniform vec3 uEye;`;
-const grow = `float kw=aP.w*8.,kd=floor(kw),rd=fract(kw)/.98;vec3 wn=normal;vec3 piv=position+aP.xyz*16.;bool soft=kd>4.5;if(soft)kd=2.;
+const grow = `float kw=aP.w*8.,kd=floor(kw),rd=fract(kw)/.98;vec3 wn=normal;vec3 piv=position+aP.xyz*16.;bool soft=kd>6.5,rip=kd>4.5&&kd<5.5,swi=kd>5.5&&!soft;if(kd>4.5)kd=2.;float wt=rd;
  LEAFLOD
  #ifdef USE_INSTANCING
  float ir=fract(instanceMatrix[3].x*3.17+instanceMatrix[3].z*1.73);rd=fract(rd+ir);
@@ -109,13 +109,14 @@ const grow = `float kw=aP.w*8.,kd=floor(kw),rd=fract(kw)/.98;vec3 wn=normal;vec3
  w0=(modelMatrix*vec4(w0,1.)).xyz;wn=normalize(mat3(modelMatrix)*wn);
  if(soft)transformed+=vec3(sin(uTime*2.6+w0.x*2.+w0.y*1.7),.25*sin(uTime*3.3+w0.x*3.),cos(uTime*2.2+w0.z*2.4+w0.y))*.055*uWind;
 
+ else if(swi)transformed+=vec3(.8,0.,.6)*sin(uTime*1.7+piv.x+piv.z)*.15*wt*uWind;
  else if(kd>1.5&&kd<2.5){
   #ifdef USE_INSTANCING
   vec3 pw=(modelMatrix*instanceMatrix*vec4(piv,1.)).xyz;
   #else
   vec3 pw=(modelMatrix*vec4(piv,1.)).xyz;
   #endif
-  vec3 fd=w0-pw;float fl=length(fd),f0=pw.x*.9+pw.z*1.1,ph=fl*4.6-uTime*5.4+f0,fa=min(.35,.24*fl*uWind)*(.72+.28*sin(uTime*.7+f0*.6));
+  vec3 fd=w0-pw;float fl=length(fd),f0=pw.x*.9+pw.z*1.1,ph=fl*4.6-uTime*5.4+f0,fa=min(.35,(rip?.3*wt:.24*fl)*uWind)*(.72+.28*sin(uTime*.7+f0*.6));
   vec3 fn=normalize(vec3(wn.x,wn.y*.3,wn.z)+vec3(1e-4,0.,0.));fn*=dot(fn,vec3(.73,.05,.68))<0.?-1.:1.;
   vec3 dp=fn*fa*(.74*sin(ph)+.26*sin(ph*1.7-uTime*1.3+1.))+vec3(0.,fa*.16*sin(ph*.6+.8),0.);transformed+=transpose(mat3(modelMatrix))*dp;
   wn=normalize(fn-fd/max(fl,.01)*fa*(3.4*cos(ph)+2.*cos(ph*1.7-uTime*1.3+1.))*.8);
@@ -137,7 +138,7 @@ export function leafDepth(decid) {
     s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec4 aP;uniform vec4 uSeason;').replace(
       '#include <begin_vertex>',
       `#include <begin_vertex>
- float kw=aP.w*8.,kd=floor(kw),rd=fract(kw)/.98;vec3 piv=position+aP.xyz*16.;bool soft=kd>4.5;${leafV('.38')}
+ float kw=aP.w*8.,kd=floor(kw),rd=fract(kw)/.98;vec3 piv=position+aP.xyz*16.;bool soft=kd>6.5;${leafV('.38')}
  #ifdef USE_INSTANCING
  rd=fract(rd+fract(instanceMatrix[3].x*3.17+instanceMatrix[3].z*1.73));
  #endif

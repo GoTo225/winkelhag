@@ -1,5 +1,5 @@
 import * as T from 'three';
-import { G, Frame, K } from './geo.js';
+import { G, Frame, K, SOFT } from './geo.js';
 import { pieceMat, leafDepth, leafKeep, U, WL } from './shade.js';
 import { hex, vary, rng, lerp, TAU, clamp, hyp, inside, FOOT, fbm } from './util.js';
 import { base } from './terrain.js';
@@ -196,7 +196,7 @@ function prep(g) {
     o = [...Array(n).keys()].map((q) => {
       const v = w(q),
         k = Math.floor(v);
-      return [q, k === K.leaf || k === 5 ? 1 + (v - k) / 0.98 : 0];
+      return [q, k === K.leaf || k === SOFT ? 1 + (v - k) / 0.98 : 0];
     });
   o.sort((a, b) => a[1] - b[1]);
   const I = g.index.array;

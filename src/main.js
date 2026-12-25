@@ -1569,7 +1569,7 @@ function frame(ms, once) {
     lodNew = false;
     lod.scan(scene);
   }
-  if (!act && !once) lod.tick(booting ? 1 : 3);
+  if (!act && !once) lod.tick(booting ? 1 : raw < 22 ? 5 : 3);
   const tan = Math.tan((cam.fov * Math.PI) / 360) * 2;
   lod.k = window.__g.k ?? curQ.lod;
   lod.shadow = (sky.l.shadow.camera.right * 2) / curQ.sh;

@@ -171,10 +171,10 @@ export class Lod {
   // d = alles, e = nur die groben Flächen; oberes Byte = Tiefe
   gaps(j, d, e) {
     const m = j.max,
-      far = Math.max(2, Math.ceil((0.3 / (j.g.boundingSphere.radius * 2 + 2)) * 255));
+      far = Math.max(2, Math.ceil((0.12 / (j.g.boundingSphere.radius * 2 + 2)) * 255));
     for (let i = 0; i < d.length; i++) {
       const q = d[i] & 0xffffff;
-      if (q && m[q - 1] < ROUGH && (!(e[i] & 0xffffff) || (e[i] >>> 24) - (d[i] >>> 24) > far)) j.hole[q - 1]++;
+      if (q && m[q - 1] < ROUGH && (!(e[i] & 0xffffff) || (e[i] >>> 24) - (d[i] >>> 24) >= far)) j.hole[q - 1]++;
     }
   }
   sort(j) {
@@ -188,7 +188,7 @@ export class Lod {
       K = j.max,
       len = (a, b) => Math.hypot(P[a] - P[b], P[a + 1] - P[b + 1], P[a + 2] - P[b + 2]);
     if (j.two) {
-      for (let i = 0; i < n; i++) if (j.hole[i] > 5) K[i] = Math.max(K[i], KEPT);
+      for (let i = 0; i < n; i++) if (j.hole[i] > 2) K[i] = Math.max(K[i], KEPT);
       j.hole = null;
     } else {
       j.hole = new Uint16Array(n);

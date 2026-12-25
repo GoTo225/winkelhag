@@ -4,7 +4,8 @@ import { hyp, lerp, TAU, vary, rng } from './util.js';
 export const K = { solid: 0, glow: 1, cloth: 2, leaf: 3, fire: 4 };
 // Stoff mit eigenem Angelpunkt (cen) weht wie eine Fahne: fest am Angelpunkt, weiter weg immer stärker.
 // Stoff ohne Angelpunkt und Stoffkörper flattern nur leicht (SOFT).
-const SOFT = 5;
+// Art 5 = Stoff mit eigenem Gewicht je Ecke (Zufallsteil 0 fest bis .97 frei), 6 = schwingt am Angelpunkt.
+export const SOFT = 7;
 export class Frame {
   constructor(x = 0, y = 0, z = 0, r = 0) {
     this.x = x;
@@ -58,9 +59,10 @@ const F = [
 ];
 export class G {
   constructor(seed = 1) {
-    // je Viereck 22 Zahlen: 4 Ecken, Normale, Farbe, Angelpunkt, Art + Zufall
-    this.D = new Float32Array(22 * 1024);
+    // je Viereck 34 Zahlen: 4 Ecken, 4 mal Angelpunkt mit Art + Zufall, Normale, Farbe; S = 1 für leicht flatternden Stoff
+    this.D = [new Float32Array(12 * 512), new Float32Array(16 * 512), new Float32Array(6 * 512), new Uint8Array(512)];
     this.n = 0;
+    this.soft = 0;
     this.r = rng(seed, 77);
     this.out = { smoke: [], lamps: [], anim: [], fire: [] };
   }
@@ -78,7 +80,8 @@ export class G {
     x /= l;
     y /= l;
     z /= l;
-    let flip = false;
+    let flip = false,
+      soft = 0;
     if (cen) {
       const mx = (a[0] + b[0] + c[0] + d[0]) / 4 - cen[0],
         my = (a[1] + b[1] + c[1] + d[1]) / 4 - cen[1],
@@ -91,37 +94,73 @@ export class G {
       }
     } else {
       cen = [(a[0] + c[0]) / 2, (a[1] + c[1]) / 2, (a[2] + c[2]) / 2];
-      if (k === K.cloth) k = SOFT;
+      soft = +(k === K.cloth);
     }
     if (nrm) [x, y, z] = nrm;
     if (w === null) w = this.r() * 0.98;
-    let D = this.D,
-      o = this.n++ * 22;
-    if (o + 22 > D.length) {
-      const old = D;
-      D = this.D = new Float32Array(D.length * 2);
-      D.set(old);
-    }
+    const q = this.n++;
+    if (q >= this.D[3].length)
+      this.D = this.D.map((o) => {
+        const n = new o.constructor(o.length * 2);
+        n.set(o);
+        return n;
+      });
     if (flip) {
       const t = b;
       b = d;
       d = t;
     }
-    for (const q of [a, b, c, d]) {
-      D[o++] = q[0];
-      D[o++] = q[1];
-      D[o++] = q[2];
+    const [P, A, M, S] = this.D;
+    let o = q * 12;
+    for (const e of [a, b, c, d]) {
+      P[o++] = e[0];
+      P[o++] = e[1];
+      P[o++] = e[2];
     }
-    D[o++] = x;
-    D[o++] = y;
-    D[o++] = z;
-    D[o++] = col[0];
-    D[o++] = col[1];
-    D[o++] = col[2];
-    D[o++] = cen[0];
-    D[o++] = cen[1];
-    D[o++] = cen[2];
-    D[o++] = k + w;
+    o = q * 16;
+    for (let i = 0; i < 4; i++) {
+      A[o++] = cen[0];
+      A[o++] = cen[1];
+      A[o++] = cen[2];
+      A[o++] = k + w;
+    }
+    o = q * 6;
+    M[o++] = x;
+    M[o++] = y;
+    M[o++] = z;
+    M[o++] = col[0];
+    M[o++] = col[1];
+    M[o++] = col[2];
+    S[q] = this.soft | soft;
+  }
+  // Zugriff wie auf einfache Listen: P, N, C je Ecke 3, A je Ecke 4 Zahlen, I = Index. A lässt sich mit splice überschreiben.
+  get P() {
+    return this.D[0].subarray(0, this.n * 12);
+  }
+  get A() {
+    const a = this.D[1].subarray(0, this.n * 16);
+    a.splice = (i, c, ...v) => {
+      a.set(v, i);
+      this.D[3][i >> 4] = 0;
+    };
+    return a;
+  }
+  get N() {
+    return this.per(0);
+  }
+  get C() {
+    return this.per(3);
+  }
+  per(k) {
+    const a = new Float32Array(this.n * 12),
+      M = this.D[2];
+    for (let i = 0; i < a.length; i++) a[i] = M[((i / 12) | 0) * 6 + k + (i % 3)];
+    return a;
+  }
+  get I() {
+    const a = new Uint32Array(this.n * 6);
+    for (let q = 0; q < this.n; q++) a.set([q * 4, q * 4 + 1, q * 4 + 2, q * 4, q * 4 + 2, q * 4 + 3], q * 6);
+    return a;
   }
   hex8(p, col, k = 0, from = 0) {
     const c = [0, 0, 0];
@@ -131,11 +170,12 @@ export class G {
       c[2] += q[2] / 8;
     }
     const w = this.r() * 0.98;
-    if (k === K.cloth) k = SOFT;
+    this.soft = +(k === K.cloth);
     for (let i = from; i < 6; i++) {
       const f = F[i];
       this.quad(p[f[0]], p[f[1]], p[f[2]], p[f[3]], col, k, c, w);
     }
+    this.soft = 0;
   }
   // Trapez auf einer Fläche: unten a0..b0, oben a1..b1
   hq(m, a0, b0, a1, b1, v0, v1, o0, o1, col, k = 0, o2 = o1, bev = 0, from = 0) {
@@ -186,7 +226,7 @@ export class G {
   }
   // Drehkörper
   cyl(f, x, y, z, r0, r1, h, n, col, k = 0, cap = true) {
-    if (k === K.cloth) k = SOFT;
+    this.soft = +(k === K.cloth);
     const c = f.p(x, y + h / 2, z),
       w = this.r() * 0.98,
       q = (a, r, v) => f.p(x + Math.sin(a) * r, y + v, z + Math.cos(a) * r);
@@ -196,6 +236,7 @@ export class G {
       this.quad(q(a, r0, 0), q(b, r0, 0), q(b, r1, h), q(a, r1, h), col, k, c, w);
       if (cap && r1 > 0.01) this.quad(f.p(x, y + h, z), q(a, r1, h), q((a + b) / 2, r1, h), q(b, r1, h), col, k, c, w);
     }
+    this.soft = 0;
   }
   tube(a, b, r, col, n = 5) {
     const d = [b[0] - a[0], b[1] - a[1], b[2] - a[2]],
@@ -245,7 +286,7 @@ export class G {
     }
   }
   sphere(c, rx, ry, rz, col, k = 0, n = 8, m = 6) {
-    if (k === K.cloth) k = SOFT;
+    this.soft = +(k === K.cloth);
     const w = this.r() * 0.98,
       q = (i, j) => {
         const a = (i / n) * TAU,
@@ -253,16 +294,17 @@ export class G {
         return [c[0] + Math.sin(b) * Math.cos(a) * rx, c[1] + Math.cos(b) * ry, c[2] + Math.sin(b) * Math.sin(a) * rz];
       };
     for (let j = 0; j < m; j++) for (let i = 0; i < n; i++) this.quad(q(i, j), q(i + 1, j), q(i + 1, j + 1), q(i, j + 1), col, k, c, w);
+    this.soft = 0;
   }
   get empty() {
     return !this.n;
   }
-  // 32 Byte je Ecke. aP = Abstand zum Angelpunkt / 16, (Art + Zufall) / 8
+  // 32 Byte je Ecke. aP = (Angelpunkt - Ecke) / 16, (Art + Zufall) / 8; zurückrechnen mit pivot()
   geometry() {
     const g = new T.BufferGeometry(),
       n = this.n,
-      D = this.D,
-      P = new Float32Array(n * 12),
+      [DP, DA, DM, DS] = this.D,
+      P = DP.slice(0, n * 12),
       N = new Int8Array(n * 16),
       C = new Uint16Array(n * 16),
       A = new Int16Array(n * 16),
@@ -278,27 +320,19 @@ export class G {
       y1 = -1e9,
       z1 = -1e9;
     for (let q = 0; q < n; q++) {
-      const o = q * 22,
-        nx = D[o + 12] * 127,
-        ny = D[o + 13] * 127,
-        nz = D[o + 14] * 127,
-        r = H(D[o + 15]),
-        v = H(D[o + 16]),
-        b = H(D[o + 17]),
-        cx = D[o + 18],
-        cy = D[o + 19],
-        cz = D[o + 20],
-        w = Math.ceil((D[o + 21] * 32767) / 8);
+      const o = q * 6,
+        nx = DM[o] * 127,
+        ny = DM[o + 1] * 127,
+        nz = DM[o + 2] * 127,
+        r = H(DM[o + 3]),
+        v = H(DM[o + 4]),
+        b = H(DM[o + 5]);
       for (let i = 0; i < 4; i++) {
-        const p = o + i * 3,
-          e = q * 16 + i * 4,
+        const e = q * 16 + i * 4,
           t = q * 12 + i * 3,
-          x = D[p],
-          y = D[p + 1],
-          z = D[p + 2];
-        P[t] = x;
-        P[t + 1] = y;
-        P[t + 2] = z;
+          x = P[t],
+          y = P[t + 1],
+          z = P[t + 2];
         if (x < x0) x0 = x;
         if (x > x1) x1 = x;
         if (y < y0) y0 = y;
@@ -312,10 +346,10 @@ export class G {
         C[e + 1] = v;
         C[e + 2] = b;
         C[e + 3] = one;
-        A[e] = cl((cx - x) * l);
-        A[e + 1] = cl((cy - y) * l);
-        A[e + 2] = cl((cz - z) * l);
-        A[e + 3] = w;
+        A[e] = cl((DA[e] - x) * l);
+        A[e + 1] = cl((DA[e + 1] - y) * l);
+        A[e + 2] = cl((DA[e + 2] - z) * l);
+        A[e + 3] = Math.ceil(((DS[q] ? DA[e + 3] - K.cloth + SOFT : DA[e + 3]) * 32767) / 8);
       }
       const a = q * 4,
         i = q * 6;
@@ -336,3 +370,9 @@ export class G {
     return g;
   }
 }
+// Angelpunkt der Ecke v einer fertigen Geometrie
+export const pivot = (g, v) => {
+  const P = g.attributes.position.array,
+    A = g.attributes.aP.array;
+  return [0, 1, 2].map((i) => P[v * 3 + i] + (A[v * 4 + i] * 16) / 32767);
+};
