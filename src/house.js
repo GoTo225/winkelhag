@@ -233,7 +233,7 @@ export function house(it, ctx) {
           sl = k ? b.sill : 1.0,
           kd = m0 === 'stein' ? (t.is(0.6) ? 'arch' : 'rect') : 'rect';
         // Erker, Balkon
-        if (k && k === n - 1 && n > 1 && t.is(0.1) && b.w > 1.3 && m.L > 3) {
+        if (k && k === n - 1 && n > 1 && t.is(0.12) && !occ[s].some((o) => o.w === 1.8) && b.w > 1.3 && m.L > 3) {
           oriel(g, m, b.u, 1.3, h - 0.42, sl, t, { pc, tc, rk, rc, sc });
           occ[s].push({ u: b.u, v: y, w: 1.8, h });
           continue;
@@ -996,10 +996,10 @@ export function church(it, ctx) {
       P.win(g, m, T / 2, H + 0.4, 1.3, 0, q, { kind: 'round', frame: lt });
       for (const e of [-1.2, 1.2]) P.lantern(g, m, T / 2 + e, 1.8, q);
     } else if (s !== 1) {
-      g.arc(m, T / 2, TH - 3.3, 0.02, 0.55, 0, TAU, 14, 0, 0.05, PAL.plaster[3]);
-      g.arc(m, T / 2, TH - 3.3, 0.55, 0.66, 0, TAU, 14, 0, 0.09, GOLD);
-      g.beam(m, T / 2, TH - 3.3, T / 2 + 0.2, TH - 3, 0.06, 0.05, 0.09, IRON);
-      g.beam(m, T / 2, TH - 3.3, T / 2 - 0.05, TH - 2.85, 0.045, 0.05, 0.09, IRON);
+      g.arc(m, T / 2, TH - 3.3, 0.02, 0.55, 0, TAU, 14, 0, 0.12, PAL.plaster[3]);
+      g.arc(m, T / 2, TH - 3.3, 0.55, 0.66, 0, TAU, 14, 0, 0.16, GOLD);
+      g.beam(m, T / 2, TH - 3.3, T / 2 + 0.2, TH - 3, 0.06, 0.12, 0.16, IRON);
+      g.beam(m, T / 2, TH - 3.3, T / 2 - 0.05, TH - 2.85, 0.045, 0.12, 0.16, IRON);
     }
   });
   const sp = it.top || q.p(['spitz', 'spitz', 'zelt', 'zinnen']);

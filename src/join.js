@@ -149,7 +149,7 @@ export function roofY(P, lx, lz) {
 }
 function within(P, lx, lz, y, m, d) {
   if (P.r) return hyp(lx, lz) < P.r + m && y + d < P.y0 + P.eave;
-  const l = y - P.y0 < P.lv[0].h ? P.lv[0] : P.lv[P.lv.length - 1],
+  const l = y - P.y0 < P.lv[0].h + 0.06 ? P.lv[0] : P.lv[P.lv.length - 1],
     ex = P.gx[lx > 0 ? 0 : 1],
     ez = P.gz[lz > 0 ? 0 : 1];
   if (Math.abs(lx) > Math.max(l.hw, ex && P.L / 2 + ex) + m || Math.abs(lz) > Math.max(l.hd, ez && P.D / 2 + ez) + m) return false;
@@ -272,10 +272,20 @@ const other = (b, y0) => {
     ox: 0,
     gx: [0, 0],
     gz: [0, 0],
+    side: [],
     hips: [0, 0],
     lv: [{ y: 0, h: H, hw: b.w / 2, hd: b.d / 2 }],
   };
 };
+// Enden, deren Ecken nur wenig (bis 0,6 m) aus dem Nachbarn ragen: die verschwinden ganz
+const tips = (A, B) =>
+  [0, 1].filter((i) =>
+    [-1, 1].every((k) => {
+      const q = A.f.p((i ? -1 : 1) * endX(A, i), 0, k * A.hd),
+        [x, z] = loc(B, q[0], q[2]);
+      return Math.abs(x) < B.hw + 0.6 && Math.abs(z) < B.hd + 0.6;
+    }),
+  );
 const need = (X, O) => (O.y0 + O.ridge - 0.04 - X.y0 - X.eave - 0.05) / X.hd;
 export function joins(items, y0of, h) {
   const H = items.filter((i) => (i.t === 'house' || i.t === 'barn') && i.w).sort((a, b) => a.id - b.id),
@@ -341,10 +351,10 @@ export function joins(items, y0of, h) {
       return;
     }
     const flat = Math.abs(Math.cos(A.f.r - B.f.r)) > 0.97;
-    less.rel.push({ O: top, less: true, flat });
+    e = ends(less, top);
+    less.rel.push({ O: top, less: true, flat, in: e, tip: sn > 0.12 && sn < 0.99 ? tips(less, top) : [] });
     if (top.box) return;
     top.rel.push({ O: less, less: false, flat });
-    e = ends(less, top);
     if (e.length === 1 && sn > 0.4 && ok(less, top)) lim.push([less, top, e[0]]);
   };
   for (const [A, B, d] of pairs) relate(A, B, d);
@@ -408,11 +418,20 @@ export function cutter(P, g) {
       [px, pz] = loc(P, x, z);
       if (part !== 'apr' && P.gz[pz > 0 ? 0 : 1] && Math.abs(pz) > P.hd + 0.06) return true;
     }
-    for (const { O, less, flat } of P.rel) {
+    for (const { O, less, flat, in: inn, tip } of P.rel) {
+      if (tip?.length) {
+        const [ax] = loc(P, x, z),
+          i = ax > 0 ? 0 : 1;
+        if (tip.includes(i) && Math.abs(ax) > Math.abs(loc(P, O.f.x, O.f.z)[0]) && within(O, ...loc(O, x, z), yt, 1.05, -0.4)) return true;
+      }
+      // Ortgang und Überstand eines Endes, das im Nachbarn steckt
+      if (rf && !xt && inn && Math.abs(px) > endX(P, px > 0 ? 0 : 1) + 0.02 && inn.includes(px > 0 ? 0 : 1) && !(P.gx[px > 0 ? 0 : 1] && O.eave + O.y0 < P.eave + P.y0 + 0.7)) return true;
       const k = n ? (less ? -0.25 : 0.25) : 0,
         [lx, lz] = loc(O, x + (n ? n[0] * k : 0), z + (n ? n[1] * k : 0)),
+        // hinter dem First endet das Dach eines Flügels, dort zählt nur das Hauptdach
+        gone = !less && rf && O.side.some((s) => s.O === P && pz * s.s < 0.12),
         d = !rf ? -0.1 : O.box ? 0 : ei >= 0 && !xt ? -0.3 : less && flat ? -0.16 : 0.14;
-      if (within(O, lx, lz, rf ? y : yt, less && rf && flat && !O.box ? O.ox + 0.05 : -0.04, d)) return true;
+      if (!gone && within(O, lx, lz, rf ? y : yt, less && rf && flat && !O.box ? O.ox + 0.05 : -0.04, d)) return true;
       if (!rf) continue;
       for (const s of P.side) {
         if (s.O !== O) continue;
@@ -453,4 +472,19 @@ export function clearAt(P, m, u, v, w, h, o = 0.6) {
       if (solid(O, p[0], p[1], p[2], 0.02, 0)) return false;
     }
   return true;
+}
+// Winkelhaus: aus dem aufgezogenen Rechteck werden Haupthaus und Flügel (Maße im Raster von p0 aus)
+export function ell(p0, rot, lx, lz, it, wing) {
+  const w = Math.min(22, Math.max(5.6, Math.abs(lx))),
+    d = Math.min(22, Math.max(5.6, Math.abs(lz))),
+    sx = lx < 0 ? -1 : 1,
+    sz = lz < 0 ? -1 : 1,
+    a = Math.min(5.4, Math.max(3.4, d * 0.52)),
+    b = Math.min(4.8, Math.max(3.2, w * 0.46)),
+    z0 = a * 0.3,
+    f = new Frame(p0.x, 0, p0.z, rot),
+    m = f.p((sx * w) / 2, 0, (sz * a) / 2),
+    n = f.p(sx * (w - b / 2), 0, (sz * (z0 + d)) / 2);
+  Object.assign(it, { x: m[0], z: m[2], w, d: a, rot });
+  Object.assign(wing, { x: n[0], z: n[2], w: b, d: d - z0, rot, h: it.h });
 }

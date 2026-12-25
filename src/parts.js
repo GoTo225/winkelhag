@@ -502,7 +502,7 @@ export function gableRoof(
       // Freigespärre vor dem Giebel
       const x = s * (xe - 0.08),
         v = H * 0.62,
-        w = W * (1 - 0.62) - 0.05;
+        w = W * (1 - 0.62) - 0.22;
       g.box(f, x, ye + v - 0.08, 0, 0.13, 0.15, 2 * w, tc);
       g.box(f, x, ye + v - 0.5, 0, 0.13, H - v + 0.35, 0.13, tc);
       for (const z of [-1, 1]) g.tube(f.p(x, ye + v, z * w * 0.1), f.p(x, ye + H * 0.86, z * W * 0.13), 0.05, tc, 4);
@@ -712,15 +712,43 @@ export function coneRoof(g, f, y, R, H, kind, col, r, { fl = 0.12, flag = null }
   if (flag) banner(g, f, 0, y + H + 0.2, 0, flag);
   else g.sphere(f.p(0, y + H + 0.42, 0), 0.1, 0.1, 0.1, GOLD, 0, 6, 4);
 }
+// Fahne: feines Tuch, am Mast befestigt (Drehpunkt = Mast, dort bewegt es sich nicht). Form und Zeichen nach Farbe und Ort
+const FL = hex(0xf1e6c8);
 export function banner(g, f, x, y, z, c, h = 1.5, l = 1.15) {
   g.cyl(f, x, y, z, 0.035, 0.025, h, 5, PAL.wood[0]);
-  for (let i = 0; i < 5; i++) {
-    const a = x + 0.03 + (l * i) / 5,
-      b = x + 0.03 + (l * (i + 1)) / 5,
-      q = (u, v) => f.p(u, y + h - 0.1 - v - (i === 4 && u === b && v ? 0 : 0), z),
-      t = i === 4 ? 0.28 : 0;
-    g.quad(q(a, 0.62), q(b, 0.62 - t), q(b, t), q(a, 0), i % 2 ? c : c.map((k) => k * 0.82), K.cloth, null, 0.1);
-  }
+  const s = rng((f.x * 91) | 0, (f.z * 57) | 0, (y * 31) | 0),
+    sh = s.p(['wimpel', 'schwalbe', 'schwalbe', 'platz', 'zunge']),
+    em = s.i(6),
+    c2 = s.is(0.55) ? FL : s.p([GOLD, s.p(PAL.paint)]),
+    NX = 9,
+    NY = 4,
+    hh = Math.min(sh === 'wimpel' ? 0.62 : 0.78, h * 0.42),
+    top = y + h - 0.08;
+  // Umriss: obere und untere Kante je Spalte
+  const lo = (t) => (sh === 'wimpel' ? lerp(0, 0.47, t) : sh === 'zunge' && t > 0.55 ? 0.5 - 0.5 * Math.sqrt(Math.max(0, 1 - ((t - 0.55) / 0.45) ** 2)) : 0),
+    q = (i, j) => {
+      const t = i / NX,
+        v = lerp(lo(t), 1 - lo(t), j / NY),
+        e = sh === 'schwalbe' ? Math.max(0, (t - 0.55) / 0.45) * 0.42 * (1 - Math.abs(v - 0.5) * 2) : 0;
+      return f.p(x + 0.03 + l * (t - e), top - v * hh, z + 0.05 * Math.sin(t * 5) * t);
+    };
+  const col = (t, v) => {
+    if (em === 0) return v < 0.5 ? c : c2;
+    if (em === 1) return Math.abs(v - 0.5) < 0.17 || (t > 0.26 && t < 0.44) ? c2 : c;
+    if (em === 2) return hyp((t - 0.4) * 1.5, v - 0.5) < 0.3 ? c2 : c;
+    if (em === 3) return (t < 0.44) !== v < 0.5 ? c : c2;
+    if (em === 4) return v < 0.26 || v > 0.74 ? c2 : c;
+    return Math.abs(t * 1.3 - v) < 0.22 ? c2 : c;
+  };
+  for (let i = 0; i < NX; i++)
+    for (let j = 0; j < NY; j++) {
+      const a = f.p(x + 0.03, top - ((j + 0.5) / NY) * hh, z),
+        k = col((i + 0.5) / NX, (j + 0.5) / NY);
+      const Q = [q(i, j + 1), q(i + 1, j + 1), q(i + 1, j), q(i, j)],
+        n0 = f.p(0, 0, 0),
+        n1 = f.p(0, 0, 1);
+      g.quad(...Q, k, K.cloth, a, 0.1, [n1[0] - n0[0], 0, n1[2] - n0[2]]);
+    }
   g.sphere(f.p(x, y + h + 0.04, z), 0.06, 0.06, 0.06, GOLD, 0, 5, 4);
 }
 export function battle(g, m, L, v, r, c, { w = 0.62, h = 0.68, t = 0.38, gap = 0.5, out = 0.12, both = false } = {}) {

@@ -10,6 +10,7 @@ import { village } from './gen.js';
 import { treeG, TREES } from './nature.js';
 import { DECOS } from './props.js';
 import { PAL } from './parts.js';
+import { ell, joins } from './join.js';
 import { Frame } from './geo.js';
 import { clamp, lerp, hyp, TAU, FOOT, half, inside, sample, local } from './util.js';
 const $ = (s) => document.querySelector(s),
@@ -170,7 +171,8 @@ const TOOLS = [
       ['Steinhaus', { t: 'house', mat: 'stein' }, 6, 4.6],
       ['Strohdach', { t: 'house', roof: 'stroh', h: 1 }, 6.4, 4.8],
       ['Scheune', { t: 'barn', h: 1 }, 7.5, 5.5],
-    ].map((a) => ({ name: a[0], kind: 'box', o: a[1], w: a[2], d: a[3] })),
+      ['Winkelhaus', { t: 'house', h: 2 }, 8.4, 8, 1],
+    ].map((a) => ({ name: a[0], kind: 'box', o: a[1], w: a[2], d: a[3], ell: a[4] })),
     hint: 'Zieh auf der Wiese ein Haus auf. Mausrad beim Ziehen: Stockwerke.',
   },
   {
@@ -358,6 +360,18 @@ function thumbs() {
         }
       }
       try {
+        if (e.ell) {
+          const wi = { ...it, id: 2, seed: 5 };
+          Object.assign(it, { id: 1, seed: 61, roof: 'ziegel' });
+          ell({ x: -4, z: -4 }, 0, e.w, e.d, it, wi);
+          const J = joins([it, wi], () => 0),
+            [a, b] = [it, wi].map((i) => buildAny(i, { ...f, J: J.get(i.id) })),
+            n = a.P.length / 3;
+          for (const k of 'PNCA') for (const v of b[k]) a[k].push(v);
+          for (const v of b.I) a.I.push(v + n);
+          e.img = shot(a);
+          continue;
+        }
         e.img = shot(buildAny(it, f));
       } catch (err) {
         console.error('Bildchen', e.name, err);
@@ -1094,6 +1108,7 @@ cv.onpointerdown = (e) => {
       seed: (Math.random() * 1e6) | 0,
     };
     act = { kind: 'box', it, p0: p, t };
+    if (t.ell) act.wing = { ...it, seed: (Math.random() * 1e6) | 0 };
   } else if (t.kind === 'round')
     act = { kind: 'round', it: { ...t.o, x: p.x, z: p.z, r: t.r, h: t.o.h || 3, seed: (Math.random() * 1e6) | 0 }, p0: p, t };
   else if (t.kind === 'line') {
@@ -1128,6 +1143,7 @@ const two = () => {
 };
 const cancel = () => {
   if (act?.it && act.kind !== 'spot') W.del(act.it);
+  if (act?.wing) W.del(act.wing);
   if (hist.length) hist.pop();
   btns();
   W.sync();
@@ -1228,12 +1244,16 @@ cv.onpointermove = (e) => {
     if (!act.on) {
       act.on = true;
       W.add(it);
+      if (act.wing) W.add(act.wing);
     }
-    it.w = clamp(Math.abs(lx), m, 22);
-    it.d = clamp(Math.abs(lz), m, 22);
-    const f = new Frame(act.p0.x, 0, act.p0.z, it.rot).p(((lx < 0 ? -1 : 1) * it.w) / 2, 0, ((lz < 0 ? -1 : 1) * it.d) / 2);
-    it.x = f[0];
-    it.z = f[2];
+    if (act.wing) ell(act.p0, it.rot, lx, lz, it, act.wing);
+    else {
+      it.w = clamp(Math.abs(lx), m, 22);
+      it.d = clamp(Math.abs(lz), m, 22);
+      const f = new Frame(act.p0.x, 0, act.p0.z, it.rot).p(((lx < 0 ? -1 : 1) * it.w) / 2, 0, ((lz < 0 ? -1 : 1) * it.d) / 2);
+      it.x = f[0];
+      it.z = f[2];
+    }
   } else if (act.kind === 'round') {
     const d = hyp(p.x - act.p0.x, p.z - act.p0.z);
     if (!act.on && d < 0.8) return;
@@ -1312,6 +1332,11 @@ cv.onpointerup = cv.onpointercancel = (e) => {
     const w = a.t.w * (0.85 + Math.random() * 0.4),
       d = a.t.d * (0.88 + Math.random() * 0.3);
     Object.assign(it, { w, d });
+    if (a.wing) {
+      W.add(a.wing);
+      const o = new Frame(it.x, 0, it.z, it.rot).p(-w / 2, 0, -d / 2);
+      ell({ x: o[0], z: o[2] }, it.rot, w, d, it, a.wing);
+    }
   }
   if (a.kind === 'round' && !a.on) W.add(it);
   if (a.kind === 'line') {
@@ -1347,6 +1372,7 @@ cv.addEventListener(
     e.preventDefault();
     if (act?.on && act.it.h && FOOT[act.it.t]) {
       act.it.h = clamp(act.it.h - Math.sign(e.deltaY), 1, 6);
+      if (act.wing) act.wing.h = act.it.h;
       W.sync(act.it, false);
       snd.clack(2);
       return;
