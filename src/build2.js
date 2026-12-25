@@ -1106,9 +1106,7 @@ export function barrels(g, f, r) {
     const e = f.p(x, y, z),
       A = { p: (a, b, c) => f.p(x + c, y + a, z + b - 0.38) },
       c = vary(r, PAL.wood[r.i(2)], 0.15);
-    g.cyl(A, 0, 0, 0, 0.24, 0.31, 0.38, 9, c, 0, false);
-    g.cyl(A, 0, 0.38, 0, 0.31, 0.24, 0.38, 9, c);
-    for (const v of [0.12, 0.6]) g.cyl(A, 0, v, 0, 0.285, 0.295, 0.05, 9, IRON, 0, false);
+    P.cask(g, A, r, c);
     return e;
   };
   for (let i = 0; i < 3; i++) T((i - 1) * 0.64, 0.31, 0);

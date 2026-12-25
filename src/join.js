@@ -28,7 +28,7 @@ export function look(it) {
     it.roof ||
     (barn
       ? r.p(['stroh', 'ziegel', 'schindel'])
-      : r.p(n > 2 ? ['ziegel', 'ziegel', 'schiefer', 'schindel', 'schindel'] : ['ziegel', 'ziegel', 'schiefer', 'stroh', 'stroh', 'schindel', 'schindel']));
+      : r.p(n > 2 ? ['ziegel', 'ziegel', 'schiefer', 'schindel', 'schindel'] : ['ziegel', 'ziegel', 'schiefer', 'schiefer', 'stroh', 'stroh', 'schindel']));
   const q = R(40),
     s = {
       mat,

@@ -8,7 +8,7 @@ export const PAL = {
   wood: [hex(0x8a6540), hex(0x745238), hex(0x9b7b55), hex(0x7d7060)],
   ziegel: [hex(0xa3523b), hex(0x84403a), hex(0xad7450), hex(0x725046), hex(0x9c845f)],
   schiefer: [hex(0x546c80), hex(0x4a857b), hex(0x626b73), hex(0x647a55), hex(0x55607f)],
-  stroh: [hex(0xb8944f), hex(0xa88648), hex(0x9c8a62), hex(0xc0a260), hex(0x8c8456)],
+  stroh: [hex(0xab9060), hex(0x9c8357), hex(0x958869), hex(0xb39c6c), hex(0x878160)],
   schindel: [hex(0x7b6248), hex(0x8f7f69), hex(0x6a5344), hex(0x6c724c), hex(0x968671)],
   paint: [hex(0x3f6b5c), hex(0x8e2f2a), hex(0x35557a), hex(0xb9822f), hex(0x5b4a78), hex(0x55702f), hex(0x2f7d86)],
 };
@@ -177,9 +177,27 @@ export function pier(g, m, u, w, h, c, r, d = 0.7, v0 = -0.8) {
     v = e;
   }
 }
+// Fass: gebauchte Dauben, Deckel etwas tiefer, eiserne Reifen. A braucht nur p()
+export function cask(g, A, r, c = PAL.wood[0]) {
+  const m = { at: (u, v, o) => A.p(Math.sin(u) * o, v, Math.cos(u) * o) },
+    mk = g.mk,
+    n = 10,
+    s = TAU / n;
+  g.mk = M.wood;
+  for (let i = 0; i < n; i++) {
+    const k = vary(r, c, 0.16),
+      a = i * s + 0.018,
+      b = (i + 1) * s - 0.018;
+    g.hq(m, a, b, a, b, 0, 0.38, 0.17, 0.245, k, 0, 0.315, 0, 1);
+    g.hq(m, a, b, a, b, 0.38, 0.77, 0.17, 0.315, k, 0, 0.245, 0, 1);
+  }
+  g.mk = mk;
+  g.cyl(A, 0, 0.68, 0, 0.2, 0.2, 0.03, n, vary(r, c, 0.1));
+  for (const [y, q] of [[0.09, 0.272], [0.24, 0.302], [0.49, 0.306], [0.64, 0.278]]) g.cyl(A, 0, y, 0, q, q, 0.045, n, IRON, 0, false);
+}
 // Abgeplatzter Putz: rauer Rand, darunter Mörtel und Steine. s: -1 linke Ecke, 1 rechte Ecke, 0 mitten in der Wand
 function scar(g, m, u, v, w, h, r, c, s = 0) {
-  const n = Math.max(2, Math.round(h / 0.27)),
+  const n = Math.max(3, Math.round(h / 0.27)),
     mo = mixc([c[0] * 0.55, c[1] * 0.5, c[2] * 0.45], PAL.plaster[0], 0.12),
     f = (i) => clamp(s ? 1.05 - i / n : Math.sin(((i + 0.7) / (n + 0.4)) * Math.PI) + 0.1) * w * r.r(0.75, 1.15);
   let q = f(0);
@@ -223,8 +241,8 @@ export function plaster(g, m, L, v0, v1, op, c, r, seg = 9, t = 0.25, sc = PAL.s
         if (free(s < 0 ? w / 2 : L - w / 2, w, v0, v0 + h)) scar(g, N, 0, v0, w, h, r, sc, s);
       }
     if (r.is(0.4 * wear)) {
-      const w = r.r(0.5, 1.1),
-        h = r.r(0.4, 0.9),
+      const w = r.r(0.8, 1.4),
+        h = r.r(0.8, 1.25),
         u = r.r(w * 0.7, L - w * 0.7),
         v = r.is(0.6) ? v0 : v0 + r.r(0.3, v1 - v0 - h - 0.3);
       if (free(u, w, v, v + h)) scar(g, N, u, v, w, h, r, sc);
@@ -676,7 +694,7 @@ const MOSS = [hex(0x616b3c), hex(0x71774a), hex(0x566345)],
   ALT = {
     ziegel: [hex(0x8a5a48), hex(0xb08058), hex(0x7a4550), hex(0x86805a)],
     schiefer: [hex(0x58857f), hex(0x66727f), hex(0x748263), hex(0x4f6478)],
-    stroh: [hex(0xa3915f), hex(0xc9a55a), hex(0x8f8a5a), hex(0xb5803f)],
+    stroh: [hex(0x998b66), hex(0xb79c66), hex(0x87835f), hex(0xa07c50)],
     schindel: [hex(0x8a8478), hex(0x6f7350), hex(0x94714e), hex(0x6a5a5c)],
   };
 export function roofTone(g, kind, c) {
