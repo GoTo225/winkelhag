@@ -106,7 +106,11 @@ export function leuchtturm(it, ctx) {
   }
   // Laternenhaus
   g.cyl(f, 0, yt + 0.1, 0, rl + 0.05, rl + 0.05, 0.42, 12, mat === 'rot' ? rot : lt);
+  // das Feuer brennt jede Nacht: kein Zufall über 0,86, das hieße dunkles Fenster
+  const zu = g.r;
+  g.r = () => Math.min(zu(), 0.8);
   g.cyl(f, 0, yt + 0.52, 0, rl, rl, hl, 12, hex(0xffe2a0), K.glow, false);
+  g.r = zu;
   for (let i = 0; i < 12; i++) {
     const a = (i / 12) * TAU;
     g.tube(ring(a, rl + 0.02, 0.5), ring(a, rl + 0.02, 0.52 + hl), 0.03, IRON, 4);

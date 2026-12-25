@@ -41,8 +41,14 @@ export class Festival {
     this.pops = [];
     this.next = 2;
     scene.add(this.sky, this.fw);
+    // beim Laden einmal mitzeichnen (ohne Größe und tief im Boden), sonst ruckelt das erste Fest
+    this.sky.visible = this.fw.visible = true;
+    const g = new Rig(1);
+    g.box(new Frame(0, -40, 0), 0, 0, 0, 0.01, 0.01, 0.01, [0, 0, 0]);
+    scene.add((this.mesh = this.toMesh(g, new Float32Array(g.n * 12))));
   }
   build() {
+    if (!this.on && this.mesh) this.clear();
     this.dirty = true;
   }
   // ---------- Platz suchen ----------

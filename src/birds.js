@@ -93,7 +93,7 @@ const { uAmb, uSunC, uDir, uFog, uFogC, uC } = F;
 function plumage() {
   const vw = varyingProperty('vec3', 'vw'),
     vc = varyingProperty('vec3', 'vc'),
-    m = new T.NodeMaterial();
+    m = Object.assign(new T.NodeMaterial(), { name: 'vögel' });
   m.side = T.DoubleSide;
   m.fog = false;
   // iA Ort, Richtung; iB Flügelwinkel, gefaltet, Nicken, Größe; iC Farbe, Neigung
