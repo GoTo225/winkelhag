@@ -10,6 +10,7 @@ import { village } from './gen.js';
 import { treeG, TREES } from './nature.js';
 import { DECOS } from './props.js';
 import { PAL } from './parts.js';
+import { ell, joins } from './join.js';
 import { Frame } from './geo.js';
 import { clamp, lerp, hyp, FOOT, sample, inside } from './util.js';
 import { input } from './input.js';
@@ -195,7 +196,8 @@ const TOOLS = [
       ['Steinhaus', { t: 'house', mat: 'stein' }, 6, 4.6],
       ['Strohdach', { t: 'house', roof: 'stroh', h: 1 }, 6.4, 4.8],
       ['Scheune', { t: 'barn', h: 1 }, 7.5, 5.5],
-    ].map((a) => ({ name: a[0], kind: 'box', o: a[1], w: a[2], d: a[3] })),
+      ['Winkelhaus', { t: 'house', h: 2 }, 8.4, 8, 1],
+    ].map((a) => ({ name: a[0], kind: 'box', o: a[1], w: a[2], d: a[3], ell: a[4] })),
     hint: 'Zieh auf der Wiese ein Haus auf. Mausrad beim Ziehen: Stockwerke.',
   },
   {
@@ -391,6 +393,18 @@ function thumbs() {
         }
       }
       try {
+        if (e.ell) {
+          const wi = { ...it, id: 2, seed: 5 };
+          Object.assign(it, { id: 1, seed: 61, roof: 'ziegel' });
+          ell({ x: -4, z: -4 }, 0, e.w, e.d, it, wi);
+          const J = joins([it, wi], () => 0),
+            [a, b] = [it, wi].map((i) => buildAny(i, { ...f, J: J.get(i.id) })),
+            n = a.P.length / 3;
+          for (const k of 'PNCA') for (const v of b[k]) a[k].push(v);
+          for (const v of b.I) a.I.push(v + n);
+          e.img = shot(a);
+          continue;
+        }
         e.img = shot(buildAny(it, e.o.t === 'jetty' ? { ...f, h: () => -1.6 } : f));
       } catch (err) {
         console.error('Bildchen', e.name, err);

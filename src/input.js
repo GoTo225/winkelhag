@@ -1,4 +1,5 @@
 // Maus, Finger und Tasten: bauen, auswählen, Ansicht bewegen. Dazu Vorschau, Einrasten und Maßangaben.
+import { ell } from './join.js';
 import * as T from 'three';
 import { WL } from './shade.js';
 import { PLAY } from './terrain.js';
@@ -298,6 +299,7 @@ export function input(c) {
         rot = S.snapping() ? align(W, p, view) : view.a,
         it = { ...t.o, rot, x: p.x, z: p.z, w: MIN[t.o.t] || 2.6, d: MIN[t.o.t] || 2.6, h: n.h, seed: n.seed };
       S.act = { kind: 'box', it, p0: p, c0: S.snapping() ? corner(W, p, rot) : p, t };
+      if (t.ell) S.act.wing = { ...it, seed: seed() };
     } else if (t.kind === 'round') S.act = { kind: 'round', it: placed(p, t), p0: p, t };
     else if (t.kind === 'line') {
       const s = snapEnd(p, t.o.t);
@@ -460,6 +462,7 @@ export function input(c) {
       if (!a.on) {
         a.on = true;
         W.add(it);
+        if (a.wing) W.add(a.wing);
         next = null;
       }
       const m = MIN[it.t] || 2.6,
@@ -467,11 +470,12 @@ export function input(c) {
         lim = (v) => (v < 0 ? -1 : 1) * clamp(Math.abs(v), m, 22);
       [lx, lz] = local(f0, p.x, p.z).map(lim);
       S.docks = [];
-      if (S.snapping()) [lx, lz, S.docks] = stretch(W, f0, lx, lz, (q) => q === it);
+      if (S.snapping()) [lx, lz, S.docks] = stretch(W, f0, lx, lz, (q) => q === it || q === a.wing);
       lx = lim(lx);
       lz = lim(lz);
       const f = new Frame(f0.x, 0, f0.z, it.rot).p(lx / 2, 0, lz / 2);
-      Object.assign(it, { w: Math.abs(lx), d: Math.abs(lz), x: f[0], z: f[2] });
+      if (a.wing) ell(f0, it.rot, lx, lz, it, a.wing);
+      else Object.assign(it, { w: Math.abs(lx), d: Math.abs(lz), x: f[0], z: f[2] });
     } else if (a.kind === 'round') {
       const d = hyp(p.x - a.p0.x, p.z - a.p0.z);
       if (!a.on && d < 0.8) return;
@@ -596,6 +600,11 @@ export function input(c) {
     if (a.kind === 'box' && !a.on) {
       it = placed(a.p0, a.t);
       W.add(it);
+      if (a.wing) {
+        W.add(a.wing);
+        const o = new Frame(it.x, 0, it.z, it.rot).p(-it.w / 2, 0, -it.d / 2);
+        ell({ x: o[0], z: o[2] }, it.rot, it.w, it.d, it, a.wing);
+      }
     }
     if (a.kind === 'round' && !a.on) W.add(it);
     S.docks = [];
@@ -635,6 +644,7 @@ export function input(c) {
       e.preventDefault();
       if (S.act?.on && S.act.it.h && FOOT[S.act.it.t]) {
         S.act.it.h = clamp(S.act.it.h - Math.sign(e.deltaY), 1, 6);
+        if (S.act.wing) S.act.wing.h = S.act.it.h;
         W.sync(S.act.it, false);
         S.dim(S.measure(S.act.it), e);
         snd.clack(2);

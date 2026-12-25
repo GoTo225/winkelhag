@@ -1,0 +1,498 @@
+// Verbundene Häuser: Baupläne, wer an wen anschließt und welche Teile im Nachbarn verschwinden.
+// Ein Haus wächst bis zu 1,2 m auf seinen Nachbarn zu (P.gx, P.gz), so entstehen geschlossene Zeilen.
+import { Frame } from './geo.js';
+import { rng, hyp, mixc, vary, sample, clamp } from './util.js';
+import { PAL } from './parts.js';
+const pick = (it, k, l, r) => (it[k] ? l[(it[k] - 1) % l.length] : r.p(l));
+const WEDGE = 4.8,
+  REACH = 1.25,
+  MINP = 0.62;
+// Aussehen eines Hauses aus Zufallszahl und Wünschen
+export function look(it) {
+  const barn = it.t === 'barn',
+    n = barn ? 1 : it.h,
+    R = (...a) => rng(it.seed, ...a),
+    r = R(1);
+  const mat = it.mat || (barn ? r.p(['holz', 'holz', 'stein']) : r.p(['fach', 'fach', 'fach', 'fach', 'stein', 'stein', 'putz', 'putz', 'holz']));
+  r();
+  const gm = barn
+    ? mat
+    : mat === 'stein'
+      ? 'stein'
+      : mat === 'fach'
+        ? r.p(['stein', 'stein', 'fach', 'putz'])
+        : mat === 'putz'
+          ? r.p(['stein', 'putz', 'putz'])
+          : r.p(['stein', 'holz']);
+  const rk =
+    it.roof ||
+    (barn
+      ? r.p(['stroh', 'ziegel', 'schindel'])
+      : r.p(n > 2 ? ['ziegel', 'ziegel', 'schiefer', 'schindel'] : ['ziegel', 'ziegel', 'stroh', 'schindel', 'schiefer', 'stroh']));
+  const q = R(40),
+    s = {
+      mat,
+      gm,
+      rk,
+      pc: pick(it, 'wc', PAL.plaster, R(2)),
+      rc: pick(it, 'rc', PAL[rk], R(3)),
+      tc: PAL.timber[R(4).i(5)],
+      sc: PAL.stone[R(5).i(5)],
+      wc: PAL.wood[R(6).i(4)],
+      pt: PAL.paint[R(7).i(7)],
+      bs: R(8).i(8),
+      jet: mat === 'fach' || mat === 'putz' ? R(9).p([0, 0.16, 0.28, 0.34]) : 0,
+      shut: R(10).is(0.55),
+      box: R(11).is(0.5),
+      js: it.seed,
+    };
+  s.p = it.pitch || (barn ? q.r(0.85, 1.05) : rk === 'stroh' ? q.r(1.1, 1.4) : q.r(0.95, 1.5));
+  s.hip = it.hip != null ? it.hip : q.p([0, 0, 0, 0.5, 0.5, 1]);
+  s.sag = q.is(0.6) ? q.r(0.05, 0.22) : 0;
+  s.q = q;
+  const t = R(62);
+  s.gab = s.hip ? 0 : mat === 'fach' ? t.p([0, 2, 2, 3, 4]) : barn || mat === 'holz' ? t.p([0, 3, 3, 4]) : rk === 'stroh' ? t.p([0, 3]) : t.p([1, 1, 1, 0, 4]);
+  return s;
+}
+// Der ältere Nachbar gibt den Ton an. part: gleiches Haus (Flügel), sonst Familie mit eigener Front
+function inherit(it, s, o, po, part) {
+  if (part) {
+    if (!it.mat && po.t === it.t) {
+      s.mat = o.mat;
+      s.gm = o.gm;
+    }
+    if (!it.wc) s.pc = o.pc;
+    if (!it.roof) {
+      s.rk = o.rk;
+      s.rc = it.rc ? PAL[o.rk][(it.rc - 1) % PAL[o.rk].length] : o.rc;
+    } else if (!it.rc && it.roof === o.rk) s.rc = o.rc;
+    for (const k of ['tc', 'sc', 'wc', 'pt', 'bs', 'shut', 'box', 'js']) s[k] = o[k];
+    s.jet = s.mat === 'fach' || s.mat === 'putz' ? o.jet : 0;
+    if (!it.pitch) s.p = o.p;
+    return;
+  }
+  s.tc = o.tc;
+  s.sc = o.sc;
+  const r = rng(it.seed, 60);
+  if (!it.roof && it.t === po.t && !(o.rk === 'stroh' && it.h > 2) && r.is(0.8)) {
+    if (s.rk === 'stroh' || o.rk === 'stroh') s.p = o.p;
+    s.rk = o.rk;
+    if (!it.rc) s.rc = vary(r, mixc(o.rc, r.p(PAL[o.rk]), 0.35), 0.1);
+  }
+}
+// Maße: Stockwerke, Traufe, First
+function plan(it, s, y0, flip = false) {
+  const swap = it.d > it.w !== flip,
+    L = swap ? it.d : it.w,
+    D = swap ? it.w : it.d,
+    barn = it.t === 'barn',
+    n = barn ? 1 : it.h,
+    fh = barn ? 3.4 : 2.55,
+    lv = [],
+    more = rng(s.js, 25).is(0.4);
+  let y = 0,
+    hw = L / 2,
+    hd = D / 2;
+  for (let k = 0; k < n; k++) {
+    const h = k ? fh : fh + 0.15;
+    lv.push({ y, h, hw, hd });
+    y += h;
+    if (k < n - 1 && s.jet && (k === 0 || more)) {
+      hw += s.jet;
+      hd += s.jet;
+    }
+  }
+  const st = s.rk === 'stroh',
+    P = { it, s, swap, L, D, barn, n, fh, lv, y0, eave: y, hw, hd, ov: st ? 0.6 : 0.45, ox: s.gab === 1 && !st ? 0.03 : st ? 0.45 : 0.38 };
+  P.f = new Frame(it.x, y0, it.z, (it.rot || 0) + (swap ? Math.PI / 2 : 0));
+  P.hips = [s.hip, s.hip];
+  P.gx = [0, 0]; // Wachstum an den Giebelseiten (+x, -x), ab Erdgeschosswand
+  P.gz = [0, 0]; // an den Traufseiten (+z, -z)
+  P.ext = [0, 0];
+  P.rel = [];
+  P.close = [];
+  P.side = [];
+  P.setP = (p) => {
+    P.p = p;
+    P.W = P.hd + P.ov;
+    P.H = p * P.W;
+    P.up = 0.13 * p; // Luft über der Außenkante der Mauerkrone
+    P.ye = P.eave + P.up - p * P.ov + 0.05 + (st ? 0 : 0.045 * P.H * Math.sin((Math.PI * P.ov) / P.W));
+    P.ridge = P.ye + P.H;
+  };
+  P.setP(s.p);
+  return P;
+}
+export const loc = (P, x, z) => {
+  const f = P.f,
+    a = x - f.x,
+    b = z - f.z;
+  return [a * f.c - b * f.s, a * f.s + b * f.c];
+};
+export const hipE = (P, h) => (h === 1 ? P.W * 0.85 : P.W * 0.42);
+export const APR = 0.5;
+// Dach- und Außenkante auf einer Seite, i: 0 = plus, 1 = minus
+export const endX = (P, i) => Math.max(P.hw, P.L / 2 + P.gx[i]);
+export const endZ = (P, i) => Math.max(P.hd, P.D / 2 + P.gz[i]);
+// Dachhöhe (Welt) über einem Punkt in Hauskoordinaten
+export function roofY(P, lx, lz) {
+  if (P.box) return P.y0 + P.eave;
+  const i = lz > 0 ? 0 : 1;
+  if (P.gz[i] && Math.abs(lz) > P.hd) return P.y0 + P.eave + 0.05 - (Math.abs(lz) - P.hd) * APR;
+  let t = 1 - Math.abs(lz) / P.W;
+  const j = lx > 0 ? 0 : 1,
+    h = P.hips[j];
+  if (h) {
+    const th = h === 1 ? 0 : 0.58;
+    t = Math.min(t, th + ((1 - th) * (endX(P, j) + P.ox - Math.abs(lx))) / hipE(P, h));
+  }
+  if (t < 0) return -1e9;
+  return P.y0 + P.ye + P.H * t - (P.s.rk === 'stroh' ? 0 : 0.045 * P.H * Math.sin(Math.PI * t));
+}
+function within(P, lx, lz, y, m, d) {
+  if (P.r) return hyp(lx, lz) < P.r + m && y + d < P.y0 + P.eave;
+  const l = y - P.y0 < P.lv[0].h + 0.06 ? P.lv[0] : P.lv[P.lv.length - 1],
+    ex = P.gx[lx > 0 ? 0 : 1],
+    ez = P.gz[lz > 0 ? 0 : 1];
+  if (Math.abs(lx) > Math.max(l.hw, ex && P.L / 2 + ex) + m || Math.abs(lz) > Math.max(l.hd, ez && P.D / 2 + ez) + m) return false;
+  return y + d < roofY(P, lx, lz);
+}
+// Liegt ein Punkt im Haus? m = Rand nach außen, d = Tiefe unter dem Dach
+export function solid(P, x, y, z, m = 0, d = 0) {
+  const [lx, lz] = loc(P, x, z);
+  return within(P, lx, lz, y, m, d);
+}
+// Eindringtiefe zweier Rechtecke (negativ: Abstand)
+function depth(a, b) {
+  let m = 1e9;
+  const dx = b.f.x - a.f.x,
+    dz = b.f.z - a.f.z;
+  for (const f of [a.f, b.f])
+    for (const [ux, uz] of [
+      [f.c, -f.s],
+      [f.s, f.c],
+    ]) {
+      const e = (P) => (P.r ? P.r : Math.abs(ux * P.f.c - uz * P.f.s) * (P.L / 2) + Math.abs(ux * P.f.s + uz * P.f.c) * (P.D / 2));
+      m = Math.min(m, e(a) + e(b) - Math.abs(dx * ux + dz * uz));
+    }
+  return m;
+}
+// Welche Giebelenden von A stecken in B (samt Wachstum)?
+const ends = (A, B) =>
+  [0, 1].filter((i) => {
+    const q = A.f.p((i ? -1 : 1) * (A.L / 2 + (A.gx[i] ? A.gx[i] + 0.05 : 0)), 0, 0),
+      [x, z] = loc(B, q[0], q[2]);
+    return Math.abs(x) < B.L / 2 && Math.abs(z) < B.D / 2;
+  });
+// Abstand von einer Wandstelle zum Nachbarn in Richtung n; nur wenn dessen Wand gegenüber liegt
+function gapTo(O, x, z, nx, nz) {
+  if (O.line) {
+    let b = 9;
+    for (const q of O.line) {
+      const dx = q.x - x,
+        dz = q.z - z,
+        t = dx * nx + dz * nz;
+      if (t > -0.6 && Math.abs(dx * nz - dz * nx) < 0.4) b = Math.min(b, t - O.T);
+    }
+    return b;
+  }
+  const [px, pz] = loc(O, x, z),
+    vx = nx * O.f.c - nz * O.f.s,
+    vz = nx * O.f.s + nz * O.f.c;
+  if (O.r) {
+    const b = px * vx + pz * vz,
+      c = px * px + pz * pz - O.r * O.r,
+      q = b * b - c;
+    return q > O.r * O.r * 0.3 ? -b - Math.sqrt(q) + 0.12 : 9;
+  }
+  let t0 = -1e9,
+    t1 = 1e9,
+    dot = 0;
+  for (const [p, v, h] of [
+    [px, vx, O.L / 2],
+    [pz, vz, O.D / 2],
+  ]) {
+    if (Math.abs(v) < 1e-5) {
+      if (Math.abs(p) > h) return 9;
+      continue;
+    }
+    const a = (-h * Math.sign(v) - p) / v,
+      b = (h * Math.sign(v) - p) / v;
+    if (a > t0) {
+      t0 = a;
+      dot = Math.abs(v);
+    }
+    t1 = Math.min(t1, b);
+  }
+  return t1 > t0 && dot > 0.8 ? t0 : 9;
+}
+// Lücke zum Nachbarn schließen: A wächst auf der zugewandten Seite
+function grow(A, O) {
+  let done = false;
+  for (let s = 0; s < 4; s++) {
+    const gz = s < 2,
+      i = s % 2,
+      e = i ? -1 : 1,
+      len = gz ? A.L : A.D,
+      n = gz ? [A.f.s * e, A.f.c * e] : [A.f.c * e, -A.f.s * e];
+    let g = 0,
+      c = 0,
+      lo = 9;
+    const N = 8,
+      ds = [];
+    for (let k = 0; k <= N; k++) {
+      const t = (k / N - 0.5) * (len - 0.1),
+        q = gz ? A.f.p(t, 0, (e * A.D) / 2) : A.f.p((e * A.L) / 2, 0, t),
+        d = gapTo(O, q[0], q[2], n[0], n[1]);
+      ds.push(d);
+    }
+    // Ecke an Ecke (Häuser in der Kurve): der Keil dahinter wird ganz geschlossen
+    const max = !O.line && !O.r && Math.min(...ds) < 0.4 ? (gz ? clamp((A.eave - 1) / APR, REACH, WEDGE) : WEDGE) : REACH;
+    for (const d of ds) {
+      if (d < -0.5 || d > max) continue;
+      c++;
+      lo = Math.min(lo, d);
+      g = Math.max(g, d);
+    }
+    if ((c / (N + 1)) * len < (O.line ? len * 0.6 : 0.7) || g < 0.015) continue;
+    const a = gz ? A.gz : A.gx;
+    a[i] = Math.max(a[i], g + 0.06);
+    done = true;
+  }
+  return done;
+}
+const other = (b, y0) => {
+  const r = b.t === 'tower' || b.t === 'mill' ? b.r : 0,
+    H = { tower: b.h * 2.6 - 0.2, keep: Math.max(2, b.h) * 2.7, church: 2.6 + b.h * 0.9, mill: b.h * 2.5 }[b.t];
+  return {
+    it: b,
+    box: true,
+    r,
+    y0,
+    f: new Frame(b.x, y0, b.z, b.rot || 0),
+    L: r ? 2 * r : b.w,
+    D: r ? 2 * r : b.d,
+    hw: r || b.w / 2,
+    hd: r || b.d / 2,
+    eave: H,
+    ridge: H,
+    ov: 0,
+    ox: 0,
+    gx: [0, 0],
+    gz: [0, 0],
+    side: [],
+    hips: [0, 0],
+    lv: [{ y: 0, h: H, hw: b.w / 2, hd: b.d / 2 }],
+  };
+};
+// Enden, deren Ecken nur wenig (bis 0,6 m) aus dem Nachbarn ragen: die verschwinden ganz
+const tips = (A, B) =>
+  [0, 1].filter((i) =>
+    [-1, 1].every((k) => {
+      const q = A.f.p((i ? -1 : 1) * endX(A, i), 0, k * A.hd),
+        [x, z] = loc(B, q[0], q[2]);
+      return Math.abs(x) < B.hw + 0.6 && Math.abs(z) < B.hd + 0.6;
+    }),
+  );
+const need = (X, O) => (O.y0 + O.ridge - 0.04 - X.y0 - X.eave - 0.05) / X.hd;
+export function joins(items, y0of, h) {
+  const H = items.filter((i) => (i.t === 'house' || i.t === 'barn') && i.w).sort((a, b) => a.id - b.id),
+    Q = items.filter((i) => ['tower', 'keep', 'church', 'mill'].includes(i.t)).map((b) => other(b, 0)),
+    W = items
+      .filter((i) => i.t === 'wall' && (i.kind || 'mauer') === 'mauer' && i.pts.length > 1 && i.h > 1.9)
+      .map((i) => ({ it: i, line: sample(i.pts, 0.35), T: i.h >= 3.4 ? 0.42 : 0.22 })),
+    P = [],
+    rad = (i) => (i.w ? hyp(i.w, i.d) / 2 : i.r),
+    pairs = [],
+    out = new Map();
+  H.forEach((it, i) => {
+    const nb = [];
+    let p = plan(it, look(it), 0);
+    for (let j = 0; j < i; j++) {
+      const O = P[j];
+      if (hyp(it.x - O.it.x, it.z - O.it.z) > rad(it) + rad(O.it) + REACH) continue;
+      const d = depth(p, O);
+      if (d > -REACH) nb.push({ O, d });
+    }
+    let y = y0of(it);
+    const po = nb.find((n) => n.d > 0.08) || nb[0];
+    if (po) {
+      const s = p.s,
+        part = po.d > 0.08,
+        o = po.O,
+        dy = y - o.y0;
+      inherit(it, s, o.s, o.it, part);
+      if (part ? dy < 0.6 && dy > -1.7 : Math.abs(dy) < 0.3) y = o.y0;
+      let flip = false;
+      if (part && Math.max(it.w, it.d) / Math.min(it.w, it.d) < 1.9) {
+        // kurzer Anbau quer zum Haus: Giebel nach außen
+        const b = plan(it, s, 0, true);
+        if (ends(p, o).length !== 1 && ends(b, o).length === 1 && Math.abs(Math.cos(p.f.r - o.f.r)) > 0.75) flip = true;
+      }
+      p = plan(it, s, y, flip);
+    } else p.y0 = p.f.y = y;
+    P.push(p);
+    for (const { O, d } of nb) pairs.push([p, O, d]);
+  });
+  const lim = [];
+  const relate = (A, B, d) => {
+    const sn = Math.abs(Math.sin(A.f.r - B.f.r)),
+      de = A.y0 + A.eave - B.y0 - B.eave,
+      ok = (X, O) => O.box || need(X, O) > MINP;
+    let less, e;
+    if (B.box) less = A;
+    else if (Math.abs(de) > 0.7) less = de > 0 ? B : A;
+    else {
+      const a1 = ends(A, B).length === 1 && sn > 0.4,
+        b1 = ends(B, A).length === 1 && sn > 0.4,
+        dr = A.y0 + A.ridge - B.y0 - B.ridge;
+      less = a1 && !b1 ? A : b1 && !a1 ? B : Math.abs(dr) > 0.05 ? (dr > 0 ? B : A) : A;
+      if (!ok(less, less === A ? B : A)) less = less === A ? B : A;
+    }
+    const top = less === A ? B : A,
+      gr = grow(less, top);
+    if (d <= 0.08 && !gr) {
+      if (d > -0.95) {
+        A.close.push({ O: B });
+        if (!B.box) B.close.push({ O: A });
+      }
+      return;
+    }
+    const flat = Math.abs(Math.cos(A.f.r - B.f.r)) > 0.97;
+    e = ends(less, top);
+    less.rel.push({ O: top, less: true, flat, in: e, tip: sn > 0.12 && sn < 0.99 ? tips(less, top) : [] });
+    if (top.box) return;
+    top.rel.push({ O: less, less: false, flat });
+    if (e.length === 1 && sn > 0.4 && ok(less, top)) lim.push([less, top, e[0]]);
+  };
+  for (const [A, B, d] of pairs) relate(A, B, d);
+  for (const A of P) {
+    for (const O of Q)
+      if (hyp(A.it.x - O.it.x, A.it.z - O.it.z) < rad(A.it) + rad(O.it) + REACH) {
+        if (!O.y0) O.y0 = O.f.y = y0of(O.it);
+        const d = depth(A, O);
+        if (d > -REACH) relate(A, O, d);
+      }
+    for (const O of W) if (O.line.some((q) => hyp(q.x - A.it.x, q.z - A.it.z) < rad(A.it) + 1.7)) grow(A, O);
+    for (const i of [0, 1]) if (A.gx[i]) A.hips[i] = 0;
+  }
+  for (const [X, , e] of lim) X.hips[e] = 0;
+  for (let k = 0; k < 3; k++)
+    for (const [X, O] of lim) {
+      const p = Math.max(MINP, need(X, O));
+      if (p < X.p) X.setP(p);
+    }
+  for (const [X, O, e] of lim) {
+    const s = e ? -1 : 1,
+      ax = [X.f.c * s, -X.f.s * s],
+      dz = ax[0] * O.f.s + ax[1] * O.f.c,
+      x1 = endX(X, e);
+    let t = 0;
+    for (const z of [-X.W, 0, X.W]) {
+      const q = X.f.p(s * x1, 0, z);
+      t = Math.max(t, -loc(O, q[0], q[2])[1] / dz);
+    }
+    X.ext[e] = Math.max(X.ext[e], Math.min(12, t + 0.1));
+    const far = X.f.p(-s * X.hw, 0, 0),
+      c = X.f.p(s * x1, 0, 0),
+      [cx, cz] = loc(O, c[0], c[2]);
+    X.side.push({ O, e, s: Math.sign(loc(O, far[0], far[2])[1]) || 1 });
+    // Wo der Flügel ansetzt, braucht das Hauptdach einen Giebel statt eines Walms
+    const lx = cx - (cz / dz) * (ax[0] * O.f.c - ax[1] * O.f.s),
+      i = lx > 0 ? 0 : 1,
+      hp = O.hips[i];
+    if (hp && Math.abs(lx) + X.hd * 0.6 > endX(O, i) + O.ox - hipE(O, hp)) O.hips[i] = 0;
+  }
+  for (const p of P) p.sig = [p.y0, p.p, p.swap, p.hips, p.gx, p.gz, p.ext, p.s.mat, p.s.gm, p.s.rk, p.s.rc, p.s.pc, p.s.tc, p.s.sc, p.s.bs, p.s.jet].join();
+  for (const p of P) {
+    p.key = p.sig + p.rel.concat(p.close).map((r) => JSON.stringify(r.O.it) + (r.O.sig || '')).join();
+    out.set(p.it.id, p);
+  }
+  return out;
+}
+export const single = (it, y0 = 0) => plan(it, look(it), y0);
+// Schnittregel: g.part = '' (Wand, Zubehör) | 'roof' | 'end0' | 'end1' (Ortgang, Giebel) | 'xtd0' | 'xtd1' (Dach im Nachbarn), g.nrm = Außenrichtung der Wand
+export function cutter(P, g) {
+  if (!P.rel.length && !P.close.length && !P.gz[0] && !P.gz[1]) return null;
+  return (x, y, z, yt) => {
+    const part = g.part,
+      n = g.nrm,
+      rf = part !== '',
+      xt = part[0] === 'x',
+      ei = part.length === 4 && part !== 'roof' ? +part[3] : -1;
+    let px = 0,
+      pz = 0;
+    if (rf) {
+      [px, pz] = loc(P, x, z);
+      if (part !== 'apr' && P.gz[pz > 0 ? 0 : 1] && Math.abs(pz) > P.hd + 0.06) return true;
+    }
+    for (const { O, less, flat, in: inn, tip } of P.rel) {
+      if (tip?.length) {
+        const [ax] = loc(P, x, z),
+          i = ax > 0 ? 0 : 1;
+        if (tip.includes(i) && Math.abs(ax) > Math.abs(loc(P, O.f.x, O.f.z)[0]) && within(O, ...loc(O, x, z), yt, 1.05, -0.4)) return true;
+      }
+      // Ortgang und Überstand eines Endes, das im Nachbarn steckt
+      if (rf && !xt && inn && Math.abs(px) > endX(P, px > 0 ? 0 : 1) + 0.02 && inn.includes(px > 0 ? 0 : 1) && !(P.gx[px > 0 ? 0 : 1] && O.eave + O.y0 < P.eave + P.y0 + 0.7)) return true;
+      const k = n ? (less ? -0.25 : 0.25) : 0,
+        [lx, lz] = loc(O, x + (n ? n[0] * k : 0), z + (n ? n[1] * k : 0)),
+        // hinter dem First endet das Dach eines Flügels, dort zählt nur das Hauptdach
+        gone = !less && rf && O.side.some((s) => s.O === P && pz * s.s < 0.12),
+        d = !rf ? -0.1 : O.box ? 0 : ei >= 0 && !xt ? -0.3 : less && flat ? -0.16 : 0.14;
+      if (!gone && within(O, lx, lz, rf ? y : yt, less && rf && flat && !O.box ? O.ox + 0.05 : -0.04, d)) return true;
+      if (!rf) continue;
+      for (const s of P.side) {
+        if (s.O !== O) continue;
+        const ax = Math.abs(lx),
+          az = Math.abs(lz),
+          hw = endX(O, lx > 0 ? 0 : 1),
+          own = s.e ? px < 0 : px > 0;
+        if (own && ax < hw + 0.65 && az < O.hd + 0.75 && lz * s.s < -0.02) return true;
+        const inn = ax < hw - 0.02 && lz * s.s < O.hd;
+        if (ei === s.e && (xt ? !inn : inn)) return true;
+        if (az < O.hd && ax >= hw - 0.05 && ax < hw + 0.7 && Math.abs(pz) > P.hd - 0.02) return true;
+      }
+    }
+    if (rf)
+      for (const { O } of P.close) {
+        if (O.box || Math.abs(P.y0 + P.eave - O.y0 - O.eave) > 1.2) {
+          if (solid(O, x, y, z, 0.02, 0.05)) return true;
+          continue;
+        }
+        const [ax, az] = loc(O, x, z);
+        if (Math.max(Math.abs(ax) - O.hw, Math.abs(az) - O.hd) < Math.max(Math.abs(px) - P.hw, Math.abs(pz) - P.hd) + 0.04) return true;
+      }
+    return false;
+  };
+}
+// Ist ein Wandstück (Fenster, Tür) frei von verbundenen und ganz nahen Häusern?
+export function clearAt(P, m, u, v, w, h, o = 0.6) {
+  for (const { O } of P.rel)
+    for (const a of [-0.5, 0, 0.5])
+      for (const b of [0, 0.5, 1])
+        for (const e of [0.12, o]) {
+          const p = m.at(u + a * w, v + b * h, e);
+          if (solid(O, p[0], p[1], p[2], 0.08, 0)) return false;
+        }
+  for (const { O } of P.close)
+    for (const a of [-0.5, 0, 0.5]) {
+      const p = m.at(u + a * w, v + h / 2, 0.66);
+      if (solid(O, p[0], p[1], p[2], 0.02, 0)) return false;
+    }
+  return true;
+}
+// Winkelhaus: aus dem aufgezogenen Rechteck werden Haupthaus und Flügel (Maße im Raster von p0 aus)
+export function ell(p0, rot, lx, lz, it, wing) {
+  const w = Math.min(22, Math.max(5.6, Math.abs(lx))),
+    d = Math.min(22, Math.max(5.6, Math.abs(lz))),
+    sx = lx < 0 ? -1 : 1,
+    sz = lz < 0 ? -1 : 1,
+    a = Math.min(5.4, Math.max(3.4, d * 0.52)),
+    b = Math.min(4.8, Math.max(3.2, w * 0.46)),
+    z0 = a * 0.3,
+    f = new Frame(p0.x, 0, p0.z, rot),
+    m = f.p((sx * w) / 2, 0, (sz * a) / 2),
+    n = f.p(sx * (w - b / 2), 0, (sz * (z0 + d)) / 2);
+  Object.assign(it, { x: m[0], z: m[2], w, d: a, rot });
+  Object.assign(wing, { x: n[0], z: n[2], w: b, d: d - z0, rot, h: it.h });
+}

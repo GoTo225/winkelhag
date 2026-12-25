@@ -3,6 +3,7 @@ import * as T from 'three';
 import { G, Frame } from './geo.js';
 import { pieceMat, SIZE, WL, U } from './shade.js';
 import { hyp, inside, half, FOOT, sample, rng, clamp, TAU, hex, local } from './util.js';
+import { joins, solid } from './join.js';
 import { house, tower, keep, church, mill } from './house.js';
 import { path, wall, pathHeights } from './lines.js';
 import { DECO, field } from './props.js';
@@ -54,6 +55,32 @@ const bb = (it) => {
   return [it.x - r, it.z - r, it.x + r, it.z + r];
 };
 const near = (a, b, m) => a[0] - m < b[2] && a[2] + m > b[0] && a[1] - m < b[3] && a[3] + m > b[1];
+// Neue Teile eines Umbaus ans Ende sortieren, damit nur sie aufploppen; alles andere bleibt stehen
+const pid = (a, i) => (Math.round(a[i] * 40) * 73856093) ^ (Math.round(a[i + 1] * 40) * 19349663) ^ (Math.round(a[i + 2] * 40) * 83492791);
+function fresh(old, geo, still) {
+  const A = old.attributes.aP?.array,
+    B = geo.attributes.aP?.array,
+    I = geo.index?.array;
+  if (!A || !B || !I) return null;
+  const S = new Set(),
+    F = new Set(),
+    a = [],
+    b = [];
+  for (let i = 0; i < A.length; i += 16) S.add(pid(A, i));
+  for (let i = 0; i < I.length; i += 6) {
+    const h = pid(B, I[i] * 4),
+      f = !S.has(h) || still?.has(h);
+    if (f) F.add(h);
+    for (let k = 0; k < 6; k++) (f ? b : a).push(I[i + k]);
+  }
+  if (b.length < 36 || b.length > I.length * 0.45) return null;
+  I.set(a);
+  I.set(b, a.length);
+  geo.clearGroups();
+  geo.addGroup(0, a.length, 0);
+  geo.addGroup(a.length, b.length, 1);
+  return F;
+}
 export class World {
   constructor(scene, terrain) {
     this.s = scene;
@@ -119,7 +146,15 @@ export class World {
         av = l.reduce((a, b) => a + b) / l.length;
       c.y0 = FOOT[it.t] ? Math.max(av * 0.45 + mx * 0.55, WL + 0.45) : l[0];
     }
-    c.hit = (x, y, z) => bs.some((b) => inside(b, x, z, 0.05) && y < T.h(b.x, b.z) + topOf(b));
+    c.bs = bs;
+    c.ws = ws;
+    c.J = this.J?.get(it.id);
+    if (c.J) c.y0 = c.J.y0;
+    c.hit = (x, y, z) =>
+      bs.some((b) => {
+        const p = w.J?.get(b.id);
+        return p ? solid(p, x, y, z, 0.05) : inside(b, x, z, 0.05) && y < T.h(b.x, b.z) + topOf(b);
+      });
     c.free = (x, z, m = 0.15, self) =>
       !bs.some((b) => inside(b, x, z, m + 0.15)) &&
       !w.pathNear(x, z, m, self) &&
@@ -140,6 +175,9 @@ export class World {
       return q && q.d < q.p.w / 2 + 2.6;
     };
     return c;
+  }
+  base(it) {
+    return this.ctx({ ...it, id: null }, [], [], []).y0;
   }
   // Umgebung prüfen und Neubau einreihen; act = Ding, das gerade gezogen wird (sofort)
   sync(act = null, full = true) {
@@ -166,7 +204,9 @@ export class World {
         this.M.delete(id);
         this.dirty = true;
       }
-    const list = full ? solid : solid.filter((i) => i === act);
+    this.J = joins(this.items, (i) => this.base(i));
+    // beim Ziehen sofort: das Ding selbst und Häuser, deren Anschluss sich gerade ändert
+    const list = full ? solid : solid.filter((i) => i === act || (this.M.get(i.id)?.jk ?? '') !== (this.J.get(i.id)?.key ?? ''));
     for (const it of list) {
       if (it.pts && it.pts.length < 2) continue;
       const b = B.get(it.id),
@@ -176,7 +216,7 @@ export class World {
       else
         for (let i = 0; i <= 4; i++)
           for (let j = 0; j <= 4; j++) hh += this.T.h(b[0] + ((b[2] - b[0]) * i) / 4, b[1] + ((b[3] - b[1]) * j) / 4).toFixed(1);
-      const key = J.get(it.id) + nb.map((o) => J.get(o.id)).join() + hh,
+      const key = J.get(it.id) + nb.map((o) => J.get(o.id)).join() + hh + (this.J.get(it.id)?.key ?? ''),
         m = this.M.get(it.id);
       if (m && m.key === key) continue;
       const job = { it, key, nb };
@@ -193,7 +233,7 @@ export class World {
   make({ it, key, nb }) {
     const bs = nb.filter((o) => FOOT[o.t]),
       ps = this.paths.filter((p) => (p.id === it.id ? false : nb.some((o) => o.id === p.id))),
-      ws = nb.filter((o) => o.t === 'wall' && o.pts.length > 1).map((o) => ({ pts: sample(o.pts, 0.7) }));
+      ws = nb.filter((o) => o.t === 'wall' && o.pts.length > 1).map((o) => ({ pts: sample(o.pts, 0.7), it: o }));
     const c = this.ctx(it, bs, ws, ps);
     if (it.t === 'path') {
       c.self = this.paths.find((p) => p.id === it.id)?.pts;
@@ -215,7 +255,7 @@ export class World {
       mesh.userData.id = it.id;
       this.s.add(mesh);
     }
-    const n = { key, mesh, out: g.out, anim: [] };
+    const n = { key, jk: c.J?.key, mesh, out: g.out, anim: [] };
     for (const a of g.out.anim) {
       const m = a.k === 'wheel' ? new T.Mesh(this.wheelG, this.mat) : this.sails(a);
       m.position.set(...a.p);
@@ -229,6 +269,10 @@ export class World {
     }
     if (o) {
       n.grow = o.grow;
+      if (mesh && o.mesh && (o.grow === null || o.new)) {
+        n.new = fresh(o.mesh.geometry, mesh.geometry, o.new);
+        n.grow = n.new ? (o.grow ?? this.now) : null;
+      }
       this.drop(o);
     } else n.grow = this.now;
     if (mesh && n.grow !== null) {
@@ -236,7 +280,7 @@ export class World {
         m = pieceMat({
           grow: { uGrow: { value: 0 }, uBase: { value: Math.max(b.min.y, b.max.y - 14) }, uHi: { value: Math.max(1, b.max.y - b.min.y) } },
         });
-      mesh.material = m;
+      mesh.material = n.new ? [this.mat, m] : m;
       n.gm = m;
     }
     this.M.set(it.id, n);
@@ -278,7 +322,7 @@ export class World {
           n.mesh.material = this.mat;
           n.gm.dispose();
           n.gm = null;
-          n.grow = null;
+          n.grow = n.new = null;
         }
       }
     }
