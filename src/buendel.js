@@ -15,7 +15,7 @@ const FELD = 36, // Meter je Feld
 export class Buendel {
   constructor(R, scene, W, lod) {
     Object.assign(this, { R, scene, W, lod });
-    this.an = true;
+    this.an = false; // aus: auf Intel UHD hängt sich damit beim Laden die Grafikkarte auf (DEVICE_HUNG, 5 von 6 Läufen, ohne 0)
     this.feld = new Map(); // Ort → { bild, spiegel, schatten } Gruppen
     this.drin = new Map(); // Mesh → Eintrag
     this.wart = new Map(); // Mesh → seit wann unverändert
