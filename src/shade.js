@@ -14,6 +14,7 @@ export const U = {
   uM2: { value: null },
   uFlat: { value: 0 },
   uNz: { value: null },
+  uCk: { value: new T.Vector3() },
   uEye: { value: new T.Vector3() },
   uLeaf: { value: new T.Vector2(60, 0.25) },
 };
@@ -36,7 +37,23 @@ float s5=texture2DCompare(shadowMap,uv-texelSize,shadowCoord.z)+texture2DCompare
 if(s5<.5)shadow=0.;else if(s5<4.5)`,
     );
 }
+// Sonne fällt in weichen Inseln durch die Wolken, zum Waldrand hin wird es dunkler
+{
+  const C = T.ShaderChunk,
+    a = 'getDirectionalLightInfo( directionalLight, directLight );';
+  if (!C.lights_fragment_begin.includes(a)) console.warn('Shader anders als erwartet: Lichtinseln');
+  C.lights_fragment_begin = C.lights_fragment_begin.replace(
+    a,
+    a +
+      `
+#ifdef WHGL
+ directLight.color*=pool(cameraPosition-vViewPosition*mat3(viewMatrix));
+#endif`,
+  );
+}
 export const GL = `
+#define WHGL
+uniform vec3 uCk;
 uniform float uTime,uSnow,uWet,uNight,uWind;uniform vec4 uSeason;uniform sampler2D uHt,uM1,uM2,uNz;
 float h21(vec2 p){p=fract(p*vec2(123.34,456.21));p+=dot(p,p+45.32);return fract(p.x*p.y);}
 vec2 h22(vec2 p){float n=h21(p);return vec2(n,h21(p+n+3.1));}
@@ -44,13 +61,15 @@ float vn(vec2 p){vec2 i=floor(p),f=p-i;return textureLod(uNz,(i+f*f*(3.-2.*f)+.5
 float vA(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(h21(i),h21(i+vec2(1,0)),f.x),mix(h21(i+vec2(0,1)),h21(i+1.),f.x),f.y);}
 float fA(vec2 p){return vA(p)*.5+vA(p*2.1+7.)*.3+vA(p*4.3+3.)*.2;}
 float fb(vec2 p){return vn(p)*.5+vn(p*2.1+7.)*.3+vn(p*4.3+3.)*.2;}
+float pool(vec3 w){vec2 q=w.xz-uCk.xy*w.y;float n=vn(q*.048+uTime*vec2(.012,.008))*.62+vn(q*.11-uTime*.01+9.)*.38,r=length(q);
+ return mix(1.,mix(.16,1.12,smoothstep(.38,.62,n+.13*smoothstep(50.,8.,r)-.12*smoothstep(48.,80.,r))),uCk.z);}
 vec2 wuv(vec2 p){return p/${SIZE.toFixed(1)}+.5;}
 float inW(vec2 p){vec2 q=abs(p);return step(max(q.x,q.y),${(SIZE / 2).toFixed(1)});}
 vec3 grassC(vec2 p){float a=fb(p*.045),b=fb(p*.3+20.);
  vec3 su=mix(vec3(.095,.200,.045),vec3(.215,.305,.075),smoothstep(.3,.7,a)),sp=mix(vec3(.10,.29,.045),vec3(.25,.43,.085),smoothstep(.3,.7,a)),au=mix(vec3(.25,.225,.05),vec3(.42,.27,.07),smoothstep(.3,.7,a)),wi=vec3(.28,.28,.15);
  return(su*uSeason.y+sp*uSeason.x+au*uSeason.z+wi*uSeason.w)*(.78+.44*b);}
 float snowAt(vec2 p,float up){return clamp(smoothstep(.35,.7,up+(fb(p*.9)-.5)*.5)*uSnow*1.05,0.,1.);}
-vec3 lampL(vec2 p){return inW(p)*texture2D(uM1,wuv(p)).b*vec3(1.9,.92,.32)*uNight;}
+vec3 lampL(vec2 p){return inW(p)*texture2D(uM1,wuv(p)).b*vec3(2.,1.18,.24)*uNight;}
 `;
 // Rauschen einmal in eine Textur backen (r = h21, g = h22.y); vn liest daraus, vA und fA rechnen genau (Wasser, Himmel)
 export function bakeNoise(R) {
