@@ -98,7 +98,7 @@ const strahl = (P, c, t) => {
 export const drehung = (a) => a - TAU * Math.round(a / TAU);
 // ---------- Festung: Ebenen ----------
 export const dicke = (k, n) => (k === n - 1 && n > 1 ? 0.6 : 0.8); // halbe Mauerdicke
-const TEIL = { 1: [1], 2: [1, 0.52], 3: [1, 0.68, 0.36], 4: [1, 0.77, 0.53, 0.29] };
+const TEIL = { 1: [1], 2: [1, 0.52], 3: [1, 0.69, 0.41], 4: [1, 0.78, 0.56, 0.34] };
 export const stufen = (it) => it.lv || (it.r >= 23 ? 4 : it.r >= 15 ? 3 : it.r >= 9.6 ? 2 : 1);
 export const welt = (it, u, v) => {
   const c = Math.cos(it.rot || 0),
@@ -174,13 +174,13 @@ export function ebenen(it) {
         if (ok) break;
       }
       // zu eng geworden: diese Ebene fällt weg
-      if (Math.sqrt(Math.abs(area(P)) / PI) < 3.7) break;
+      if (Math.sqrt(Math.abs(area(P)) / PI) < 4.3) break;
       L.push({ P });
     }
     let h = 0;
     const y = R(4);
     L.forEach((e, k) => {
-      const v = k ? y.r(2.2, 3) + (k === L.length - 1 ? 0.35 : 0) : y.r(1.1, 1.8);
+      const v = k ? y.r(3.1, 4.1) + (k === L.length - 1 ? 0.6 : 0) : y.r(1.2, 2.2);
       e.dh = it.hs?.[k] ?? +v.toFixed(2);
       h += e.dh;
       e.h = h;
@@ -286,7 +286,7 @@ export function fuss(it, h) {
   }
   if (m.tief.length) {
     const v = Math.min(...m.tief.map((p) => Math.max(h(...p), WL + 0.4))) - 0.75;
-    y.wasser = v < WL + 0.4 ? WL : v;
+    y.wasser = v < WL + 1 ? WL : v; // wenn es geht mit dem See verbunden, dann fahren dort Boote
   }
   return y;
 }
@@ -298,7 +298,7 @@ export function formen(F, T, each) {
     each(F.b, (a, x, z) => {
       const v = d(x, z, m);
       if (v >= m) return;
-      const bo = nass ? yw - 1.25 : T[a] - tief,
+      const bo = nass ? yw - 1.25 : Math.max(T[a] - tief, WL + 0.15),
         q = stein ? clamp((m - v) / 0.7) : smooth(m, w * 0.24, v);
       if (bo < T[a]) T[a] = lerp(T[a], bo, q);
     });
@@ -531,9 +531,9 @@ export function aufgang(it, strassen) {
   return { pts, tore, w: RW, fremd, g };
 }
 // Verbauter Boden: hier wachsen keine Bäume
-export const imBau = (F, x, z) => {
+export const imBau = (F, x, z, m = 0) => {
   const b = F.b;
   if (x < b[0] || x > b[2] || z < b[1] || z > b[3]) return false;
-  if (F.G && F.G.d(x, z, F.G.w / 2 + 1.1) < F.G.w / 2 + 1) return true;
-  return F.it.t === 'fest' ? sd(F.E[0].P, x, z) < 1.4 : F.E.some((e) => Math.abs(sd(e.P, x, z)) < 1.5);
+  if (F.G && F.G.d(x, z, F.G.w / 2 + 1.1 + m) < F.G.w / 2 + 1 + m) return true;
+  return F.it.t === 'fest' ? sd(F.E[0].P, x, z) < 1.4 + m : F.E.some((e) => Math.abs(sd(e.P, x, z)) < 1.5 + m);
 };

@@ -257,7 +257,7 @@ export function fortw(it, ctx) {
     }
     als(g, M.stone, () => {
       // Sockel mit schräger Kante
-      if (!ops.length)
+      if (!ops.length && it.gm === undefined)
         for (let u = 0; u < l - 0.02; ) {
           const e = u + (lo ? 4 : r.r(0.7, 1.3)),
             x = l - e < 0.4 ? l : e;
@@ -610,6 +610,10 @@ export function fortt(it, ctx) {
   if (it.ty === 'knick') {
     const S = rectSides(f, R, R, 0);
     S.forEach((s, i) => mw(Q, s, s.L, v0, y, [], Q.R(i, 2), { row: 0.36, len: 0.8 }));
+    if (it.gm !== undefined) {
+      eckwarte(Q, f, y, R, r);
+      return g;
+    }
     als(g, M.stone, () => {
       g.box(f, 0, y - 0.15, 0, 2 * R + 0.2, 0.2, 2 * R + 0.2, vary(r, Q.lt, 0.1));
       g.box(f, 0, y + 0.05, R * 0.55, 2 * R + 0.12, 1.45, R * 0.9 + 0.1, P.stoneC(r, Q.sc));
@@ -698,6 +702,25 @@ export function fortt(it, ctx) {
     if (!lo && !bas && r.is(0.25)) P.ivy(g, { at: (u, v, o) => m.at(u, gm + v, o) }, m.L, it.h * 0.8, r);
   }
   return g;
+}
+// Scharwachtturm: rundes Türmchen, das an der Mauerecke auskragt
+function eckwarte(Q, f, y, R, r) {
+  const { g, lo } = Q,
+    c = f.sub(0, 0, R * 0.75),
+    w = 0.86,
+    a = y - 0.7,
+    H = y + r.r(2.1, 2.9),
+    m = roundMap(c, w, w, 1, 0);
+  als(g, M.stone, () => {
+    g.box(f, 0, y - 0.15, 0, 2 * R + 0.1, 0.17, 2 * R + 0.1, vary(r, Q.lt, 0.1));
+    for (let i = 0; i < 5; i++) g.cyl(c, 0, a - 1.2 + i * 0.25, 0, 0.16 + i * 0.13, 0.3 + i * 0.13, 0.26, lo ? 7 : 11, vary(r, i % 2 ? Q.lt : Q.sc, 0.1), 0, false);
+  });
+  mw(Q, m, m.L, a, H, [], r, { row: 0.26, len: 0.42 });
+  if (!lo) {
+    sims(Q, m, y + 0.62, r);
+    for (const u of [-1.05, 0, 1.05]) P.win(g, m, u * w, H - 1.15, 0.34, 0.75, r, { kind: 'slit', frame: Q.lt });
+  }
+  kegel(Q, c, H - 0.05, w + 0.32, r.r(1.9, 2.7), r, { fl: 0.2, flag: r.is(0.35) ? Q.pt : null });
 }
 // Oberer Abschluss eines Turms: Kegel, Zeltdach, Giebel, Fachwerkstube oder Zinnen
 function krone(Q, it, f, H, w, poly, eck, r) {

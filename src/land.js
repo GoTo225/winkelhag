@@ -173,10 +173,12 @@ export function shape(G, T, feats, z, { N, S, SIZE }) {
 }
 let forms = [];
 export const formOf = (id) => forms.find((F) => F.it.id === id);
+// Wasser, das höher steht als der See: nichts für Boote
+export const gestaut = (x, z) => forms.some((F) => F.G?.yw > WL + 0.01 && x > F.b[0] && x < F.b[2] && z > F.b[1] && z < F.b[3] && F.G.d(x, z, F.G.w) < F.G.w / 2 + 0.5);
 export const alleFormen = () => forms;
 // Weg steigt auf eine Terrasse oder quert einen Graben
 export const klettern = (it, p, gy, ys) => (forms.length ? steigen(it, p, gy, ys, forms) : []);
-export const verbaut = (x, z) => forms.some((F) => imBau(F, x, z));
+export const verbaut = (x, z, m) => forms.some((F) => imBau(F, x, z, m));
 // Burggraben: steile Ufer, im Tal voll Wasser, oben am Hang trocken
 function aushub(T, l, each) {
   for (const { it } of l) {

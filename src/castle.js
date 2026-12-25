@@ -4,6 +4,7 @@
 import { clamp, hyp, rng, lerp, FOOT, inside, half } from './util.js';
 import { Frame } from './geo.js';
 import { PLAY } from './terrain.js';
+import { WL } from './shade.js';
 import { PAL } from './parts.js';
 import { layout } from './fort-plan.js';
 import { formOf, alleFormen } from './land.js';
@@ -41,7 +42,7 @@ const ufer = (it, G, h, S) => {
       l.push(G.l[b]);
       const q = (p, d) => [p.x - p.tz * e * d, p.z + p.tx * e * d],
         gr = l.map((p) => f2(h(...q(p, G.w / 2 + 1.35))));
-      o.push({ ...S, t: 'festk', id: `U${it.id}:${e}.${k}`, of: it.id, seed: it.seed + k * 7 + e, pts: l.map((p) => q(p, G.w / 2).map(f2)), w: 1, si: -e, gr, yw: G.yw, un: f2(G.nass ? G.yw - 1.3 : Math.min(...gr) - 2.35), gm: 0, stufe: -1 });
+      o.push({ ...S, t: 'festk', id: `U${it.id}:${e}.${k}`, of: it.id, seed: it.seed + k * 7 + e, pts: l.map((p) => q(p, G.w / 2).map(f2)), w: 1, si: -e, gr, yw: G.yw, un: f2(G.nass ? G.yw - 1.3 : Math.max(Math.min(...gr) - 2.35, WL)), gm: 0, stufe: -1 });
     }
   return o;
 };
@@ -77,10 +78,11 @@ function festung(it, W) {
             dk: it.dk,
             id: it.id,
             seed: it.seed + k * 31,
-            pts: [...e.P, e.P[0]].map((p) => [f2(p[0]), f2(p[1]), 1]),
+            pts: ecken(it, e, k, n),
             h: k === 0 ? 3.4 : k === n - 1 ? 2.9 : 3.1,
             d: e.th > 0.7 ? 2 : 1,
             mo: k === 0 && it.mo ? 1 : undefined,
+            td: k ? 'ohne' : 'normal',
           },
           wege,
           [],
@@ -133,6 +135,14 @@ function festung(it, W) {
     return out;
   });
 }
+// Ecken eines Rings. Innen trägt nicht jede einen Turm, sonst sieht man vor lauter Dächern die Burg nicht
+function ecken(it, e, k, n) {
+  const r = rng(it.seed, 71, k),
+    m = e.P.length,
+    o = r.i(m),
+    l = e.P.map((p, i) => [f2(p[0]), f2(p[1]), 1, ...(k && (i + o) % m % 2 ? ['knick'] : k && k === n - 1 && n > 2 && r.is(0.4) ? ['warte'] : [])]);
+  return [...l, [...l[0]]];
+}
 // Was auf Ebene k im Hof steht: an die Mauern gerückt, Wege und Tore bleiben frei
 function hof(it, L, k, y, wo, tore, S, lo, R, A) {
   const e = L[k],
@@ -165,7 +175,7 @@ function hof(it, L, k, y, wo, tore, S, lo, R, A) {
         const g = { ...h, w: h.w || 2, d: h.d || 2 };
         if (N.some((p) => inside(g, ...p, 0.75)) || netz(g).some((p) => inside(b, ...p, 0.75))) return false;
       }
-      return !e.P.some((p) => inside(b, p[0], p[1], 2)) && !tore.some((t) => inside(b, t.x, t.z, 3.2));
+      return !e.P.some((p) => inside(b, p[0], p[1], rand < 0.5 ? 1.2 : 2)) && !tore.some((t) => inside(b, t.x, t.z, 3.2));
     },
     rein = (b, H, pl) => {
       const id = `H${it.id}:${k}.${o.length}`;
@@ -212,15 +222,27 @@ function hof(it, L, k, y, wo, tore, S, lo, R, A) {
     const t = tore[0] || A.tore[0],
       a = Math.atan2(t.x - e.c[0], t.z - e.c[1]);
     let best = null;
-    for (const z of n > 1 ? [1.1, 1, 0.9, 0.8, 0.7, 0.62, 0.55] : [0.85, 0.75, 0.65, 0.56])
-      for (const b of [0.18, 0.3, 0.05, 0.42]) {
+    for (const z of n > 1 ? [1.15, 1.05, 0.95, 0.85, 0.75, 0.65, 0.57, 0.5] : [0.85, 0.75, 0.65, 0.56])
+      for (const [b, l] of [[0.18, 0], [0.3, 0.15], [0.3, -0.15], [0.05, 0.25], [0.05, -0.25], [0.42, 0]]) {
         if (best) break;
-        const h = { x: f2(e.c[0] - Math.sin(a) * Q * b), z: f2(e.c[1] - Math.cos(a) * Q * b), w: f2(clamp(Q * z * 1.05, 4.2, 9.5)), d: f2(clamp(Q * z * 0.95, 4, 8.5)), rot: f2(a + q.r(-0.12, 0.12)) };
-        if (frei(h, 0.75, 0.25)) best = h;
+        const h = { x: f2(e.c[0] - Math.sin(a) * Q * b + Math.cos(a) * Q * l), z: f2(e.c[1] - Math.cos(a) * Q * b - Math.sin(a) * Q * l), w: f2(clamp(Q * z * 1.05, 3.9, 9.5)), d: f2(clamp(Q * z * 0.95, 3.7, 8.5)), rot: f2(a + q.r(-0.12, 0.12)) };
+        if (frei(h, 0.3, 0.1)) best = h;
       }
     if (best) {
       const g = clamp(Math.round(2.4 + it.r / 9 + q.r(-0.3, 0.6)), 3, 5);
       rein({ ...best, t: 'keep', h: g, roof: dach === 'schindel' ? 'schiefer' : dach, seed: it.seed + 5, ...(it.rc && dach !== 'schindel' ? { rc: it.rc } : {}) }, g * 2.7);
+    } else {
+      // zu eng: ein schlanker runder Bergfried
+      const r = R(k, 29);
+      let b = null;
+      for (let i = 0; i < 150; i++) {
+        const w = 2 * lerp(2.7, 1.7, i / 150),
+          h = { x: f2(e.c[0] + r.r(-0.6, 0.6) * Q), z: f2(e.c[1] + r.r(-0.6, 0.6) * Q), w, d: w, rot: a };
+        if (!frei(h, 0.2, 0.1)) continue;
+        b = h;
+        break;
+      }
+      if (b) lo ? rein({ ...b, seed: it.seed }, 14) : o.push({ id: `H${it.id}:${k}.k`, of: it.id, gm: y, t: 'tower', x: b.x, z: b.z, r: f2(b.w / 2), rot: b.rot, h: 5, top: r.p(['kegel', 'stube', 'zinnen']), mat: 'stein', roof: dach, seed: it.seed + 5 });
     }
   }
   if (k === 0) {

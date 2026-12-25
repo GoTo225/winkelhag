@@ -330,7 +330,17 @@ function galgen(g, m, u, e, hw, tc, h, r) {
     }
     g.hx(m, u - 0.18, u + 0.18, H - 0.12, H + 0.2, -hw - 0.65, hw + 0.65, c());
     // Schindeldächlein
-    for (const s of [-1, 1]) g.quad(m.at(u + s * 0.62, H + 0.22, -hw - 0.85), m.at(u + s * 0.62, H + 0.22, hw + 0.85), m.at(u, H + 0.72, hw + 0.85), m.at(u, H + 0.72, -hw - 0.85), vary(r, PAL.schindel[1], 0.1));
+    const n = Math.round((2 * hw + 1.7) / 0.32),
+      w = (2 * hw + 1.7) / n;
+    for (const s of [-1, 1])
+      for (let i = 0; i < 3; i++)
+        for (let k = 0; k < n; k++) {
+          const o = -hw - 0.85 + k * w,
+            x0 = 0.75 - i * 0.25,
+            y0 = H + 0.16 + i * 0.2,
+            q = (x, y, z) => m.at(u + s * x, y, z);
+          g.hex8([q(x0, y0, o), q(x0, y0, o + w - 0.02), q(x0 - 0.3, y0 + 0.24, o + w - 0.02), q(x0 - 0.3, y0 + 0.24, o), q(x0 + 0.02, y0 + 0.06, o), q(x0 + 0.02, y0 + 0.06, o + w - 0.02), q(x0 - 0.28, y0 + 0.29, o + w - 0.02), q(x0 - 0.28, y0 + 0.29, o)], vary(r, PAL.schindel[(k + i) % 3], 0.2));
+        }
   });
 }
 // ---------- Leichte Fassung der Hofgebäude beim Ziehen ----------

@@ -1,6 +1,7 @@
 // Wegenetz als Raster: wo kann man gehen, fahren, rudern? Dazu eine Wegsuche, die sich über mehrere Bilder verteilt.
 import { rectSides, Frame } from './geo.js';
 import { WL } from './shade.js';
+import { gestaut } from './land.js';
 import { hyp, clamp, half, FOOT, inside, sample } from './util.js';
 export const CS = 0.5,
   NN = 268,
@@ -92,7 +93,7 @@ export class Nav {
           const k = j * NN + i,
             r = cc(i) ** 2 + cc(j) ** 2;
           g[k] = r > 65 * 65 || e[k] < WL + 0.1 || Math.abs(e[k + 1] - e[k - 1]) + Math.abs(e[k + NN] - e[k - NN]) > 1.7 ? 0 : 26;
-          w[k] = e[k] < WL - 0.42 && r < 63 * 63 ? 200 : 0;
+          w[k] = e[k] < WL - 0.42 && r < 63 * 63 && !gestaut(cc(i), cc(j)) ? 200 : 0;
         }
     }
     c.set(this.g0);

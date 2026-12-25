@@ -715,6 +715,8 @@ export class World {
         a = e - 1;
       }
       if (p.pts.length - a > 1) on.push(p.pts.slice(a));
+      // auf Rampen und Treppen wächst nichts durch
+      for (const s of p.pts.br) if (s.art === 'rampe' || s.art === 'stufen') line(c1, p.pts.slice(s[0], s[1] + 1), p.w + 0.7, 'rgb(0,130,0)');
       for (const s of on) {
         line(c1, s, p.w + 0.9, 'rgb(70,0,0)');
         line(c1, s, p.w + 0.2, 'rgb(110,0,0)');
