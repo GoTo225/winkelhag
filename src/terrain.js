@@ -1,7 +1,7 @@
 import * as T from 'three';
 import { renderGroup, texture, uniform } from 'three/tsl';
 import { U, SIZE, WL } from './shade.js';
-import { fbm, clamp, lerp, smooth, hyp, rng, TAU } from './util.js';
+import { fbm, clamp, lerp, smooth, hyp } from './util.js';
 import { changed, shape, join } from './land.js';
 import { sea, seaAt, shore } from './sea.js';
 import { boden, wasser } from './boden.js';
