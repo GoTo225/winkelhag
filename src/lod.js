@@ -115,7 +115,7 @@ export class Lod {
       ax[2].push(new T.Vector4(s * C, S, c * C));
     }
     const [ri, up, to] = ax.map((l) => uniformArray(l, 'vec4')),
-      m = (this.mat = new T.NodeMaterial()),
+      m = (this.mat = Object.assign(new T.NodeMaterial(), { name: 'fernansicht' })),
       i = instanceIndex.add(u.first),
       d = positionGeometry.sub(u.mid),
       // Flächennummer in 24 Bit, darüber die Helligkeit
@@ -271,6 +271,18 @@ export class Lod {
     R.setClearColor(0, 0);
     R.autoClear = true;
     this.me.geometry = g;
+    // three wirft das Programm weg, sobald das letzte Haus damit abgerissen ist. Ein Dreieck ohne Fläche hält es fest
+    if (!this.halt) {
+      const h = new T.BufferGeometry();
+      for (const k of ['position', 'color']) {
+        const { array: A, itemSize: n, normalized: z } = g.attributes[k];
+        h.setAttribute(k, new T.BufferAttribute(new A.constructor(3 * n), n, z));
+      }
+      h.setIndex([0, 0, 0]);
+      this.halt = new T.Mesh(h, this.mat);
+      this.halt.frustumCulled = this.halt.matrixAutoUpdate = false;
+      this.sc.add(this.halt);
+    }
     u.low.value = WL;
     u.mid.value.copy(b.center);
     u.rad.value = b.radius;

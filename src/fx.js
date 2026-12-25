@@ -52,6 +52,7 @@ export class Fx {
     this.k = 1;
     this.calm = matchMedia('(prefers-reduced-motion: reduce)');
     this.on = [];
+    this.vor = true; // beim Laden zeichnet alles einmal unsichtbar mit, sonst ruckelt der erste Regen
     const add = (g, m, o = 6) => {
       const e = new T.Mesh(g, m);
       e.frustumCulled = false;
@@ -108,6 +109,9 @@ export class Fx {
     this.crit = add(this.cg, critterMat());
     this.mg = quad();
     this.mist = add(this.mg, mistMat(), 4);
+    Object.entries({ rauch: this.smoke, wirbel: this.burst, getier: this.crit, nebel: this.mist }).forEach(([n, e]) => (e.material.name = n));
+    this.air.forEach((e, i) => (e.material.name = 'luft ' + i));
+    this.fall.forEach((e, i) => (e.material.name = 'fall ' + i));
     this.birds = new Birds(scene, this);
     this.on.push(this.birds.mesh);
     // Dachkarte
@@ -779,9 +783,10 @@ export class Fx {
         env.rain * (1 - snow) * 0.9,
       ],
       show = (m, a, n) => {
-        m.visible = a > 0.02 && n > 0;
-        m.material.uA.value = a;
-        m.geometry.instanceCount = n;
+        const da = a > 0.02 && n > 0;
+        m.visible = da || this.vor;
+        m.material.uA.value = da ? a : 0;
+        m.geometry.instanceCount = da ? n : 1;
       };
     this.air.forEach((m, i) => show(m, A[i], Math.ceil(m.userData.n * (i > 5 ? lerp(0.35, 1, k) : k))));
     this.fall.forEach((m, i) => show(m, i ? S.x : S.z, Math.ceil((m.geometry.userData.n || 0) * still)));
@@ -807,7 +812,7 @@ export class Fx {
       }
       this.fresh = [1e9, -1];
     }
-    this.burst.visible = this.end > t;
+    this.burst.visible = this.end > t || this.vor;
     if (this.need && now > this.need && !W.queue.length && !act) {
       this.need = 0;
       this.scan();

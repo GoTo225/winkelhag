@@ -1406,6 +1406,7 @@ function frame(ms, once) {
   }
   const mv = W.tick(time, dt, booting ? 26 : 8);
   life.fx.k = curQ.g;
+  life.fx.vor = booting;
   life.tick(time, dt, cam, view, env, inp.act);
   (zauber ??= magic({ W, ter, life, snd, inp, cur, view })).tick(dt);
   if (fr % 6 === 0) snd.tick(env, time, cam, view, life);

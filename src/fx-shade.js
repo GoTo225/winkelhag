@@ -1509,7 +1509,7 @@ export const mistMat = () => {
 };
 // ---------- Dachkarte: Blick von oben, Zeile 0 liegt bei z = -72 ----------
 export const topMat = () => {
-  const m = new T.NodeMaterial(),
+  const m = Object.assign(new T.NodeMaterial(), { name: 'dachkarte' }),
     w = varying(modelWorldMatrix.mul(vec4(positionGeometry, 1)).xyz, 'vw'),
     n = varying(attribute('normal', 'vec4').xyz, 'vn_');
   m.side = T.DoubleSide;
