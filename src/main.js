@@ -54,7 +54,7 @@ const scene = new T.Scene(),
 const Q = {
   hoch: { px: 1.5, s: 4, g: 1, ao: true, dof: 1, sh: 4096, n: 2, w: 2, lod: 0.7, leaf: [80, 0.45] },
   mittel: { px: 1, s: 4, g: 0.6, ao: true, dof: 1, sh: 2048, n: 4, w: 3, lod: 0.9, leaf: [60, 0.35] },
-  flott: { px: 0.8, s: 0, g: 0.22, ao: false, dof: 0, sh: 1024, n: 8, w: 6, lod: 1.2, leaf: [36, 0.22] },
+  flott: { px: 0.8, s: 0, g: 0.22, ao: false, dof: 0, sh: 2048, n: 8, w: 6, lod: 1.2, leaf: [36, 0.22] },
 };
 const E = { t: 16.6, run: false, season: 1, wx: 0, q: 'hoch', ...store.get('env') };
 let wx = { grey: 0, rain: 0, snow: 0, s: new T.Vector4(0, 1, 0, 0) };
@@ -1450,6 +1450,7 @@ function mirror() {
   d.y *= -1;
   rcam.position.copy(p);
   rcam.up.set(0, 1, 0);
+  rcam.matrixWorld.setPosition(p); // lookAt liest den Ort von hier
   rcam.lookAt(p.clone().add(d));
   rcam.updateMatrix();
   rcam.matrixWorld.copy(rcam.matrix);
@@ -1482,7 +1483,8 @@ let lodNew = false,
 const env = { rain: 0, snowfall: 0, wind: 0, night: 0 };
 function frame(ms, once) {
   if (!once) requestAnimationFrame(frame);
-  const dt = Math.min(0.06, (ms - last) / 1000 || 0.016);
+  const raw = ms - last,
+    dt = Math.min(0.06, raw / 1000 || 0.016);
   last = ms;
   ft = lerp(ft, dt * 1000, 0.05);
   time += dt;
@@ -1551,7 +1553,7 @@ function frame(ms, once) {
   const mv = W.tick(time, dt, booting ? 26 : 8);
   life.tick(time, dt, cam, view, env);
   if (fr % 6 === 0) snd.tick(env);
-  ter.lod(cam.position, curQ.g);
+  ter.lod(cam, curQ.g, ter.wmesh.visible ? WL : null, curQ.leaf[0]);
   const br = tool.size && ptr && !act?.cam;
   cursor.visible = !!br && !once;
   if (br) {
@@ -1580,14 +1582,21 @@ function frame(ms, once) {
   window.__g.calls = R.info.render.calls;
   window.__g.tris = R.info.render.triangles;
   window.__g.ms = ft;
-  if (!booting && !once && !act && window.__g.auto !== false) {
-    slow = ft > 34 ? slow + 1 : 0;
-    if (slow > 150) {
-      slow = -200;
-      const k = Object.keys(Q),
+  // Bildqualität: Median über je 4 s; Baustellen, Ziehen und Aussetzer zählen nicht. Selbst gewählte Stufen bleiben.
+  if (E.q !== autoQ) autoQ = null;
+  if (autoQ && !booting && !once && !act && !W.queue.length && !lod.jobs.length && raw < 250 && window.__g.auto !== false) {
+    pace.push(raw);
+    paceMs += raw;
+    if (paceMs > 4000) {
+      const m = pace.sort((x, y) => x - y)[pace.length >> 1],
+        k = Object.keys(Q),
         i = k.indexOf(E.q);
-      if (i < 2) {
-        E.q = k[i + 1];
+      slow = m > (i ? 36 : 30) ? slow + 1 : 0;
+      pace = [];
+      paceMs = 0;
+      if (slow > 1 && i < 2) {
+        slow = 0;
+        autoQ = E.q = k[i + 1];
         resize();
         store.set('env', E);
         hint('Damit es flüssig läuft, ist die Bildqualität jetzt auf ' + E.q + '. Oben kannst du sie ändern.');
@@ -1617,6 +1626,9 @@ const newVillage = (seed, first) => {
   save();
 };
 let slow = 0,
+  autoQ = E.q,
+  pace = [],
+  paceMs = 0,
   booting = true,
   boot0 = 1;
 window.__g = {

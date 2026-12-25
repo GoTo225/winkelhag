@@ -37,9 +37,8 @@ export class Sky {
       new T.ShaderMaterial({
         side: T.BackSide,
         depthWrite: false,
-        depthTest: false,
         uniforms: this.u,
-        vertexShader: 'varying vec3 vD;void main(){vD=position;gl_Position=projectionMatrix*mat4(mat3(viewMatrix))*vec4(position,1.);}',
+        vertexShader: 'varying vec3 vD;void main(){vD=position;gl_Position=projectionMatrix*mat4(mat3(viewMatrix))*vec4(position,1.);gl_Position.z=max(gl_Position.z,gl_Position.w);}',
         fragmentShader:
           GL +
           `varying vec3 vD;uniform vec3 uTop,uHor,uSun,uLc;uniform float uCloud;void main(){vec3 d=normalize(vD);float y=max(d.y,0.);vec3 c=mix(uHor,uTop,pow(smoothstep(-.04,.62,y),.62));float s=max(dot(d,uSun),0.);float day=1.-uNight;
@@ -51,7 +50,7 @@ export class Sky {
       }),
     );
     this.dome.frustumCulled = false;
-    this.dome.renderOrder = -10;
+    this.dome.renderOrder = 1.5; // zuletzt, nur wo noch nichts ist
     scene.add(this.dome);
     this.l = new T.DirectionalLight(0xffffff, 3);
     this.l.castShadow = true;
@@ -113,9 +112,10 @@ export class Sky {
       q = e / 16,
       x = Math.round(p.x / q) * q,
       z = Math.round(p.z / q) * q;
-    const k = [x, z, e, this.dir.x.toFixed(3), this.dir.y.toFixed(3)].join();
+    const k = [x, z, e, this.dir.x.toFixed(3), this.dir.y.toFixed(3), this.l.shadow.mapSize.x].join();
     if (k === this.k) return false;
     this.k = k;
+    this.l.shadow.normalBias = 0.022 + (e * 2) / this.l.shadow.mapSize.x;
     const c = this.l.shadow.camera;
     c.left = c.bottom = -e;
     c.right = c.top = e;

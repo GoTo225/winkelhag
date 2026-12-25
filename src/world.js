@@ -47,6 +47,8 @@ const bb = (it) => {
   const r = it.r && it.t !== 'flower' ? it.r : it.w ? hyp(it.w, it.d) / 2 : 1.5;
   return [it.x - r, it.z - r, it.x + r, it.z + r];
 };
+// Form ohne Ort
+const n0 = (it) => JSON.stringify({ ...it, x: 0, z: 0 });
 const near = (a, b, m) => a[0] - m < b[2] && a[2] + m > b[0] && a[1] - m < b[3] && a[3] + m > b[1];
 export class World {
   constructor(scene, terrain) {
@@ -136,11 +138,29 @@ export class World {
   }
   // Umgebung prüfen und Neubau einreihen; act = Ding, das gerade gezogen wird (sofort)
   sync(act = null, full = true) {
-    const J = new Map(),
-      B = new Map();
-    for (const it of this.items) {
-      J.set(it.id, JSON.stringify(it));
-      B.set(it.id, bb(it));
+    // Beim Ziehen (full = false) nur anfassen, was gebraucht wird
+    const lazy = (f) => {
+        const m = new Map();
+        return { get: (id) => m.get(id) ?? (m.set(id, f(this.byId.get(id))), m.get(id)) };
+      },
+      J = lazy(JSON.stringify),
+      B = lazy(bb);
+    this.byId = new Map(this.items.map((i) => [i.id, i]));
+    // Umkreis aller Änderungen seit dem letzten vollen Abgleich; nur dort Nachbarschaften vergleichen
+    let zone = null;
+    if (full) {
+      const p = this.seen,
+        s = new Map();
+      zone = p && this.seenTv === this.tv ? [] : null;
+      for (const it of this.items) {
+        const e = [J.get(it.id), B.get(it.id)],
+          o = p?.get(it.id);
+        s.set(it.id, e);
+        if (zone && o?.[0] !== e[0]) zone.push(e[1], ...(o ? [o[1]] : []));
+      }
+      if (zone) for (const [id, o] of p) if (!s.has(id)) zone.push(o[1]);
+      this.seen = s;
+      this.seenTv = this.tv;
     }
     const old = new Map(this.paths.map((p) => [p.id, p]));
     this.paths = this.items
@@ -158,7 +178,11 @@ export class World {
         this.drop(m);
         this.M.delete(id);
       }
-    const list = full ? solid : solid.filter((i) => i === act);
+    const list = !full
+      ? solid.filter((i) => i === act)
+      : zone
+        ? solid.filter((i) => i === act || !this.M.has(i.id) || zone.some((z) => near(B.get(i.id), z, 9)))
+        : solid;
     for (const it of list) {
       if (it.pts && it.pts.length < 2) continue;
       const b = B.get(it.id),
@@ -172,7 +196,7 @@ export class World {
         m = this.M.get(it.id);
       if (m && m.key === key) continue;
       const job = { it, key, nb };
-      if (it === act) this.make(job);
+      if (it === act) this.glide(m, it) || this.make(job);
       else {
         const i = this.queue.findIndex((q) => q.it.id === it.id);
         i >= 0 ? (this.queue[i] = job) : this.queue.push(job);
@@ -182,7 +206,18 @@ export class World {
     if (full) this.nat.sync(this, this.now);
     this.masks();
   }
+  // Wird etwas nur verschoben, gleitet das fertige Modell mit; neu gebaut wird dabei nur so oft, wie es flüssig bleibt
+  glide(m, it) {
+    if (!m?.mesh || it.pts || n0(it) !== m.shape || performance.now() - m.t > Math.max(40, m.cost * 5)) return false;
+    const y = this.T.h(it.x, it.z) - this.T.h(m.x, m.z);
+    m.mesh.position.set(it.x - m.x, y, it.z - m.z);
+    for (const [a] of m.anim) a.position.copy(a.userData.p).add(m.mesh.position);
+    this.late = it;
+    return true;
+  }
   make({ it, key, nb }) {
+    const t0 = performance.now();
+    if (this.late === it) this.late = null;
     const bs = nb.filter((o) => FOOT[o.t]),
       ps = this.paths.filter((p) => (p.id === it.id ? false : nb.some((o) => o.id === p.id))),
       ws = nb.filter((o) => o.t === 'wall' && o.pts.length > 1).map((o) => ({ pts: sample(o.pts, 0.7) }));
@@ -216,6 +251,7 @@ export class World {
       m.castShadow = m.receiveShadow = true;
       if (a.k === 'wheel') m.scale.setScalar(a.R / 1.75);
       m.userData.id = it.id;
+      m.userData.p = m.position.clone();
       this.s.add(m);
       n.anim.push([m, a.k === 'wheel' ? 0.55 : 0.42]);
     }
@@ -231,6 +267,7 @@ export class World {
       mesh.material = m;
       n.gm = m;
     }
+    Object.assign(n, { x: it.x, z: it.z, shape: n0(it), t: performance.now(), cost: performance.now() - t0 });
     this.M.set(it.id, n);
     this.dirty = true;
     this.on('built', it, n);
@@ -251,6 +288,13 @@ export class World {
     this.now = now;
     const t0 = performance.now();
     while (this.queue.length && performance.now() - t0 < budget) this.make(this.queue.shift());
+    if (this.late && t0 - (this.M.get(this.late.id)?.t ?? 0) > 120) {
+      const it = this.late;
+      this.late = null;
+      if (this.get(it.id) === it) this.sync(it, false);
+    }
+    // Bodenmasken höchstens alle 50 ms neu malen
+    if (this.maskDirty && t0 - (this.maskT || 0) > 50) this.paint();
     if (this.dirty && !this.queue.length) {
       this.dirty = false;
       this.masks();
@@ -281,6 +325,11 @@ export class World {
     return mv;
   }
   masks() {
+    this.maskDirty = true;
+  }
+  paint() {
+    this.maskDirty = false;
+    this.maskT = performance.now();
     const k = 1024 / SIZE,
       q = (v) => (v / SIZE + 0.5) * 1024,
       { c1, c2, t1, t2 } = this.T;
@@ -397,7 +446,10 @@ export class World {
   pick(ray) {
     const l = [];
     for (const n of this.M.values()) {
-      if (n.mesh) l.push(n.mesh);
+      if (n.mesh) {
+        n.mesh.geometry.setDrawRange(0, Infinity);
+        l.push(n.mesh);
+      }
       for (const a of n.anim) l.push(a[0]);
     }
     const h = ray.intersectObjects(l, false)[0];
