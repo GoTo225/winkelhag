@@ -37,8 +37,9 @@ const ziegel = (m) => m >= M.tile && m <= M.pfanne,
 export const AFTER = 2.6; // so lange bleibt der Richtkranz nach dem letzten Handgriff
 // Eckdaten eines Baus. P = Bauplan aus join.js, sonst grob nach Höhe
 export function plan(it, P, c, top) {
-  if (it.pts) {
-    const l = sample(it.pts, 0.5),
+  if (it.pts || it.t === 'platz') {
+    // ein Platz wird im Kreis gepflastert
+    const l = sample(it.pts || [...Array(13)].map((_, i) => [it.x + Math.sin(i * 0.5236) * it.r * 0.6, it.z + Math.cos(i * 0.5236) * it.r * 0.6]), 0.5),
       L = l.at(-1).s;
     return { it, pts: l, L, T: Math.min(3.6, 0.8 + L * 0.09), y0: 0, f: new Frame(), hw: 1, hd: 1, top: 1 };
   }
@@ -363,8 +364,8 @@ export function works(S, full, env) {
     const W = P.W,
       x0 = -endX(P, 1) - P.ox * 0.5,
       x1 = endX(P, 0) + P.ox * 0.5,
-      sag = P.s.sag * Math.min(1, P.L / 8),
-      ry = (x, z) => roofY(P, x, z) - y0 - 0.2 * hyp(1, P.p) - sag * Math.max(0, Math.cos(((x / x1) * Math.PI) / 2)) * (1 - Math.abs(z) / W),
+      F = P.form(),
+      ry = (x, z) => roofY(P, x, z) - y0 - 0.2 * hyp(1, P.p),
       tm = (x) => {
         const i = x > 0 ? 0 : 1,
           h = P.hips[i];
@@ -377,7 +378,7 @@ export function works(S, full, env) {
         if (t < 0.12) return;
         for (const s of [1, -1]) {
           const q = (u) => {
-            const z = s * W * (1 - u * 0.995);
+            const z = F.z(u * 0.995, s);
             return [x, ry(x, z * 0.999), z];
           };
           bar(q(0.02), q(t * 0.5), w, fr());
@@ -392,14 +393,14 @@ export function works(S, full, env) {
     g.on(null, POP, 1, D * 0.9, WEG);
     for (let i = 0; i <= N; i++) sp(lerp(x0 + 0.06, x1 - 0.06, i / N), 0.13);
     const e = [0, 1].map((i) => (P.hips[i] ? endX(P, i) + P.ox - hipE(P, P.hips[i]) : i ? -x0 : x1)),
-      rg = P.ye + P.H - 0.2 * hyp(1, P.p) - sag * 0.7;
-    bar([-e[1], rg, 0], [e[0], rg, 0], 0.15, fr());
+      rg = P.ye + P.H - 0.2 * hyp(1, P.p) - F.sag * 0.9;
+    bar([-e[1], rg, F.dz], [e[0], rg, F.dz], 0.15, fr());
     for (const i of [0, 1])
       if (P.hips[i])
         for (const s of [1, -1]) {
           const th = P.hips[i] === 1 ? 0.03 : 0.58,
             k = i ? -1 : 1;
-          bar([k * (endX(P, i) + P.ox - 0.05), P.ye + P.H * th - 0.2, s * W * (1 - th)], [k * e[i], rg, 0], 0.13, fr());
+          bar([k * (endX(P, i) + P.ox - 0.05), P.ye + P.H * th - 0.2, F.z(th, s)], [k * e[i], rg, F.dz], 0.13, fr());
         }
     if (full) {
       // weitere Sparren schweben ein, dann Latten von der Traufe her
@@ -410,7 +411,6 @@ export function works(S, full, env) {
       const R = Math.round(hyp(W, P.H) / 0.55);
       for (let j = 0; j < R; j++) {
         const u = (j + 0.4) / R,
-          z = W * (1 - u),
           c = (i) => {
             const h = P.hips[i];
             if (!h) return i ? -x0 : x1;
@@ -419,31 +419,34 @@ export function works(S, full, env) {
           };
         for (const s of [1, -1]) {
           g.on(D * (0.575 + 0.07 * u + r() * 0.01), SEITE, 0.4, D * 0.9, WEG);
-          const y = ry(0, s * z) + 0.11;
-          bar([-c(1), y, s * z], [c(0), y, s * z], 0.075, vary(r, FRESH[2], 0.12), 0.045);
+          const z = F.z(u, s),
+            l = vary(r, FRESH[2], 0.12),
+            y = (x) => ry(x, z) + 0.11,
+            x = [-c(1) * 0.98, (c(0) - c(1)) / 2, c(0) * 0.98];
+          for (const i of [0, 1]) bar([x[i], y(x[i]), z], [x[i + 1], y(x[i + 1]), z], 0.075, l, 0.045);
         }
       }
       // Richtkranz auf dem First
       const x = clamp(r.r(-0.3, 0.3) * (e[0] + e[1]), -e[1] + 0.3, e[0] - 0.3),
         t0 = D * 0.64;
-      S.kranz = w3([x, P.ye + P.H + 1.2, 0]);
-      const q = [x, P.ye + P.H, 0];
+      const q = [x, P.ye + P.H + F.dy(x, 1, 0), F.dz];
+      S.kranz = w3([x, q[1] + 1.2, F.dz]);
       g.on(t0, STAND, 0.7, D + AFTER - 0.9, AUF);
-      rod([q[0], q[1] - 0.3, 0], [q[0], q[1] + 0.95, 0], 0.035, fr());
+      rod([q[0], q[1] - 0.3, q[2]], [q[0], q[1] + 0.95, q[2]], 0.035, fr());
       g.on(t0 + 0.35, POP, 0.6, D + AFTER - 0.9, AUF);
-      const c0 = w3([q[0], q[1] + 0.95, 0]);
+      const c0 = w3([q[0], q[1] + 0.95, q[2]]);
       g.mk = 0;
       for (let i = 0; i < 14; i++) {
         const a = (i / 14) * TAU,
-          p = [q[0] + Math.sin(a) * 0.33, q[1] + 0.95 + Math.cos(a) * 0.33, 0];
+          p = [q[0] + Math.sin(a) * 0.33, q[1] + 0.95 + Math.cos(a) * 0.33, q[2]];
         g.puff(w3(p), 0.1, 6, vary(r, hex(0x2f6a2a), 0.2), 0.15, 0.9, 0);
-        if (i % 3 === 0) g.sphere(w3([p[0], p[1], 0.09]), 0.05, 0.05, 0.05, FLOWERS[(i / 3) % 4 | 0], 0, 5, 4);
+        if (i % 3 === 0) g.sphere(w3([p[0], p[1], p[2] + 0.09]), 0.05, 0.05, 0.05, FLOWERS[(i / 3) % 4 | 0], 0, 5, 4);
       }
       // bunte Bänder
       const B = [hex(0xc8342a), hex(0xe9b52e), hex(0x2f6aa8), hex(0xf0e8d6), hex(0xc8342a)];
       for (let i = 0; i < 5; i++) {
         const u = (i - 2) * 0.1,
-          o = i % 2 ? 0.05 : -0.05,
+          o = q[2] + (i % 2 ? 0.05 : -0.05),
           a = [q[0] + u, q[1] + 0.62, o];
         for (let j = 0; j < 4; j++) {
           const p = (k, e) => w3([a[0] + u * k * 0.5 + e * 0.035, a[1] - k * 0.17, o]);
@@ -597,7 +600,7 @@ export function works(S, full, env) {
       if (P.gz[z > 0 ? 0 : 1] || !sides.some((m) => m.s === (z > 0 ? 0 : 2))) continue;
       const x = r.r(-0.35, 0.35) * P.hw,
         q = (u, e) => {
-          const Z = z * P.W * (1 - u);
+          const Z = P.form().z(u, z);
           return [x + e * 0.19, roofY(P, x, Z) - y0 + 0.17, Z];
         };
       g.on(D * 0.655, FALL, 0.5, D * 0.885, AB);
@@ -784,9 +787,9 @@ const ZUG = 22; // so lang ist ein Abschnitt, alle Abschnitte wachsen gleichzeit
 // g.out.bau = {hw: halbe Dicke, H: Höhe, deck: Höhe des Belags über dem Wasser}, alles freiwillig
 export function strecke(S, o, top) {
   const { it, pts: l } = S,
-    low = it.t === 'path' || it.t === 'jetty' || it.kind === 'zaun' || it.kind === 'hecke',
+    low = it.t === 'path' || it.t === 'platz' || it.t === 'jetty' || it.kind === 'zaun' || it.kind === 'hecke',
     g = l.reduce((m, p) => Math.max(m, S.gy(p.x, p.z)), -9);
-  S.hw = o?.hw ?? (it.t === 'wall' ? 0.45 : (it.w || 0.8) / 2);
+  S.hw = o?.hw ?? (it.t === 'wall' ? 0.45 : it.t === 'platz' ? 0.6 : (it.w || 0.8) / 2);
   S.H = clamp(o?.H ?? (low ? 0.6 : it.h || top - g), 0.3, 12);
   S.deck = o?.deck ?? (it.t === 'jetty' ? WL + 0.75 : null);
   S.n = Math.max(1, Math.round(S.L / ZUG));

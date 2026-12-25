@@ -1,6 +1,7 @@
 // Bauteile: Mauerwerk, Fachwerk, Dächer, Fenster, Türen.
 import { Frame, wallMap, roundMap, K, M, phase } from './geo.js';
 import { hex, vary, mixc, rng, lerp, clamp, smooth, noise, TAU, hyp } from './util.js';
+import { dachform } from './dach.js';
 export const PAL = {
   stone: [hex(0xb0a48b), hex(0x9f9b92), hex(0xb9a681), hex(0x929186), hex(0xb19c88)],
   plaster: [hex(0xeadfc6), hex(0xe2c48c), hex(0xdc8d78), hex(0xf1ecdd), hex(0xb4c096), hex(0xb2c6ca), hex(0xd68f5c), hex(0xe8cdbb)],
@@ -841,7 +842,8 @@ export function roofTone(g, kind, c) {
   return (r, u, v, t, a) => {
     const n = noise(u * x + ph, v * 0.5 + ph * 0.7),
       k = vary(r, mixc(c, c2, smooth(0.3, 0.75, n)), a),
-      w = m0 * Math.max(0, 1 - t * 1.15) ** 1.3 * smooth(0.25, 0.7, noise(u * 0.9 + ph, v * 1.1));
+      // Moos sitzt in Flecken: dicht an der Traufe, vereinzelt bis zum First
+      w = m0 * (Math.max(0, 1 - t * 1.2) ** 1.2 * smooth(0.34, 0.62, noise(u * 0.55 + ph, v * 0.8)) + 0.5 * smooth(0.7, 0.84, n));
     return w > 0.02 ? mixc(k, vary(r, ms, 0.12), w * 0.85) : k;
   };
 }
@@ -863,53 +865,104 @@ function dachMuster({ rs, rp, sd }, kind, n) {
 }
 // Ziegelreihen auf einer geneigten Fläche
 export function tiles(g, m, S, lim, kind, c, r, round = false) {
-  const T = { ziegel: [0.4, 0.33, 0.05], schiefer: [0.41, 0.36, 0.032], stroh: [0.5, 0.2, 0.075], schindel: [0.46, 0.31, 0.045] }[kind],
+  const T = { ziegel: [0.4, 0.33, 0.05], schiefer: [0.41, 0.36, 0.032], stroh: [0.62, 0.34, 0.012], schindel: [0.46, 0.31, 0.045] }[kind],
     n = Math.max(1, Math.round(S / T[0])),
     h = S / n,
     th = T[2],
-    deck = [c[0] * 0.5, c[1] * 0.46, c[2] * 0.44],
+    deck = kind === 'stroh' ? c.map((x) => x * 0.75) : [c[0] * 0.5, c[1] * 0.46, c[2] * 0.44],
     st = kind === 'stroh',
     tone = roofTone(g, kind, c),
     mk = g.mk,
     fm = g.fm,
     form = (fm && DACH[kind]?.[fm.rs]) || M.tile,
     muster = fm && dachMuster(fm, kind, n, m),
-    dv = (i) => (i <= 0 || i >= n ? i * h : (i + Math.sin(i * 2.7 + S * 9) * 0.09) * h);
+    zu = rng(g.sd | 0, (S * 4096) | 0, 61), // eigener Zufall für alles Schiefe
+    dz = Array.from({ length: n + 1 }, () => zu.r(-0.17, 0.17)),
+    dv = (i) => (i <= 0 || i >= n ? i * h : (i + dz[i]) * h),
+    weit = !round && S > 1.7 && n > 4,
+    // geflickte Stellen: andere Ziegel, aus einem fremden Dach oder frisch gebrannt
+    fl = weit && !st && zu.is(0.55) ? Array.from({ length: 1 + zu.i(2) }, () => [zu(), zu.r(0.12, 0.85) * n, zu.r(0.5, 1.15), zu.r(1.1, 2.6), mixc(c, zu.p(FLICK[kind]), zu.r(0.5, 0.85))]) : [];
+  let frei = 0,
+    nn = null; // Richtung nach außen, auf einer Dachfläche überall gleich
+  const hoch = (p, o) => [p[0] + nn[0] * o, p[1] + nn[1] * o, p[2] + nn[2] * o];
   for (let i = 0; i < n; i++) {
     const v0 = dv(i),
       v1 = dv(i + 1),
       [a0, b0] = lim(v0),
       [a1, b1] = lim(v1 - 0.001),
       L = b0 - a0,
-      z = round ? 14 : Math.max(1, Math.ceil(L / 4));
+      z = round ? 14 : Math.max(1, Math.ceil(L / (g.krumm ? 1.8 : 4)));
     g.mk = 0;
-    for (let k = 0; k < z; k++) g.hq(m, lerp(a0, b0, k / z), lerp(a0, b0, (k + 1) / z), lerp(a1, b1, k / z), lerp(a1, b1, (k + 1) / z), v0, v1, st ? -0.2 : -0.12, 0, deck);
+    // Unterlage: über dem Knick reicht ein Streifen für zwei Reihen, wenn die Ränder gerade weiterlaufen
+    if (i >= frei) {
+      let [vo, ao, bo] = [v1, a1, b1];
+      frei = i + 1;
+      if (!round && i + 1 < n && v0 > S * 0.42) {
+        const w = dv(i + 2),
+          [a2, b2] = lim(w - 0.001),
+          k = (v1 - v0) / (w - v0);
+        if (Math.abs(lerp(a0, a2, k) - a1) + Math.abs(lerp(b0, b2, k) - b1) < 0.02) {
+          [vo, ao, bo] = [w, a2, b2];
+          frei = i + 2;
+        }
+      }
+      for (let k = 0; k < z; k++) g.hq(m, lerp(a0, b0, k / z), lerp(a0, b0, (k + 1) / z), lerp(ao, bo, k / z), lerp(ao, bo, (k + 1) / z), v0, vo, st ? -0.2 : -0.13, st ? -0.06 : -0.03, deck);
+    }
     g.mk = st ? M.wood : form;
     const cnt = Math.max(round ? 5 : 1, Math.round(L / T[1])),
       off = i % 2 ? 0.5 : 0,
-      row = 1 + (r() - 0.5) * 0.07;
+      row = 1 + (r() - 0.5) * 0.07,
+      nah = g.nah && !round;
     let p0 = 0;
     for (let j = -(off ? 1 : 0); j < cnt; j++) {
       const p = p0,
         e = j + 1 + off,
-        q = clamp((e < cnt && !round ? e + r.r(-0.08, 0.08) : e) / cnt);
+        q = clamp((e < cnt && !round ? e + r.r(-0.08, 0.08) * (st ? 2 : 1.9) : e) / cnt);
       p0 = q;
       if (q - p < 0.02 / Math.max(L, 1)) continue;
-      const k = tone(r, lerp(a0, b0, (p + q) / 2), v0, v0 / S, st ? 0.1 : 0.13),
-        dk = !st && r.is(0.07) ? 0.78 : row,
-        j0 = v0 - h * 0.18 - (st ? r() * 0.17 : r() * 0.035),
-        tl = st ? 0 : r.r(-0.012, 0.012),
-        l = th * (1 + r() * 0.7) + 0.035,
+      const k = tone(r, lerp(a0, b0, (p + q) / 2), v0, v0 / S, st ? 0.055 : 0.13),
+        dk = !st && r.is(0.07) ? 0.74 : row,
+        los = weit && !st ? zu() : 0.5, // verrutscht, angehoben, schief
+        j0 = v0 - h * 0.18 - (st ? r() * 0.2 : r() * 0.035) - (i ? 0 : zu() ** 2 * (st ? 0.05 : 0.11)) - (los < 0.035 ? 0.05 + los * 2 : 0),
+        tl = st ? 0 : r.r(-0.014, 0.014) * (los > 0.9 ? 3.2 : 1),
+        l = th * (1 + r() * 0.7) + (st ? 0.022 : 0.035) + (los > 0.035 && los < 0.085 ? 0.045 : 0),
         gp = st ? -0.012 : 0.007,
         [x0, x1, y0, y1] = [lerp(a0, b0, p) + gp, lerp(a0, b0, q) - gp, lerp(a1, b1, p) + gp, lerp(a1, b1, q) - gp];
       for (let e = 0; e < 3; e++) k[e] *= dk;
       muster?.(k, lerp(a0, b0, (p + q) / 2), v0, i);
-      g.hex8([m.at(x0, j0 + tl, -0.01), m.at(x1, j0 - tl, -0.01), m.at(y1, v1, -0.01), m.at(y0, v1, -0.01), m.at(x0, j0 + tl, l), m.at(x1, j0 - tl, l), m.at(y1, v1, 0.02), m.at(y0, v1, 0.02)], k, 0, 1);
+      const um = lerp(a0, b0, (p + q) / 2);
+      for (const [fu, fv, fw, fh, fc] of fl)
+        if (Math.abs(um - lerp(a0, b0, fu)) < fw * (0.75 + 0.5 * zu()) && Math.abs(i - fv) < fh) {
+          const w = vary(zu, fc, 0.14);
+          for (let j = 0; j < 3; j++) k[j] = w[j];
+        }
+      if (nah) {
+        const w = g.nah(m.at(um, (v0 + v1) / 2, 0));
+        if (w) for (let j = 0; j < 3; j++) k[j] = w[j];
+      }
+      const A = m.at(x0, j0 + tl, -0.01),
+        B = m.at(x1, j0 - tl, -0.01),
+        C = m.at(y1, v1, -0.01),
+        D = m.at(y0, v1, -0.01);
+      if (round) g.hex8([A, B, C, D, m.at(x0, j0 + tl, l), m.at(x1, j0 - tl, l), m.at(y1, v1, 0.02), m.at(y0, v1, 0.02)], k, 0, 1);
+      else {
+        if (!nn) {
+          const o = m.at(x0, j0 + tl, 0.99);
+          nn = [o[0] - A[0], o[1] - A[1], o[2] - A[2]];
+        }
+        g.hex8([A, B, C, D, hoch(A, l + 0.01), hoch(B, l + 0.01), hoch(C, 0.03), hoch(D, 0.03)], k, 0, 1);
+      }
     }
   }
   g.mk = mk;
 }
-const RIDGE = hex(0xb09a7c);
+const RIDGE = hex(0xb09a7c),
+  GRAT = hex(0x6a5a4c),
+  FLICK = {
+    ziegel: [hex(0xc98a5c), hex(0x8f4a3a), hex(0x9a7a5a), hex(0xb8604a)],
+    schiefer: [hex(0x8a8f94), hex(0x4a5560), hex(0x8a7a64), hex(0x6f8a88)],
+    schindel: [hex(0xb8925c), hex(0x8f8a80), hex(0x6a5038), hex(0xa88a62)],
+  };
 export function gableRoof(
   g,
   f,
@@ -939,6 +992,8 @@ export function gableRoof(
     gable = 0, // 0 glatt, 1 Treppengiebel, 2 Freigespärre, 3 gekreuzte Windbretter, 4 Kranbalken, 5 verzierte Windbretter, 6 geschweift
     clear = null,
     X: LK = null, // Aussehen des Hauses, siehe look() in join.js
+    F: FO = null, // Form aus dach.js, sonst sanft gewellt nach seed
+    wob = 0.09,
   },
 ) {
   const r = rng(seed, 31),
@@ -954,7 +1009,8 @@ export function gableRoof(
     pt = (k) => (g.part = pt0 === 'roof' ? k : pt0),
     mk0 = g.mk;
   const prof = (t) => H * t - fl * Math.sin(Math.PI * t),
-    sg2 = (x, t) => -sag * Math.max(0, Math.cos(((x / X) * Math.PI) / 2)) * Math.max(0, (t - (ov + 0.2) / W) / (1 - (ov + 0.2) / W)), // Traufe bleibt gerade
+    Fm = FO || dachform({ W, H, X, ov, sag, wob, seed }),
+    zm = Fm.dz,
     E = hp.map((h) => (h === 1 ? W * 0.85 : W * 0.42)),
     th = hp.map((h) => (h === 1 ? 0 : h ? 0.58 : 2));
   const cut = (t, i) => (hp[i] && t > th[i] ? (E[i] * (t - th[i])) / (1 - th[i]) : 0),
@@ -962,9 +1018,11 @@ export function gableRoof(
       at: (u, v, o) => {
         const t = v / S,
           x = xa + u * s;
-        return f.p(x, ye + prof(t) + sg2(x, t) + o / sg, s * (W * (1 - t) + (o * p) / sg));
+        return f.p(x, ye + prof(t) + Fm.dy(x, t, s) + o / sg, s * (W * (1 - t) + (o * p) / sg) + zm * t);
       },
     });
+  const kr0 = g.krumm;
+  g.krumm = 1;
   [1, -1].forEach((s, i) => {
     if (!sides[i]) return;
     const a = s > 0 ? 1 : 0;
@@ -999,6 +1057,11 @@ export function gableRoof(
         if (!sides[z > 0 ? 0 : 1]) continue;
         const V = slope(z, 0);
         g.mk = M.wood;
+        if (kind === 'stroh') {
+          rolle((v, a, b) => V.at(s * z * (xe - 0.12 + a), v, b), S * tm);
+          g.mk = mk0;
+          continue;
+        }
         for (let k = 0; k < N; k++)
           g.hx(
             V,
@@ -1007,7 +1070,7 @@ export function gableRoof(
             (S * tm * k) / N,
             (S * tm * (k + 1)) / N,
             -0.24,
-            kind === 'stroh' ? 0.16 : 0.1,
+            0.1,
             vary(r, edge, 0.1),
           );
         if (gable === 3 && !hp[e]) g.hx(V, s * z * xe - 0.05, s * z * xe + 0.05, S - 0.1, S + 0.55, -0.16, 0.08, vary(q, edge, 0.1));
@@ -1021,8 +1084,9 @@ export function gableRoof(
       }
     if (gable === 5 && !hp[e]) {
       const x = s * (xe - 0.02);
-      g.box(f, x, ye + H - 0.5, 0, 0.12, 1.15, 0.13, edge);
-      g.sphere(f.p(x, ye + H + 0.72, 0), 0.1, 0.13, 0.1, edge, 0, 6, 4);
+      const yr = ye + H + Fm.dy(x, 1, 0);
+      g.box(f, x, yr - 0.5, zm, 0.12, 1.15, 0.13, edge);
+      g.sphere(f.p(x, yr + 0.72, zm), 0.1, 0.13, 0.1, edge, 0, 6, 4);
     }
     if (gable === 2 && !hp[e] && D > 1.6) {
       // Freigespärre vor dem Giebel
@@ -1045,8 +1109,8 @@ export function gableRoof(
               n = hyp(H * (1 - th[e]), E[e]);
             return f.p(
               s * (X - E[e] * q + (o * H * (1 - th[e])) / n),
-              ye + prof(t) + sg2(X - E[e] * q, t) + (o * E[e]) / n,
-              (u - W) * s * -1,
+              ye + prof(t) + Fm.dy(s * (X - E[e] * q), t, clamp(((u - W) * -s) / (W * (1 - t) || 1), -1, 1)) + (o * E[e]) / n,
+              (u - W) * s * -1 + zm * t,
             );
           },
         },
@@ -1060,32 +1124,58 @@ export function gableRoof(
         col,
         r,
       );
+      // Grate mit eigenen Ziegeln, die Reihe setzt sich im First fort
+      const q3 = rng(seed, 38, e);
+      for (const z of [1, -1]) {
+        const p = (t) => {
+            const x = s * (X - (E[e] * (t - th[e])) / (1 - th[e]));
+            return [x, ye + prof(t) + Fm.dy(x, t, z), z * W * (1 - t) + zm * t];
+          },
+          N = Math.max(3, Math.round((hyp(H, W, E[e]) * (1 - th[e])) / 0.44));
+        for (let i = 0; i < N; i++) kamm(p(lerp(th[e] - 0.02, 1, i / N)), p(lerp(th[e], 1, (i + 1) / N)), q3, i, 0.96);
+      }
     }
+  // Strohkante: dickes, rundes Ende statt eines Bretts. at(Länge, nach außen, über der Fläche)
+  function rolle(at, len) {
+    const q = rng(seed, 37, (len * 512) | 0),
+      N = Math.max(2, Math.round(len / 0.55)),
+      R = [[-0.12, 0.09], [0.08, 0.07], [0.2, -0.05], [0.19, -0.2], [0.05, -0.33], [-0.2, -0.38]];
+    for (let i = 0; i < N; i++) {
+      const [a, b] = [(len * i) / N, (len * (i + 1)) / N],
+        c = vary(q, mixc(col, edge, 0.25), 0.05),
+        cen = at((a + b) / 2, -0.12, -0.08);
+      for (let j = 0; j < 5; j++) g.quad(at(a, ...R[j]), at(b, ...R[j]), at(b, ...R[j + 1]), at(a, ...R[j + 1]), c.map((x) => x * (1 - j * 0.09)), 0, cen, q() * 0.98);
+    }
+  }
+  if (kind === 'stroh')
+    for (const s of [1, -1])
+      if (sides[s > 0 ? 0 : 1]) rolle((v, a, b) => slope(s, 0).at(v - X, -a, b), 2 * X);
   // First
+  // Ein Reiter auf First oder Grat, quer zur Strecke von a nach b
+  function kamm(a, b, r, i, k = 1) {
+    const st = kind === 'stroh',
+      l = hyp(b[0] - a[0], b[2] - a[2]) || 1,
+      [nx, nz] = [-(b[2] - a[2]) / l, (b[0] - a[0]) / l],
+      c = vary(r, st ? mixc(col, [0.2, 0.13, 0.07], 0.22) : mixc(col, k < 1 ? GRAT : RIDGE, 0.2), 0.18),
+      mk = g.mk,
+      w = (st ? 0.36 + (i % 2) * 0.05 : 0.18 + (i % 2) * 0.012) * k,
+      d = (st ? 0.15 : 0.1 + (i % 2) * 0.016) * (k < 1 ? 0.75 : 1),
+      dr = w * (st ? 0.62 : 0.7) * k,
+      sch = st ? 0 : r.r(-0.03, 0.03),
+      e = 0.03 / l,
+      at = (p, o, y) => f.p(p[0] + nx * o, p[1] + y, p[2] + nz * o),
+      B = [lerp(a[0], b[0], 1 + e), lerp(a[1], b[1], 1 + e), lerp(a[2], b[2], 1 + e)];
+    g.mk = st ? M.wood : M.tile;
+    g.hex8([at(a, -w + sch, -dr), at(B, -w - sch, -dr), at(B, w - sch, -dr), at(a, w + sch, -dr), at(a, -w * 0.4 + sch, d), at(B, -w * 0.4 - sch, d * 1.2), at(B, w * 0.4 - sch, d * 1.2), at(a, w * 0.4 + sch, d)], c);
+    g.mk = mk;
+  }
   function ridge(x0, x1, r) {
     if (x0 > x1) [x0, x1] = [x1, x0];
     const N = Math.max(x1 - x0 > 1 ? 3 : 1, Math.round((x1 - x0) / 0.42));
     for (let i = 0; i < N; i++) {
       const a = lerp(x0, x1, i / N),
-        b = lerp(x0, x1, (i + 1) / N),
-        ya = ye + H + sg2(a, 1),
-        yb = ye + H + sg2(b, 1),
-        k = vary(r, kind === 'stroh' ? mixc(col, [0.2, 0.13, 0.07], 0.3) : mixc(col, RIDGE, 0.22), 0.16),
-        w = kind === 'stroh' ? 0.3 : 0.18 + (i % 2) * 0.012,
-        d = kind === 'stroh' ? 0.16 : 0.1 + (i % 2) * 0.016;
-      g.hex8(
-        [
-          f.p(a, ya - w * 0.7, -w),
-          f.p(b + 0.03, yb - w * 0.7, -w),
-          f.p(b + 0.03, yb - w * 0.7, w),
-          f.p(a, ya - w * 0.7, w),
-          f.p(a, ya + d, -w * 0.4),
-          f.p(b + 0.03, yb + d * 1.2, -w * 0.4),
-          f.p(b + 0.03, yb + d * 1.2, w * 0.4),
-          f.p(a, ya + d, w * 0.4),
-        ],
-        k,
-      );
+        b = lerp(x0, x1, (i + 1) / N);
+      kamm([a, ye + H + Fm.dy(a, 1, 0), zm], [b, ye + H + Fm.dy(b, 1, 0), zm], r, i);
     }
   }
   ridge(-X + (hp[1] ? E[1] : 0), X - (hp[0] ? E[0] : 0), r);
@@ -1095,11 +1185,15 @@ export function gableRoof(
       if (!ends[i] || hp[i] === 1) return;
       pt('end' + i);
       const xe = s * (L / 2 + add[i]),
-        m = s > 0 ? wallMap(f, xe, D, xe, -D, y) : wallMap(f, xe, -D, xe, D, y),
-        top = (ye + H * Math.min(1, th[i]) - y) * 0.985,
-        gd = 0.1 + 0.045 * H * (kind === 'stroh' ? 0 : 1) + (mat === 'stein' ? 0.17 : 0) - up,
+        m1 = s > 0 ? wallMap(f, xe, D, xe, -D, y) : wallMap(f, xe, -D, xe, D, y),
+        top = (ye + H * Math.min(1, th[i]) - y) * 0.985 - (Fm.A + Fm.sag) * 0.25,
+        gd = 0.1 + Fm.A * 0.3 + Fm.sag * 0.12 + 0.045 * H * (kind === 'stroh' ? 0 : 1) + (mat === 'stein' ? 0.17 : 0) - up,
         hw = (v) => D * Math.max(0, 1 - (v + gd) / (p * D)),
-        lim = (v) => [D - hw(v), D + hw(v)];
+        lim = (v) => [D - hw(v), D + hw(v)],
+        // First aus der Mitte: der Giebel lehnt sich mit, um das Fenster herum bleibt er gerade
+        ta = (v) => clamp((v + y - ye) / H),
+        tf = (v) => ta(v < 1 ? lerp(v, 0.95, smooth(0, 0.4, v)) : lerp(0.95, v, smooth(1.5, 2.1, v))),
+        m = zm ? { ...m1, at: (u, v, o) => m1.at(u - s * zm * lerp(tf(v), ta(v), smooth(0.3, 0.8, Math.abs(u - D) / Math.max(0.3, hw(v)))), v, o) } : m1;
       const nr = m.at(D, 0, 1),
         n0 = m.at(D, 0, 0);
       g.nrm = [nr[0] - n0[0], nr[2] - n0[2]];
@@ -1213,13 +1307,18 @@ export function gableRoof(
       g.nrm = null;
     });
   g.part = pt0;
+  g.krumm = kr0;
   return {
     ridge: ye + H,
+    F: Fm,
+    top: (x) => ye + H + Fm.dy(x, 1, 0),
     at: (x, z) => {
       const i = x > 0 ? 0 : 1;
-      return (
-        ye + prof(clamp(Math.min(1 - Math.abs(z) / W, hp[i] ? th[i] + ((1 - th[i]) * (X - Math.abs(x))) / E[i] : 1))) + sg2(x, 0.7)
-      );
+      let [t, zz] = Fm.tz(z);
+      const e = hp[i] ? th[i] + ((1 - th[i]) * (X - Math.abs(x))) / E[i] : 1;
+      if (e < t) (t = e), (zz = clamp((z - zm * t) / (W * (1 - t) || 1), -1, 1));
+      t = clamp(t);
+      return ye + prof(t) + Fm.dy(x, t, zz);
     },
     S,
     H,
@@ -1276,27 +1375,36 @@ export function vane(g, f, x, y, z, r) {
   for (let i = 0; i < 3; i++) g.sphere(q.p(-0.17 - i * 0.03, 1.06 + i * 0.07, 0), 0.1, 0.05, 0.02, GOLD, 0, 5, 4);
 }
 export function coneRoof(g, f, y, R, H, kind, col, r, { fl = 0.12, flag = null, poly = 0 } = {}) {
-  const S = hyp(R, H),
+  // leicht schief und bauchig, die Traufe läuft nicht ganz waagerecht
+  const e = rng(g.sd | 0, (R * 4096) | 0, (H * 512) | 0, 63),
+    kl = clamp(R / 2, 0.25, 1),
+    [sx, sz] = [e.r(-1, 1) * 0.035 * H * kl, e.r(-1, 1) * 0.035 * H * kl],
+    [f1, f2, f3] = [e() * 6, e() * 6, e.r(2, 4)],
+    S = hyp(R, H),
     m = {
       at: (u, v, o) => {
         const t = v / S,
           a = u * TAU,
-          q = R * (1 - t) * (1 - fl * Math.sin(Math.PI * t)) * eck(a, poly) + (o * H) / S;
-        return f.p(Math.sin(a) * q, y + H * t + (o * R) / S, Math.cos(a) * q);
+          q = R * (1 - t) * (1 - fl * Math.sin(Math.PI * t)) * eck(a, poly) * (1 + 0.022 * Math.sin(2 * a + f1 + t * f3)) + (o * H) / S;
+        return f.p(Math.sin(a) * q + sx * t * t, y + H * t + (o * R) / S + 0.05 * kl * (1 - t) * (0.5 + Math.sin(2 * a + f2)), Math.cos(a) * q + sz * t * t);
       },
     };
   const n = Math.round(S / 0.42),
     tone = roofTone(g, kind, col);
   // je Reihe eigene Breite, damit die Ziegel zur Spitze hin nicht schrumpfen
-  const h = S / n,
-    deck = col.map((x) => x * 0.42);
+  const vs = Array.from({ length: n + 1 }, (_, i) => ((i && i < n ? i + e.r(-0.16, 0.16) : i) * S) / n),
+    deck = col.map((x) => x * 0.42),
+    dk = Array.from({ length: 23 }, () => (e.is(0.12) ? e.r(0.72, 0.85) : e.r(0.96, 1.04)));
   for (let i = 0; i < n; i++) {
     g.mk = 0;
     const t = i / n,
+      v0 = vs[i],
+      v1 = vs[i + 1],
+      h = v1 - v0,
       c = TAU * R * (1 - t),
       k = Math.max(6, Math.round(c / 0.34));
     const dn = poly ? poly * 2 : 14;
-    for (let j = 0; j < dn; j++) g.hq(m, j / dn, (j + 1) / dn, j / dn, (j + 1) / dn, i * h, (i + 1) * h, -0.1, 0, deck, 0, 0, 0, 1);
+    for (let j = 0; j < dn; j++) g.hq(m, j / dn, (j + 1) / dn, j / dn, (j + 1) / dn, v0, v1, -0.1, 0, deck, 0, 0, 0, 1);
     g.mk = kind === 'stroh' ? M.wood : M.tile;
     for (let j = 0; j < k; j++) {
       const a = (j + (i % 2) * 0.5) / k,
@@ -1307,11 +1415,11 @@ export function coneRoof(g, f, y, R, H, kind, col, r, { fl = 0.12, flag = null, 
         b - 0.02 / k,
         a + 0.02 / k,
         b - 0.02 / k,
-        i * h - h * 0.18 - r() * 0.03,
-        (i + 1) * h,
+        v0 - h * 0.18 - r() * 0.03 - (i ? (e.is(0.05) ? 0.07 : 0) : e() ** 2 * 0.1),
+        v1,
         -0.01,
-        (kind === 'stroh' ? 0.13 : 0.075) + r() * 0.03,
-        tone(r, R * Math.sin(a * TAU) * 1.5, i * h + a * 3, t, 0.13),
+        (kind === 'stroh' ? 0.13 : 0.075) + r() * 0.03 + (e.is(0.05) ? 0.04 : 0),
+        tone(r, R * Math.sin(a * TAU) * 1.5, v0 + a * 3, t, 0.13).map((x) => x * dk[(i * 7 + j * 3) % 23]),
         0,
         0.02,
         0,
@@ -1320,9 +1428,9 @@ export function coneRoof(g, f, y, R, H, kind, col, r, { fl = 0.12, flag = null, 
     }
     g.mk = M.box;
   }
-  g.cyl(f, 0, y + H - 0.12, 0, 0.11, 0.05, 0.45, 6, IRON);
-  if (flag) banner(g, f, 0, y + H + 0.2, 0, flag);
-  else g.sphere(f.p(0, y + H + 0.42, 0), 0.1, 0.1, 0.1, GOLD, 0, 6, 4);
+  g.cyl(f, sx, y + H - 0.12, sz, 0.11, 0.05, 0.45, 6, IRON);
+  if (flag) banner(g, f, sx, y + H + 0.2, sz, flag);
+  else g.sphere(f.p(sx, y + H + 0.42, sz), 0.1, 0.1, 0.1, GOLD, 0, 6, 4);
 }
 // Gesticktes Tuch: q(i, j) = Ecke, 8 Spalten in der Länge (vom Mast oder von unten), 4 Zeilen. Das Muster malt shade.js
 function embroid(g, q, em, col, cen, w, nrm) {

@@ -273,6 +273,7 @@ const TOOLS = [
       { name: 'Trampelpfad', kind: 'line', o: { t: 'path', w: 1.2, cob: 0 } },
       { name: 'Brücke', kind: 'bridge', o: { t: 'path', w: 3, cob: 1, bridge: 1 } },
       { name: 'Holzbrücke', kind: 'bridge', o: { t: 'path', w: 1.5, cob: 0, bridge: 1 } },
+      ...menu('weg'),
       { name: 'Steg', kind: 'line', o: { t: 'jetty', w: 2 } },
     ],
     hint: 'Zieh Wege durch Häuser (Durchfahrt), Mauern (Tor) oder Wasser (Brücke).',

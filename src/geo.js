@@ -88,6 +88,9 @@ export class G {
     this.part = '';
     this.st = 0;
     this.nrm = null;
+    // alles hier anlegen: spätere neue Felder machen den Bau spürbar langsamer
+    this.piv = this.fm = this.nah = null;
+    this.krumm = this.same = this.in = this.h8 = this.wid = 0;
     this.out = { smoke: [], lamps: [], anim: [], fire: [] };
   }
   // Zufallsteil, der für das ganze Haus gleich ist (256 Stufen), damit Muster über Wandstücke hinweg laufen.
