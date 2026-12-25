@@ -622,6 +622,7 @@ const help = () => {
   $('#ok').onclick = () => dlg.close();
   $('#tour').onclick = () => {
     dlg.close();
+    select(null);
     gui.start();
   };
 };
