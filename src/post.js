@@ -46,12 +46,12 @@ export class Post {
  float z(vec2 u){vec4 p=iP*vec4(0.,0.,texture2D(tD,u).r*2.-1.,1.);return -p.z/p.w;}
  vec3 tone(vec3 x){x*=.86;vec3 a=x*(x*2.51+.03),b=x*(x*2.43+.59)+.14;return clamp(a/b,0.,1.);}
  void main(){float d=z(v);vec3 c=texture2D(t,v).rgb;vec2 A2=texture2D(ao,v).rg;float A=A2.r;
- float co=clamp((abs(d-foc)-foc*.26)/(foc*.95),0.,1.)*dof;if(co>.01){vec3 s=c;float w=1.;for(int i=0;i<20;i++){float k=float(i),a=k*2.399963,r=sqrt((k+.5)/20.)*co*.0085;vec2 u=v+vec2(cos(a)/asp,sin(a))*r;float zz=z(u);float ww=zz<d-foc*.2?.25:1.;s+=min(texture2D(t,u).rgb,vec3(10.))*ww;w+=ww;}c=s/w;}
+ float co=clamp((abs(d-foc)-foc*.26)/(foc*.95),0.,1.)*dof*(d>1200.?.5:1.);if(co>.01){vec3 s=c;float w=1.;for(int i=0;i<20;i++){float k=float(i),a=k*2.399963,r=sqrt((k+.5)/20.)*co*.0085;vec2 u=v+vec2(cos(a)/asp,sin(a))*r;float zz=z(u);float ww=zz<d-foc*.2?.25:1.;s+=min(texture2D(t,u).rgb,vec3(10.))*ww;w+=ww;}c=s/w;}
  c*=mix(vec3(1.),mix(lo*1.3+.17,vec3(1.),A),exp(-d*.006));
  c+=rc*A2.g*ray;
  vec3 b=texture2D(b0,v).rgb*.12+texture2D(b1,v).rgb*.24+texture2D(b2,v).rgb*.28+texture2D(b3,v).rgb*.22+texture2D(b4,v).rgb*.16;c+=max(b-mix(.62,.12,night),0.)*mix(.32,.62,night)*bl;
  c=mix(c,b,.05);c=tone(c*mix(1.,1.3,night));
- float l=dot(c,vec3(.3,.59,.11));c=mix(vec3(l),c,1.04);c=mix(c,c*c*(3.-2.*c),.16);c+=lo*.32*(1.-smoothstep(0.,.42,l));c*=mix(vec3(1.),hi,smoothstep(.12,.75,l));
+ float l=dot(c,vec3(.3,.59,.11));c=mix(vec3(l),c,1.04);c=mix(c,c*c*(3.-2.*c),.16);c+=lo*.24*(1.-smoothstep(0.,.42,l));c*=mix(vec3(1.),hi,smoothstep(.12,.75,l));
  vec2 q=(v-.5)*vec2(.95,1.05);c*=1.-dot(q,q)*.36;c=mix(c*12.92,1.055*pow(max(c,0.),vec3(1./2.4))-.055,step(.0031308,c));
  c+=(fract(sin(dot(gl_FragCoord.xy+tm,vec2(12.9898,78.233)))*43758.5)-.5)*.014;gl_FragColor=vec4(c,1.);}`,
       {
@@ -143,7 +143,7 @@ export class Post {
     if (sky) {
       f.lo.value.copy(sky.lo);
       f.hi.value.copy(sky.hi);
-      f.rc.value.copy(sky.lc).multiplyScalar(0.34 * (1 - night * 0.6));
+      f.rc.value.copy(sky.lc).multiplyScalar(0.2 * (1 - night * 0.6));
     }
     this.b.forEach((b, i) => (f['b' + i].value = b.texture));
     f.ao.value = this.ao2.texture;
