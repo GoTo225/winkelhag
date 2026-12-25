@@ -164,7 +164,7 @@ const strahlM = () =>
     vertexShader:
       'attribute float q;varying float vq,vf;varying vec3 vw;void main(){vq=q;vec4 w=modelMatrix*vec4(position,1.);vw=w.xyz;vec3 n=normalize(mat3(modelMatrix)*normal);vf=abs(dot(n,normalize(cameraPosition-w.xyz)));gl_Position=projectionMatrix*viewMatrix*w;}',
     fragmentShader:
-      'uniform float uNight,uTime;varying float vq,vf;varying vec3 vw;void main(){float d=pow(1.-vq,1.9)*smoothstep(0.,.02,vq);float m=.85+.15*sin(vw.x*.35+vw.z*.27+uTime*.25);gl_FragColor=vec4(vec3(1.,.83,.5)*d*pow(vf,1.7)*m*.34*uNight,1.);}',
+      'uniform float uNight,uTime;varying float vq,vf;varying vec3 vw;void main(){float d=pow(max(1.-vq,0.),1.9)*smoothstep(0.,.02,vq);float m=.85+.15*sin(vw.x*.35+vw.z*.27+uTime*.25);gl_FragColor=vec4(vec3(1.,.83,.5)*d*pow(max(vf,0.),1.7)*m*.6*uNight,1.);}',
   }));
 const licht = (seed) => (me, t, dt, e) => {
   const p = me.userData.p;

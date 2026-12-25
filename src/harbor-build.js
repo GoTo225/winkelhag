@@ -591,6 +591,14 @@ export function mole(it, ctx) {
     },
     ton = (r, v) => (v < WL + 0.2 ? mixc(P.stoneC(r, st.sc, 0.7), NASS[r.i(3)], 0.5) : P.stoneC(r, st.sc, 1));
   steinig(g, () => {
+    // Kern, damit man nirgends hindurchsieht
+    const kern = mixc(st.sc, PAL.stone[1], 0.6).map((v) => v * 0.55);
+    for (let s = 0; s < L - 0.2; s += 0.8) {
+      const b = Math.min(L, s + 0.8),
+        p = [];
+      for (const [v, o] of [[-1.7, w / 2 + 0.9], [-0.3, w / 2 - 0.1]]) for (const [u, e] of [[s, -1], [b, -1], [b, 1], [s, 1]]) ((q) => p.push([q[0], y + v, q[1]]))(at(u, e * o));
+      g.hex8(p, kern);
+    }
     // Brocken in Lagen: unten groß, oben kleiner
     for (let k = 0; k < 4; k++) {
       const o = w / 2 - 0.25 + k * 0.72,

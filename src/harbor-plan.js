@@ -2,7 +2,7 @@
 // Wege auf den Stegen und die Farbe des Bodens. Rechnet nur, zeichnet nichts.
 import { WL } from './shade.js';
 import { rng, clamp, hyp, sample, inside, FOOT } from './util.js';
-import { kante, auf, lot, kaiY, natur, boden, flach, moleW } from './harbor-ground.js';
+import { kante, auf, lot, kaiY, natur, boden, flach, moleW, moleY } from './harbor-ground.js';
 import { teilung, kaiW, steg, kopf } from './harbor-build.js';
 const TIEF = WL - 0.55; // so tief muss es sein, damit ein Schiff schwimmt
 const rund = (v) => Math.round(v * 100) / 100;
@@ -107,11 +107,17 @@ export function tend(W) {
   // Der Kai ist weg: seine Stege auch, die Speicher bleiben stehen
   for (const l of alle.values()) for (const o of l) o.t === 'anleger' ? W.del(o) : delete o.an;
   // Wege über das Wasser für die Leute
-  const s = W.items.filter((i) => i.t === 'anleger' && i.pts.length > 1),
+  const s = W.items.filter((i) => (i.t === 'anleger' || i.t === 'mole') && i.pts.length > 1),
     k = JSON.stringify(s) + (W.T.yv || 0);
   if (k !== nr || !W.stege) {
     nr = k;
     W.stege = s.flatMap((i) => {
+      if (i.t === 'mole') {
+        const p = sample(i.pts, 0.5);
+        for (const a of p) a.y = Math.max(moleY + 0.02, boden(a.x, a.z));
+        p.br = [[0, p.length - 1]];
+        return [{ w: moleW(i) - 1, pts: p }];
+      }
       const p = steg(i),
         e = p.at(-1),
         h = kopf(i, e.s),
