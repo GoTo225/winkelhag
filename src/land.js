@@ -162,9 +162,9 @@ function aushub(T, l, each) {
           if (!(D.get(a)?.[0] <= d)) D.set(a, [d, x, z]);
         });
       for (const [a, [d, x, z]] of D) {
-        let k = smooth(it.w, it.w * 0.2, d) * (0.92 + 0.16 * noise(x * 0.3, z * 0.3));
+        let k = smooth(it.w, it.w * 0.14, d) * (0.92 + 0.16 * noise(x * 0.3, z * 0.3));
         for (const w of it.weg) k *= smooth(w[2], w[2] + 2.4, hyp(x - w[0], z - w[1]));
-        if (T[a] > WL - 0.3) T[a] = it.auf > 0 ? T[a] + it.auf * k : Math.max(T[a] + it.auf * k, Math.min(T[a], WL + 0.16));
+        if (T[a] > WL - 0.3) T[a] = it.auf > 0 ? T[a] + it.auf * k : Math.max(T[a] + it.auf * k, Math.min(T[a], WL + 0.5));
       }
       continue;
     }

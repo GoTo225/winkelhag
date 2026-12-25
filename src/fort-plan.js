@@ -332,7 +332,7 @@ export function damm(it, items) {
     for (const p of sample(w.pts, 1)) if (Q.some((q, i) => i && segD(Q[i - 1], q, p.x, p.z) < 6)) weg.push([+p.x.toFixed(1), +p.z.toFixed(1), w.w / 2 + 0.6]);
   }
   // Rücken und davor ein trockener Graben
-  const F = offset(P, shut, side(it, P, shut), 5);
+  const F = offset(P, shut, side(it, P, shut), 6);
   if (shut) F.push([...F[0]]);
-  return [{ pts: Q, w: 4, seed: 0, auf: 2.5, weg }, ...(it.mo ? [] : [{ pts: F.map((p) => [p[0], p[1], 1]), w: 2.4, seed: 0, auf: -1.5, weg }])];
+  return [{ pts: Q, w: 4.8, seed: 0, auf: 2.4, weg }, ...(it.mo ? [] : [{ pts: F.map((p) => [p[0], p[1], 1]), w: 2.4, seed: 0, auf: -1, weg }])];
 }
