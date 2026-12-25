@@ -5,6 +5,7 @@ import { World, buildAny, freeCtx } from './world.js';
 import { Sky } from './sky.js';
 import { Post } from './post.js';
 import { Lod } from './lod.js';
+import { ruhe, ruhig } from './ruhe.js';
 import { Life } from './life.js';
 import { Sound } from './audio.js';
 import { village } from './gen.js';
@@ -51,6 +52,7 @@ const panne = (s, rat) => {
   R = new T.WebGPURenderer({ canvas: cv, powerPreference: 'high-performance', antialias: false, forceWebGL: location.hash.includes('webgl') });
 try {
   await R.init();
+  ruhig(R);
 } catch (e) {
   panne('Dein Browser kann das Dorf leider nicht zeichnen.', 'Nimm einen aktuellen Browser und schalte in den Einstellungen die Hardwarebeschleunigung ein.');
   throw e;
@@ -1491,6 +1493,7 @@ let slow = 0,
   boot0 = 1,
   tour = false;
 window.__g = {
+  ruhe,
   R,
   post,
   sky,

@@ -233,7 +233,7 @@ export class Lod {
       const m = (a + b) >> 1;
       c[m] >= t ? (a = m + 1) : (b = m);
     }
-    return a * 6;
+    return (a || 1) * 6; // nie ganz leer, ein leerer Zeichenaufruf kostet genauso viel
   }
   count(g, m, c) {
     if (!g.userData.lod?.ok) return Infinity;
