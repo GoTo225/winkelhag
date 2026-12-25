@@ -86,7 +86,7 @@ function krone(g, r, c, R, o) {
 // Stamm mit Wurzelansatz, leicht gebogen, oben gegabelt
 function stamm(g, f, r, h, w, col, o = {}) {
   const n = 9,
-    m = 7,
+    m = 5,
     a0 = r() * TAU,
     k = 3 + r.i(3),
     lx = o.lx ?? r.r(-0.28, 0.28),
@@ -377,8 +377,8 @@ export class Nature {
     this.wood = [];
     for (const [r0, r1, st, s0, s1] of [
       [61.5, 112, 4.3, 1.05, 1.6],
-      [112, 225, 7.6, 1.5, 2.2],
-      [225, 400, 13, 2.2, 3.4],
+      [112, 225, 8.6, 1.6, 2.4],
+      [225, 400, 15.5, 2.5, 3.8],
     ])
       for (let i = -r1; i < r1; i += st)
         for (let j = -r1; j < r1; j += st) {

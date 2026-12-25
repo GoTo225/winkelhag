@@ -447,7 +447,7 @@ export class Terrain {
       const d = hyp(cam.x - m.userData.cx, cam.y, cam.z - m.userData.cz);
       m.geometry.instanceCount = Math.ceil(m.userData.n * q * clamp(1.35 - d / 115, 0.2, 1));
       if (m.userData.far) {
-        m.geometry.instanceCount = Math.ceil(m.userData.n * Math.max(m.userData.fix, Math.min(1, q * 1.4) * clamp(1.5 - d / m.userData.far)));
+        m.geometry.instanceCount = Math.ceil(m.userData.n * Math.max(m.userData.fix, Math.min(1, q * 1.2) * clamp(1.5 - d / m.userData.far)));
         m.visible = m.geometry.instanceCount > 0 && (!m.userData.wet || this.wet);
       }
     }
