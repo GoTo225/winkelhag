@@ -1,6 +1,39 @@
 // Bild: Szene in HDR, Umgebungsschatten, Leuchten, Tiefenunschärfe, Farbstimmung. Alles in TSL, läuft auf WebGPU und WebGL 2
 import * as T from 'three';
-import { Fn, If, Loop, uniform, texture, screenUV, screenCoordinate, positionGeometry, float, int, vec2, vec3, vec4, ivec2, abs, clamp, cos, cross, dot, exp, floor, fract, length, max, min, mix, normalize, pow, sin, smoothstep, sqrt, step } from 'three/tsl';
+import {
+  Fn,
+  If,
+  Loop,
+  uniform,
+  texture,
+  screenUV,
+  screenCoordinate,
+  positionGeometry,
+  float,
+  int,
+  vec2,
+  vec3,
+  vec4,
+  ivec2,
+  abs,
+  clamp,
+  cos,
+  cross,
+  dot,
+  exp,
+  floor,
+  fract,
+  length,
+  max,
+  min,
+  mix,
+  normalize,
+  pow,
+  sin,
+  smoothstep,
+  sqrt,
+  step,
+} from 'three/tsl';
 const GA = 2.399963; // Goldener Winkel
 // Streumuster je Bildpunkt, verteilt sich gleichmäßig über 4 mal 4 Punkte
 const rausch = () => fract(fract(dot(floor(screenCoordinate.xy).add(0.5), vec2(0.06711056, 0.00583715))).mul(52.9829189));
@@ -9,7 +42,7 @@ export class Post {
     this.r = r;
     const o = { type: T.HalfFloatType, depthBuffer: false };
     // Auf WebGPU fasst mische() die vier Proben selbst zusammen, sonst macht es der Treiber
-    const roh = (this.roh = r.backend.isWebGPUBackend === true);
+    const roh = (this.roh = r.backend.isWebGPUBackend === true && !!r.backend.device && typeof r.backend.get === 'function');
     this.main = new T.RenderTarget(4, 4, { type: T.HalfFloatType, samples: 4, storeMultisampledColorBuffer: roh, resolveColorBuffer: !roh });
     this.main.depthTexture = new T.DepthTexture(4, 4, T.UnsignedIntType);
     // Abstand zur Kamera in Metern: einmal aus der vierfachen Tiefe gelesen, danach billig
@@ -88,71 +121,95 @@ export class Post {
         t = texture(src.texture);
       return M('leuchten ' + k, () => {
         const c = vec3(0).toVar(),
-          px = vec2(1.4).div(vec2(t.size(int(0)))).toConst();
-        for (let j = -1; j <= 1; j++)
-          for (let i = -1; i <= 1; i++)
-            c.addAssign(
-              min(t.sample(screenUV.add(vec2(i, j).mul(px))).level(0).rgb, vec3(24)).mul(((i ? 1 : 2) * (j ? 1 : 2)) / 16),
-            );
+          px = vec2(1.4)
+            .div(vec2(t.size(int(0))))
+            .toConst();
+        for (let j = -1; j <= 1; j++) for (let i = -1; i <= 1; i++) c.addAssign(min(t.sample(screenUV.add(vec2(i, j).mul(px))).level(0).rgb, vec3(24)).mul(((i ? 1 : 2) * (j ? 1 : 2)) / 16));
         return vec4(c, 1);
       });
     });
     const tm = texture(this.main.texture),
       tb = this.b.map((b) => texture(b.texture)),
       t2 = texture(this.ao2.texture);
-    this.mFi = M('bild', () => {
-      const v = screenUV,
-        d = zAt(v).toConst(),
-        cA = tm.sample(v).level(0).toConst(),
-        c = cA.rgb.toVar(),
-        A = vec2(1, 0).toVar();
-      If(u.ao.greaterThan(0), () => {
-        A.assign(t2.sample(v).level(0).rg);
+    this.bildM = (roh) =>
+      M('bild', () => {
+        const v = screenUV,
+          d = zAt(v).toConst(),
+          cA = tm.sample(v).level(0).toConst(),
+          c = cA.rgb.toVar(),
+          A = vec2(1, 0).toVar();
+        If(u.ao.greaterThan(0), () => {
+          A.assign(t2.sample(v).level(0).rg);
+        });
+        const co = roh
+          ? cA.a
+          : clamp(abs(d.sub(u.foc)).sub(u.foc.mul(0.26)).div(u.foc.mul(0.95)), 0, 1)
+              .mul(u.dof)
+              .mul(d.greaterThan(1200).select(0.5, 1));
+        If(co.greaterThan(0.01), () => {
+          const s = c.toVar(),
+            w = float(1).toVar(),
+            far = (roh ? co.sub(0.21) : d.sub(u.foc.mul(0.2))).toConst();
+          const r = vec2(co.mul(0.0085).div(u.asp), co.mul(0.0085)).toConst();
+          for (let i = 0; i < 20; i++) {
+            const k = Math.sqrt((i + 0.5) / 20),
+              q = v.add(vec2(Math.cos(i * GA) * k, Math.sin(i * GA) * k).mul(r)).toConst(),
+              x = tm.sample(q).level(0).toConst(),
+              // Vorderes blutet nicht in den weichen Grund. Auf WebGPU steht die Unschärfe im Alpha, das spart das Lesen der Tiefe
+              ww = (roh ? x.a.lessThan(far) : zAt(q).lessThan(far)).select(0.25, 1).toConst();
+            s.addAssign(min(x.rgb, vec3(10)).mul(ww));
+            w.addAssign(ww);
+          }
+          c.assign(s.div(w));
+        });
+        c.mulAssign(mix(vec3(1), mix(u.lo.mul(1.3).add(0.17), vec3(1), A.x), exp(d.mul(-0.006))));
+        c.addAssign(u.rc.mul(A.y).mul(u.ray));
+        const b = tb.reduce((s, t, i) => s.add(t.sample(v).level(0).rgb.mul([0.12, 0.24, 0.28, 0.22, 0.16][i])), vec3(0)).toConst();
+        c.addAssign(
+          max(b.sub(mix(0.62, 0.12, u.night)), 0)
+            .mul(mix(0.32, 0.62, u.night))
+            .mul(u.bl),
+        );
+        c.assign(
+          mix(c, b, 0.05)
+            .mul(mix(1, 1.3, u.night))
+            .mul(0.86),
+        );
+        c.assign(clamp(c.mul(c.mul(2.51).add(0.03)).div(c.mul(c.mul(2.43).add(0.59)).add(0.14)), 0, 1));
+        const l = dot(c, vec3(0.3, 0.59, 0.11)).toConst();
+        c.assign(mix(vec3(l), c, 1.04));
+        c.assign(mix(c, c.mul(c).mul(float(3).sub(c.mul(2))), 0.16));
+        c.addAssign(u.lo.mul(0.24).mul(smoothstep(0, 0.42, l).oneMinus()));
+        c.mulAssign(mix(vec3(1), u.hi, smoothstep(0.12, 0.75, l)));
+        const q = v.sub(0.5).mul(vec2(0.95, 1.05)).toConst();
+        c.mulAssign(float(1).sub(dot(q, q).mul(0.36)));
+        c.assign(
+          mix(
+            c.mul(12.92),
+            pow(max(c, vec3(0)), vec3(1 / 2.4))
+              .mul(1.055)
+              .sub(0.055),
+            step(vec3(0.0031308), c),
+          ),
+        );
+        const g = fract(sin(dot(screenCoordinate.xy.add(u.tm), vec2(12.9898, 78.233))).mul(43758.5453)).sub(0.5);
+        return vec4(c.add(g.mul(0.014)), 1);
       });
-      const co = roh ? cA.a : clamp(abs(d.sub(u.foc)).sub(u.foc.mul(0.26)).div(u.foc.mul(0.95)), 0, 1).mul(u.dof).mul(d.greaterThan(1200).select(0.5, 1));
-      If(co.greaterThan(0.01), () => {
-        const s = c.toVar(),
-          w = float(1).toVar(),
-          far = (roh ? co.sub(0.21) : d.sub(u.foc.mul(0.2))).toConst();
-        const r = vec2(co.mul(0.0085).div(u.asp), co.mul(0.0085)).toConst();
-        for (let i = 0; i < 20; i++) {
-          const k = Math.sqrt((i + 0.5) / 20),
-            q = v.add(vec2(Math.cos(i * GA) * k, Math.sin(i * GA) * k).mul(r)).toConst(),
-            x = tm.sample(q).level(0).toConst(),
-            // Vorderes blutet nicht in den weichen Grund. Auf WebGPU steht die Unschärfe im Alpha, das spart das Lesen der Tiefe
-            ww = (roh ? x.a.lessThan(far) : zAt(q).lessThan(far)).select(0.25, 1).toConst();
-          s.addAssign(min(x.rgb, vec3(10)).mul(ww));
-          w.addAssign(ww);
-        }
-        c.assign(s.div(w));
-      });
-      c.mulAssign(mix(vec3(1), mix(u.lo.mul(1.3).add(0.17), vec3(1), A.x), exp(d.mul(-0.006))));
-      c.addAssign(u.rc.mul(A.y).mul(u.ray));
-      const b = tb.reduce((s, t, i) => s.add(t.sample(v).level(0).rgb.mul([0.12, 0.24, 0.28, 0.22, 0.16][i])), vec3(0)).toConst();
-      c.addAssign(max(b.sub(mix(0.62, 0.12, u.night)), 0).mul(mix(0.32, 0.62, u.night)).mul(u.bl));
-      c.assign(mix(c, b, 0.05).mul(mix(1, 1.3, u.night)).mul(0.86));
-      c.assign(clamp(c.mul(c.mul(2.51).add(0.03)).div(c.mul(c.mul(2.43).add(0.59)).add(0.14)), 0, 1));
-      const l = dot(c, vec3(0.3, 0.59, 0.11)).toConst();
-      c.assign(mix(vec3(l), c, 1.04));
-      c.assign(mix(c, c.mul(c).mul(float(3).sub(c.mul(2))), 0.16));
-      c.addAssign(u.lo.mul(0.24).mul(smoothstep(0, 0.42, l).oneMinus()));
-      c.mulAssign(mix(vec3(1), u.hi, smoothstep(0.12, 0.75, l)));
-      const q = v.sub(0.5).mul(vec2(0.95, 1.05)).toConst();
-      c.mulAssign(float(1).sub(dot(q, q).mul(0.36)));
-      c.assign(mix(c.mul(12.92), pow(max(c, vec3(0)), vec3(1 / 2.4)).mul(1.055).sub(0.055), step(vec3(0.0031308), c)));
-      const g = fract(sin(dot(screenCoordinate.xy.add(u.tm), vec2(12.9898, 78.233))).mul(43758.5453)).sub(0.5);
-      return vec4(c.add(g.mul(0.014)), 1);
-    });
   }
   // Vier Proben je Bildpunkt zusammenfassen, helle gedämpft: so bleiben Kanten vor hellem Himmel und Lampen fein gestuft.
   // Gibt zugleich den Abstand in Metern aus. Roh in WGSL, weil TSL Farbtexturen mit mehreren Proben nicht lesen kann
+  // Greift dafür in das Innere von three. Fehlt dort etwas, sagt mische() nein und einfach() übernimmt
   mische(cam) {
     const B = this.r.backend,
       d = B.device,
       f = B.get(this.main.texture),
-      G = (this.G ??= (() => {
-        const module = d.createShaderModule({
-          code: `@group(0)@binding(0) var c:texture_multisampled_2d<f32>;@group(0)@binding(1) var t:texture_depth_multisampled_2d;@group(0)@binding(2) var<uniform> n:array<vec4f,2>;
+      ziel = B.get(this.z.texture)?.texture,
+      tief = B.get(this.main.depthTexture)?.texture;
+    if (!f?.msaaTexture || !f.texture || !ziel || !tief || f.msaaTexture.sampleCount !== 4 || tief.sampleCount !== 4) return false;
+    const G = (this.G ??= (() => {
+      d.pushErrorScope('validation');
+      const module = d.createShaderModule({
+        code: `@group(0)@binding(0) var c:texture_multisampled_2d<f32>;@group(0)@binding(1) var t:texture_depth_multisampled_2d;@group(0)@binding(2) var<uniform> n:array<vec4f,2>;
 struct A{@location(0) c:vec4f,@location(1) z:f32}
 @vertex fn v(@builtin(vertex_index) i:u32)->@builtin(position) vec4f{return vec4f(f32(i&1u)*4.-1.,f32(i>>1u)*4.-1.,0.,1.);}
 // Unschärfe (Alpha) je Probe: an scharfen Kanten vor weichem Grund stuft sie fein ab statt hart umzuschalten
@@ -160,16 +217,21 @@ struct A{@location(0) c:vec4f,@location(1) z:f32}
 for(var i=0;i<4;i++){let x=textureLoad(c,q,i).rgb;let w=1./(1.+max(x.r,max(x.g,x.b)));s+=vec4f(x*w,w);
 let z=n[0].x*n[0].y/(n[0].y-textureLoad(t,q,i)*(n[0].y-n[0].x));if(i==0){z0=z;}co+=clamp((abs(z-n[1].x)-n[1].x*.26)/(n[1].x*.95),0.,1.)*select(1.,.5,z>1200.);}
 return A(vec4f(s.rgb/s.w,co*.25*n[1].y),z0);}`,
-        });
-        return {
-          p: d.createRenderPipeline({ layout: 'auto', vertex: { module }, fragment: { module, targets: [{ format: 'rgba16float' }, { format: 'r32float' }] } }),
-          b: d.createBuffer({ size: 32, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST }),
-        };
-      })());
+      });
+      const g = {
+        p: d.createRenderPipeline({ layout: 'auto', vertex: { module }, fragment: { module, targets: [{ format: 'rgba16float' }, { format: 'r32float' }] } }),
+        b: d.createBuffer({ size: 32, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST }),
+      };
+      d.popErrorScope().then((e) => e && this.einfach(e.message));
+      return g;
+    })());
     if (G.t !== f.msaaTexture) {
       G.t = f.msaaTexture;
-      G.g = d.createBindGroup({ layout: G.p.getBindGroupLayout(0), entries: [f.msaaTexture, B.get(this.main.depthTexture).texture].map((x, binding) => ({ binding, resource: x.createView() })).concat({ binding: 2, resource: { buffer: G.b } }) });
-      G.a = [f.texture, B.get(this.z.texture).texture].map((x) => ({ view: x.createView(), loadOp: 'clear', storeOp: 'store' }));
+      G.g = d.createBindGroup({
+        layout: G.p.getBindGroupLayout(0),
+        entries: [f.msaaTexture, tief].map((x, binding) => ({ binding, resource: x.createView() })).concat({ binding: 2, resource: { buffer: G.b } }),
+      });
+      G.a = [f.texture, ziel].map((x) => ({ view: x.createView(), loadOp: 'clear', storeOp: 'store' }));
     }
     d.queue.writeBuffer(G.b, 0, new Float32Array([cam.near, cam.far, 0, 0, this.u.foc.value, this.u.dof.value, 0, 0]));
     const e = d.createCommandEncoder(),
@@ -179,6 +241,17 @@ return A(vec4f(s.rgb/s.w,co*.25*n[1].y),z0);}`,
     p.draw(3);
     p.end();
     d.queue.submit([e.finish()]);
+    return true;
+  }
+  // Der übliche Weg: der Treiber fasst die Proben zusammen
+  einfach(warum) {
+    if (!this.roh) return;
+    console.info('Kanten werden einfach geglättet:', warum);
+    this.roh = false;
+    this.main.dispose();
+    this.main.storeMultisampledColorBuffer = false;
+    this.main.resolveColorBuffer = true;
+    this.mFi = null;
   }
   // Sonnenstrahlen: zehn Schritte vom Auge bis zum Bildpunkt, tS = Schattenkarte
   rayF(tS) {
@@ -198,9 +271,25 @@ return A(vec4f(s.rgb/s.w,co*.25*n[1].y),z0);}`,
       If(max(abs(c.x.sub(0.5)), abs(c.y.sub(0.5))).lessThan(0.49), () => {
         l.assign(step(c.z.sub(0.002), tS.load(ivec2(vec2(c.x, c.y.oneMinus()).mul(ts))).r));
       });
-      ry.addAssign(exp(max(w.y, 0).mul(-0.1)).mul(smoothstep(-4, 1, w.y)).mul(l));
+      ry.addAssign(
+        exp(max(w.y, 0).mul(-0.1))
+          .mul(smoothstep(-4, 1, w.y))
+          .mul(l),
+      );
     });
-    return vec4(clamp(ry.mul(0.1).mul(min(length(e), 150)).mul(u.sh), 0, 1), 0, 0, 1);
+    return vec4(
+      clamp(
+        ry
+          .mul(0.1)
+          .mul(min(length(e), 150))
+          .mul(u.sh),
+        0,
+        1,
+      ),
+      0,
+      0,
+      1,
+    );
   }
   // Umgebungsschatten mit n Proben auf einer Spirale, innen eng, außen weit
   aoF(n) {
@@ -229,10 +318,26 @@ return A(vec4f(s.rgb/s.w,co*.25*n[1].y),z0);}`,
           C = Math.cos((i + 1) * GA),
           D = Math.sin((i + 1) * GA),
           R = min(ps.mul((k < 0.5 ? 0.55 : 1.7) * Math.sqrt(k)), 0.16).mul(u.s2.y),
-          c = clamp(g.add(ivec2(floor(vec2(d.x.mul(C).sub(d.y.mul(D)), d.y.mul(C).add(d.x.mul(D)).negate()).mul(R).add(0.5)))), ivec2(0), top).toConst(),
+          c = clamp(
+            g.add(
+              ivec2(
+                floor(
+                  vec2(d.x.mul(C).sub(d.y.mul(D)), d.y.mul(C).add(d.x.mul(D)).negate())
+                    .mul(R)
+                    .add(0.5),
+                ),
+              ),
+            ),
+            ivec2(0),
+            top,
+          ).toConst(),
           s = at(c).sub(p).toConst(),
           l2 = dot(s, s).toConst();
-        occ.addAssign(max(dot(s, N).sub(bias), 0).div(l2.add(0.12)).mul(smoothstep(0.8, 3.2, sqrt(l2)).oneMinus()));
+        occ.addAssign(
+          max(dot(s, N).sub(bias), 0)
+            .div(l2.add(0.12))
+            .mul(smoothstep(0.8, 3.2, sqrt(l2)).oneMinus()),
+        );
       }
     });
     return vec4(clamp(float(1).sub(occ.mul(1.75 / n)), 0, 1), 0, 0, 1);
@@ -274,9 +379,21 @@ return A(vec4f(s.rgb/s.w,co*.25*n[1].y),z0);}`,
     u.iP.value.set(e[0], e[5]);
     u.P.value = cam.projectionMatrix.elements[5];
     if (this.roh) {
-      this.r.initRenderTarget(this.z);
-      this.mische(cam);
-    } else this.pass(this.mZ, this.z);
+      let ok = false,
+        warum = 'three hat sich geändert';
+      try {
+        r.initRenderTarget(this.z);
+        ok = this.mische(cam);
+      } catch (e) {
+        warum = e.message;
+      }
+      if (!ok) {
+        this.einfach(warum);
+        r.setRenderTarget(this.main);
+        r.render(sc, cam);
+      }
+    }
+    if (!this.roh) this.pass(this.mZ, this.z);
     const S = sky?.l.shadow,
       D = S?.map?.depthTexture,
       k = ao && rays && D && r.backend.isWebGPUBackend ? rays : 0; // WebGL kann die Schattenkarte nicht roh lesen
@@ -307,7 +424,7 @@ return A(vec4f(s.rgb/s.w,co*.25*n[1].y),z0);}`,
     // Das Bild ist schon fertig umgerechnet, ohne diese Zeile käme ein weiterer Durchgang dazu
     const cs = r.outputColorSpace;
     r.outputColorSpace = T.ColorManagement.workingColorSpace;
-    this.pass(this.mFi, null);
+    this.pass((this.mFi ??= this.bildM(this.roh)), null);
     r.outputColorSpace = cs;
   }
 }

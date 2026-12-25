@@ -281,6 +281,8 @@ const ed = /*@__PURE__*/ Fn(
   { d: 'float', w: 'float', return: 'float' },
 );
 // Ziegel: x Abstand zur Fuge, y Zufall des Steins
+// Um 45 Grad gedreht. Ohne mat2: aus reinen Zahlen liest TSL sie zeilenweise statt spaltenweise
+const schraeg = (q) => vec2(q.x.sub(q.y), q.x.add(q.y)).mul(0.7071);
 const zieg = /*@__PURE__*/ Fn(
   ([q_, b]) => {
     const q = q_.toVar();
@@ -301,7 +303,7 @@ const zieg = /*@__PURE__*/ Fn(
       o.assign(vec2(min(min(f.x, f.x.oneMinus()).mul(0.27), min(y, y.oneMinus()).mul(0.09)), h21(i.mul(3).add(r).add(w.mul(0.37)))));
     })
       .ElseIf(b.greaterThan(0.5).and(b.lessThan(1.5)), () => {
-        g.assign(mat2(0.7071, 0.7071, -0.7071, 0.7071).mul(q).div(0.095));
+        g.assign(schraeg(q).div(0.095));
         i.assign(floor(g));
         f.assign(g.sub(i));
         const k = mod(i.x.sub(i.y), 6).toConst();
@@ -312,7 +314,7 @@ const zieg = /*@__PURE__*/ Fn(
       })
       .Else(() => {
         If(b.greaterThan(2.5).and(b.lessThan(3.5)), () => {
-          q.assign(mat2(0.7071, 0.7071, -0.7071, 0.7071).mul(q));
+          q.assign(schraeg(q));
         });
         const s = vec2(0.26, 0.088).toVar();
         const z = b.greaterThan(3.5).toConst();
@@ -380,7 +382,7 @@ const bruch = /*@__PURE__*/ Fn(
     const fu = mix(smoothstep(0.06, px.mul(5).add(0.13), e).oneMinus(), 0.25, smoothstep(0.02, 0.07, px)).toConst();
     const k = c
       .mul(id.mul(0.5).add(0.76))
-      .mul(mix(vec3(1.08, 1, 0.86), vec3(0.88, 0.97, 1.08), fract(id.mul(7))))
+      .mul(vec3(1.08, 1, 0.86)) // im alten Bild kam die zweite, kühle Farbe nie zum Zug
       .toConst();
     return mix(k.mul(smoothstep(0.1, 0.5, e).mul(0.16).add(0.92)), c.mul(vec3(0.52, 0.48, 0.43)), fu.mul(0.9));
   },
