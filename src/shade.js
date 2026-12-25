@@ -1,109 +1,200 @@
-// Gemeinsame Uniforms und Shader-Bausteine: Jahreszeit, Wind, Schnee, Nässe, Lampenlicht am Boden.
+// Gemeinsame Uniforms und Shader-Bausteine in TSL: Jahreszeit, Wind, Schnee, Nässe, Lampenlicht am Boden.
 import * as T from 'three';
+import { Fn, abs, dot, float, floor, fract, length, max, min, mix, renderGroup, smoothstep, step, texture, uniform, uniformArray, vec2, vec3 } from 'three/tsl';
 export const SIZE = 144,
   WL = -0.5;
+const eins = new T.DataTexture(new Uint8Array(4), 1, 1),
+  // Uniform für alle: wird je Durchgang nur einmal hochgeladen
+  uni = (v) => uniform(v).setGroup(renderGroup),
+  tex = (t = eins) => texture(t);
+eins.needsUpdate = true;
+eins.minFilter = eins.magFilter = T.LinearFilter;
+// Rauschen einmal in eine Textur rechnen (r = h21, g = h22.y); vn liest daraus, vA und fA rechnen genau (Wasser, Himmel)
+function rauschen() {
+  const N = 256,
+    D = new Uint16Array(N * N * 2),
+    f = Math.fround,
+    fr = (v) => f(v - Math.floor(v)),
+    h = (x, y) => {
+      x = fr(f(x * f(123.34)));
+      y = fr(f(y * f(456.21)));
+      const d = f(f(x * f(x + f(45.32))) + f(y * f(y + f(45.32))));
+      return fr(f(f(x + d) * f(y + d)));
+    },
+    H = T.DataUtils.toHalfFloat;
+  for (let j = 0; j < N; j++)
+    for (let i = 0; i < N; i++) {
+      const x = i < 128 ? i : i - N,
+        y = j < 128 ? j : j - N,
+        n = h(x, y),
+        o = (j * N + i) * 2;
+      D[o] = H(n);
+      D[o + 1] = H(h(f(f(x + n) + f(3.1)), f(f(y + n) + f(3.1))));
+    }
+  const t = new T.DataTexture(D, N, N, T.RGFormat, T.HalfFloatType);
+  t.wrapS = t.wrapT = T.RepeatWrapping;
+  t.minFilter = t.magFilter = T.LinearFilter;
+  t.needsUpdate = true;
+  return t;
+}
 export const U = {
-  uTime: { value: 0 },
-  uSeason: { value: new T.Vector4(0, 1, 0, 0) },
-  uSnow: { value: 0 },
-  uWet: { value: 0 },
-  uNight: { value: 0 },
-  uWind: { value: 1 },
-  uHt: { value: null },
-  uM1: { value: null },
-  uM2: { value: null },
-  uM3: { value: null },
-  uPl: { value: [...Array(16)].map(() => new T.Vector4()) }, // Plätze: Mitte, Größe, Drehung
-  uFlat: { value: 0 },
-  uNz: { value: null },
-  uWald: { value: null },
-  uSee: { value: null },
-  uCk: { value: new T.Vector3() },
-  uEye: { value: new T.Vector3() },
-  uLeaf: { value: new T.Vector2(60, 0.25) },
+  uTime: uni(0),
+  uSeason: uni(new T.Vector4(0, 1, 0, 0)),
+  uSnow: uni(0),
+  uWet: uni(0),
+  uNight: uni(0),
+  uWind: uni(1),
+  uHt: tex(),
+  uM1: tex(),
+  uM2: tex(),
+  uM3: tex(),
+  uPl: uniformArray([...Array(16)].map(() => new T.Vector4())).setGroup(renderGroup), // Plätze: Mitte, Größe, Drehung. Werte in .array
+  uFlat: uni(0),
+  uNz: tex(rauschen()),
+  uWald: tex(),
+  uSee: tex(),
+  uCk: uni(new T.Vector3()),
+  uEye: uni(new T.Vector3()),
+  uLeaf: uni(new T.Vector2(60, 0.25)),
 };
-// Schatten: erst Ecken und Mitte prüfen, nur am Rand weich filtern
-{
-  const C = T.ShaderChunk,
-    f = (s, a, b) => {
-      if (!s.includes(a)) console.warn('Shader anders als erwartet:', a.slice(0, 40));
-      return s.replace(a, b);
-    };
-  let s = f(C.shadowmap_pars_fragment, 'unpackRGBAToDepth( texture2D( depths, uv ) )', 'unpackRGBAToDepth( textureLod( depths, uv, 0. ) )');
-  const i = s.indexOf('SHADOWMAP_TYPE_PCF_SOFT');
-  C.shadowmap_pars_fragment =
-    s.slice(0, i) +
-    f(
-      s.slice(i),
-      'uv -= f * texelSize;',
-      `uv -= f * texelSize;
-float s5=texture2DCompare(shadowMap,uv-texelSize,shadowCoord.z)+texture2DCompare(shadowMap,uv+vec2(2.*dx,-dy),shadowCoord.z)+texture2DCompare(shadowMap,uv+vec2(-dx,2.*dy),shadowCoord.z)+texture2DCompare(shadowMap,uv+2.*texelSize,shadowCoord.z)+texture2DCompare(shadowMap,shadowCoord.xy,shadowCoord.z);
-if(s5<.5)shadow=0.;else if(s5<4.5)`,
-    );
-}
-// Sonne fällt in weichen Inseln durch die Wolken, zum Waldrand hin wird es dunkler
-{
-  const C = T.ShaderChunk,
-    a = 'getDirectionalLightInfo( directionalLight, directLight );';
-  if (!C.lights_fragment_begin.includes(a)) console.warn('Shader anders als erwartet: Lichtinseln');
-  C.lights_fragment_begin = C.lights_fragment_begin.replace(
-    a,
-    a +
-      `
-#ifdef WHGL
- directLight.color*=pool(cameraPosition-vViewPosition*mat3(viewMatrix));
-#endif`,
-  );
-}
-export const GL = `
-#define WHGL
-uniform vec3 uCk;
-uniform float uTime,uSnow,uWet,uNight,uWind;uniform vec4 uSeason;uniform sampler2D uHt,uM1,uM2,uNz,uWald,uSee,uM3;uniform vec4 uPl[16];
-float h21(vec2 p){p=fract(p*vec2(123.34,456.21));p+=dot(p,p+45.32);return fract(p.x*p.y);}
-vec2 h22(vec2 p){float n=h21(p);return vec2(n,h21(p+n+3.1));}
-float vn(vec2 p){vec2 i=floor(p),f=p-i;return textureLod(uNz,(i+f*f*(3.-2.*f)+.5)/256.,0.).r;}
-float vA(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(h21(i),h21(i+vec2(1,0)),f.x),mix(h21(i+vec2(0,1)),h21(i+1.),f.x),f.y);}
-float fA(vec2 p){return vA(p)*.5+vA(p*2.1+7.)*.3+vA(p*4.3+3.)*.2;}
-float fb(vec2 p){return vn(p)*.5+vn(p*2.1+7.)*.3+vn(p*4.3+3.)*.2;}
-float pool(vec3 w){vec2 q=w.xz-uCk.xy*w.y;float n=vn(q*.048+uTime*vec2(.012,.008))*.62+vn(q*.11-uTime*.01+9.)*.38,r=length(q);
- return mix(1.,mix(.16,1.12,smoothstep(.38,.62,n+.13*smoothstep(50.,8.,r)-.12*smoothstep(48.,80.,r))),uCk.z);}
-vec2 wuv(vec2 p){return p/${SIZE.toFixed(1)}+.5;}
-vec2 seeAt(vec2 p){return texture2D(uSee,p/460.+.5).rg;} // Abstand zur Küste, im Meer positiv; Steilküste
-vec2 waldAt(vec2 p){return texture2D(uWald,p/460.+.5).rg*step(max(abs(p.x),abs(p.y)),229.);} // Baumkronen von oben: r = Laub, g = alle
-float inW(vec2 p){vec2 q=abs(p);return step(max(q.x,q.y),${(SIZE / 2).toFixed(1)});}
-vec3 grassC(vec2 p){float a=fb(p*.045),b=fb(p*.3+20.),w=waldAt(p).g;a=smoothstep(.3,.7,a);
- vec3 su=mix(vec3(.082,.142,.052),vec3(.176,.210,.068),a),sp=mix(vec3(.078,.160,.046),vec3(.190,.255,.072),a),au=mix(vec3(.128,.128,.058),vec3(.225,.182,.080),a),wi=mix(vec3(.17,.16,.10),vec3(.26,.22,.13),a);
- vec3 c=(su*uSeason.y+sp*uSeason.x+au*uSeason.z+wi*uSeason.w)*(.74+.52*b);c=mix(c,c*vec3(1.45,1.12,.95),smoothstep(.56,.74,b)*.5);
- return c*mix(vec3(1.),vec3(.50,.66,.80),min(w*1.1,.9));}
-float snowAt(vec2 p,float up){return clamp(smoothstep(.35,.7,up+(fb(p*.9)-.5)*.5)*uSnow*1.05,0.,1.);}
-vec3 lampL(vec2 p){return inW(p)*texture2D(uM1,wuv(p)).b*vec3(2.,1.18,.24)*uNight;}
-`;
-// Rauschen einmal in eine Textur backen (r = h21, g = h22.y); vn liest daraus, vA und fA rechnen genau (Wasser, Himmel)
-export function bakeNoise(R) {
-  const t = (U.uNz.rt ??= new T.WebGLRenderTarget(256, 256, {
-      type: T.HalfFloatType,
-      format: T.RGFormat,
-      depthBuffer: false,
-      wrapS: T.RepeatWrapping,
-      wrapT: T.RepeatWrapping,
-    })),
-    m = new T.ShaderMaterial({
-      vertexShader: 'void main(){gl_Position=vec4(position.xy,0.,1.);}',
-      fragmentShader:
-        'float h21(vec2 p){p=fract(p*vec2(123.34,456.21));p+=dot(p,p+45.32);return fract(p.x*p.y);}void main(){vec2 p=floor(gl_FragCoord.xy);p-=256.*step(128.,p);float n=h21(p);gl_FragColor=vec4(n,h21(p+n+3.1),0.,1.);}',
-      depthTest: false,
-    }),
-    q = new T.Mesh(new T.PlaneGeometry(2, 2), m),
-    s = new T.Scene();
-  q.frustumCulled = false;
-  s.add(q);
-  R.setRenderTarget(t);
-  R.render(s, new T.OrthographicCamera());
-  R.setRenderTarget(null);
-  q.geometry.dispose();
-  m.dispose();
-  U.uNz.value = t.texture;
-}
+const { uTime, uSeason, uSnow, uWet, uNight, uNz, uWald, uSee, uCk, uM1 } = U;
+export const h21 = /*@__PURE__*/ Fn(
+  ([p_]) => {
+    const p = p_.toVar();
+    p.assign(fract(p.mul(vec2(123.34, 456.21))));
+    p.addAssign(dot(p, p.add(45.32)));
+    return fract(p.x.mul(p.y));
+  },
+  { p: 'vec2', return: 'float' },
+);
+export const h22 = /*@__PURE__*/ Fn(
+  ([p]) => {
+    const n = h21(p).toConst();
+    return vec2(n, h21(p.add(n).add(3.1)));
+  },
+  { p: 'vec2', return: 'vec2' },
+);
+export const vn = /*@__PURE__*/ Fn(
+  ([p]) => {
+    const i = floor(p).toConst();
+    const f = p.sub(i).toConst();
+    return uNz
+      .sample(
+        i
+          .add(f.mul(f).mul(float(3).sub(f.mul(2))))
+          .add(0.5)
+          .div(256),
+      )
+      .level(0).r;
+  },
+  { p: 'vec2', return: 'float' },
+);
+export const vA = /*@__PURE__*/ Fn(
+  ([p]) => {
+    const i = floor(p).toConst();
+    const f = fract(p).toVar();
+    f.assign(f.mul(f).mul(float(3).sub(f.mul(2))));
+    return mix(mix(h21(i), h21(i.add(vec2(1, 0))), f.x), mix(h21(i.add(vec2(0, 1))), h21(i.add(1)), f.x), f.y);
+  },
+  { p: 'vec2', return: 'float' },
+);
+export const fA = /*@__PURE__*/ Fn(
+  ([p]) => {
+    return vA(p)
+      .mul(0.5)
+      .add(vA(p.mul(2.1).add(7)).mul(0.3))
+      .add(vA(p.mul(4.3).add(3)).mul(0.2));
+  },
+  { p: 'vec2', return: 'float' },
+);
+export const fb = /*@__PURE__*/ Fn(
+  ([p]) => {
+    return vn(p)
+      .mul(0.5)
+      .add(vn(p.mul(2.1).add(7)).mul(0.3))
+      .add(vn(p.mul(4.3).add(3)).mul(0.2));
+  },
+  { p: 'vec2', return: 'float' },
+);
+export const pool = /*@__PURE__*/ Fn(
+  ([w]) => {
+    const q = w.xz.sub(uCk.xy.mul(w.y)).toConst();
+    const n = vn(q.mul(0.048).add(uTime.mul(vec2(0.012, 0.008))))
+      .mul(0.62)
+      .add(vn(q.mul(0.11).sub(uTime.mul(0.01)).add(9)).mul(0.38))
+      .toConst();
+    const r = length(q).toConst();
+    return mix(1, mix(0.16, 1.12, smoothstep(0.38, 0.62, n.add(smoothstep(8, 50, r).oneMinus().mul(0.13)).sub(smoothstep(48, 80, r).mul(0.12)))), uCk.z);
+  },
+  { w: 'vec3', return: 'float' },
+);
+export const wuv = /*@__PURE__*/ Fn(
+  ([p]) => {
+    return p.div(SIZE).add(0.5);
+  },
+  { p: 'vec2', return: 'vec2' },
+);
+// Abstand zur Küste, im Meer positiv; Steilküste
+export const seeAt = /*@__PURE__*/ Fn(
+  ([p]) => {
+    return uSee.sample(p.div(460).add(0.5)).level(0).rg;
+  },
+  { p: 'vec2', return: 'vec2' },
+);
+// Baumkronen von oben: r = Laub, g = alle
+export const waldAt = /*@__PURE__*/ Fn(
+  ([p]) => {
+    return uWald
+      .sample(p.div(460).add(0.5))
+      .level(0)
+      .rg.mul(step(max(abs(p.x), abs(p.y)), 229));
+  },
+  { p: 'vec2', return: 'vec2' },
+);
+export const inW = /*@__PURE__*/ Fn(
+  ([p]) => {
+    const q = abs(p).toConst();
+    return step(max(q.x, q.y), SIZE / 2);
+  },
+  { p: 'vec2', return: 'float' },
+);
+export const grassC = /*@__PURE__*/ Fn(
+  ([p]) => {
+    const a = fb(p.mul(0.045)).toVar();
+    const b = fb(p.mul(0.3).add(20)).toConst();
+    const w = waldAt(p).g.toConst();
+    a.assign(smoothstep(0.3, 0.7, a));
+    const su = mix(vec3(0.082, 0.142, 0.052), vec3(0.176, 0.21, 0.068), a).toConst();
+    const sp = mix(vec3(0.078, 0.16, 0.046), vec3(0.19, 0.255, 0.072), a).toConst();
+    const au = mix(vec3(0.128, 0.128, 0.058), vec3(0.225, 0.182, 0.08), a).toConst();
+    const wi = mix(vec3(0.17, 0.16, 0.1), vec3(0.26, 0.22, 0.13), a).toConst();
+    const c = su.mul(uSeason.y).add(sp.mul(uSeason.x)).add(au.mul(uSeason.z)).add(wi.mul(uSeason.w)).mul(b.mul(0.52).add(0.74)).toVar();
+    c.assign(mix(c, c.mul(vec3(1.45, 1.12, 0.95)), smoothstep(0.56, 0.74, b).mul(0.5)));
+    return c.mul(mix(vec3(1), vec3(0.5, 0.66, 0.8), min(w.mul(1.1), 0.9)));
+  },
+  { p: 'vec2', return: 'vec3' },
+);
+export const snowAt = /*@__PURE__*/ Fn(
+  ([p, up]) => {
+    return smoothstep(0.35, 0.7, up.add(fb(p.mul(0.9)).sub(0.5).mul(0.5)))
+      .mul(uSnow)
+      .mul(1.05)
+      .clamp();
+  },
+  { p: 'vec2', up: 'float', return: 'float' },
+);
+export const lampL = /*@__PURE__*/ Fn(
+  ([p]) => {
+    return inW(p)
+      .mul(uM1.sample(wuv(p)).level(0).b)
+      .mul(vec3(2, 1.18, 0.24))
+      .mul(uNight);
+  },
+  { p: 'vec2', return: 'vec3' },
+);
+
+// Altes GLSL, fällt weg, sobald alles umgestellt ist
+export const GL = '';
 export function patch(m, { vert = '', vdecl = '', frag = '', fdecl = '', emis = '', nrm = '', shad = '', key }) {
   m.onBeforeCompile = (s) => {
     Object.assign(s.uniforms, U, m.userData.u || {});
