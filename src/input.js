@@ -26,7 +26,8 @@ export function input(c) {
     hoverP = null,
     lp = 0,
     nudgeT = 0,
-    nudging = false;
+    nudging = false,
+    rest = null; // hier wurde gerade gebaut: Vorschau erst zeigen, wenn die Maus weiterzieht
   S.snapping = () => S.snap !== S.alt;
   const aim = (e) => {
     nd.set((e.clientX / innerWidth) * 2 - 1, 1 - (e.clientY / innerHeight) * 2);
@@ -159,7 +160,7 @@ export function input(c) {
     return b || (t === 'wall' && wallEnd(W, p)) || p;
   };
   const top = (it) => (it.t === 'field' || it.t === 'deco' ? 0 : it.t === 'barn' ? 3.4 : it.h * 2.6);
-  S.stale = () => (next = ghost = hover = null);
+  S.stale = () => (next = ghost = hover = rest = null);
   const isMouse = () => S.ptr && S.ptr.pointerType !== 'touch';
   // je Bild: Umrisse zeichnen
   S.draw = () => {
@@ -167,7 +168,8 @@ export function input(c) {
     const a = S.act,
       t = c.cur();
     ghost = null;
-    if (!a && !S.hd && isMouse() && !c.photo.on) {
+    if (rest && S.ptr && hyp(S.ptr.clientX - rest[0], S.ptr.clientY - rest[1]) > 24) rest = null;
+    if (!a && !S.hd && !rest && isMouse() && !c.photo.on) {
       if (t && ['box', 'round', 'spot', 'line'].includes(t.kind)) {
         const p = ground(S.ptr);
         if (p && !p.out) {
@@ -589,6 +591,7 @@ export function input(c) {
       } else if (a.click !== undefined && a.m <= (a.dead || 4)) c.select(a.click, a.add);
       return;
     }
+    rest = [e.clientX, e.clientY];
     let it = a.it;
     if (a.kind === 'box' && !a.on) {
       it = placed(a.p0, a.t);
@@ -768,6 +771,7 @@ export function input(c) {
   const H = makeHandles(c, S);
   S.handles = H.build;
   S.pick = pick;
+  S.V = T.Vector3; // für Prüfungen
   S.aim = (e) => (aim(e), rc);
   return S;
 }

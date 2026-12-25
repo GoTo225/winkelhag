@@ -1,3 +1,4 @@
+import { FOOT } from './util.js';
 // Ablage der Dörfer in IndexedDB. Tabelle info: Name, Bildchen, Stand. Tabelle dorf: Inhalt.
 // Jedes Dorf hat eine Standnummer: wer auf einem alten Stand sitzt, überschreibt nichts Neueres.
 const rq = (r) =>
@@ -191,7 +192,10 @@ export function checkItems(l, soft) {
     typeof o.t === 'string' &&
     (o.pts ? Array.isArray(o.pts) && o.pts.length && o.pts.every((p) => Array.isArray(p) && num(p[0]) && num(p[1])) : num(o.x) && num(o.z)) &&
     !((o.t === 'path' || o.t === 'wall') && !o.pts) &&
-    ['w', 'd', 'r', 'h', 's', 'rot', 'seed', 'id'].every((k) => o[k] == null || num(o[k]));
+    ['w', 'd', 'r', 'h', 's', 'rot', 'seed', 'id'].every((k) => o[k] == null || num(o[k])) &&
+    // Grundriss mit Breite braucht auch Tiefe und Richtung, ein Haus ohne Maße gibt es nicht
+    (o.pts || o.w == null || (num(o.d) && num(o.rot))) &&
+    (!FOOT[o.t] || (num(o.h) && (num(o.w) || num(o.r))));
   const g = l.filter(good);
   if (g.length < l.length && !soft) throw err('Schaden');
   for (const o of g) if (o.id != null) id = Math.max(id, o.id + 1);

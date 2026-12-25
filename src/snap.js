@@ -76,17 +76,30 @@ export function align(W, p, view, skip = never, size = 2.4) {
 function best(W, it, box, sides, skip) {
   const [x0, x1, z0, z1] = box,
     r = { x: null, z: null },
-    put = (side, at, w, mark) => {
+    put = (side, at, w, mark, reach = REACH) => {
       if (!sides.includes(side)) return;
       const a = side[0],
         d = at - { x0, x1, z0, z1 }[side],
         s = Math.abs(d) * w;
-      if (s < REACH && (!r[a] || s < r[a].s)) r[a] = { s, d, side, at, mark };
+      if (s < reach && (!r[a] || s < r[a].s)) r[a] = { s, d, side, at, mark };
     },
     ov = (a0, a1, b0, b1, m) => a0 - m < b1 && a1 + m > b0;
   const flush = (cx, cz, hx, hz, w = 1) => {
     const X = [cx - hx, cx + hx],
       Z = [cz - hz, cz + hz];
+    // steckt schon drin: auf dem kürzesten Weg hinausschieben, solange die Mitte draußen ist
+    if (ov(z0, z1, ...Z, -0.01) && ov(x0, x1, ...X, -0.01)) {
+      const l = [
+        ['x1', X[0], x1 - X[0], Z, x1 - x0],
+        ['x0', X[1], X[1] - x0, Z, x1 - x0],
+        ['z1', Z[0], z1 - Z[0], X, z1 - z0],
+        ['z0', Z[1], Z[1] - z0, X, z1 - z0],
+      ]
+        .filter((q) => sides.includes(q[0]) && q[2] > 0)
+        .sort((a, b) => a[2] - b[2])[0];
+      if (l) put(l[0], l[1], 0.5 * w, l[3], Math.max(REACH, l[4] * 0.55) / 2);
+      return [X, Z];
+    }
     if (ov(z0, z1, ...Z, 0.4)) {
       put('x1', X[0], w, Z);
       put('x0', X[1], w, Z);
@@ -115,11 +128,12 @@ function best(W, it, box, sides, skip) {
     const f = ((k % 4) + 4) % 4,
       sx = Math.max(X[0] - x1, x0 - X[1]),
       sz = Math.max(Z[0] - z1, z0 - Z[1]);
-    if (sx < REACH && sx > -REACH) {
+    const in2 = sx < 0 && sz < 0;
+    if (sx < REACH && (sx > -REACH || (in2 && sx > sz))) {
       put('z1', Z[1], f === 0 ? 0.62 : 1.5);
       put('z0', Z[0], f === 2 ? 0.62 : 1.5);
     }
-    if (sz < REACH && sz > -REACH) {
+    if (sz < REACH && (sz > -REACH || (in2 && sz > sx))) {
       put('x1', X[1], f === 1 ? 0.62 : 1.5);
       put('x0', X[0], f === 3 ? 0.62 : 1.5);
     }

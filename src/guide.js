@@ -1,5 +1,6 @@
 // Erste Schritte: kleine Aufgaben, die merken, wenn sie erledigt sind
-import { inside, hyp } from './util.js';
+import { inside, hyp, half } from './util.js';
+import { WL } from './shade.js';
 import { streetAt } from './snap.js';
 const $ = (s) => document.querySelector(s);
 export function guide(c) {
@@ -8,6 +9,7 @@ export function guide(c) {
   let i = -1,
     tick = 0,
     known = new Map(),
+    seen = null,
     done = false;
   const touch = () => document.body.classList.contains('touch');
   // Was seit Beginn des Schritts neu ist oder sich geändert hat
@@ -43,7 +45,11 @@ export function guide(c) {
   ];
   const mark = (s) => {
     document.querySelectorAll('.look').forEach((e) => e.classList.remove('look'));
-    if (s) $(s)?.classList.add('look');
+    const e = s && $(s);
+    if (!e) return;
+    e.classList.add('look');
+    if (e !== seen) e.scrollIntoView({ inline: 'center', block: 'nearest' }); // auf dem Telefon rollt die Leiste
+    seen = e;
   };
   const draw = () => {
     const s = STEPS[i];
@@ -55,9 +61,31 @@ export function guide(c) {
       .join('')}</div><button data-a="${s.end ? 'end' : 'next'}">${s.end ? 'Losbauen' : 'Weiter'}</button>${s.end ? '' : '<button data-a="end">Überspringen</button>'}`;
     c.layout();
   };
+  // Ansicht über eine freie Wiese setzen, sonst fehlt der Platz zum Üben
+  const meadow = () => {
+    const room = (x, z) => {
+      let d = 60 - hyp(x, z);
+      for (const o of W.items) {
+        if (o.pts) for (const p of o.pts) d = Math.min(d, hyp(p[0] - x, p[1] - z) - (o.w || 1) / 2);
+        else if (o.t !== 'flower') d = Math.min(d, hyp(o.x - x, o.z - z) - (o.w ? Math.max(...half(o)) : 0) + (o.t === 'tree' ? 5 : 0));
+      }
+      for (const [u, v] of [[0, 0], [5, 0], [-5, 0], [0, 5], [0, -5]]) if (W.T.h(x + u, z + v) < WL + 0.1) d = Math.min(d, 1);
+      return d;
+    };
+    if (room(c.goal.x, c.goal.z) > 9) return;
+    let b = { d: 0 };
+    for (let x = -48; x <= 48; x += 4)
+      for (let z = -48; z <= 48; z += 4) {
+        const d = Math.min(12, room(x, z)) - hyp(x, z) * 0.02;
+        if (d > b.d) b = { d, x, z };
+      }
+    // vom Dorfrand aus zur Mitte schauen
+    if (b.d) Object.assign(c.goal, { x: b.x, z: b.z, d: 44, e: 0.72, a: Math.atan2(b.x, b.z) });
+  };
   const go = (n) => {
     i = n;
     done = false;
+    seen = null;
     known = new Map(W.items.map((o) => [o.id, JSON.stringify(o)]));
     draw();
   };
@@ -90,6 +118,8 @@ export function guide(c) {
     start() {
       clearInterval(tick);
       tick = setInterval(check, 350);
+      c.hint('');
+      meadow();
       go(0);
     },
     stop,

@@ -132,7 +132,12 @@ export function makeHandles(c, S) {
           c.save();
           build();
         };
-      const m = () => it.pts[it.pts.length >> 1];
+      // zwischen zwei Punkten, damit kein Punkt verdeckt ist
+      const m = () => {
+        const k = it.pts.length >> 1,
+          [a, b] = [it.pts[k - 1], it.pts[k]];
+        return [a[0] * 0.7 + b[0] * 0.3, a[1] * 0.7 + b[1] * 0.3];
+      };
       const put = (i, p) => {
         const k = it.pts[i].slice(2);
         it.pts[i] = [p.x, p.z, ...k];
@@ -312,6 +317,7 @@ export function makeHandles(c, S) {
       h.hide = pv.z > 1;
       h.x = (pv.x * 0.5 + 0.5) * innerWidth;
       h.y = (0.5 - pv.y * 0.5) * innerHeight;
+      if (h.what === 'h') h.y = clamp(h.y, 92, innerHeight); // hohe Bauten ragen aus dem Bild
       if (!h.hide) l.push(h);
       else h.b.hidden = true;
     }

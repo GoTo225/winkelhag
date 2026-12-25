@@ -288,6 +288,7 @@ const cur = () => tool.list?.[subI[tool.id] || 0];
 let ht = 0;
 const hint = (s, ms = 5200) => {
   const h = $('#hint');
+  if (!s) return h.classList.remove('on');
   h.textContent = s;
   h.classList.add('on');
   clearTimeout(ht);
@@ -427,7 +428,8 @@ const keep = (el, f) => {
 function bar() {
   const l = $('#bar').scrollLeft,
     m = $('#sub').scrollLeft;
-  keep($('#dock'), barUI);
+  keep($('#bar'), barUI);
+  keep($('#sub'), subUI);
   $('#bar').scrollLeft = l;
   $('#sub').scrollLeft = m;
   for (const e of [$('#bar'), $('#sub')]) {
@@ -441,6 +443,8 @@ function barUI() {
     (t, i) =>
       `<button data-i="${i}" aria-pressed="${t === tool}" title="${t.name} (Taste ${t.id === 'weg-damit' ? 'X' : i === 9 ? 0 : i + 1})">${pic(t.icon ? t : t.list[0].img ? t.list[0] : t.list[0])}<span>${t.name}</span></button>`,
   ).join('');
+}
+function subUI() {
   $('#sub').innerHTML =
     (tool.list || []).map((e, i) => `<button data-i="${i}" aria-pressed="${e === cur()}">${pic(e)}<span>${e.name}</span></button>`).join('') +
     (tool.size
@@ -466,6 +470,15 @@ $('#sub').onclick = (e) => {
 $('#sub').oninput = (e) => {
   if (e.target.id === 'size') size[tool.id] = +e.target.value;
 };
+// Hinweise für Finger, wo die für die Maus nicht passen
+const FINGER = {
+  sel: 'Tipp ein Bauwerk an, um es zu ändern. Ein Finger dreht die Ansicht, zwei verschieben sie.',
+  haus: 'Zieh auf der Wiese ein Haus auf oder tipp. Lange drücken wählt etwas aus.',
+  land: 'Mal mit dem Finger. Senken unter den Wasserspiegel füllt sich mit Wasser.',
+  natur: 'Tippen setzt eine Pflanze, Ziehen streut mehrere.',
+  deko: 'Tippen setzt das Stück und richtet es zum nächsten Weg aus.',
+  'weg-damit': 'Tipp oder zieh über alles, was weg soll.',
+};
 // again: nochmal dieselbe Taste nimmt die nächste Variante
 const setTool = (t, again) => {
   if (!t) return;
@@ -474,7 +487,7 @@ const setTool = (t, again) => {
   inp.stale();
   select(null);
   bar();
-  if (!gui.on) hint(t.hint);
+  if (!gui.on) hint((document.body.classList.contains('touch') && FINGER[t.id]) || t.hint);
 };
 // ---------- Kopfzeile, Umgebung ----------
 const SYS = [
@@ -580,18 +593,20 @@ const ask = (h, p, b, f, no, noText = 'Abbrechen') => {
 const help = () => {
   const dl = (l) => `<dl>${l.map(([a, b]) => `<dt>${a}</dt><dd>${b}</dd>`).join('')}</dl>`;
   dlg.onclose = null;
-  dlg.innerHTML = `<h2>So baust du</h2><div class="cols"><section><h4>Maus</h4>${dl([
+  const maus = `<h4>Maus</h4>${dl([
     ['Links', 'Bauen, malen, auswählen'],
     ['Rechts', 'Ansicht drehen'],
     ['Mitte', 'Ansicht verschieben'],
     ['Rad', 'Näher heran. Beim Ziehen eines Hauses: Stockwerke'],
     ['Umschalt und Klick', 'Mehrere Dinge auswählen'],
     ['Umschalt beim Ziehen', 'Gerade Linien mit rechten Winkeln'],
-  ])}<h4>Finger</h4>${dl([
+  ])}`,
+    finger = `<h4>Finger</h4>${dl([
     ['Ein Finger', 'Bauen. Mit „Auswählen“: Ansicht drehen'],
     ['Zwei Finger', 'Verschieben, zoomen, drehen'],
     ['Lange drücken', 'Auswählen, danach weitere dazu'],
-  ])}</section><section><h4>Tasten</h4>${dl([
+  ])}`;
+  dlg.innerHTML = `<h2>So baust du</h2><div class="cols"><section>${document.body.classList.contains('touch') ? finger + maus : maus + finger}</section><section><h4>Tasten</h4>${dl([
     ['1 bis 0, X', 'Werkzeuge. Nochmal drücken: nächste Variante'],
     ['WASD, Q, E', 'Ansicht verschieben und drehen'],
     ['Pfeile', 'Auswahl schieben, mit Umschalt weiter'],
@@ -942,7 +957,7 @@ const pho = photo({
     return p && { x: p.x, y: Math.max(ter.h(p.x, p.z), WL), z: p.z };
   },
 });
-const gui = guide({ W, E, store, snd, TOOLS, layout, busy: () => !!(inp.act || inp.hd) });
+const gui = guide({ W, E, goal, store, hint, snd, TOOLS, layout, busy: () => !!(inp.act || inp.hd) });
 // Welt gegen ein anderes Dorf tauschen: Inhalt s, sonst Zufallsdorf seed, sonst leere Wiese
 const show = (s, seed, v, first) => {
   const old = first ? null : snap();
@@ -992,7 +1007,7 @@ const vil = villages({
   settle() {
     if (inp.act?.kind || inp.hd) inp.cancel();
     inp.endNudge();
-    save();
+    if (pend) save();
   },
   // kleines Bild der jetzigen Ansicht, null solange noch gebaut wird
   thumb() {
@@ -1230,6 +1245,7 @@ let slow = 0,
   boot0 = 1,
   tour = false;
 window.__g = {
+  cam,
   W,
   ter,
   E,

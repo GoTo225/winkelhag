@@ -71,9 +71,20 @@ export function chaikin(p, n = 2) {
   }
   return p;
 }
+// Feste Ecken [x, z, 1]: Hilfspunkte dicht davor und dahinter halten den Knick eng
+const sharp = (pts) =>
+  pts.flatMap((p, i) => {
+    if (!p[2] || !i || i === pts.length - 1) return [p];
+    const at = (q) => {
+      const l = hyp(q[0] - p[0], q[1] - p[1]) || 1,
+        t = Math.min(0.45, 0.9 / l);
+      return [lerp(p[0], q[0], t), lerp(p[1], q[1], t)];
+    };
+    return [at(pts[i - 1]), p, at(pts[i + 1])];
+  });
 // Linie gleichmäßig abtasten: {x,z,s,tx,tz}
 export function sample(pts, step = 0.5) {
-  const p = pts.length > 2 ? chaikin(pts) : pts,
+  const p = pts.length > 2 ? chaikin(pts.some((q) => q[2]) ? sharp(pts) : pts) : pts,
     o = [];
   let s = 0,
     next = 0;

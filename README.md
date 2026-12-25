@@ -7,6 +7,8 @@ Ein ruhiges Bauspiel für mittelalterliche Dörfer, inspiriert von Tiny Glade. K
 - `src/house.js` Gebäude, `src/lines.js` Wege, Brücken, Mauern, Tore, `src/props.js` Deko und Felder, `src/nature.js` Bäume
 - `src/world.js` erkennt, was sich in der Nachbarschaft ändert, und baut nur das neu
 - `src/gen.js` Zufallsdorf, `src/life.js` Leute, Tiere, Wetter, `src/shade.js` und `src/post.js` Aussehen
-- Das Dorf wird automatisch im Browserprofil gespeichert, zusätzlich geht es als Datei.
+- `src/input.js` Maus, Finger, Tasten, `src/snap.js` Einrasten und Andocken, `src/handles.js` Griffe, `src/overlay.js` Umrisse
+- `src/villages.js` und `src/saves.js` mehrere Dörfer, `src/guide.js` erste Schritte, `src/photo.js` Fotomodus
+- Dörfer werden automatisch im Browserprofil (IndexedDB) gesichert, zusätzlich gehen sie als Datei. `#neu` in der Adresse startet frisch und rührt kein gesichertes Dorf an.
 
 three.js (MIT) und die Schriften Grenze Gotisch und Alegreya Sans (OFL) liegen in `vendor/`.
