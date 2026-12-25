@@ -466,7 +466,8 @@ export class G {
     }
     g.setAttribute('position', new T.BufferAttribute(P, 3));
     g.setAttribute('normal', new T.BufferAttribute(N, 4, true));
-    g.setAttribute('color', new T.Float16BufferAttribute(C, 4));
+    // dieselben Bytes als echte halbe Zahlen, sonst liest WebGPU sie als ganze
+    g.setAttribute('color', new T.BufferAttribute(self.Float16Array ? new Float16Array(C.buffer, C.byteOffset, C.length) : Float32Array.from(C, T.DataUtils.fromHalfFloat), 4));
     g.setAttribute('aP', new T.BufferAttribute(A, 4, true));
     g.setIndex(new T.BufferAttribute(I, 1));
     g.boundingBox = new T.Box3(new T.Vector3(x0, y0, z0), new T.Vector3(x1, y1, z1));

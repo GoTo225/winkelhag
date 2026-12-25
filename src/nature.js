@@ -1,7 +1,7 @@
 import * as T from 'three';
 import { sea, seaAt, shore } from './sea.js';
 import { G, Frame, K, M as WS, SOFT } from './geo.js';
-import { pieceMat, leafDepth, leafKeep, U, WL } from './shade.js';
+import { pieceMat, leafKeep, U, WL } from './shade.js';
 import { hex, vary, rng, lerp, TAU, clamp, smooth, hyp, inside, FOOT, fbm, noise, mixc } from './util.js';
 import { base } from './terrain.js';
 import { deckt } from './harbor-plan.js';
@@ -370,7 +370,6 @@ export class Nature {
     this.cast = {};
     this.key = '';
     this.mats = [pieceMat({ decid: 0, leaf: 1 }), pieceMat({ decid: 1, leaf: 1 }), pieceMat({ decid: 1, leaf: 1, bloom: 1 })];
-    this.dmats = [leafDepth(0), leafDepth(1)];
     for (const k in TREES) for (let v = 0; v < V; v++) this.g[k + v] = prep(treeG(k, v + 1).geometry());
     this.wald();
   }
@@ -498,7 +497,6 @@ export class Nature {
     m.castShadow = cast;
     m.receiveShadow = !cast;
     if (cast) {
-      m.customDepthMaterial = this.dmats[d];
       m.layers.set(1); // Ebene 1 wird nur in die Schattenkarte gezeichnet
     }
     m.count = 0;
