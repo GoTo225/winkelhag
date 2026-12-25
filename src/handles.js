@@ -69,7 +69,7 @@ export function makeHandles(c, S) {
           if (!on) o.start?.();
           on = true;
           S.docks = [];
-          drag(m, { s, p0, p: S.ground(m), dy: y0 - m.clientY });
+          drag(m, { s, p0, p: S.ground(m), dy: y0 - m.clientY, dx: m.clientX - x0 });
           S.dim(S.measure(it, o.what), m);
           const n = performance.now(),
             full = n - last > 140;
@@ -272,11 +272,21 @@ export function makeHandles(c, S) {
         'Höhe ändern',
         () => {
           const n = W.M.get(it.id);
+          if (n?.out.first) return n.out.first;
           return [it.x, (n?.out.top ?? y() + topOf(it)) + 1, it.z];
         },
         (e, { s, dy }) => (it.h = clamp(Math.round(s.h + dy / 42), 1, it.t === 'tower' ? 8 : it.t === 'church' ? 7 : 6)),
         { what: 'h' },
       );
+    if (it.t === 'church') {
+      const o = () => W.M.get(it.id)?.out || {};
+      add('', 'high', 'Turm höher oder niedriger', () => o().turm, (e, { s, dy }) => (it.th = clamp((s.th ?? 1) + dy / 260, 0.45, 2.4)), { what: 'th' });
+      // Fensterecke: seitlich breiter, nach oben höher
+      add('dot wide', '', 'Fenster größer oder kleiner', () => o().fen, (e, { s, dx, dy }) => {
+        it.fw = clamp((s.fw ?? 1) + (dx || 0) / 110, 0.4, 2.6);
+        it.fh = clamp((s.fh ?? 0.92) + dy / 200, 0.3, 1);
+      }, { what: 'fen', tip: 'Fenster: seitlich breiter, nach oben höher' });
+    }
     if (it.t === 'hill')
       add(
         '',

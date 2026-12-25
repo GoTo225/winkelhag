@@ -94,6 +94,8 @@ export function input(c) {
     if (it.t === 'hill') return m1(Math.abs(it.h)) + (it.h < 0 ? ' m tief' : ' m hoch') + ', ' + m1(it.r * 2) + ' m breit';
     if (it.t === 'path' && what === 'arch') return 'Brücke ' + m1(Math.max(...W.paths.find((p) => p.id === it.id).pts.map((q) => q.y)) - WL) + ' m über dem Wasser';
     if (it.t === 'river' && what === 'w') return m1(it.w) + ' m breit';
+    if (what === 'th') return 'Turm ' + m1((W.M.get(it.id)?.out.top || 0) - ter.h(it.x, it.z)) + ' m hoch';
+    if (what === 'fen') return 'Fenster ' + Math.round((it.fw ?? 1) * 100) + ' % breit, ' + Math.round((it.fh ?? 0.92) * 100) + ' % hoch';
     if (it.pts) return what === 'h' ? m1(it.h) + ' m hoch' : m1(sample(it.pts, 0.5).at(-1)?.s || 0) + ' m lang';
     if (what === 'h') return floors(it);
     const f = floors(it);
