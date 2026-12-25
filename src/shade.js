@@ -93,7 +93,7 @@ export function patch(m, { vert = '', vdecl = '', frag = '', fdecl = '', emis = 
   m.customProgramCacheKey = () => key;
   return m;
 }
-const vd = `attribute vec4 aP;varying vec3 vW,vWN,vCen;varying float vK,vR;uniform float uGrow,uBase,uHi;uniform vec2 uLeaf;uniform vec3 uEye;`;
+const vd = `attribute vec4 aP;varying vec3 vW,vWN,vCen;varying float vK,vR,vM;varying vec2 vQ;uniform float uGrow,uBase,uHi;uniform vec2 uLeaf;uniform vec3 uEye;`;
 const grow = `float kw=aP.w*8.,kd=floor(kw),rd=fract(kw)/.98;vec3 wn=normal;vec3 piv=position+aP.xyz*16.;bool soft=kd>6.5,rip=kd>4.5&&kd<5.5,swi=kd>5.5&&!soft;if(kd>4.5)kd=2.;float wt=rd;
  LEAFLOD
  #ifdef USE_INSTANCING
@@ -127,7 +127,15 @@ const grow = `float kw=aP.w*8.,kd=floor(kw),rd=fract(kw)/.98;vec3 wn=normal;vec3
  if(kd>2.5&&kd<3.5){float bare=(uSeason.w)*DECID;if(rd<bare*.93)transformed=piv;float g=sin(uTime*.9+w0.x*.12+w0.z*.1)*.5+.5;
   transformed+=(vec3(sin(uTime*2.3+rd*40.+w0.x),sin(uTime*1.9+rd*70.),cos(uTime*2.1+rd*50.+w0.z))*.035+vec3(.05,0.,.03)*g)*uWind;}
  if(kd>3.5){float t=uTime*7.+rd*30.;transformed.x+=sin(t)*.05;transformed.y+=(transformed.y-piv.y+.2)*(sin(t*1.3)*.35);}
- vW=w0;vWN=wn;vK=kd;vR=rd;vCen=piv;`;
+ vW=w0;vWN=wn;vK=kd;vR=rd;vCen=piv;
+ #ifndef USE_INSTANCING
+ vCen=(modelMatrix*vec4(piv,1.)).xyz;
+ #endif
+ #ifdef USE_COLOR_ALPHA
+ int vi=gl_VertexID&3;vQ=vec2(vi==1||vi==2?1.:0.,vi>1?1.:0.);if(color.a<0.)vQ=vQ.yx;vM=abs(color.a)-1.;
+ #else
+ vQ=vec2(.5);vM=0.;
+ #endif`;
 // Laub in der Ferne: weniger, dafür größere Blätter. Anteil k fällt stetig mit dem Abstand, darum springt nichts.
 export const leafKeep = (d, [near, min]) => Math.max(min, Math.min(1, Math.pow(near / d, 1.35)));
 const leafV = (k) => ` if(kd>2.5&&kd<3.5||soft){float lk=${k};transformed=piv+(transformed-piv)*pow(lk,-.44)*clamp((lk-rd*.999)*12.+step(.999,lk),0.,1.);}`;
@@ -148,8 +156,60 @@ export function leafDepth(decid) {
   m.customProgramCacheKey = () => 'leafdepth' + decid;
   return m;
 }
-const colr = `float n1=mix(fb(vec2(vW.x*.9+vW.z*1.1,vW.y*1.2)*1.25),fb(vW.xz*1.7),abs(vWN.y));
- if(vK<.5||vK>1.5&&vK<2.5){diffuseColor.rgb*=.80+.4*n1;
+// Werkstoffe (vM, siehe M in geo.js). vQ läuft auf jedem Viereck von 0 bis 1, die Ableitungen geben daraus Meter.
+const colr = `vec2 wp=vec2(vW.x*.9+vW.z*1.1,vW.y*1.2);float n1=fb(abs(vWN.y)>.7?vW.xz*1.7:wp*1.25);
+ vec3 bvN=vec3(0.);float gLit=1.;
+ vec3 dX=dFdx(vW),dY=dFdy(vW);vec2 qX=dFdx(vQ),qY=dFdy(vQ);
+ if(vK<.5&&vM>.5){
+  vec3 nn=cross(dX,dY),r1=cross(dY,nn),r2=cross(nn,dX);float de=1./max(dot(nn,nn),1e-20);
+  vec3 gu=(qX.x*r1+qY.x*r2)*de,gv=(qX.y*r1+qY.y*r2)*de;
+  float lu=1./max(length(gu),1e-4),lv=1./max(length(gv),1e-4),px=max(length(dX),length(dY));
+  if(vM<3.5||vM>4.5){
+   // weiche Kante: Normale kippt am Rand nach außen, die Kante ist heller gemalt
+   float R=min(vM<1.5?.016:vM<2.5?.05:vM<3.5?.024:.022,.32*min(lu,lv)),fa=1.-smoothstep(R*.7,R*2.6,px);
+   vec2 dd=min(vQ,1.-vQ)*vec2(lu,lv),ee=(1.-smoothstep(vec2(0.),vec2(R),dd))*fa;
+   bvN=(gu*lu*(vQ.x<.5?-1.:1.)*ee.x+gv*lv*(vQ.y<.5?-1.:1.)*ee.y)*.8;
+   diffuseColor.rgb*=1.+max(ee.x,ee.y)*(vM<2.5&&vM>1.5?.2:.13);
+  }
+  if(vM>1.5&&vM<2.5){
+   float n2=vn(wp*4.3+vR*31.);
+   diffuseColor.rgb*=mix(vec3(1.07,1.,.88),vec3(.9,.98,1.06),n2)*(.93+.16*clamp(.5+(vW.y-vCen.y)*2.4,0.,1.));
+  }else if(vM>2.5&&vM<3.5){
+   vec2 lq=lu>lv?vec2(vQ.x*lu,vQ.y*lv):vec2(vQ.y*lv,vQ.x*lu);
+   float gr=vn(vec2(lq.x*2.2+vR*77.,lq.y*46.))*.65+vn(vec2(lq.x*7.+vR*31.,lq.y*110.))*.35;
+   diffuseColor.rgb*=1.+(gr-.5)*.62*(1.-smoothstep(.006,.035,px));
+  }else if(vM>3.5&&vM<4.5){
+   // Putz: breite Pinselflächen, unten dunkler und wärmer
+   float n2=vn(wp*vec2(1.1,.75)+3.),n3=vn(wp*vec2(5.,2.2)+9.),h=vW.y-texture2D(uHt,wuv(vW.xz)).r;
+   diffuseColor.rgb*=mix(vec3(.84,.83,.80),vec3(1.07,1.05,1.02),smoothstep(.2,.8,n2*.7+n3*.3));
+   diffuseColor.rgb*=mix(vec3(.74,.70,.60),vec3(1.),smoothstep(-.1,1.5,h+n3*.7-.2));
+  }
+ }else if(vK>.5&&vK<1.5&&vM>19.5&&vM<22.5){
+  // Bleiglas: Scheiben mit eigener Farbe, dazwischen dunkle Ruten. Der Angelpunkt ist die Fenstermitte.
+  vec3 tq=normalize(vec3(vWN.z,0.,-vWN.x)+1e-5);vec2 q=vec2(dot(vW-vCen,tq),vW.y-vCen.y);
+  vec2 c=vM<20.5?vec2(q.x/.17+q.y/.25,q.x/.17-q.y/.25)+.5:q/vec2(.15,.2)+.5;
+  vec2 fw=fwidth(c),d=.5-abs(fract(c)-.5),ln=1.-smoothstep(vec2(.065),vec2(.065)+fw,d);float w=max(ln.x,ln.y),av=smoothstep(.35,.9,max(fw.x,fw.y));
+  float ce=h21(floor(c)+floor(vR*50.)+3.);w=mix(w,.24,av);
+  diffuseColor.rgb=mix(mix(diffuseColor.rgb*.75,vec3(.16,.27,.28),ce*ce*.8),vec3(.022,.020,.019),w);gLit=(1.-w*.93)*mix(.62+.6*ce,.95,av);
+ }else if(vM>1023.5){
+  // Gestickte Wappen: Zeichen (3 bit), Zeile (3 bit), Spalte (4 bit)
+  float code=vM-1024.,em=floor(code/128.),rw=floor(mod(code,128.)/16.),cl=mod(code,16.);
+  vec2 u=(vec2(cl,rw)+vQ)/vec2(8.,4.);vec2 p=(u-vec2(.5,.5))*vec2(1.,1.)*2.;
+  if(em>3.5){u=u.yx;p=p.yx;}
+  float e2=mod(em,4.),a=atan(p.x,p.y),r=length(p*vec2(1.,.92)),w=fwidth(p.x)+fwidth(p.y)+.02,k=0.;
+  vec2 bd=1.-abs(p);float b=min(bd.x,bd.y);
+  k=(1.-smoothstep(.035,.035+w,abs(b-.13)));
+  k=max(k,(1.-smoothstep(.0,w,b-.06))*step(.5,fract((bd.x<bd.y?p.y:p.x)*5.)));
+  float s;
+  if(e2<.5)s=max(r-.5*(.62+.38*cos(a*5.)),-(r-.11));
+  else if(e2<1.5)s=min(max(abs(p.x)-.09,abs(p.y)-.58),max(abs(p.y-.12)-.09,abs(p.x)-.46));
+  else if(e2<2.5){float t=abs(p.x)-.34*abs(sin((p.y+.6)*5.2))*(1.-smoothstep(.1,.75,p.y+.05));s=min(max(t*.6,abs(p.y)-.62),abs(p.x)-.035+step(.62,abs(p.y)));}
+  else s=min(abs(abs(p.x)+abs(p.y)*.8-.5)-.07,abs(p.x)+abs(p.y)-.17);
+  k=max(k,1.-smoothstep(0.,w,s));
+  vec3 gd=dot(diffuseColor.rgb,vec3(.3,.6,.1))>.42?vec3(.38,.07,.05):vec3(.86,.68,.34);
+  diffuseColor.rgb=mix(diffuseColor.rgb,gd,k*.92);
+ }
+ if(vK<.5||vK>1.5&&vK<2.5){diffuseColor.rgb*=.86+.28*n1;
   float gh=vW.y-texture2D(uHt,wuv(vW.xz)).r;float mo=smoothstep(.75,.0,gh+n1*.5-.25)*inW(vW.xz);
   diffuseColor.rgb=mix(diffuseColor.rgb,diffuseColor.rgb*vec3(.62,.66,.42),mo*.75);
   diffuseColor.rgb*=1.-uWet*.32;}
@@ -157,7 +217,7 @@ const colr = `float n1=mix(fb(vec2(vW.x*.9+vW.z*1.1,vW.y*1.2)*1.25),fb(vW.xz*1.7
   vec3 au=mix(vec3(.62,.13,.025),vec3(.80,.46,.05),fract(vR*3.7+vT*2.7))*(l*3.4+.12);if(vT>.72)au=mix(au,c,.6);
   c=mix(c,au,uSeason.z*gr);c=mix(c,c*vec3(1.05,1.22,.9),uSeason.x*gr);diffuseColor.rgb=c;}
  float sn=vK>.5&&vK<1.5||vK>3.5?0.:snowAt(vW.xz,vWN.y-(vK>2.5?.12:0.));diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.80,.86,.95),sn);`;
-const em = `if(vK>.5&&vK<1.5){float on=step(vR,.86)*smoothstep(vR*.35,vR*.35+.3,uNight);float fl=.88+.12*sin(uTime*(3.+vR*5.)+vR*60.);totalEmissiveRadiance+=vec3(2.6,1.25,.38)*on*fl;}
+const em = `if(vK>.5&&vK<1.5){float on=step(vR,.86)*smoothstep(vR*.35,vR*.35+.3,uNight);float fl=.88+.12*sin(uTime*(3.+vR*5.)+vR*60.);totalEmissiveRadiance+=vec3(2.6,1.25,.38)*on*fl*gLit;}
  if(vK>3.5)totalEmissiveRadiance+=diffuseColor.rgb*(2.+uNight*2.);
  totalEmissiveRadiance+=diffuseColor.rgb*lampL(vW.xz+vWN.xz*.8)*.55*smoothstep(5.,.5,vW.y-texture2D(uHt,wuv(vW.xz)).r);
  if(vK>2.5&&vK<3.5)totalEmissiveRadiance+=diffuseColor.rgb*vec3(.10,.11,.04)*(1.-uNight);`;
@@ -174,11 +234,11 @@ export function pieceMat({ grow: gu = null, decid = 1, leaf = 0, side = T.Double
               '\n#endif\n'
           : '',
       ) + 'vT=ir;',
-    fdecl: `varying vec3 vW,vWN,vCen;varying float vK,vR,vT;\n#define DECID ${decid.toFixed(1)}\n`,
+    fdecl: `varying vec3 vW,vWN,vCen;varying float vK,vR,vT,vM;varying vec2 vQ;\n#define DECID ${decid.toFixed(1)}\n`,
     frag: colr,
     emis: em,
     // Rückseiten: Stoff und feste Teile von hinten nicht wie von vorn beleuchten
-    nrm: 'if(vK>1.5&&vK<2.5&&dot(normal,vViewPosition)<0.||vK<.5&&!gl_FrontFacing)normal=-normal;',
+    nrm: 'normal=normalize(normal+mat3(viewMatrix)*bvN);if(vK>1.5&&vK<2.5&&dot(normal,vViewPosition)<0.||vK<.5&&!gl_FrontFacing)normal=-normal;',
     key: 'piece' + decid + leaf,
   });
 }
