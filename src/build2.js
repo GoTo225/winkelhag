@@ -127,118 +127,12 @@ export function laundry(g, a, b, r) {
 }
 // ---------- Steine ----------
 // Reihen aus Steinen. ops: [{u, half(v)}], keep(u,v) = steht hier noch Mauer?
+export const mkArch = P.mkArch;
 export function courses(g, m, L, v0, v1, c, r, { ops = [], keep = null, t = 0.34, row = 0.27, len = 0.5, both = true, step = 3 } = {}) {
-  const n = Math.max(1, Math.round((v1 - v0) / row)),
-    rh = (v1 - v0) / n,
-    mo = [c[0] * 0.55, c[1] * 0.53, c[2] * 0.5];
-  for (let i = 0; i < n; i++) {
-    const a = v0 + i * rh,
-      b = a + rh,
-      mid = (a + b) / 2;
-    let l = [[0, L]];
-    for (const o of ops) {
-      const w = o.half(mid);
-      if (w <= 0) continue;
-      l = l
-        .flatMap(([p, q]) =>
-          o.u + w <= p || o.u - w >= q
-            ? [[p, q]]
-            : [
-                [p, o.u - w],
-                [o.u + w, q],
-              ],
-        )
-        .filter((x) => x[1] - x[0] > 0.03);
-    }
-    for (const [p, q] of l) {
-      let u = p,
-        run = null;
-      const flush = (e) => {
-        if (run === null) return;
-        for (let k = 0, z = Math.max(1, Math.ceil((e - run) / step)); k < z; k++)
-          g.hx(m, lerp(run, e, k / z), lerp(run, e, (k + 1) / z), a, b, -t, both ? 0 : -0.02, mo);
-        run = null;
-      };
-      while (u < q - 0.02) {
-        let e = u + len * r.r(0.55, 1.5);
-        if (q - e < len * 0.45) e = q;
-        const k = vary(r, c, 0.22),
-          d = 0.035 + r() * 0.055;
-        if (r.is(0.07)) k.forEach((x, j) => (k[j] *= [1.15, 0.98, 0.8][j]));
-        if (!keep || keep((u + e) / 2, b)) {
-          run ??= u;
-          both
-            ? g.hq(m, u + 0.012, e - 0.012, u + 0.012, e - 0.012, a + 0.012, b - 0.008, -t - d, d, k, 0, d, 0.02)
-            : g.brick(m, u + 0.012, e - 0.012, a + 0.012, b - 0.01, -0.03, d, k);
-        } else flush(u);
-        u = e;
-      }
-      flush(q);
-    }
-  }
-}
-// Bogenform: e > 0 macht ihn spitz, c > 0 flach
-export function mkArch(w, e = 0, c = 0) {
-  const a = w / 2 + e,
-    r = hyp(a, c),
-    rise = Math.sqrt(r * r - e * e) - c;
-  return {
-    w,
-    rise,
-    half: (v) => (v <= 0 ? w / 2 : v >= rise ? 0 : Math.max(0, Math.sqrt(Math.max(0, r * r - (v + c) ** 2)) - e)),
-    ring(g, m, u, v, th, o0, o1, col, keep = null) {
-      const a0 = Math.atan2(c, a),
-        a1 = Math.atan2(rise + c, e || 0.0001),
-        n = Math.max(3, Math.round(((a1 - a0) * r) / 0.24));
-      for (const s of [1, -1])
-        for (let i = 0; i < n; i++) {
-          let x = lerp(a0, a1, i / n),
-            y = lerp(a0, a1, (i + 1) / n);
-          const z = (x + y) / 2;
-          if (keep && !keep(u + s * (Math.cos(z) * r - e), v + Math.sin(z) * r - c + 0.1)) continue;
-          if (s < 0) [x, y] = [Math.PI - y, Math.PI - x];
-          g.arc(m, u - s * e, v - c, r, r + th, x, y, 1, o0, o1, col);
-        }
-      if (e && (!keep || keep(u, v + rise + 0.1)))
-        g.hq(m, u - 0.09, u + 0.09, u - 0.15, u + 0.15, v + rise - 0.03, v + rise + th + 0.08, o0, o1 + 0.03, col());
-    },
-  };
+  P.masonry(g, m, L, v0, v1, c, r, { op: ops, keep, t, row: row * 1.22, len: len * 1.18, both, seg: step });
 }
 // Fenster mit Bogen in beliebiger Form
-function lancet(g, m, u, v, w, h, e, r, lt, { mull = 1 } = {}) {
-  const A = mkArch(w, e),
-    s = v + h - A.rise,
-    o = 0.1,
-    id = r() * 0.98,
-    pts = [];
-  for (let i = 0; i <= 6; i++) pts.push([A.half((A.rise * i) / 6), s + (A.rise * i) / 6]);
-  const GL = P.GLASS;
-  g.quad(m.at(u - w / 2, v, o), m.at(u + w / 2, v, o), m.at(u + w / 2, s, o), m.at(u - w / 2, s, o), GL, K.glow, null, id);
-  for (let i = 0; i < 6; i++) {
-    const [a, b] = [pts[i], pts[i + 1]];
-    g.quad(m.at(u - a[0], a[1], o), m.at(u + a[0], a[1], o), m.at(u + b[0], b[1], o), m.at(u - b[0], b[1], o), GL, K.glow, null, id);
-  }
-  const c = () => vary(r, lt, 0.12);
-  A.ring(g, m, u, s, 0.17, -0.02, 0.19, c);
-  for (const k of [-1, 1])
-    for (let y = v; y < s - 0.05; y += 0.32)
-      g.hx(
-        m,
-        u + k * (w / 2 + 0.085) - 0.085,
-        u + k * (w / 2 + 0.085) + 0.085,
-        y + 0.01,
-        Math.min(s, y + 0.31),
-        -0.02,
-        0.18 + r() * 0.02,
-        c(),
-      );
-  g.hx(m, u - w / 2 - 0.22, u + w / 2 + 0.22, v - 0.13, v, -0.02, 0.27, c());
-  for (let i = 1; i <= mull; i++) {
-    const x = u - w / 2 + (w * i) / (mull + 1);
-    g.hx(m, x - 0.03, x + 0.03, v, s + A.rise * (mull === 1 ? 0.95 : 0.7), 0.08, 0.15, lt);
-  }
-  for (let y = v + 0.55; y < s; y += 0.55) g.hx(m, u - w / 2, u + w / 2, y - 0.015, y + 0.015, 0.09, 0.13, IRON);
-}
+const lancet = (g, m, u, v, w, h, e, r, lt, { mull = 1 } = {}) => P.win(g, m, u, v, w, h, r, { kind: e > 0.04 ? 'gothic' : 'arch', frame: lt, sh: 0.075, mull });
 // Bogengang. style: rund, doppel, pfeiler, wechsel
 function arcade(
   g,
@@ -423,7 +317,7 @@ function dormer(g, F, RF, x, sg, D, st, r, ctx) {
   if (ctx.hit(...f.p(x, yb + 1, z + 0.4))) return;
   const m = wallMap(f, x - w, z, x + w, z, yb);
   P.plaster(g, m, 2 * w, -0.3, h, [], st.pc, r, 9, 0.9);
-  P.win(g, m, w, 0.2, 0.66, 0.6, r, { frame: st.tc });
+  P.win(g, m, w, 0.18, 0.66, 0.55, r, { frame: st.tc });
   g.hx(m, -0.05, 0.09, -0.2, h, -0.4, 0.06, st.tc);
   g.hx(m, 2 * w - 0.09, 2 * w + 0.05, -0.2, h, -0.4, 0.06, st.tc);
   roof(g, f.sub(x, 0, z - 0.62, Math.PI / 2), {
@@ -522,7 +416,7 @@ export function wing(g, F, o) {
           for (let v = 0, j = 0, e = i === n - 1 ? h - 0.24 : h; v < e - 0.1; v += 0.42, j++) {
             const a = j % 2 ? 0.45 : 0.28,
               b = j % 2 ? 0.28 : 0.45;
-            g.brick(m, u ? u - a : -0.1, u ? u + 0.1 : b, v + 0.01, Math.min(e, v + 0.41), -0.05, 0.11, vary(q, st.lt, 0.13));
+            g.brick(m, u ? u - a : -0.1, u ? u + 0.1 : b, v + 0.01, Math.min(e, v + 0.41), -0.05, 0.1 + q() * 0.03, P.stoneC(q, st.lt, 0.7));
           }
       for (const a of op) {
         const sp = a.v + a.h - a.w / 2;
@@ -897,8 +791,7 @@ export function abbey(it, ctx) {
     for (let i = 0; i <= nb; i++) {
       const m = chap.S[0],
         u = clamp((i * CL) / nb, 0.3, CL - 0.3);
-      for (let j = 0; j < 3; j++)
-        g.hq(m, u - 0.24, u + 0.24, u - 0.24, u + 0.24, j * CH * 0.28 - (j ? 0 : 0.6), (j + 1) * CH * 0.28, -0.02, 0.62 - j * 0.17, lt(), 0, 0.5 - j * 0.17);
+      P.pier(g, m, u, 0.48, CH * 0.84, st.lt, q, 0.62, -0.6);
     }
   if (apse) {
     const A = CF.sub((apse.sg * CL) / 2, 0, 0),
@@ -1213,9 +1106,7 @@ export function barrels(g, f, r) {
     const e = f.p(x, y, z),
       A = { p: (a, b, c) => f.p(x + c, y + a, z + b - 0.38) },
       c = vary(r, PAL.wood[r.i(2)], 0.15);
-    g.cyl(A, 0, 0, 0, 0.24, 0.31, 0.38, 9, c, 0, false);
-    g.cyl(A, 0, 0.38, 0, 0.31, 0.24, 0.38, 9, c);
-    for (const v of [0.12, 0.6]) g.cyl(A, 0, v, 0, 0.285, 0.295, 0.05, 9, IRON, 0, false);
+    P.cask(g, A, r, c);
     return e;
   };
   for (let i = 0; i < 3; i++) T((i - 1) * 0.64, 0.31, 0);
@@ -1592,21 +1483,12 @@ export function inn(it, ctx) {
 // ---------- Schmiede ----------
 // Großer gemauerter Schornstein mit Rauchfang
 function stack(g, f, x, y, z, w, h, r, c, hood = 0) {
-  let b = 0;
-  const N = Math.round(h / 0.3);
-  for (let i = 0; i < N; i++) {
-    const t = (i * 0.3) / Math.max(0.1, hood),
-      s = hood && t < 1 ? w * lerp(1.7, 1, t) : w * (1 - (i / N) * 0.12);
-    const n = 2;
-    for (let a = 0; a < n; a++)
-      for (let e = 0; e < n; e++) g.box(f, x + (a - 0.5) * s * 0.5 + r() * 0.03, y + b, z + (e - 0.5) * s * 0.5 + r() * 0.03, s * 0.52, 0.29, s * 0.52, vary(r, c, 0.2));
-    b += 0.3;
+  if (hood > 0.2) {
+    const n = Math.max(2, Math.round(hood / 0.34));
+    for (let i = 0; i < n; i++) P.stack(g, f, x, y + (hood * i) / n, z, hood / n, w * lerp(1.6, 1, i / n), w * lerp(1.6, 1, i / n), r, c);
   }
-  g.box(f, x, y + b, z, w * 1.2, 0.14, w * 1.2, vary(r, PAL.stone[1], 0.1));
-  g.box(f, x, y + b + 0.14, z, w * 0.6, 0.12, w * 0.6, P.DARK);
-  for (const a of [-1, 1]) for (const e of [-1, 1]) g.box(f, x + a * w * 0.42, y + b + 0.14, z + e * w * 0.42, 0.16, 0.34, 0.16, vary(r, c, 0.15));
-  g.box(f, x, y + b + 0.46, z, w * 1.14, 0.09, w * 1.14, vary(r, PAL.stone[3], 0.1));
-  g.out.smoke.push(f.p(x, y + b + 0.6, z), f.p(x + 0.12, y + b + 0.9, z));
+  P.stack(g, f, x, y + hood, z, h - hood, w * 0.95, w * 0.95, r, c);
+  P.crown(g, f, x, y + h, z, w * 0.95, w * 0.95, r.p([0, 1, 2]), r, c);
 }
 function tools(g, m, u, v, r, L = 1.7) {
   // Werkzeugleiste an der Wand

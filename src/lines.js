@@ -296,7 +296,7 @@ export function wall(it0, ctx) {
       o.gh = gh;
       ops.push(o.tall ? { u: o.u, v: -1, w: o.w, h: Math.min(gh, H - 0.45) + 1, arch: true } : { u: o.u, v: -2, w: o.w, h: H + 3 });
     }
-    P.stone(g, m, m.L, -0.9, H, ops, sc, r, { t: T, both: true, seg: 0.7, len: 0.5, row: 0.29 });
+    P.stone(g, m, m.L, -0.9, H, ops, sc, r, { t: T, both: true, seg: 0.7, len: 0.5, row: 0.3 });
     for (const o of gate) {
       const R = o.w / 2;
       if (o.tall) {
@@ -622,11 +622,7 @@ function twinGate(g, m, o, H, T, it, sc, lt, q) {
   const w = o.w / 2 - 0.1,
     top = Math.min(o.gh, H - 0.45);
   for (const e of [-1, 1]) {
-    for (let i = 0; i < 5; i++) {
-      const v = H - 0.05 - i * 0.2,
-        c = m.at(o.u, H, e * (T + 0.24));
-      g.quad(m.at(o.u - 0.42, v - 0.2, e * (T + 0.24)), m.at(o.u + 0.42, v - 0.2, e * (T + 0.24)), m.at(o.u + 0.42, v, e * (T + 0.24)), m.at(o.u - 0.42, v, e * (T + 0.24)), i === 2 ? P.GOLD : pt, K.cloth, c, 0.2);
-    }
+    P.drape(g, { at: (x, v, q) => m.at(x, v, e * q) }, o.u, H - 0.02, 0.85, 1.15, pt, q, T + 0.24);
   }
   for (let i = 0; i <= 6; i++) {
     const x = o.u - w + (2 * w * i) / 6,

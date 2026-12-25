@@ -10,7 +10,7 @@ const KEYS = [
   [7.4, 0x5c93cc, 0xf8dcae, 0xffcf92, 4.9, 1.35, 0x7fa4cc, 0x9a7c50, 0x173048, 0xfff0d6],
   [10, 0x4a90d6, 0xd4e8ee, 0xffefd0, 5.6, 1.5, 0x82b0cc, 0x9c8c5c, 0x123846, 0xfff6e2],
   [14, 0x468bd2, 0xd8e8e6, 0xfff0cc, 5.6, 1.5, 0x80acc4, 0xa08c58, 0x143844, 0xfff5dc],
-  [16.8, 0x5b8fbe, 0xf6dfae, 0xffd694, 5.6, 1.6, 0x7c9cc0, 0xb88c50, 0x1c2f48, 0xffeecb],
+  [16.8, 0x5692cc, 0xf4e2c0, 0xffd694, 5.6, 1.6, 0x7c9cc0, 0xb88c50, 0x1c2f48, 0xffeecb],
   [18.6, 0x6a72b8, 0xffbe8c, 0xffab62, 5.4, 1.75, 0x8086c8, 0xb87450, 0x2a2450, 0xffe8cc],
   [19.7, 0x5a52a8, 0xf79a98, 0xff8a6c, 3.4, 1.8, 0x7a72d0, 0x8c5078, 0x281e60, 0xffe2d8],
   [20.8, 0x1e2a80, 0x5a4ea6, 0x8f98ff, 1.2, 1.45, 0x4450cc, 0x342c78, 0x121a68, 0xe6e2ff],
@@ -49,17 +49,17 @@ export class Sky {
           GL +
           `varying vec3 vD;uniform vec3 uTop,uHor,uSun,uLc;uniform float uCloud;uniform float uGrey;
  // x = Deckung, y = Blick zur Seite, z = Höhe auf der Kugel. Kugeln sitzen auf einer flachen Unterkante
- vec3 puffs(vec2 p,float am,float s){vec3 R=vec3(0.);float zb=-1.;for(int j=-1;j<=1;j++)for(int i=-2;i<=2;i++){vec2 id=vec2(mod(floor(p.x)+float(i),54.),floor(p.y)+float(j));if(id.y<0.)continue;float cl=vA(vec2(id.x*.23+s*17.,s*5.))+(vA(vec2(id.x*.61,s*9.+2.))-.5)*.4,H=max(0.,cl-.62+am*.32)*9.;if(id.y>H)continue;
-  vec2 h=h22(id+s*13.+3.),o=vec2(floor(p.x)+float(i)+.1+h.x*.8,id.y+h.y*.7);float r=(.62+.42*h21(id+7.7))*mix(1.,.62,id.y/max(H,.8));vec2 e=(p-o)/r;e+=(vA(p*3.1+s)-.5)*.22;float d2=dot(e,e);if(d2<1.){float z=sqrt(1.-d2)*r+h.x*.35;float a=smoothstep(1.,.86,d2)*smoothstep(-.05,.5,p.y);R.x=max(R.x,a);if(z>zb){zb=z;R.yz=vec2(e.x,e.y*.5+.5);R.z=mix(R.z,clamp(p.y/max(H+.8,1.),0.,1.),.45);}}}return R;}
- void main(){vec3 d=normalize(vD);float y=max(d.y,0.);vec3 c=mix(uHor,uTop,pow(smoothstep(-.04,.62,y),.62));float s=max(dot(d,uSun),0.);float day=1.-uNight;
+ vec3 puffs(vec2 p,float am,float s,float per){vec3 R=vec3(0.);float W=1e-4;float wb=(vA(p*2.7+s)-.5)*.34+(vA(p*6.3+s)-.5)*.17;for(int j=-1;j<=1;j++)for(int i=-2;i<=2;i++){vec2 id=vec2(mod(floor(p.x)+float(i),per),floor(p.y)+float(j));if(id.y<0.)continue;float cl=vA(vec2(id.x*.125+s*17.,s*5.))+(vA(vec2(id.x*.5,s*9.+2.))-.5)*.5,H=min(4.6,max(0.,cl-.56+am*.3)*11.);if(id.y>H)continue;
+  vec2 h=h22(id+s*13.+3.),o=vec2(floor(p.x)+float(i)+.1+h.x*.8,id.y+h.y*.7);float r=(.85+.5*h21(id+7.7))*mix(1.1,.72,id.y/max(H,.8));vec2 e=(p-o)/r;e+=wb;float d2=dot(e,e);if(d2<1.){float z=sqrt(1.-d2),w=pow(1.-d2,1.6)*(.3+h.x*h.x*2.)*(1.25-id.y*.1);R.x=max(R.x,smoothstep(1.,.72,d2)*smoothstep(-.1,.6,p.y));R.yz+=w*vec2(e.x,mix(e.y*.55+.5,clamp(p.y/max(H+.9,1.),0.,1.),.4));W+=w;}}R.yz/=W;return R;}
+ void main(){vec3 d=normalize(vD);float y=max(d.y,0.);vec3 c=mix(uHor,uTop,pow(smoothstep(-.04,.46,y),.6));float s=max(dot(d,uSun),0.);float day=1.-uNight;
  c+=uLc*(pow(s,900.)*14.*day+pow(s,28.)*.32*day+pow(s,5.)*.13*day);
  vec3 mo=-uSun;mo.y=abs(mo.y);mo=normalize(mo+vec3(.2,.25,0.));float m=dot(d,mo);c+=vec3(.95,.96,.88)*smoothstep(.99935,.9995,m)*1.7*uNight+vec3(.2,.25,.4)*pow(max(m,0.),90.)*uNight*.5;
  vec2 sp=d.xz/(d.y+.25)*70.;vec2 id=floor(sp);float st=h21(id);c+=vec3(.9,.95,1.)*step(.972,st)*smoothstep(.22,.03,length(fract(sp)-.5))*(.5+.5*sin(uTime*2.+st*400.))*uNight*smoothstep(.03,.3,y);
  // Schleierwolken oben
  vec2 q=d.xz/(d.y+.2)*1.1+uTime*.004;float n=fA(q)*.6+fA(q*2.6+3.)*.4;c=mix(c,mix(uHor,vec3(1.),.35)*(.95-.75*uNight),smoothstep(.95-uCloud*.7,1.25-uCloud*.7,n+.18)*smoothstep(.12,.4,d.y)*(.35+uGrey*.5));
  // Haufenwolken am Horizont aus vielen Kugeln
- if(d.y>-.02&&d.y<.55){vec2 sd=normalize(uSun.xz+1e-4);float az=atan(d.x,d.z);for(int L=0;L<2;L++){float f=L==0?1.:0.;vec3 K=puffs(vec2(az*(L==0?9.:6.)/3.14159*3.+uTime*(L==0?.004:.007)+float(L)*31.,(d.y+.02)*(L==0?15.:9.5)),uCloud,float(L));
-  if(K.x>0.){float to=dot(normalize(d.xz+1e-4),sd);float li=clamp(K.z*.75+K.y*.35*(1.-abs(to))+.18,0.,1.);vec3 sh=mix(uHor,uTop,.45)*mix(.95,.7,uGrey),hi=mix(uHor*.6+uLc*.62,vec3(.75),uGrey*.6)*(1.-uNight*.62);c=mix(c,mix(mix(sh,hi,li),uHor,f*.45+.12),K.x*(.94-.25*uNight));}}}
+ if(d.y>-.02&&d.y<.55){vec2 sd=normalize(uSun.xz+1e-4);float az=atan(d.x,d.z);for(int L=0;L<2;L++){float f=L==0?1.:0.;vec3 K=puffs(vec2((az/6.28318+.5)*(L==0?136.:88.)+uTime*(L==0?.006:.01),(d.y-(L==0?.03:.07))*(L==0?24.:15.)),uCloud,float(L),L==0?136.:88.);
+  if(K.x>0.){float to=dot(normalize(d.xz+1e-4),sd);float li=smoothstep(.30,.74,K.z+K.y*.16*(1.-abs(to)));vec3 sh=mix(uHor,uTop,.6)*mix(.86,.68,uGrey),hi=mix(uHor*.6+uLc*.62,vec3(.75),uGrey*.6)*(1.-uNight*.62);c=mix(c,mix(mix(sh,hi,li),uHor,f*.45+.12),K.x*(.94-.25*uNight));}}}
  gl_FragColor=vec4(c,1.);}`,
       }),
     );
