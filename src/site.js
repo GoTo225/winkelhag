@@ -502,7 +502,7 @@ export function works(S, full, env) {
     const m = mk(s),
       ok = (u, o, pad) => {
         const p = w3(m.at(u, 0, o));
-        return env.free(p[0], p[2], pad) && env.h(p[0], p[2]) > WL - 0.3;
+        return env.free(p[0], p[2], pad) && (it.t === 'speicher' || env.h(p[0], p[2]) > WL - 0.3); // Speicher: Gerüst auf Pfählen im Fleet
       },
       N = S.round ? Math.max(6, Math.round(m.L / 2)) : Math.max(2, Math.round(m.L / 2.1)),
       u0 = S.round ? 0 : -0.1,

@@ -44,6 +44,7 @@ export function gesicht(it) {
     lu: R(16).p([PAL.paint[0], PAL.paint[1], PAL.wood[1], PAL.paint[5], PAL.wood[0]]),
     gew: R(17).i(3), // Gewände: Sandstein, glasiert, eigener Ziegel
     anker: R(18).i(4),
+    hl: n > 1 && R(48).is(0.55) ? 1 : 0, // auch zur Gasse hin Luken und eine Winde
     jahr: 1380 + R(19).i(210),
   };
 }
@@ -189,7 +190,7 @@ function umriss(X, W2, Hd) {
   return l;
 }
 // Gemauerter Giebel mit Blenden und Abdeckung. m: Wand, u0: Mitte, y: Traufhöhe
-function giebel(g, m, u0, y, W2, Hd, X, vorn, frei) {
+function giebel(g, m, u0, y, W2, Hd, X, vorn, frei) { // vorn 0: Rückseite, etwas schlichter
   const r = X.R(30, vorn),
     U = umriss(X, W2, Hd),
     mk = g.mk,
@@ -238,7 +239,7 @@ function giebel(g, m, u0, y, W2, Hd, X, vorn, frei) {
       });
       g.cyl(f, 0, 1.2 * s, 0, 0.27 * s, 0.02, 0.62 * s, 4, r.is(0.5) ? KUPFER : X.gl);
     }
-  if (!vorn || (!X.blend && X.gi === 'treppe')) return;
+  if (vorn ? !X.blend && X.gi === 'treppe' : !X.hl && X.blend !== 2) return;
   // Blenden: hohe schmale Nischen mit Bogen, oft hell verputzt
   const hell = X.blend === 2 || (X.blend === 3 && r.is(0.6)),
     bl = hell ? PAL.plaster[r.i(4)] : X.bc.map((x) => x * 0.8),
@@ -463,7 +464,8 @@ export function speicher(it, ctx) {
     ziegelig = X.mat === 'ziegel' || X.mat === 'fach',
     lb = 0.62, // halbe Breite der Luken
     gf = X.gew === 0 || !ziegelig ? X.lt : X.gew === 1 ? mixc(X.gl, X.bc, 0.25) : X.bc.map((x) => x * 0.72),
-    stopp = [];
+    stopp = [],
+    hinten = [];
   X.hell = X.mat === 'fach' && R(22).is(0.45) ? 0.86 : 0;
   g.fm = { rs: R(23).i(5), rp: R(24).is(0.3) ? 1 + R(24, 1).i(4) : 0, sd: it.seed };
   // Nachbarn Wand an Wand: so hoch bleibt die Seite weg
@@ -490,7 +492,7 @@ export function speicher(it, ctx) {
     if (hin >= te) continue;
     const vorn = s === 0,
       quer = s % 2,
-      ax = vorn ? X.pu : quer ? Math.max(2, Math.round(L / 2.7)) : 2,
+      ax = vorn ? X.pu : quer ? Math.max(2, Math.round(L / 2.7)) : X.hl ? X.pu : Math.max(2, Math.round(L / 1.75)),
       sock = -Math.max(tief + 0.75, ctx.y0 - ctx.ymin + 0.35),
       tor = vorn && nass && X.wt ? [{ u: u0, v: -tief - 0.8, w: 2, h: tief + 1.95, arch: true, tor: 1 }] : [];
     // Sockel aus Quadern, am Wasser mit Algenrand
@@ -515,13 +517,13 @@ export function speicher(it, ctx) {
         q = R(27, s, k),
         op = k ? [] : [...tor],
         fe = [],
-        ww = X.pu > 1 && vorn ? 0.5 : 0.62;
+        ww = X.pu > 1 && !quer ? 0.5 : 0.62;
       if (vorn && !k && !tor.length) op.push({ u: u0, v: 0.03, w: 1.5, h: 2.15, arch: true, tuer: 1 });
-      if (vorn && k) op.push({ u: u0, v: v0 + 0.16, w: lb * 2 + 0.2, h: 1.62, luke: 1 });
+      if ((vorn || (s === 2 && X.hl)) && k) op.push({ u: u0, v: v0 + 0.16, w: lb * 2 + 0.2, h: 1.62, luke: 1 });
       if (s === 2 && !k) op.push({ u: u0, v: 0.05, w: 1.15, h: 2.05, arch: true, tuer: 1 });
-      if (vorn) {
+      if (vorn || (s === 2 && X.hl)) {
         for (const e of [-1, 1]) for (let i = 0; i < ax; i++) fe.push(u0 + e * lerp(lb + 0.35, W2 - 0.35, (i + 0.5) / ax));
-        if (X.er && k === 1) {
+        if (vorn && X.er && k === 1) {
           const e = r.i(2) ? 1 : -1;
           X.erker = [u0 + e * (lb + 0.3 + (W2 - lb - 0.3) / 2), v0, e];
         }
@@ -540,22 +542,22 @@ export function speicher(it, ctx) {
           if (o.fe) P.win(g, M1, o.u, o.v, o.w, o.h, q, fw || holzig ? { kind: 'rect', frame: X.tc, paint: q.is(0.6) ? X.pt : null, deep: 0.06, sf: X.anker } : { kind: 'arch', frame: gf, deep: 0.13, mull: 0, box: vorn && !nass && k === 1 && q.is(0.25) });
           else if (o.luke) {
             luke(g, M1, o.u, o.v, lb, 1.5, X, q, q.is(0.4));
-            stopp.push(o.v - 0.05);
+            (vorn ? stopp : hinten).push(o.v - 0.05);
           } else if (o.tuer) {
             P.door(g, m, o.u, q, { w: o.w - 0.1, h: o.h, v: o.v, paint: X.lu, frame: X.tc, arch: true, stoneC: gf, step: !nass && !vorn });
             P.lantern(g, m, o.u + o.w / 2 + 0.42, 1.75, q);
           }
         }
         // Klappläden neben den Bögen
-        if (vorn && !fw && !holzig) for (const o of op) if (o.fe && q.is(0.3)) for (const e of [-1, 1]) g.hx(m, o.u + e * (o.w / 2 + 0.29) - 0.15, o.u + e * (o.w / 2 + 0.29) + 0.15, o.v + 0.05, o.v + o.h - 0.12, 0.1, 0.14, vary(q, X.lu, 0.12));
+        if (!quer && !fw && !holzig) for (const o of op) if (o.fe && q.is(0.3)) for (const e of [-1, 1]) g.hx(m, o.u + e * (o.w / 2 + 0.29) - 0.15, o.u + e * (o.w / 2 + 0.29) + 0.15, o.v + 0.05, o.v + o.h - 0.12, 0.1, 0.14, vary(q, X.lu, 0.12));
       }, 1)(g);
       if (aus) holz(g, () => {
         for (let u = 0.15; u < L; u += 0.62) g.hx(m, u - 0.08, u + 0.08, v0 - 0.16, v0 + 0.02, -0.1, aus + 0.09, vary(q, X.tc, 0.12));
       });
       if (!k || fw || holzig) continue;
       if ((vorn || s === 2) && ziegelig) fries(g, m, 0.02, L - 0.02, v0 - 0.18, X, q);
-      if (!vorn) continue;
-      if (k === 1 && X.anker < 2) {
+      if (quer) continue;
+      if (vorn && k === 1 && X.anker < 2) {
         // Jahreszahl, je zwei Ziffern links und rechts der Luke
         const z = String(X.jahr),
           a = lb + 0.5,
@@ -618,7 +620,11 @@ export function speicher(it, ctx) {
       stopp.push(vl - 0.05);
     }
     if (Hd > 3.6 && gemauert) P.win(g, mv, u0, vk + 1.15, 0.42, 0.42, r, { kind: 'round', frame: gf });
-    P.win(g, wand[2].m, u0, te + 0.5, 0.6, 1, r, { kind: gemauert ? 'arch' : 'rect', frame: gemauert ? gf : X.tc });
+    if (X.hl && W > 4) {
+      luke(g, wand[2].m, u0, vl, 0.5, 1.4, X, r, false);
+      hinten.push(vl - 0.05);
+      if (X.kb) winde(g, f.sub(0, 0, 0, Math.PI), X, D / 2, vk, { ...it, kb: 2, seed: it.seed + 9 }, ctx, 0.05, hinten, dachC);
+    } else P.win(g, wand[2].m, u0, te + 0.5, 0.6, 1, r, { kind: gemauert ? 'arch' : 'rect', frame: gemauert ? gf : X.tc });
     // Hausmarke in einem hellen Feld
     const hm = R(37);
     if (hm.is(0.5) && n > 1) {

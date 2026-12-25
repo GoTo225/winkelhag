@@ -87,7 +87,7 @@ export function leben(W, scene, life) {
   };
   return {
     build() {
-      const H = W.items.filter((i) => ['kai', 'anleger', 'mole', 'leuchtturm'].includes(i.t));
+      const H = W.items.filter((i) => ['kai', 'anleger', 'mole', 'leuchtturm', 'fleet'].includes(i.t));
       orte = [];
       sitz = [];
       for (const it of H) {

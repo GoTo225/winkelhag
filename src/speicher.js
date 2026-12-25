@@ -5,12 +5,41 @@ import { kante, auf } from './harbor-ground.js';
 import { kaiW } from './harbor-build.js';
 import { ufer, linieVon, stueck, kaiAn } from './harbor.js';
 import * as R from './row.js';
-import { speicher } from './speicher-haus.js';
+import { speicher, ZIEGEL } from './speicher-haus.js';
 import { fleet } from './speicher-fleet.js';
 import { lauf, breit, hoeheY, vorn } from './speicher-plan.js';
 Object.assign(FOOT, { speicher: 1 });
 const KURZ = 13, // kürzer wird kein Fleet
   zahl = (n, a, b) => n + ' ' + (n === 1 ? a : b);
+// Das Fleet folgt der Maus wie ein Seil: gesetzte Punkte bleiben liegen, nur das letzte Stück schwenkt mit. So steht beim Ziehen, was steht
+const SEIL = 6;
+function schnur(l, p) {
+  const R = Math.hypot(p.x, p.z),
+    k = R > 58 ? 58 / R : 1,
+    [x, z] = [p.x * k, p.z * k],
+    rd = (v) => Math.round(v * 100) / 100;
+  // zurückgezogen: Punkte hinter der Maus wieder aufnehmen
+  while (l.length > 1) {
+    const [a, b] = [l.at(-2), l.at(-1)];
+    if ((x - b[0]) * (b[0] - a[0]) + (z - b[1]) * (b[1] - a[1]) > 0) break;
+    l.pop();
+  }
+  for (let i = 0; i < 30; i++) {
+    const a = l.at(-1),
+      d = hyp(x - a[0], z - a[1]);
+    if (d < SEIL * 1.5) break;
+    let w = Math.atan2(x - a[0], z - a[1]);
+    // nicht zu scharf abbiegen
+    if (l.length > 1) {
+      const b = l.at(-2),
+        v = Math.atan2(a[0] - b[0], a[1] - b[1]);
+      w = v + clamp(Math.atan2(Math.sin(w - v), Math.cos(w - v)), -0.42, 0.42);
+    }
+    l.push([rd(a[0] + Math.sin(w) * SEIL), rd(a[1] + Math.cos(w) * SEIL)]);
+  }
+  const a = l.at(-1);
+  return hyp(x - a[0], z - a[1]) > 2 ? [...l, [rd(x), rd(z)]] : l.length > 1 ? [...l] : null;
+}
 function kinds(S, c, h) {
   const { W } = c,
     kids = (id) => W.items.filter((i) => i.an?.f === id),
@@ -69,20 +98,13 @@ function kinds(S, c, h) {
         a.it.pts = stueck(a.l, b.s);
         return zeig(e, a);
       }
-      const n = a.raw.length;
-      for (let i = 0; i < n - 3; i++)
-        if (hyp(p.x - a.raw[i][0], p.z - a.raw[i][1]) < 2.4) {
-          a.raw.length = i + 1;
-          break;
-        }
-      const l = a.raw.at(-1);
-      if (hyp(p.x - l[0], p.z - l[1]) >= 1.5 && hyp(p.x, p.z) < 60) a.raw.push([p.x, p.z]);
-      else if (a.raw.length === n) return;
       if (now - a.z < 45) return;
-      const o = a.raw[0],
-        q = a.raw.at(-1);
-      if (a.raw.length < 3 || (!a.on && hyp(q[0] - o[0], q[1] - o[1]) < KURZ)) return;
-      a.it.pts = h.smoothLine(a.raw);
+      const q = schnur(a.raw, p);
+      if (!q || hyp(q.at(-1)[0] - q[0][0], q.at(-1)[1] - q[0][1]) < KURZ) return;
+      const k = q.join();
+      if (k === a.k) return;
+      a.k = k;
+      a.it.pts = q;
       zeig(e, a);
     },
     wheel(d, a, e) {
@@ -107,10 +129,7 @@ function kinds(S, c, h) {
           a.it.pts = [-22, -8, 8, 22].map((s, i) => [X + x * s + z * (i % 3 ? 1.2 : 0), Z + z * s - x * (i % 3 ? 1.2 : 0)]);
         }
         zeig(null, a, true);
-      } else if (!a.u) {
-        a.it.pts = h.smoothLine(a.raw);
-        zeig(null, a, true);
-      }
+      } else zeig(null, a, true);
       const l = kids(a.it.id);
       if (!l.some((k) => k.t === 'speicher')) {
         c.revert();
@@ -247,11 +266,11 @@ export const SPEICHER = {
   },
   kinds,
   panel: {
-    speicher(it, { chips }) {
+    speicher(it, { chips, sw }) {
       chips('mat', [['ziegel', 'Backstein'], ['fach', 'Fachwerk'], ['stein', 'Stein'], ['holz', 'Holz']], 'Wände');
       chips('h', [[1, '1'], [2, '2'], [3, '3'], [4, '4'], [5, '5'], [6, '6']], 'Böden');
       chips('gi', [[null, 'Zufall'], ['treppe', 'Treppe'], ['welle', 'Geschweift'], ['spitz', 'Spitz'], ['fach', 'Fachwerk'], ['holz', 'Holz']], 'Giebel');
-      if (it.mat !== 'stein' && it.mat !== 'holz') chips('wc', [[null, 'Zufall'], [1, 'Rot'], [2, 'Dunkelrot'], [3, 'Violett'], [4, 'Orange'], [5, 'Gelb'], [6, 'Braun']], 'Ziegel');
+      if (it.mat !== 'stein' && it.mat !== 'holz') sw('wc', ZIEGEL, 'Ziegelfarbe');
       chips('kb', [[0, 'Keine'], [null, 'In Betrieb'], [2, 'Ruht']], 'Winde');
       chips('er', [[null, 'Zufall'], [0, 'Nein'], [1, 'Ja']], 'Erker');
       chips('tu', [[null, 'Zufall'], [0, 'Nein'], [1, 'Ja']], 'Türmchen');

@@ -857,7 +857,7 @@ function selHTML() {
     );
   }
   if (FOOT[b] && b !== 'ruin') {
-    const rs = b === 'keep' ? ['ziegel', 'schiefer'] : b === 'mill' ? ['schindel', 'stroh', 'ziegel'] : ['ziegel', 'schiefer', 'schindel', 'stroh'];
+    const rs = b === 'keep' ? ['ziegel', 'schiefer'] : b === 'speicher' ? ['ziegel', 'schiefer', 'schindel'] : b === 'mill' ? ['schindel', 'stroh', 'ziegel'] : ['ziegel', 'schiefer', 'schindel', 'stroh'];
     chips(
       'roof',
       [[null, 'Zufall'], ...rs.map((k) => [k, { ziegel: 'Ziegel', schiefer: 'Schiefer', schindel: 'Schindeln', stroh: 'Stroh' }[k]])],
@@ -875,7 +875,7 @@ function selHTML() {
         'Dachform',
       );
     if (it.roof) sw('rc', PAL[it.roof], 'Dachfarbe');
-    if (b === 'church' ? it.mat === 'putz' : b !== 'barn' && b !== 'keep') sw('wc', PAL.plaster, 'Putzfarbe');
+    if (b === 'church' ? it.mat === 'putz' : b !== 'barn' && b !== 'keep' && b !== 'speicher') sw('wc', PAL.plaster, 'Putzfarbe');
     if (b === 'church' && it.mat === 'ziegel') sw('wc', PAL.brick, 'Ziegelfarbe');
   }
   if (b === 'wall')
