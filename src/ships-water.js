@@ -130,7 +130,7 @@ export function platz(E, w, { snap = true, weit = 15, fest = false } = {}) {
       k = s === 1 ? w.k : artFuer(L, w.k),
       B = breite(k, L),
       p0 = (1 - s) * 14;
-    if (best && best.c < p0) break;
+    if (best && best.c < p0 - 4.5) break; // lieber etwas kleiner und dafür längsseits
     // längsseits an Kai und Steg
     if (snap)
       for (const b of (E.B ??= plaetze(E.W))) {
@@ -149,7 +149,7 @@ export function platz(E, w, { snap = true, weit = 15, fest = false } = {}) {
             x = b.x + Math.sin(b.a) * e + b.nx * o,
             z = b.z + Math.cos(b.a) * e + b.nz * o;
           if (!E.passt(x, z, a, L, B, 0.06)) continue;
-          put(x, z, a, L, k, p0 + Math.abs(e - u) * 0.3 - 3, b);
+          put(x, z, a, L, k, p0 + Math.abs(e - u) * 0.3 - 4.5, b);
           break;
         }
       }
