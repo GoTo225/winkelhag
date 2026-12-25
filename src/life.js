@@ -1,7 +1,8 @@
 // Leben: Bühne für Leute, Tiere, Wagen und Fest, dazu Rauch, Wetter und Kleinzeug aus fx.js
 import { life } from './extra.js';
 import * as T from 'three';
-import { U, GL } from './shade.js';
+import { Fn, attribute, cameraProjectionMatrix, cameraViewMatrix, float, length, max, positionGeometry, pow, sin, varyingProperty, vec3, vec4 } from 'three/tsl';
+import { U, wuv } from './shade.js';
 import { hyp, TAU } from './util.js';
 import { Cast } from './rig.js';
 import { Nav } from './nav.js';
@@ -47,24 +48,24 @@ export class Life {
     a.setUsage(T.DynamicDrawUsage);
     g.setAttribute('iG', a);
     g.instanceCount = 0;
-    const m = new T.Mesh(
-      g,
-      new T.ShaderMaterial({
-        transparent: true,
-        depthWrite: false,
-        blending: T.AdditiveBlending,
-        polygonOffset: true,
-        polygonOffsetFactor: -4,
-        polygonOffsetUnits: -4,
-        uniforms: { ...U },
-        vertexShader:
-          GL +
-          'attribute vec4 iG;varying vec2 q;varying float s;void main(){q=position.xy;s=iG.x+iG.y;vec2 p=iG.xy+q*iG.z;float y=max(texture2D(uHt,wuv(p)).r,iG.w-1.6)+.07;gl_Position=projectionMatrix*viewMatrix*vec4(p.x,y,p.y,1.);}',
-        fragmentShader:
-          GL +
-          'varying vec2 q;varying float s;void main(){float d=length(q);float k=pow(max(0.,1.-d),2.2);gl_FragColor=vec4(vec3(1.,.5,.17)*k*.3*uNight*(1.-.4*uSnow)*(.92+.08*sin(uTime*6.+s)),1.);}',
-      }),
-    );
+    const { uHt, uNight, uSnow, uTime } = U,
+      q = varyingProperty('vec2', 'vq'),
+      s = varyingProperty('float', 'vs'),
+      M = new T.NodeMaterial();
+    Object.assign(M, { name: 'laternen', transparent: true, depthWrite: false, blending: T.AdditiveBlending, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 });
+    M.vertexNode = Fn(() => {
+      const iG = attribute('iG', 'vec4');
+      q.assign(positionGeometry.xy);
+      s.assign(iG.x.add(iG.y));
+      const p = iG.xy.add(positionGeometry.xy.mul(iG.z)).toConst(),
+        y = max(uHt.sample(wuv(p)).level(0).r, iG.w.sub(1.6)).add(0.07);
+      return cameraProjectionMatrix.mul(cameraViewMatrix).mul(vec4(p.x, y, p.y, 1));
+    })();
+    M.fragmentNode = Fn(() => {
+      const k = pow(max(0, float(1).sub(length(q))), 2.2);
+      return vec4(vec3(1, 0.5, 0.17).mul(k).mul(0.3).mul(uNight).mul(uSnow.mul(0.4).oneMinus()).mul(sin(uTime.mul(6).add(s)).mul(0.08).add(0.92)), 1);
+    })();
+    const m = new T.Mesh(g, M);
     m.frustumCulled = false;
     m.renderOrder = 3;
     scene.add(m);
