@@ -1,7 +1,7 @@
 // Welt: Liste von Dingen. Ändert sich etwas, werden nur die Bauten neu erzeugt, deren Umgebung betroffen ist.
 import * as T from 'three';
 import { G, Frame } from './geo.js';
-import { pieceMat, bauU, bauDepth, SIZE, WL, U } from './shade.js';
+import { pieceMat, bauU, SIZE, WL, U } from './shade.js';
 import { hyp, inside, half, FOOT, sample, rng, clamp, TAU, hex, local } from './util.js';
 import { joins, solid, stamp } from './join.js';
 import { house, tower, keep, mill } from './house.js';
@@ -164,21 +164,19 @@ export class World {
       n.gm = null;
     }
   }
-  // Material für alles, was gerade wächst. Wird aufgehoben, sonst müsste die Grafikkarte jedes Mal neu übersetzen
+  // Für alles, was gerade wächst: ein gemeinsames Material, eigene Werte je Bauwerk
   mats() {
     const g = this.pool.pop();
     if (g) return g;
-    const u = bauU();
-    return { u, m: pieceMat({ bau: u }), d: bauDepth(u) };
+    return { u: bauU(), m: (this.bm ??= pieceMat({ bau: 1 })) };
   }
   back(g) {
     if (this.pool.length < 24) this.pool.push(g);
-    else (g.m.dispose(), g.d.dispose());
   }
   wear(mesh, g) {
     mesh.material = g ? g.m : this.mat;
-    mesh.customDepthMaterial = g?.d;
     mesh.userData.bau = !!g;
+    mesh.userData.bu = g?.u;
   }
   add(it) {
     it.id ??= this.id++;
@@ -604,7 +602,7 @@ export class World {
     n.ex = new T.Mesh(geo, m.m);
     n.ex.userData.bau = true;
     n.ex.userData.id = s.id;
-    n.ex.customDepthMaterial = m.d;
+    n.ex.userData.bu = m.u;
     n.ex.castShadow = n.ex.receiveShadow = true;
     n.ex.frustumCulled = false;
     (S.ex ? n.mesh : this.s).add(n.ex);
