@@ -28,7 +28,7 @@ const bark = hex(0x6b4f38),
 // Einzelnes Blatt: Stiel, Seite, Spitze, Seite. t = Richtung, n = Normale der Krone
 function blatt(g, p, t, n, len, wid, col, k = K.leaf, w = null) {
   const s = cross(n, t),
-    m = add(p, t, len * 0.45);
+    m = add(p, t, len * 0.4);
   g.quad(p, add(m, s, wid), add(p, t, len), add(m, s, -wid), col, k, m, w, n);
 }
 // Krone als ein großer runder Körper mit weichen Beulen: dunkler Kern, darauf Blätter, die wie Schuppen nach außen zeigen
@@ -44,7 +44,7 @@ function krone(g, r, c, R, o) {
       let e = 1 - o.amp * 0.55;
       for (const [b, w] of B) e += o.amp * w * Math.exp((dot(b, d) - 1) * 5.5);
       e *= k;
-      return [c[0] + d[0] * R[0] * e, c[1] + d[1] * R[1] * e * (d[1] < 0 ? (o.low ?? 0.72) : 1), c[2] + d[2] * R[2] * e];
+      return [c[0] + d[0] * R[0] * e, c[1] + d[1] * R[1] * e * (d[1] < 0 ? (o.low ?? 0.88) : 1), c[2] + d[2] * R[2] * e];
     },
     dir = (y, a) => {
       const q = Math.sqrt(Math.max(0, 1 - y * y));
@@ -79,7 +79,7 @@ function krone(g, r, c, R, o) {
       z = noise(P[0] * 0.75 + s0, P[1] * 0.75 + P[2] * 0.75 + 9) - 0.5,
       v = 0.1 + 0.62 * (N[1] * 0.5 + 0.5) ** 1.15 + (q - 0.5) * 0.3 + z * 0.55,
       l = o.s * r.r(0.75, 1.3);
-    blatt(g, add(P, t, -l * 0.4), t, norm(add(N, [r.r(-0.22, 0.22), r.r(-0.1, 0.22), r.r(-0.22, 0.22)])), l, l * (o.w ?? 0.25), vary(r, ramp(o.p, v), 0.1));
+    blatt(g, add(P, t, -l * 0.4), t, norm(add(N, [r.r(-0.22, 0.22), r.r(-0.1, 0.22), r.r(-0.22, 0.22)])), l, l * (o.w ?? 0.175), vary(r, ramp(o.p, v), 0.1));
   }
   return { at, dir, nrm };
 }
@@ -181,7 +181,7 @@ const MK = {
       p = [pal(0x1f4a46, 0x5a8540, 0xb9c27e), pal(0x1d4a40, 0x4c7d3c, 0xa6bb72), pal(0x23504a, 0x6a8f45, 0xc6c988)][r.i(3)],
       R = r.r(1.75, 2.15),
       t = stamm(g, f, r, h, 0.27, bark, { k: 4, sp: 1.35, ri: 1.2 });
-    krone(g, r, f.p(t[0], h + R * 0.72, t[2]), [R, R * r.r(0.78, 0.95), R * r.r(0.86, 1.02)], { b: 6, amp: 0.34, n: 1250, s: 0.44, p });
+    krone(g, r, f.p(t[0], h + R * 0.82, t[2]), [R, R * r.r(0.88, 1.04), R * r.r(0.86, 1.02)], { b: 6, amp: 0.34, n: 1450, s: 0.48, p });
     // kleiner Nebenast
     if (r.is(0.6)) {
       const a = r() * TAU;
@@ -250,7 +250,7 @@ const MK = {
       p = [pal(0x235046, 0x5f8a42, 0xbcc584), pal(0x2a5344, 0x6f9448, 0xc9cc86), pal(0x1f4b42, 0x527f40, 0xacbd7a)][w],
       R = r.r(1.2, 1.45),
       t = stamm(g, f, r, h, 0.18, bark, { sp: 0.95, ri: 0.85 }),
-      k = krone(g, r, f.p(t[0], h + R * 0.68, t[2]), [R, R * 0.82, R], { b: 5, amp: 0.34, n: 620, s: 0.36, p }),
+      k = krone(g, r, f.p(t[0], h + R * 0.74, t[2]), [R, R * 0.92, R], { b: 5, amp: 0.34, n: 680, s: 0.38, p }),
       bl = w === 1 ? hex(0xf6e6dc) : hex(0xf2bccb);
     // Blüten sind nur im Frühling zu sehen, Früchte im Sommer und Herbst, siehe shade.js
     for (let i = 0; i < 330; i++) {

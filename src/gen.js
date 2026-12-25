@@ -396,28 +396,37 @@ export function village(W, seed) {
       if (q && !RS.some((R) => R.s.some((s) => hyp(s.x - q.x, s.z - q.z) < 5)))
         put({ t: 'deco', k: 'boat', x: q.x, z: q.z, rot: -Math.atan2(q.tz, q.tx) });
     }
-  for (let i = 0, n = 0; i < 900 && n < 190; i++) {
+  // Bäume in Gruppen: je Gruppe zwei verwandte Arten, zum Rand hin dichter Waldsaum, im Dorf Obstbäume und Büsche
+  const nahWasser = (x, z) => riv?.some((p) => hyp(p.x - x, p.z - z) < 7),
+    trees = [],
+    PLATZ = { eiche: 2, tanne: 1.6, birke: 1.3, pappel: 1.1, obst: 1.5, weide: 2.1, busch: 1, fels: 1.4 };
+  const tree = (k, x, z, s) => {
+    if (hyp(x, z) > 59.5 || (castle && hyp(x - cs[0], z - cs[1]) < 13) || trees.length > 235) return false;
+    if (!freeP(x, z, k === 'busch' ? 0.8 : k === 'fels' ? 1.5 : 1.35) || trees.some((t) => hyp(t.x - x, t.z - z) < (PLATZ[t.k] * t.s + PLATZ[k] * s) * 0.72)) return false;
+    trees.push(put({ t: 'tree', k, x, z, s }));
+    return true;
+  };
+  for (let i = 0; i < 74; i++) {
     const a = r() * TAU,
-      R = Math.sqrt(r()) * 59,
+      out = r.is(0.68),
+      R = out ? r.r(43, 58) : Math.sqrt(r()) * 44,
       x = Math.cos(a) * R,
-      z = Math.sin(a) * R,
-      g = fbm(x * 0.05 + (seed % 50), z * 0.05);
-    if ((g < 0.36 + (1 - R / 60) * 0.22 && !r.is(0.1)) || (castle && hyp(x - cs[0], z - cs[1]) < 12)) continue;
-    if (!freeP(x, z, 1.1)) continue;
-    const wet = riv?.some((p) => hyp(p.x - x, p.z - z) < 7);
-    put({
-      t: 'tree',
-      k:
-        wet && r.is(0.45)
-          ? 'weide'
-          : R > 42
-            ? r.p(['tanne', 'tanne', 'eiche', 'eiche', 'birke', 'fels'])
-            : r.p(['eiche', 'birke', 'obst', 'obst', 'busch', 'busch', 'pappel']),
-      x,
-      z,
-      s: r.r(0.75, 1.2),
-    });
-    n++;
+      z = Math.sin(a) * R;
+    // Buchten im Waldsaum
+    if (out && fbm(x * 0.045 + (seed % 50), z * 0.045) < 0.42) continue;
+    const mix = nahWasser(x, z)
+        ? r.p([['weide', 'busch'], ['weide', 'birke']])
+        : out
+          ? r.p([['eiche', 'eiche', 'busch'], ['eiche', 'birke'], ['tanne', 'tanne', 'eiche'], ['tanne', 'fels'], ['birke', 'birke', 'busch'], ['eiche', 'obst', 'busch']])
+          : r.p([['obst', 'obst', 'busch'], ['eiche', 'busch'], ['birke', 'busch'], ['pappel', 'pappel'], ['obst', 'eiche']]),
+      n = out ? 4 + r.i(6) : 1 + r.i(4),
+      sp = Math.sqrt(n) * (out ? 2.1 : 1.8);
+    for (let j = 0; j < n * 2; j++) {
+      const b = r() * TAU,
+        e = Math.sqrt(r()) * sp,
+        k = r.p(mix);
+      tree(k, x + Math.cos(b) * e, z + Math.sin(b) * e, k === 'busch' ? r.r(0.75, 1.3) : k === 'fels' ? r.r(0.7, 1.5) : out ? r.r(0.95, 1.45) : r.r(0.8, 1.2));
+    }
   }
   for (let i = 0; i < 9; i++) {
     const a = r() * TAU,
