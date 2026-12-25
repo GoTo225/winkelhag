@@ -553,7 +553,7 @@ export class Fx {
       }
       return;
     }
-    if (hyp(s.w - o.w || 0, s.d - o.d || 0, (s.r - o.r || 0) * 2) > 0.06) {
+    if (hyp(s.w - o.w || 0, s.d - o.d || 0, (s.r - o.r || 0) * 2) > 0.15) {
       // nur die Seiten, die gerade wandern
       const R = this.rim(it, 0.7);
       for (const [x, z, nx, nz] of R)
@@ -566,7 +566,10 @@ export class Fx {
     if (hyp(s.x - o.x || 0, s.z - o.z || 0) > 0.25 || Math.abs((s.rot || 0) - (o.rot || 0)) > 0.05) {
       const R = this.rim(it, 0.7);
       for (const [x, z, nx, nz] of R) if (RN() < 4 / R.length) this.dust(x, z, nx, nz, 0.28);
+      return;
     }
+    // zu wenig bewegt: alten Stand behalten, damit sich langsames Ziehen aufsummiert
+    this.seen.set(it.id, o);
   }
   // neues Stück einer Linie
   along(it, a, b) {
