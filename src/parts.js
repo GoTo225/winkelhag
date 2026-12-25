@@ -188,12 +188,15 @@ function flat(g, m, top, wn, lim, c, t = 0.2, v0 = 0) {
   }
 }
 // Eckquader und Gewände: lang und kurz im Wechsel. e: Seite, auf der sie liegen (1 = nach rechts)
-export function quoins(g, m, u, e, v0, v1, c, r, { o0 = -0.05, o1 = 0.1, w = [0.28, 0.46], over = 0.09, h = 0.42 } = {}) {
+export function quoins(g, m, u, e, v0, v1, c, r, { o0 = -0.05, o1 = 0.1, w = [0.28, 0.46], over = 0.09, h = 0.42, ops } = {}) {
   const n = Math.max(1, Math.round((v1 - v0) / h)),
     x = r.i(2);
   for (let i = 0, v = v0; i < n; i++) {
     const b = i === n - 1 ? v1 : v0 + ((v1 - v0) * (i + 1 + r.r(-0.12, 0.12))) / n,
-      l = w[(i + x) % 2] * r.r(0.88, 1.14);
+      l0 = w[(i + x) % 2] * r.r(0.88, 1.14);
+    let l = l0;
+    // nie vor ein Fenster nahe der Ecke
+    if (ops) for (const p of ops) if (b > p.v && v < p.v + p.h) l = Math.min(l, Math.max(0.1, Math.abs(p.u - u) - p.w / 2 - 0.05));
     g.brick(m, e > 0 ? u - over : u - l, e > 0 ? u + l : u + over, v + 0.008, b - 0.008, o0, o1 + r() * 0.025, stoneC(r, c, 0.75));
     v = b;
   }
