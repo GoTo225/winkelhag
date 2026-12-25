@@ -1,10 +1,10 @@
 // Bewegte Figuren: alle Leute, Tiere und Wagen stecken in einer einzigen Geometrie. Jedes Körperteil hängt an einem Knochen,
-// die Knochen liegen als 3x4 Matrizen in einer kleinen Textur. So bleibt es bei einem Zeichenaufruf, egal wie viele unterwegs sind.
+// die Knochen liegen als 3x4 Matrizen in einem Speicherpuffer. So bleibt es bei einem Zeichenaufruf, egal wie viele unterwegs sind.
 import * as T from 'three';
 import { G, K } from './geo.js';
-import { U, GL } from './shade.js';
+import { Fn, If, attribute, cameraViewMatrix, cos, diffuseColor, dot, floor, fract, int, normalGeometry, normalize, positionGeometry, sin, smoothstep, step, storage, varying, varyingProperty, vec2, vec3, vec4 } from 'three/tsl';
+import { U, fb, lampL, wuv } from './shade.js';
 import { TAU, hyp } from './util.js';
-const ROW = 128;
 export class Rig extends G {
   constructor(seed) {
     super(seed);
@@ -52,9 +52,81 @@ export class Rig extends G {
       }
   }
 }
-const bone = `attribute vec2 aB;uniform sampler2D uBt;
-void fetchB(out vec4 a,out vec4 b,out vec4 c){int i=int(aB.x+.5);ivec2 o=ivec2((i%${ROW})*3,i/${ROW});a=texelFetch(uBt,o,0);b=texelFetch(uBt,o+ivec2(1,0),0);c=texelFetch(uBt,o+ivec2(2,0),0);}
-`;
+const { uTime, uNight, uWet, uWind, uHt } = U,
+  vL = varyingProperty('vec3', 'vL'), // Ort am Körper, damit Flecken mitwandern
+  vW = varyingProperty('vec3', 'vW'),
+  vWN = varyingProperty('vec3', 'vWN'),
+  vK = varyingProperty('float', 'vK'),
+  vR = varyingProperty('float', 'vR');
+// Werkstoff je Truppe: Knochen Bt, je drei Zeilen
+function stoff(Bt) {
+  const m = new T.MeshStandardNodeMaterial({ roughness: 0.86, metalness: 0, side: T.DoubleSide, shadowSide: T.DoubleSide }),
+    aB = attribute('aB', 'vec2'),
+    // tief: nur für die Schattenkarte
+    lage = (tief) =>
+      Fn(() => {
+        const i = int(aB.x.add(0.5)).mul(3).toConst(),
+          [a, b, c] = [0, 1, 2].map((k) => Bt.element(i.add(k)).toConst()),
+          p = vec4(positionGeometry, 1),
+          t = vec3(dot(a, p), dot(b, p), dot(c, p)).toVar();
+        if (tief) return t;
+        const n = normalGeometry,
+          k = floor(aB.y).toConst(),
+          r = fract(aB.y).div(0.98).toConst();
+        If(k.equal(2), () => {
+          t.addAssign(
+            vec3(
+              sin(uTime.mul(3.1).add(positionGeometry.y.mul(7)).add(r.mul(20))),
+              sin(uTime.mul(3.7).add(positionGeometry.x.mul(6))).mul(0.3),
+              cos(uTime.mul(2.7).add(positionGeometry.z.mul(6)).add(r.mul(9))),
+            )
+              .mul(0.022)
+              .mul(uWind)
+              .mul(step(0.0001, dot(a.xyz, a.xyz))),
+          );
+        });
+        vL.assign(positionGeometry);
+        vK.assign(k);
+        vR.assign(r);
+        vWN.assign(normalize(vec3(dot(a.xyz, n), dot(b.xyz, n), dot(c.xyz, n)).add(1e-6)));
+        vW.assign(t);
+        return t;
+      })();
+  m.name = 'figur';
+  m.positionNode = lage();
+  m.castShadowPositionNode = lage(1);
+  m.colorNode = Fn(() => {
+    const c = varying(attribute('color', 'vec3'), 'vC');
+    return vec4(
+      c
+        .mul(fb(vec2(vL.x.mul(6).add(vL.z.mul(7)).add(vR.mul(9)), vL.y.mul(7))).mul(0.28).add(0.86))
+        .mul(uWet.mul(0.2).oneMinus()),
+      1,
+    );
+  })();
+  m.normalNode = cameraViewMatrix.mul(vec4(normalize(vWN), 0)).xyz;
+  m.emissiveNode = Fn(() => {
+    const c = diffuseColor.rgb,
+      e = c
+        .mul(
+          lampL(vW.xz)
+            .mul(0.6)
+            .mul(smoothstep(0.5, 5, vW.y.sub(uHt.sample(wuv(vW.xz)).level(0).r)).oneMinus())
+            .add(vec3(0.05, 0.045, 0.03)),
+        )
+        .toVar();
+    If(vK.greaterThan(0.5).and(vK.lessThan(1.5)), () => {
+      e.addAssign(
+        c
+          .mul(vec3(2.6, 1.5, 0.7))
+          .mul(uNight)
+          .mul(sin(uTime.mul(vR.mul(4).add(5)).add(vR.mul(60))).mul(0.12).add(0.88)),
+      );
+    });
+    return e;
+  })();
+  return m;
+}
 export class Cast {
   constructor(scene) {
     this.s = scene;
@@ -102,63 +174,20 @@ export class Cast {
     g.setAttribute('color', new T.BufferAttribute(c, 3));
     g.setAttribute('aB', new T.BufferAttribute(a, 2));
     g.setIndex(new T.BufferAttribute(ix, 1));
-    const h = Math.ceil(this.n / ROW);
-    this.M = new Float32Array(ROW * 3 * h * 4);
-    this.tx = new T.DataTexture(this.M, ROW * 3, h, T.RGBAFormat, T.FloatType);
-    this.tx.needsUpdate = true;
-    const u = { uBt: { value: this.tx } },
-      mat = new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.86, metalness: 0, side: T.DoubleSide, shadowSide: T.DoubleSide });
-    mat.onBeforeCompile = (s) => {
-      Object.assign(s.uniforms, U, u);
-      s.vertexShader = s.vertexShader
-        .replace('#include <common>', '#include <common>\n' + GL + bone + 'varying vec3 vL,vW,vWN;varying float vK,vR;')
-        .replace(
-          '#include <beginnormal_vertex>',
-          `#include <beginnormal_vertex>
- vec4 Ba,Bb,Bc;fetchB(Ba,Bb,Bc);vL=position;vK=floor(aB.y);vR=fract(aB.y)/.98;objectNormal=normalize(vec3(dot(Ba.xyz,objectNormal),dot(Bb.xyz,objectNormal),dot(Bc.xyz,objectNormal))+1e-6);vWN=objectNormal;`,
-        )
-        .replace(
-          '#include <begin_vertex>',
-          `vec4 p4=vec4(position,1.);vec3 transformed=vec3(dot(Ba,p4),dot(Bb,p4),dot(Bc,p4));
- if(vK>1.5&&vK<2.5)transformed+=vec3(sin(uTime*3.1+position.y*7.+vR*20.),.3*sin(uTime*3.7+position.x*6.),cos(uTime*2.7+position.z*6.+vR*9.))*.022*uWind*step(.0001,dot(Ba.xyz,Ba.xyz));
- vW=transformed;`,
-        );
-      s.fragmentShader = s.fragmentShader
-        .replace('#include <common>', '#include <common>\n' + GL + 'varying vec3 vL,vW,vWN;varying float vK,vR;')
-        .replace(
-          '#include <color_fragment>',
-          `#include <color_fragment>
- diffuseColor.rgb*=.86+.28*fb(vec2(vL.x*6.+vL.z*7.+vR*9.,vL.y*7.));diffuseColor.rgb*=1.-uWet*.2;`,
-        )
-        .replace('#include <normal_fragment_begin>', '#include <normal_fragment_begin>\nnormal=normalize(vNormal);')
-        .replace(
-          '#include <emissivemap_fragment>',
-          `#include <emissivemap_fragment>
- if(vK>.5&&vK<1.5)totalEmissiveRadiance+=diffuseColor.rgb*vec3(2.6,1.5,.7)*uNight*(.88+.12*sin(uTime*(5.+vR*4.)+vR*60.));
- totalEmissiveRadiance+=diffuseColor.rgb*(lampL(vW.xz)*.6*smoothstep(5.,.5,vW.y-texture2D(uHt,wuv(vW.xz)).r)+vec3(.05,.045,.03));`,
-        );
-    };
-    mat.customProgramCacheKey = () => 'figur';
-    const dm = new T.MeshDepthMaterial({ depthPacking: T.RGBADepthPacking, side: T.DoubleSide });
-    dm.onBeforeCompile = (s) => {
-      Object.assign(s.uniforms, u);
-      s.vertexShader = s.vertexShader
-        .replace('#include <common>', '#include <common>\n' + bone)
-        .replace(
-          '#include <begin_vertex>',
-          'vec4 Ba,Bb,Bc;fetchB(Ba,Bb,Bc);vec4 p4=vec4(position,1.);vec3 transformed=vec3(dot(Ba,p4),dot(Bb,p4),dot(Bc,p4));',
-        );
-    };
-    dm.customProgramCacheKey = () => 'figurtiefe';
-    this.mesh = new T.Mesh(g, mat);
-    this.mesh.customDepthMaterial = dm;
+    this.a = new T.StorageBufferAttribute(new Float32Array(this.n * 12), 4);
+    this.a.setUsage(T.DynamicDrawUsage);
+    this.mesh = new T.Mesh(g, stoff(storage(this.a, 'vec4').setPBO(true).toReadOnly()));
     this.mesh.castShadow = this.mesh.receiveShadow = true;
     this.mesh.frustumCulled = false;
     this.s.add(this.mesh);
     return this;
   }
   flush() {
-    this.tx.needsUpdate = true;
+    this.a.needsUpdate = true;
+  }
+  // der Rückweg auf WebGL 2 tauscht das Feld aus, darum immer frisch holen
+  get M() {
+    return this.a.array;
   }
   hide(b, n = 1) {
     this.M.fill(0, b * 12, (b + n) * 12);

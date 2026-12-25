@@ -1,7 +1,36 @@
 // Vögel: kleine Trupps sitzen auf Firsten, picken auf der Wiese, fliegen auf und ziehen weiter. Dazu ein Schwarm hoch oben.
 import * as T from 'three';
-import { F, FX } from './fx.js';
-import { WL } from './shade.js';
+import {
+  Fn,
+  If,
+  abs,
+  attribute,
+  cameraPosition,
+  cameraProjectionMatrix,
+  cameraViewMatrix,
+  cos,
+  cross,
+  dFdx,
+  dFdy,
+  distance,
+  dot,
+  exp,
+  float,
+  max,
+  min,
+  mix,
+  normalize,
+  positionGeometry,
+  select,
+  sin,
+  smoothstep,
+  varyingProperty,
+  vec2,
+  vec3,
+  vec4,
+} from 'three/tsl';
+import { F } from './fx-shade.js';
+import { WL, pool } from './shade.js';
 import { hyp, clamp, lerp, TAU } from './util.js';
 const TEAM = 9,
   HIGH = 8,
@@ -60,6 +89,92 @@ function shape() {
   g.setIndex(I);
   return g;
 }
+const { uAmb, uSunC, uDir, uFog, uFogC, uC } = F;
+function plumage() {
+  const vw = varyingProperty('vec3', 'vw'),
+    vc = varyingProperty('vec3', 'vc'),
+    m = new T.NodeMaterial();
+  m.side = T.DoubleSide;
+  m.fog = false;
+  // iA Ort, Richtung; iB Flügelwinkel, gefaltet, Nicken, Größe; iC Farbe, Neigung
+  m.vertexNode = Fn(() => {
+    const aW = attribute('aW', 'vec2'),
+      iA = attribute('iA', 'vec4'),
+      iB = attribute('iB', 'vec4'),
+      iC = attribute('iC', 'vec4');
+    const p = positionGeometry.toVar();
+    const f = iB.y.toConst();
+    If(aW.x.greaterThan(0.5).and(aW.x.lessThan(2.5)), () => {
+      const s = float(select(aW.x.lessThan(1.5), -1, 1)).toConst();
+      const x = abs(p.x).sub(0.1).toConst();
+      const a = iB.x.mul(f.oneMinus()).toConst();
+      const b = a.mul(0.55).sub(0.12).toConst();
+      const o = min(x, 0.4)
+        .mul(vec2(cos(a), sin(a)))
+        .add(max(0, x.sub(0.4)).mul(vec2(cos(a.add(b)), sin(a.add(b)))))
+        .toConst();
+      const fly = vec3(s.mul(o.x.add(0.1)), p.y.add(o.y), p.z).toConst();
+      const sit = vec3(
+        s.mul(x.mul(0.03).add(0.135)),
+        p.y
+          .add(0.02)
+          .sub(select(p.z.greaterThan(0.05), 0, 0.05))
+          .sub(x.mul(0.03)),
+        float(0.14).sub(x.mul(0.52)).add(p.z.mul(0.35)),
+      ).toConst();
+      p.assign(mix(fly, sit, f));
+    });
+    If(aW.x.greaterThan(2.5), () => {
+      p.x.mulAssign(mix(1.5, 0.8, f));
+    });
+    const n = iB.z.toConst();
+    const ro = iC.w.toConst();
+    const y = iA.w.toConst();
+    p.assign(vec3(p.x.mul(cos(ro)).sub(p.y.mul(sin(ro))), p.x.mul(sin(ro)).add(p.y.mul(cos(ro))), p.z));
+    p.assign(vec3(p.x, p.y.mul(cos(n)).add(p.z.mul(sin(n))), p.z.mul(cos(n)).sub(p.y.mul(sin(n)))));
+    p.assign(
+      vec3(
+        p.x.mul(cos(y)).add(p.z.mul(sin(y))),
+        p.y,
+        p.x
+          .negate()
+          .mul(sin(y))
+          .add(p.z.mul(cos(y))),
+      ),
+    );
+    const D = distance(iA.xyz, cameraPosition).toConst();
+    // was zwischen Kamera und Dorf fliegt, bleibt unsichtbar, sonst stehen große Schatten im Bild
+    const w = iA.xyz
+      .add(
+        p
+          .mul(iB.w)
+          .mul(smoothstep(0.58, 0.74, D.div(distance(uC, cameraPosition))))
+          .mul(smoothstep(40, 120, D).mul(0.6).add(1)),
+      )
+      .toConst();
+    vw.assign(w);
+    vc.assign(
+      iC.rgb
+        .mul(select(aW.x.greaterThan(0.5), select(aW.y.greaterThan(0.5), 0.72, 0.9), select(aW.y.greaterThan(1.5), 0, select(aW.y.greaterThan(0.5), 1.12, 1))))
+        .add(select(aW.x.lessThan(0.5).and(aW.y.greaterThan(1.5)), vec3(0.75, 0.45, 0.12), vec3(0))),
+    );
+    return cameraProjectionMatrix.mul(cameraViewMatrix).mul(vec4(w, 1));
+  })();
+  m.fragmentNode = Fn(() => {
+    const w = vw;
+    const n = normalize(cross(dFdx(w), dFdy(w))).toVar();
+    If(dot(n, cameraPosition.sub(w)).lessThan(0), () => {
+      n.assign(n.negate());
+    });
+    const l = uAmb
+      .mul(n.y.mul(0.3).add(0.8))
+      .add(uSunC.mul(max(0, dot(n, uDir)).mul(0.85).add(0.1)).mul(pool(w)))
+      .toConst();
+    const d = distance(w, cameraPosition).toConst();
+    return vec4(mix(vc.mul(l), uFogC, exp(d.negate().mul(d).mul(uFog).mul(uFog)).oneMinus()), 1);
+  })();
+  return m;
+}
 export class Birds {
   constructor(scene, fx) {
     this.fx = fx;
@@ -71,28 +186,7 @@ export class Birds {
       g.setAttribute('i' + 'ABC'[i], a);
       return a;
     });
-    this.mesh = new T.Mesh(
-      g,
-      new T.ShaderMaterial({
-        side: T.DoubleSide,
-        uniforms: F,
-        vertexShader:
-          FX +
-          `attribute vec2 aW;attribute vec4 iA,iB,iC;varying vec3 w;varying vec3 c;
-// iA Ort, Richtung; iB Flügelwinkel, gefaltet, Nicken, Größe; iC Farbe, Neigung
-void main(){vec3 p=position;float f=iB.y;
- if(aW.x>.5&&aW.x<2.5){float s=aW.x<1.5?-1.:1.;float x=abs(p.x)-.1;float a=iB.x*(1.-f),b=a*.55-.12;vec2 h=vec2(cos(a),sin(a));vec2 o=min(x,.4)*h+max(0.,x-.4)*vec2(cos(a+b),sin(a+b));vec3 fly=vec3(s*(.1+o.x),p.y+o.y,p.z);vec3 sit=vec3(s*(.135+.03*x),p.y+.02-(p.z>.05?0.:.05)-x*.03,.14-x*.52+p.z*.35);p=mix(fly,sit,f);}
- if(aW.x>2.5)p.x*=mix(1.5,.8,f);
- float n=iB.z,ro=iC.w;p.xy=mat2(cos(ro),sin(ro),-sin(ro),cos(ro))*p.xy;p.yz=mat2(cos(n),-sin(n),sin(n),cos(n))*p.yz;
- float y=iA.w;p=vec3(p.x*cos(y)+p.z*sin(y),p.y,-p.x*sin(y)+p.z*cos(y));float D=distance(iA.xyz,cameraPosition);
- // was zwischen Kamera und Dorf fliegt, bleibt unsichtbar, sonst stehen große Schatten im Bild
- w=iA.xyz+p*iB.w*smoothstep(.58,.74,D/distance(uC,cameraPosition))*(1.+smoothstep(40.,120.,D)*.6);
- c=iC.rgb*(aW.x>.5?(aW.y>.5?.72:.9):aW.y>1.5?.0:aW.y>.5?1.12:1.)+(aW.x<.5&&aW.y>1.5?vec3(.75,.45,.12):vec3(0.));gl_Position=projectionMatrix*viewMatrix*vec4(w,1.);}`,
-        fragmentShader:
-          FX +
-          `varying vec3 w,c;void main(){vec3 n=normalize(cross(dFdx(w),dFdy(w)));if(dot(n,cameraPosition-w)<0.)n=-n;vec3 l=uAmb*(.8+.3*n.y)+uSunC*(max(0.,dot(n,uDir))*.85+.1)*pool(w);float d=distance(w,cameraPosition);gl_FragColor=vec4(mix(c*l,uFogC,1.-exp(-d*d*uFog*uFog)),1.);}`,
-      }),
-    );
+    this.mesh = new T.Mesh(g, plumage());
     this.mesh.frustumCulled = false;
     scene.add(this.mesh);
     const kinds = [

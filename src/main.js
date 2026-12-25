@@ -1,6 +1,6 @@
 import * as T from 'three';
 import { U, WL, pieceMat, sonne } from './shade.js';
-import { AUS, RohPost, verstecken } from './umbau.js';
+import { AUS } from './umbau.js';
 import { Terrain, PLAY, N } from './terrain.js';
 import { World, buildAny, freeCtx } from './world.js';
 import { Sky } from './sky.js';
@@ -70,7 +70,7 @@ const scene = new T.Scene(),
   ter = new Terrain(scene, R),
   W = new World(scene, ter),
   sky = new Sky(scene),
-  post = AUS.post ? new RohPost(R) : new Post(R),
+  post = new Post(R),
   lod = new Lod(R),
   life = new Life(scene, W),
   snd = new Sound();
@@ -1258,7 +1258,7 @@ function resize() {
 addEventListener('resize', resize);
 resize();
 life.fx.link(R, sky, ter);
-if (AUS.fx) life.fx.scan = () => {};
+
 W.on = (ev, it) => {
   if (ev === 'built') life.fx.built(it);
   if (ev === 'done') life.fx.done(it);
@@ -1418,11 +1418,10 @@ function frame(ms, once) {
   }
   // Fernansichten rechnen, wenn gerade niemand baut
   if (act || W.queue.length || W.late) lodWait = ms + 700;
-  if (!AUS.lod && !once && ms > lodWait) lod.tick(raw < 21 ? 4 : raw < 34 ? 2 : 1);
+  if (!once && ms > lodWait) lod.tick(raw < 21 ? 4 : raw < 34 ? 2 : 1);
   const tan = Math.tan((cam.fov * Math.PI) / 360) * 2;
   lod.k = window.__g.k ?? curQ.lod;
   lod.shadow = (sky.l.shadow.camera.right * 2) / curQ.sh;
-  if (fr % 20 === 1) verstecken(scene);
   R.info.reset();
   lod.px = (tan / ter.refl.height) * 2; // im gekräuselten Wasser reicht grob
   if (fr % curQ.w === 0 || once) mirror();
