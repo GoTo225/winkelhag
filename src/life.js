@@ -132,6 +132,7 @@ export class Life {
   touch(ray, max, t) {
     const o = ray.origin,
       d = ray.direction;
+    for (const e of this.extra) if (e.touch?.(ray, max)) return {};
     let best = null;
     const test = (e, y0, y1, r) => {
       for (let i = 0; i < 4; i++) {

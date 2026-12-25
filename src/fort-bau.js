@@ -18,6 +18,11 @@ function kit(it, ctx) {
     pn = s.i(7),
     own = r.is(0.16) && !it.rk, // hier und da deckt einer anders
     k = own ? r.p(['ziegel', 'schindel', 'schiefer']) : rk;
+  // Teil einer Festung: steht auf einer Terrasse, das Fundament reicht tiefer
+  if (it.gm !== undefined) {
+    ctx.h0 = ctx.h;
+    ctx.h = () => it.gm;
+  }
   g.fm = { rs: s.i(5), rp: 0, sd: it.sd };
   return {
     g,
@@ -33,7 +38,7 @@ function kit(it, ctx) {
     rc: PAL[k][it.rc && !own ? it.rc - 1 : (rn + (own ? 1 : 0)) % 5],
     tc: PAL.timber[s.i(5)],
     pc: PAL.plaster[r.i(8)],
-    pt: PAL.paint[pn],
+    pt: PAL.paint[it.fa ? it.fa - 1 : pn],
     pt2: PAL.paint[(pn + 3) % 7],
     R: (...a) => rng(it.seed, ...a),
   };
@@ -580,7 +585,7 @@ export function fortt(it, ctx) {
     f = new Frame(it.x, 0, it.z, it.rot),
     y = Math.round((gm + it.h) * 5) / 5, // Wehrgang
     H = y + it.up,
-    v0 = Math.min(...l, gm) - 0.9,
+    v0 = Math.min(...l, gm, it.fu ?? 99) - 0.9,
     U = [gm + 1.2, { row: 0.36, len: 0.7, brick: false }];
   g.out.obst = [[it.x, it.z, R + 0.3]];
   g.out.top = H + 3;
@@ -797,7 +802,7 @@ export function fortg(it, ctx) {
     gm = Math.max(WL + 0.35, hs.reduce((a, b) => a + b) / hs.length),
     yb = Math.max(it.y < -8 ? gm : it.y, WL + 0.35), // Straße im Tor
     y = Math.round((gm + it.h) * 5) / 5,
-    v0 = Math.min(...hs, yb) - 0.9,
+    v0 = Math.min(...hs, yb, it.fu ?? 99) - 0.9,
     w = it.gw,
     fo = it.fo,
     klein = fo === 'klein' || fo === 'vor';
@@ -928,7 +933,7 @@ export function fortg(it, ctx) {
     }
   }
   // Zugketten über dem Graben
-  if (it.mo && !it.low)
+  if (it.mo && !it.low && it.kette !== 0)
     for (const s of [-1, 1]) {
       const a = f.p(s * (R + 0.15), yb + oh + 0.25, dz + 0.1),
         b = f.p(s * (it.pw / 2 + 0.05), yb + 0.45, dz + 4.3),

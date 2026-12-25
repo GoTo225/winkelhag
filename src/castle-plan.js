@@ -1,7 +1,7 @@
 // Festungen, Terrassen und Gräben: Grundrisse, Höhen und Wege. Rechnet nur, zeichnet nichts.
 import { rng, clamp, lerp, hyp, sample, smooth, noise, TAU } from './util.js';
 import { WL } from './shade.js';
-export const FORM = { fest: 1, terr: 1, graben: 1 }; // formen das Gelände und sind zugleich Bauwerke
+export const FORM = { fest: 1, terr: 1, moat: 1 }; // formen das Gelände und sind zugleich Bauwerke
 export const STEIL = 0.34, // Rampe für Wagen
   STUFE = 0.62, // Treppe
   ZUG = 4.1; // Länge der Zugbrücke
@@ -201,9 +201,9 @@ export const geh = (it) => {
 };
 // ---------- Graben ----------
 export const BERME = 3.1; // so weit liegt er vor der Mauer
-export const grabenW = (it) => (it.t === 'graben' ? it.w || 5 : it.gw || 5.2);
+export const grabenW = (it) => (it.t === 'moat' ? it.w || 5 : it.gw || 5.2);
 export function grabenLinie(it) {
-  if (it.t === 'graben') return it.pts;
+  if (it.t === 'moat') return it.pts;
   const P = weiter(ebenen(it)[0].P, BERME + grabenW(it) / 2);
   return [...P, P[0]];
 }
@@ -230,7 +230,7 @@ export const kasten = (P, m) => {
   return [Math.min(...x) - m, Math.min(...z) - m, Math.max(...x) + m, Math.max(...z) + m];
 };
 export const formBox = (it) =>
-  it.t === 'graben' ? kasten(it.pts, grabenW(it) / 2 + 3) : it.t === 'terr' ? kasten(geh(it), 2) : kasten(ebenen(it)[0].P, it.mo ? BERME * 1.5 + grabenW(it) + 4 : 2);
+  it.t === 'moat' ? kasten(it.pts, grabenW(it) / 2 + 3) : it.t === 'terr' ? kasten(geh(it), 2) : kasten(ebenen(it)[0].P, it.mo ? BERME * 1.5 + grabenW(it) + 4 : 2);
 // Abstand zu einer Linie, in Kästchen vorsortiert
 const linie = (l) => {
   const B = [];
@@ -252,9 +252,9 @@ export function form(it, y) {
   const F = { it, y, E: [], b: formBox(it) };
   if (it.t === 'terr') F.E.push({ P: geh(it), th: 0.45, y: y.hoch, land: 0.9 });
   if (it.t === 'fest') for (const e of ebenen(it)) F.E.push({ P: e.P, th: e.th, y: y.fuss + e.h, land: 2.7, tor: 1 });
-  if (it.t === 'graben' || it.mo) {
+  if (it.t === 'moat' || it.mo) {
     const l = ringSample(grabenLinie(it)),
-      nass = (it.t === 'graben' ? it.wa : it.mo) !== 'trocken';
+      nass = (it.t === 'moat' ? it.wa : it.mo) !== 'trocken';
     F.G = { l, w: grabenW(it), nass, yw: nass ? y.wasser : null, d: linie(l), stein: it.uf !== 'gras', tief: 2.3 };
   }
   return F;
@@ -262,7 +262,7 @@ export function form(it, y) {
 // Umrisspunkte, an denen der Boden gemessen wird
 function messen(it) {
   const o = { rand: [], tief: [] };
-  if (it.t !== 'graben') {
+  if (it.t !== 'moat') {
     const P = it.t === 'terr' ? geh(it) : ebenen(it)[0].P;
     P.forEach((a, i) => {
       const b = P[(i + 1) % P.length],
@@ -270,7 +270,7 @@ function messen(it) {
       for (let j = 0; j < n; j++) o.rand.push([lerp(a[0], b[0], j / n), lerp(a[1], b[1], j / n)]);
     });
   }
-  if (it.t === 'graben' || it.mo) for (const q of ringSample(grabenLinie(it), 1.6)) o.tief.push([q.x, q.z]);
+  if (it.t === 'moat' || it.mo) for (const q of ringSample(grabenLinie(it), 1.6)) o.tief.push([q.x, q.z]);
   return o;
 }
 // Worauf steht die Form? h: Boden ohne sie
@@ -320,6 +320,7 @@ export function steigen(it, p, gy, ys, forms) {
   if (!near.length) return out;
   const art = new Array(n).fill(0),
     top = new Array(n).fill(null),
+    ang = new Array(n), // Angel der Zugbrücke: Ende des Abschnitts, steht dort ein Tor?
     G = [];
   for (const F of near)
     if (F.G) {
@@ -370,7 +371,7 @@ export function steigen(it, p, gy, ys, forms) {
         y = e.y - Math.max(0, s - flat) * st,
         im = g && j >= g.a && j <= g.b;
       if (!im && s > flat && y < gy[j] + 0.03) break;
-      if (g && s > flat - ZUG && s <= flat) set(j, y, 'zug');
+      if (g && s > flat - ZUG && s <= flat) set(j, y, 'zug'), (ang[j] = { ende: d > 0 ? 0 : 1, tor: !!e.tor, id: g.F.it.id });
       else set(j, im ? Math.max(y, bank + 0.06) : y, im ? 'steg' : s > flat - 0.01 && st > 0.5 ? 'stufen' : 'rampe');
     }
   }
@@ -382,7 +383,9 @@ export function steigen(it, p, gy, ys, forms) {
       inner = seite(g.F, p[g.a], p[g.b]);
     for (let i = g.a; i <= g.b; i++) {
       const u = inner > 0 ? p[g.b].s - p[i].s : p[i].s - p[g.a].s;
-      set(i, y, u > 0.9 && u < 0.9 + Math.min(ZUG, L - 1.8) ? 'zug' : 'steg');
+      const zug = u > 0.9 && u < 0.9 + Math.min(ZUG, L - 1.8);
+      set(i, y, zug ? 'zug' : 'steg');
+      if (zug) ang[i] = { ende: inner > 0 ? 1 : 0, tor: false, id: g.F.it.id };
     }
     for (const [k, d] of [[g.a, -1], [g.b, 1]])
       for (let i = k; i >= 0 && i < n; i += d) {
@@ -400,6 +403,7 @@ export function steigen(it, p, gy, ys, forms) {
     // Nachbarstücke stoßen aneinander
     const b = [i, top[j + 1] != null ? j + 1 : j];
     b.art = art[i];
+    b.angel = ang[i];
     if (b[1] > b[0]) out.push(b);
     i = j;
   }
@@ -526,3 +530,10 @@ export function aufgang(it, strassen) {
   }
   return { pts, tore, w: RW, fremd, g };
 }
+// Verbauter Boden: hier wachsen keine Bäume
+export const imBau = (F, x, z) => {
+  const b = F.b;
+  if (x < b[0] || x > b[2] || z < b[1] || z > b[3]) return false;
+  if (F.G && F.G.d(x, z, F.G.w / 2 + 1.1) < F.G.w / 2 + 1) return true;
+  return F.it.t === 'fest' ? sd(F.E[0].P, x, z) < 1.4 : F.E.some((e) => Math.abs(sd(e.P, x, z)) < 1.5);
+};

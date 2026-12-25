@@ -127,7 +127,7 @@ export class Nav {
     const core = (k, m) => pi[k] >= 0 && pd[k] < W.paths[pi[k]].w / 2 - m;
     // Gebäude, Mauern, Felder, Einzelstücke, Bäume
     this.fields = [];
-    for (const it of W.items) {
+    for (const it of W.all) {
       const m = W.M.get(it.id);
       if (FOOT[it.t]) {
         const r = it.r || hyp(it.w, it.d) / 2,
@@ -201,6 +201,11 @@ export class Nav {
             if (m.out.dam) this.wd[k] = 0;
           }
         });
+    // hochgezogene Zugbrücken
+    for (const [x, z, r] of W.sperre || [])
+      box(x - r, z - r, x + r, z + r, (k, a, b) => {
+        if (hyp(a - x, b - z) < r) solid[k] = 1;
+      });
     for (const p of W.paths) {
       const m = W.M.get(p.id);
       for (const [x, z] of m?.out?.lamps || []) {

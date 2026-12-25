@@ -15,9 +15,9 @@ import { PAL } from './parts.js';
 import { plan, stages, quick, works, AFTER, strecke } from './site.js';
 import { Crew } from './crew.js';
 const WIND = 0.65;
-import { LAND } from './land.js';
+import { LAND, verbaut } from './land.js';
 import { segD } from './fort-plan.js';
-import { BUILD, TEILE } from './extra.js';
+import { BUILD, TEILE, MALEN } from './extra.js';
 export const topOf = (b) =>
   b.t === 'ruin'
     ? 0.5
@@ -193,7 +193,7 @@ export class World {
   }
   ctx(it, bs, ws, ps) {
     const T = this.T,
-      h = (x, z) => T.h(x, z),
+      h = it.gm !== undefined ? (x, z) => T.hz(x, z) : (x, z) => T.h(x, z),
       w = this,
       c = { G, h, wind: WIND, paths: ps, wet: false, y0: 0, ymin: 0 };
     if (it.x !== undefined && it.t !== 'field') {
@@ -217,6 +217,7 @@ export class World {
         av = l.reduce((a, b) => a + b) / l.length;
       c.y0 = FOOT[it.t] ? Math.max(av * 0.45 + mx * 0.55, WL + 0.45) : l[0];
     }
+    if (it.gm !== undefined) c.y0 = c.ymin = it.gm;
     c.bs = bs;
     c.ws = ws;
     c.J = this.J?.get(it.id);
@@ -249,9 +250,14 @@ export class World {
   }
   // Steht hier ein Stück Stadtmauer?
   mauer(x, z, m = 0.7) {
+    if (verbaut(x, z)) return true;
     for (const p of this.virt.values())
       if (p.pts ? segD(p.pts[0], p.pts[1], x, z) < p.th + m : hyp(p.x - x, p.z - z) < (p.r || p.w / 2) + m) return true;
     return false;
+  }
+  // Alles Gebaute, Festungen in ihre Teile zerlegt
+  get all() {
+    return [...this.items.filter((i) => !TEILE[i.t]), ...this.virt.values()];
   }
   base(it) {
     return this.ctx({ ...it, id: null }, [], [], []).y0;
@@ -301,10 +307,17 @@ export class World {
         if (o && o.key === k) return o;
         return { id: it.id, key: k, w: it.w, it, b: B.get(it.id), pts: pathHeights(it, (x, z) => this.T.h(x, z)) };
       });
+    if (act && TEILE[act.t]) this.lite.set(act.id, this.lite.get(act.id) === Infinity ? Infinity : performance.now());
     this.virt = new Map();
     for (const it of this.items)
-      if (TEILE[it.t] && it.pts.length > 1) for (const p of TEILE[it.t](it, this)) this.virt.set(p.id, p), this.byId.set(p.id, p);
-    if (act && TEILE[act.t]) this.lite.set(act.id, this.lite.get(act.id) === Infinity ? Infinity : performance.now());
+      if (TEILE[it.t] && (!it.pts || it.pts.length > 1)) for (const p of TEILE[it.t](it, this)) this.virt.set(p.id, p), this.byId.set(p.id, p);
+    // Wege, die zu einem Ganzen gehören (Auffahrt zur Festung)
+    for (const it of this.virt.values())
+      if (it.t === 'path') {
+        const k = JSON.stringify(it) + it.gm + (this.pv.get(it.id) || 0),
+          o = old.get(it.id);
+        this.paths.push(o?.key === k ? o : { id: it.id, key: k, w: it.w, it, b: bb(it), pts: pathHeights(it, (x, z) => this.T.hz(x, z)) });
+      }
     const solid = [...this.items.filter((i) => i.t !== 'tree' && i.t !== 'flower' && !LAND[i.t] && !TEILE[i.t]), ...this.virt.values()],
       alive = new Set(solid.map((i) => i.id));
     for (const [id, m] of this.M)
@@ -328,7 +341,8 @@ export class World {
       const b = B.get(it.id),
         nb = solid.filter((o) => o !== it && o.t !== 'deco' && near(b, B.get(o.id), o.t === 'path' ? 8 : 2.5) && !(o.of && (o.of === it.of || this.lite.has(o.of))));
       let hh = '';
-      if (it.pts) for (const p of sample(it.pts, 2)) hh += this.T.h(p.x, p.z).toFixed(1);
+      if (it.gm !== undefined);
+      else if (it.pts) for (const p of sample(it.pts, 2)) hh += this.T.h(p.x, p.z).toFixed(1);
       else
         for (let i = 0; i <= 4; i++)
           for (let j = 0; j <= 4; j++) hh += this.T.h(b[0] + ((b[2] - b[0]) * i) / 4, b[1] + ((b[3] - b[1]) * j) / 4).toFixed(1);
@@ -431,6 +445,7 @@ export class World {
       (this.errors ??= []).push(it.t + ': ' + e.message);
       return;
     }
+    if (c.h0) c.h = c.h0;
     const o = this.M.get(it.id);
     let mesh = null;
     if (!g.empty) {
@@ -726,7 +741,7 @@ export class World {
       c.fillStyle = g;
       c.fillRect(q(x - r), q(z - r), 2 * r * k, 2 * r * k);
     };
-    for (const b of this.items) {
+    for (const b of this.all) {
       if (b.t === 'ruin') box(c1, b, 0.3, 'rgb(0,48,0)');
       else if (FOOT[b.t]) {
         box(c1, b, 0.9, 'rgb(0,50,0)');
@@ -750,6 +765,7 @@ export class World {
       p.forEach((a, i) => c[i ? 'lineTo' : 'moveTo'](q(a.x), q(a.z)));
       c.fill();
     };
+    for (const it of this.items) MALEN[it.t]?.(it, { c1, c2, line, poly, dot });
     this.btw.paint(c1, c2, line, poly, dot);
     for (const n of this.M.values()) if (!n.bau || n.bau.done) for (const [x, z, r] of n.out.lamps) dot(c1, x, z, r, '0,0,255');
     t1.needsUpdate = t2.needsUpdate = true;

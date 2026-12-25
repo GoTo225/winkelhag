@@ -45,13 +45,19 @@ export function leben(W, scene, life) {
         }
         const e = P.at(-1);
         if (e && q.length > 1 && hyp(q[0][0] - e[0], q[0][2] - e[2]) > hyp(q.at(-1)[0] - e[0], q.at(-1)[2] - e[2])) q = [...q].reverse();
+        // nächste Ebene einer Festung: neuer Weg
+        if (P.length && hyp(q[0][0] - P.at(-1)[0], q[0][2] - P.at(-1)[2]) > 6) {
+          if (P.length > 8) routen.push([...P]);
+          P.length = 0;
+        }
         for (const a of q) {
           const b = P.at(-1);
           if (!b || hyp(a[0] - b[0], a[2] - b[2]) > 0.2) P.push([...a, (b?.[3] || 0) + (b ? hyp(a[0] - b[0], a[2] - b[2]) : 0)]);
         }
       }
-      if (P.length > 8) routen.push(P.map((p) => [p[0], p[1], p[2], p[3] - P[0][3]]));
+      if (P.length > 8) routen.push([...P]);
     }
+    routen = routen.map((P) => P.map((p) => [p[0], p[1], p[2], p[3] - P[0][3]]));
   }
   const auf = (R, u, o) => {
     let a = 0,
