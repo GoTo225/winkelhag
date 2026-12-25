@@ -1,6 +1,7 @@
 // Gemeinsame Uniforms und Shader-Bausteine in TSL: Jahreszeit, Wind, Schnee, Nässe, Lampenlicht am Boden.
 import * as T from 'three';
 import {
+  array,
   Fn,
   If,
   Loop,
@@ -409,7 +410,7 @@ const schup = /*@__PURE__*/ Fn(
       .mul(mix(smoothstep(0.72, 1, y).mul(0.35).oneMinus(), 0.92, av))
       .toConst();
     const ga = mix(
-      smoothstep(0.5, (0.45).sub(px.div(s.x)), abs(x))
+      smoothstep(0.5, float(0.45).sub(px.div(s.x)), abs(x))
         .mul(0.3)
         .add(0.7),
       0.93,
@@ -864,7 +865,7 @@ const kglas = /*@__PURE__*/ Fn(
             If(yy.lessThan(S.negate().mul(0.4)), () => {
               i.assign(select(mod(floor(q.x.div(0.14)), 2).lessThan(0.5), 1, 2));
               id.assign(vec2(floor(q.x.div(0.14)), o));
-              ln.assign(min(abs(yy.add(S.mul(0.4))), (0.07).mul(abs(fract(q.x.div(0.14)).mul(2).sub(1)).oneMinus())));
+              ln.assign(min(abs(yy.add(S.mul(0.4))), float(0.07).mul(abs(fract(q.x.div(0.14)).mul(2).sub(1)).oneMinus())));
             })
               .ElseIf(d.lessThan(W.mul(0.21)), () => {
                 i.assign(select(d.lessThan(W.mul(0.105)), 4, 2));
