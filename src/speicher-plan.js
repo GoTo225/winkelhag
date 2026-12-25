@@ -331,7 +331,8 @@ PRESS.fleet = (it, Y, Z, each) => {
     V = P.map((p) => p.z),
     n4 = P.length - 1,
     kopf = [0, F.L].map((s) => ((p) => natur(p.x, p.z) < WL - 0.15)(auf(F, s + (s ? 2 : -2), 0))), // offenes Wasser vor dem Ende?
-    AR = arme(it, F);
+    AR = arme(it, F),
+    BL = bloecke(it, F.L);
   each([Math.min(...X) - R, Math.min(...V) - R, Math.max(...X) + R, Math.max(...V) + R], (a, x, z) => {
     // nächster Punkt der Mitte, erst grob, dann genau
     let m = 1e9,
@@ -354,12 +355,14 @@ PRESS.fleet = (it, Y, Z, each) => {
       o = it.ufer ? q0 * F.k : Math.abs(q0) - h, // so weit hinter der Kante, davor negativ
       e = Math.max(0, -u, u - F.L),
       n = Y[a];
+    // unter den Speichern reicht das Wasser weiter hinein, sonst liegt hinter dem Wassertor Sand
+    const tief = BL.some((b) => u > b.a + 0.7 && u < Math.min(b.b, F.L - 0.4) - 0.7) ? 1.9 : 0.4;
     let t;
     // gegraben wird bis knapp hinter die Mauer, sonst schaut die Böschung davor heraus
-    if (it.ufer && o < 0.4) {
+    if (it.ufer && o < tief) {
       // davor offenes Wasser wie am Kai, das andere Ufer bleibt stehen
       t = n < WL - 0.12 || o > -1.6 ? Math.min(n, lerp(WL - 1.5, n, Math.max(smooth(1.5, 4.2, -o), smooth(0, 2, e)))) : n;
-    } else if (o < 0.4 && (e < 0.4 || kopf[u < 0 ? 0 : 1])) t = Math.min(n, lerp(WL - 1.5, n, smooth(0.5, 4, e)));
+    } else if (o < tief && (e < 0.4 || kopf[u < 0 ? 0 : 1])) t = Math.min(n, lerp(WL - 1.5, n, smooth(0.5, 4, e)));
     else {
       // Grund hinter der Kante, zur Wiese hin weich auslaufend
       const w = Math.max(smooth(FLACH - 0.5, FLACH + Math.min(2.4 + 1.7 * Math.abs(n - y), REACH - 1), o), smooth(5, 5 + Math.min(2 + 1.5 * Math.abs(n - y), 6), e));
@@ -369,7 +372,7 @@ PRESS.fleet = (it, Y, Z, each) => {
       const v = (x - q.x) * q.dx + (z - q.z) * q.dz,
         s = Math.abs((x - q.x) * q.tx + (z - q.z) * q.tz);
       // auch um das Ende des Seitenfleets ist der Grund eben
-      if (v > q.l0 && v < q.l + 7 && s < q.h + 7) t = lerp(y - 0.07, t, Math.max(smooth(q.l + 2, q.l + 7, v), smooth(q.h + 2, q.h + 7, s)));
+      if (v > q.l0 + 6 && v < q.l + 7 && s < q.h + 7) t = lerp(y - 0.07, t, Math.max(smooth(q.l + 2, q.l + 7, v), smooth(q.h + 2, q.h + 7, s)));
       if (v > 0 && v < q.l + 0.4 && s < q.h + 0.4) t = Math.min(t, WL - 1.4);
     }
     Z[a] = t;
