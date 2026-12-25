@@ -6,6 +6,7 @@ import { hex, vary, rng, lerp, clamp, hyp, inside, local, FOOT, half, TAU } from
 import * as P from './parts.js';
 import { mini, DECO } from './props.js';
 import { WL } from './shade.js';
+import { look } from './join.js';
 import {
   courses,
   mkArch,
@@ -56,6 +57,12 @@ const ray = (b, x, z, dx, dz) => {
   return a > e || e < 0 ? 1e9 : a;
 };
 function matOf(b) {
+  if (b.t === 'house' || b.t === 'barn') {
+    // wie das Haus selbst
+    const s = look(b),
+      st = s.rk === 'stroh';
+    return { ...s, lt: s.sc.map((v, i) => lerp(v, PAL.plaster[3][i], 0.32)), rk: st ? 'schindel' : s.rk, rc: st ? PAL.schindel[1] : s.rc };
+  }
   const R = (...a) => rng(b.seed, ...a),
     rk = b.roof || R(3).p(['ziegel', 'schindel', 'ziegel', 'schiefer']);
   return {
