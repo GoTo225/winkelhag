@@ -67,6 +67,33 @@ function around(g, it, ctx, sides, r, avoid, y0) {
     }
   });
 }
+// Erdgeschoss im Putz oft in einem zweiten Ton
+const gcol = (X) => (X.two && X.mat !== 'fach' ? mixc(X.pc, X.jk % 2 ? X.sc : X.pt, X.jk % 2 ? 0.6 : 0.28) : X.pc);
+// Zierband auf einem Balken, lange Stücke geteilt
+function band(g, m, v0, v1, o, k, c) {
+  const n = Math.ceil(m.L / 2.5);
+  const weg = (u) => {
+    const p = m.at(u, (v0 + v1) / 2, o - 0.06);
+    return g.cut(p[0], p[1], p[2], p[1]);
+  };
+  for (let i = 0; i < n; i++) {
+    let a = (m.L * i) / n,
+      b = (m.L * (i + 1)) / n;
+    // endet dort, wo der Balken im Nachbarn verschwindet
+    if (g.cut) {
+      while (a < b && weg(a + 0.03)) a += 0.06;
+      while (b > a && weg(b - 0.03)) b -= 0.06;
+    }
+    if (b - a > 0.08) g.bild(m, a, b, v0, v1, o, M.fries + k - 1, c);
+  }
+}
+// Gemalter Rahmen um ein Fenster im Putz
+function rahmen(g, m, u, v, w, h, c) {
+  const b = 0.17;
+  g.mk = 0;
+  for (const [a, e, y0, y1] of [[-w / 2 - b, -w / 2, v - b, v + h + b], [w / 2, w / 2 + b, v - b, v + h + b], [-w / 2, w / 2, v - b, v], [-w / 2, w / 2, v + h, v + h + b]]) g.bild(m, Math.max(0, u + a), Math.min(m.L, u + e), y0, y1, 0.014, 0, c);
+  g.mk = M.box;
+}
 function foundation(g, sides, ymin, y0, c, r, skip = [], ops = []) {
   const d = y0 - ymin + 0.5;
   for (const [s, m] of sides.entries())
@@ -84,10 +111,13 @@ export function house(it, ctx) {
     f = PL.f,
     n = barn ? 1 : it.h;
   const acc = access(ctx, f, L, D);
-  let { mat, gm, rk, pc, rc, tc, sc, wc, pt, bs, jet, shut, box } = PL.s;
+  let { mat, gm, rk, pc, rc, tc, sc, wc, pt, bs, jet, shut, box, inf, st, bc } = PL.s;
+  const X = PL.s;
+  g.hw = R(90)();
+  g.fm = barn ? null : { rs: X.rs, rp: X.rp, sd: S };
   if (acc.pass.length && gm !== 'stein') gm = 'stein';
   const matC = (m) => (m === 'stein' ? sc : m === 'holz' ? wc : pc),
-    fh = barn ? 3.4 : 2.55,
+    fh = X.fh,
     // zugewachsene Seiten: 0 vorn, 1 rechts, 2 hinten, 3 links
     gs = [PL.gz[0], PL.gx[0], PL.gz[1], PL.gx[1]],
     side = (m) => {
@@ -101,10 +131,12 @@ export function house(it, ctx) {
     hw = L / 2,
     hd = D / 2;
   const S0 = rectSides(f, hw, hd, 0);
-  joinWalls(g, PL, ctx, S0, { gm, mat, pc, sc, tc, wc, pt, rk, rc }, R);
+  joinWalls(g, PL, ctx, S0, { gm, mat, pc, sc, tc, wc, pt, rk, rc, gc: gcol(X), X }, R);
+  const fs = PL.swap ? 3 : 0, // Vorderseite des Hauses
+    reihe = PL.tight.some(Boolean) || PL.rel.length > 0;
   let door = acc.pass.length ? null : acc.door,
     dr = R(13);
-  if (!acc.pass.length && !door) door = { s: 0, u: L * dr.r(0.3, 0.7) };
+  if (!acc.pass.length && !door) door = { s: fs, u: S0[fs].L * dr.r(0.3, 0.7) };
   if (door) {
     const l = S0[door.s].L;
     door = { ...door, u: clamp(door.u, 0.95, l - 0.95) };
@@ -166,28 +198,54 @@ export function house(it, ctx) {
         m = S0[s],
         e = kq.p([-1, 1]),
         u = m.L / 2 + e * clamp(m.L * 0.24, 0.95, m.L / 2 - 0.62);
-      if (ks || gs[s] || PL.ext[i] || PL.hips[i] || PL.s.gab === 1 || s === wheel || door?.s === s || acc.pass.some((a) => a.s === s) || m.L < 3.1) continue;
+      if (ks || gs[s] || PL.ext[i] || PL.hips[i] || PL.s.gab === 1 || PL.s.gab === 6 || s === wheel || door?.s === s || acc.pass.some((a) => a.s === s) || m.L < 3.1) continue;
       const p = m.at(u, 0, 0.75);
       if (!ctx.free(p[0], p[2], 0.1) || ctx.h(p[0], p[2]) < -0.4 || [0.5, 2.5, fh * n, fh * n + 2].some((v) => ctx.hit(...m.at(u, v, 0.7))) || !frei(s, u, 1.2, 0, fh * n)) continue;
       ks = { s, u, m };
       avoid.push({ s, u, w: 1.3 });
     }
-  const LD = [M.raute, M.raute, M.raute, M.blei, 0][R(51).i(5)],
+  const LD = [M.raute, M.raute, M.raute, M.blei, 0, M.klar][X.ld],
+    gc = gcol(X),
+    fc = X.fc || tc,
+    lt = mixc(sc, PAL.plaster[3], 0.35),
     sw = mat === 'putz' && R(54).is(0.55), // Steingewände im Putz
     wear = R(56).p([0.3, 0.8, 1, 1.6]);
   const occ = S0.map(() => []),
-    wt = R(49).i(5);
+    wt0 = X.wt;
   for (let k = 0; k < n; k++) {
     const m0 = k ? mat : gm,
-      h = k ? fh : fh + 0.15,
-      sd = rectSides(f, hw, hd, y);
+      h = k ? fh : fh + X.fg,
+      wt = wt0 === 5 ? R(49, k).i(5) : wt0,
+      sd = rectSides(f, hw, hd, y),
+      // bündig zum Nachbarn: der Überstand fällt an dieser Seite weg, alles andere bleibt am Platz
+      T = PL.tight,
+      ov = [T[0] && hw - L / 2, T[1] && hw - L / 2, T[2] && hd - D / 2, T[3] && hd - D / 2],
+      cl = [[1, 0], [2, 3], [0, 1], [3, 2]].map((a, s) => [ov[a[0]], ov[a[1]], ov[[2, 0, 3, 1][s]]]);
+    cl.forEach(([a, b, o], s) => {
+      if (!a && !b && !o) return;
+      const m = sd[s];
+      sd[s] = { ...m, L: m.L - a - b, at: (u, v, w) => m.at(u + a, v, w - o) };
+    });
     if (k && jet)
-      for (const m of sd) {
-        for (let u = 0.25; u < m.L; u += 0.62) g.hx(m, u - 0.07, u + 0.07, -0.2, 0.0, -0.4, 0.02, vary(R(k, (u * 9) | 0), tc, 0.12));
+      for (const [i, m] of sd.entries()) {
+        // Balkenköpfe: schlicht, hell bemalt, mit Rundung oder weit gesetzt auf Knaggen
+        const jk = X.jk,
+          sp = [0.62, 0.62, 0.52, 1.1][jk];
+        for (let x = 0.25, u; x < m.L + cl[i][0]; x += sp) {
+          if ((u = x - cl[i][0]) < 0.08) continue;
+          const col = vary(R(k, (x * 9) | 0), tc, 0.12);
+          g.hx(m, u - 0.07, u + 0.07, -0.2, 0.0, -0.4, 0.02, col);
+          if (jk === 1) g.bild(m, u - 0.055, u + 0.055, -0.175, -0.025, 0.026, M.laden + 6, pt);
+          else if (jk === 2) g.hx(m, u - 0.065, u + 0.065, -0.14, -0.02, 0, 0.09, col);
+          else if (jk === 3) for (const [a, b, c] of [[-0.5, -0.36, 0.1], [-0.36, -0.2, 0.17]]) g.hx(m, u - 0.06, u + 0.06, a, b, -jet - 0.02, c - jet + 0.02, col);
+        }
+        if (X.band) band(g, m, k ? 0.02 : 0, X.tw - 0.01, 0.082, X.band, tc);
       }
+    else if (k && X.band && mat !== 'stein' && mat !== 'holz') for (const m of sd) band(g, m, 0.02, X.tw - 0.01, 0.082, X.band, mat === 'fach' ? tc : mixc(pc, tc, 0.75));
     sd.forEach((m, s) => {
       if (gs[s] && [L, D][1 - (s % 2)] / 2 + gs[s] > (s % 2 ? hw : hd) + 0.05) return;
       g.nrm = side(m);
+      g.wid = k * 8 + s;
       const q = R(20, k, s),
         op = k
           ? []
@@ -200,17 +258,21 @@ export function house(it, ctx) {
                 h: h - 0.35 + 0.9,
                 arch: true,
               }));
-      const nb = Math.max(1, Math.round(m.L / (m0 === 'fach' ? 1.55 : 1.9))),
+      const [ca, cb] = cl[s],
+        full = m.L + ca + cb,
+        nb = Math.max(1, Math.round(full / (m0 === 'fach' ? 1.55 : 1.9))),
         bays = [];
       for (let i = 0; i < nb; i++) {
         const b = R(21, k ? 1 : 0, s, i),
           bk = R(22, k, s, i),
-          w = m.L / nb,
-          u = (i + 0.5) * w,
+          w0 = full / nb,
+          w = w0 - (i ? 0 : ca) - (i < nb - 1 ? 0 : cb),
+          u = (i + 0.5) * w0 - ca,
           c = m.at(u, 1.2, 0.7);
         let blank =
           !b.is(k ? 0.72 : 0.55) || ctx.hit(c[0], c[1], c[2]) || !J.clearAt(PL, m, u, 0.8, 0.95, 1.2) || (!k && avoid.some((a) => a.s === s && Math.abs(a.u - u) < a.w / 2 + 0.75)) || (k && ks?.s === s && Math.abs(ks.u - u) < 1.15) || barn;
         if (k === 0 && s === wheel) blank = true;
+        if (ca + cb && Math.min(u, m.L - u) < 0.52) blank = true;
         // Laibung und Scheibe dürfen nirgends im Nachbarn stecken, sonst bliebe ein Loch
         if (g.cut && !blank)
           for (const a of [-0.6, 0, 0.6])
@@ -224,7 +286,8 @@ export function house(it, ctx) {
       const seg = PL.rel.length ? 0.9 : 9,
         dr = !k && dp && door.s === s ? dp : null,
         stein = m0 === 'stein' || (m0 === 'putz' && sw),
-        hw0 = R(55, k, s).r(0.95, 1.15) + (wt === 3 ? 0.18 : 0),
+        sur = m0 === 'putz' && !sw ? X.sur : 0,
+        hw0 = Math.min(h - 1.32, R(55, k, s).r(0.95, 1.15) + (wt === 3 ? 0.18 : wt === 4 ? -0.24 : 0)),
         deep = m0 === 'stein' ? 0.17 : m0 === 'holz' ? 0.1 : 0.13,
         ops = dr ? [...op, dr] : [...op],
         late = [];
@@ -233,10 +296,10 @@ export function house(it, ctx) {
         if (b.blank) continue;
         const t = b.r,
           dbl = m0 !== 'stein' && b.w > 1.3 && t.is(0.35),
-          ww = dbl ? 1.05 : m0 === 'stein' ? 0.72 : 0.78,
+          ww = (dbl ? 1.05 : m0 === 'stein' ? 0.72 : 0.78) - (wt === 4 ? 0.14 : 0),
           sl = k ? b.sill : 1.0,
-          duo = wt === 1 && b.w > 1.45 && !dbl,
-          band = wt === 2 && m0 !== 'stein' && b.w > 1.5,
+          duo = wt === 1 && b.w > 1.45 && !dbl && !(m0 === 'stein' && Math.min(b.u, m.L - b.u) < 1.16),
+          band = wt === 2 && m0 !== 'stein' && b.w > 1.5 && Math.min(b.u, m.L - b.u) > 0.75,
           kd = m0 === 'stein' ? (t.is(0.6) ? 'arch' : 'rect') : 'rect';
         // Erker, Balkon
         if (k && k === n - 1 && n > 1 && t.is(0.12) && !occ[s].some((o) => o.w === 1.8) && b.w > 1.3 && m.L > 3) {
@@ -252,6 +315,8 @@ export function house(it, ctx) {
         for (const e of duo ? [-0.36, 0.36] : [0]) {
           const w = duo ? 0.48 : band ? 1.2 : ww;
           ops.push({ u: b.u + e, v: sl, w, h: hw0, arch: kd === 'arch' });
+          // gemalter Rahmen im Putz
+          if (sur) late.push(() => rahmen(g, m, b.u + e, sl, w, hw0, sur > 1 ? mixc(X.pt, pc, 0.35) : lt));
           late.push(() =>
             P.win(g, m, b.u + e, sl, w, hw0, t, {
               sh: stein ? 0.075 : 0,
@@ -259,20 +324,24 @@ export function house(it, ctx) {
               lead: LD,
               kind: kd,
               cols: band ? 4 : dbl ? 3 : 2,
-              frame: stein ? mixc(sc, PAL.plaster[3], 0.35) : tc,
-              paint: shut && !dbl && !duo && !band ? pt : null,
+              frame: stein ? lt : fc,
+              sf: X.sf,
+              paint: shut && !dbl && !duo && !band && !(ca + cb && Math.min(b.u, m.L - b.u) < w * 1.05) ? pt : null,
               box: box && t.is(0.6),
             }),
           );
         }
         occ[s].push({ u: b.u, v: y + sl, w: ww * 2, h: hw0 });
       }
-      if (m0 === 'stein') P.stone(g, m, m.L, 0, h, ops, sc, q, { seg });
+      if (m0 === 'stein') P.mauer(g, m, m.L, 0, h, ops, sc, q, { seg, st: op.length ? 0 : st, bc });
       else if (m0 === 'holz') P.boards(g, m, m.L, 0, h, ops, wc, q);
-      else P.plaster(g, m, m.L, 0, h, ops, pc, q, 9, 0.25, sc, (k ? 0.35 : 1) * wear * (m0 === 'fach' ? 0.4 : 1));
+      else if (m0 === 'fach') P.plaster(g, m, m.L, 0, h, ops, inf ? (inf > 5 ? sc : bc) : pc, q, 9, 0.25, sc, 0, inf ? (inf > 5 ? M.bruch : M.verband) : M.putz);
+      else P.plaster(g, m, m.L, 0, h, ops, k ? pc : gc, q, 9, 0.25, sc, (k ? 0.35 : 1) * wear);
       if (m0 === 'stein' || (sw && m0 === 'putz' && wear > 0.5))
-        for (const u of [0, m.L]) P.quoins(g, m, u, u ? -1 : 1, 0, h, mixc(sc, PAL.plaster[3], 0.12), q, { o0: -0.05, o1: m0 === 'putz' ? 0.05 : 0.11 });
-      if (m0 === 'fach') P.timber(g, m, m.L, h, bays, tc, R(23, k ? 1 : 0), bs, dr);
+        for (const u of [0, m.L]) P.quoins(g, m, u, u ? -1 : 1, 0, h, mixc(sc, PAL.plaster[3], 0.12), q, { o0: -0.05, o1: m0 === 'putz' ? 0.05 : 0.11, ops });
+      if (m0 === 'fach') P.timber(g, m, m.L, h, bays, tc, R(23, k ? 1 : 0), k ? X.bu : bs, dr, X);
+      if (m0 === 'putz' && !sw && X.sur)
+        for (const e of [0, 1]) if (!ops.some((o) => (e ? m.L - o.u : o.u) - o.w / 2 < 0.6)) g.bild(m, e ? m.L - 0.42 : 0, e ? m.L : 0.42, k ? 0 : 0.22, h - 0.14, 0.012, M.quader + e, k ? pc : gc);
       if (m0 === 'holz') for (const u of [0, m.L]) g.hx(m, u - 0.11, u + 0.11, 0, h, -0.05, 0.1, tc);
       if (m0 === 'putz') {
         g.hx(m, -0.05, m.L + 0.05, h - 0.14, h, -0.05, 0.07, vary(q, sc, 0.1));
@@ -308,14 +377,17 @@ export function house(it, ctx) {
   g.nrm = null;
   if (door && !barn) {
     const m = S0[door.s],
-      q = R(14);
+      q = R(14),
+      pz = q.is(jet || n > 1 ? 0.45 : 0.6) ? R(68).p([1, 2, 3]) : 0;
     P.door(g, m, door.u, q, {
       paint: R(15).is(0.5) ? pt : wc,
       frame: tc,
+      leaf: [0, 0, 0, M.laden + 4, M.laden + 4, M.laden + 6][R(17).i(6)],
+      year: pz !== 3 && R(19).is(0.4) ? 1380 + R(19, 1).i(330) : 0,
       arch: dp.arch,
       deep: 0.13,
       stoneC: mixc(sc, PAL.plaster[3], 0.25),
-      porch: jet || n > 1 ? q.is(0.3) : q.is(0.55),
+      porch: pz,
       roofC: rk === 'schindel' ? rc : PAL.schindel[q.i(5)],
       h: 1.95,
     });
@@ -365,6 +437,7 @@ export function house(it, ctx) {
     seed: S,
     style: bs,
     gable: gab,
+    X,
     add: [0, 1].map((i) => J.endX(PL, i) - hw),
     ext: PL.ext,
     clear: (m, u, v, w, h) => J.clearAt(PL, m, u, v, w, h),
@@ -407,12 +480,12 @@ export function house(it, ctx) {
       hh = Math.min(1.55, RF.H - w * 1.15 - 0.75);
     if ([-1, 0, 1].every((a) => [0.2, 0.9, 1.15].every((b) => roofFree((x + a * w) * sg, b * hd * sg, y + 0.3))) && !gs[sg > 0 ? 0 : 2]) {
       const m = wallMap(ff, x - w, hd, x + w, hd, y - 0.12);
-      if (mat === 'stein') P.stone(g, m, 2 * w, 0, hh + 0.12, [], sc, R(47, 3), { t: hd * 0.6 });
+      if (mat === 'stein') P.mauer(g, m, 2 * w, 0, hh + 0.12, [], sc, R(47, 3), { t: hd * 0.6, st, bc });
       else if (mat === 'holz') (P.boards(g, m, 2 * w, 0, hh + 0.12, [], wc, R(47, 3)), P.plaster(g, m, 2 * w, 0, hh, [], wc.map((c) => c * 0.8), R(1), 9, hd * 0.6));
       else P.plaster(g, m, 2 * w, 0, hh + 0.12, [], pc, R(1), 9, hd * 0.6);
-      if (mat === 'fach') P.timber(g, m, 2 * w, hh + 0.12, [{ w: 2 * w, blank: false, sill: 0.45 }], tc, R(47, 4), bs);
+      if (mat === 'fach') P.timber(g, m, 2 * w, hh + 0.12, [{ w: 2 * w, blank: false, sill: 0.45 }], tc, R(47, 4), bs, null, X);
       for (const e of w > 1.1 ? [-0.42, 0.42] : [0]) P.win(g, m, w + e, 0.48, 0.62, 0.85, R(47, 5), { frame: mat === 'stein' ? mixc(sc, PAL.plaster[3], 0.35) : tc, kind: mat === 'stein' ? 'arch' : 'rect' });
-      P.gableRoof(g, ff.sub(x, 0, hd * 0.5, Math.PI / 2), { ...dkind, L: hd, D: w, y: y + hh, p: 1.15, ov: 0.25, ox: 0.28, mat, pc: matC(mat), winr: 0, ends: [0, 1], style: bs, gable: gab === 1 ? 0 : gab });
+      P.gableRoof(g, ff.sub(x, 0, hd * 0.5, Math.PI / 2), { ...dkind, L: hd, D: w, y: y + hh, p: 1.15, ov: 0.25, ox: 0.28, mat, pc: matC(mat), winr: 0, ends: [0, 1], style: bs, X: { ...X, clad: 0 }, gable: gab === 1 || gab === 6 ? 0 : gab });
     }
   } else if (dk && !barn)
     for (const sg of [1, -1])
@@ -465,7 +538,7 @@ export function house(it, ctx) {
       }
   // Wetterfahne oder Fahne auf dem First
   const rt = R(46);
-  if (!barn && n > 1 && rt.is(0.22) && !gs[1] && !PL.ext[0] && !PL.hips[0] && gab !== 1) P.vane(g, f, hw * 0.92, RF.ridge + 0.1, 0, rt);
+  if (!barn && n > 1 && rt.is(0.22) && !gs[1] && !PL.ext[0] && !PL.hips[0] && gab !== 1 && gab !== 6 && gab !== 5) P.vane(g, f, hw * 0.92, RF.ridge + 0.1, 0, rt);
   else if (!barn && n > 2 && rt.is(0.3) && !gs[3] && !PL.ext[1]) P.banner(g, f, -hw * (PL.hips[1] ? 0.3 : 0.85), RF.ridge - 0.1, 0, pt, 1.9, 1.1);
   // Eckturm an reichen Häusern
   const tc4 = R(43),
@@ -494,7 +567,7 @@ export function house(it, ctx) {
   // Anbau
   if (!barn && R(44).is(0.38) && L > 4) {
     const t = R(45),
-      s = [2, 0, 1, 3].find((s) => s !== door?.s && s !== wheel && [0.15, 0.5, 0.85].every((t) => frei(s, S0[s].L * t, 1, 0, 2)) && [0.15, 0.85].every((t) => {
+      s = [2, 0, 1, 3].find((s) => s !== door?.s && !(reihe && s === fs) && s !== wheel && [0.15, 0.5, 0.85].every((t) => frei(s, S0[s].L * t, 1, 0, 2)) && [0.15, 0.85].every((t) => {
         const p = S0[s].at(S0[s].L * t, 0, 1.5);
         return Math.abs(ctx.y0 - ctx.h(p[0], p[2])) < 1.05;
       }) && !acc.pass.some((a) => a.s === s) && !ctx.near(S0[s].at(S0[s].L / 2, 0, 1.4)));
@@ -653,12 +726,13 @@ function joinWalls(g, PL, ctx, S0, c, R) {
       P.stone(g, F, m.L, -low, 0.22, op, c.sc, q, { t: 0.4, row: 0.34, len: 0.62, seg: 0.9 });
     }
     if (h > 0.1) {
-      if (mt === 'stein' || kind === 'bogen') P.stone(g, m, m.L, 0, h, op, c.sc, q, { seg: 0.9 });
+      if (mt === 'stein' || kind === 'bogen') P.mauer(g, m, m.L, 0, h, op, c.sc, q, { seg: 0.9, st: op.length ? 0 : c.X.st, bc: c.X.bc });
       else if (mt === 'holz') P.boards(g, m, m.L, 0, h, [], c.wc, q);
-      else P.plaster(g, m, m.L, 0, h, [], c.pc, R(64), 0.9);
+      else if (mt === 'fach' && c.X.inf) P.plaster(g, m, m.L, 0, h, [], c.X.inf > 5 ? c.sc : c.X.bc, R(64), 0.9, 0.25, c.sc, 0, c.X.inf > 5 ? M.bruch : M.verband);
+      else P.plaster(g, m, m.L, 0, h, [], k ? c.pc : c.gc, R(64), 0.9);
       if (mt === 'fach' && kind !== 'bogen') {
         const n = Math.max(1, Math.round(m.L / 1.5));
-        P.timber(g, m, m.L, h, [...Array(n)].map(() => ({ w: m.L / n, blank: true })), c.tc, q, m.L < 0.7 ? 2 : PL.s.bs);
+        P.timber(g, m, m.L, h, [...Array(n)].map(() => ({ w: m.L / n, blank: true })), c.tc, q, m.L < 0.7 ? 2 : k ? c.X.bu : c.X.bs, null, c.X);
       }
     }
     // schräger Abschluss unter dem Schleppdach
@@ -767,9 +841,12 @@ function balcony(g, m, u, r, tc, pt) {
     mini.pot(g, new Frame(p[0], p[1], p[2]), r);
   }
 }
+const TUCH = [hex(0x9a4a3a), hex(0xb98a3e), hex(0x5c7a56), hex(0x4f6f86), hex(0x8a7a64), hex(0x7a4a5a)],
+  HELL = hex(0xe8dfc8);
 // Gewerbe: Schild und Auslage
 function trade(g, m, u, sd, r, { tc, wc, pt }, ctx) {
-  const k = r.i(7);
+  const k = r.i(7),
+    a0 = rng(r.i(1e6), 3);
   if (k === 0) return;
   const x = u - sd * 1.15,
     v = 2.62;
@@ -805,6 +882,7 @@ function trade(g, m, u, sd, r, { tc, wc, pt }, ctx) {
       g.sphere(F.p(0.09, -0.03, 0), 0.09, 0.05, 0.02, hex(0x7fae4a), 0, 6, 4);
     }
   }
+  if (a0.is(0.4)) return;
   const e = clamp(u + sd * 2.1, 0.9, m.L - 0.9);
   if (Math.abs(e - u) < 1.6) return;
   const p = m.at(e, 0, 0.85);
@@ -832,10 +910,15 @@ function trade(g, m, u, sd, r, { tc, wc, pt }, ctx) {
         ? g.cyl(F, X, 0.67, Z, 0.06, 0.09, 0.18, 7, vary(r, col, 0.15))
         : g.sphere(F.p(X, 0.73, Z), 0.09, 0.07, k === 1 ? 0.14 : 0.08, vary(r, k === 4 ? r.p(PAL.paint) : col, 0.15), 0, 6, 4);
     }
+    // Markise: Tuch gestreift, einfarbig mit Saum oder mit breiten Bahnen, eigene Farbe
+    const c1 = a0.is(0.35) ? pt : a0.p(TUCH),
+      art = a0.i(4),
+      wd = a0.r(0.8, 1.05),
+      dp = a0.r(0.46, 0.62);
     for (let i = 0; i < 8; i++)
       for (let j = 0; j < 2; j++) {
-        const q = (a, b) => m.at(e - 0.95 + (a * 1.9) / 8, 2.35 - b * 0.28, 0.02 + b * 0.55);
-        g.quad(q(i, j), q(i + 1, j), q(i + 1, j + 1), q(i, j + 1), i % 2 ? pt : hex(0xe8dfc8), K.cloth);
+        const q = (a, b) => m.at(e - wd + (a * wd) / 4, 2.35 - b * 0.28 - (b > 1.5 && art === 2 ? 0.06 * (a % 2) : 0), 0.02 + b * dp);
+        g.quad(q(i, j), q(i + 1, j), q(i + 1, j + 1), q(i, j + 1), vary(a0, art === 0 ? (i % 2 ? c1 : HELL) : art === 1 ? (j ? HELL : c1) : art === 2 ? c1 : i % 4 < 2 ? c1 : HELL, 0.06), K.cloth);
       }
   }
 }

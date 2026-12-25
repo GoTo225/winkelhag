@@ -3,7 +3,7 @@ import * as T from 'three';
 import { G, Frame } from './geo.js';
 import { pieceMat, bauU, bauDepth, SIZE, WL, U } from './shade.js';
 import { hyp, inside, half, FOOT, sample, rng, clamp, TAU, hex, local } from './util.js';
-import { joins, solid } from './join.js';
+import { joins, solid, stamp } from './join.js';
 import { house, tower, keep, church, mill } from './house.js';
 import { path, wall, pathHeights } from './lines.js';
 import { DECO, field } from './props.js';
@@ -247,6 +247,7 @@ export class World {
   }
   // Umgebung prüfen und Neubau einreihen; act = Ding, das gerade gezogen wird (sofort)
   sync(act = null, full = true) {
+    stamp(this.items);
     // Beim Ziehen (full = false) nur anfassen, was gebraucht wird
     const lazy = (f) => {
         const m = new Map();

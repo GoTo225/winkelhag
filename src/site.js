@@ -31,6 +31,9 @@ const FRESH = [hex(0xc9a066), hex(0xb98d54), hex(0xd2ae78)],
   EISEN = hex(0x3a3a3e);
 const ti = (t) => clamp(Math.round((t + 20) * 250), 1, 65535),
   mo = (ty, du) => ty * 4096 + clamp(Math.round(du * 100), 1, 4095);
+// Alle Ziegelarten; und Bemaltes, das erst auf die fertige Wand darf
+const ziegel = (m) => m >= M.tile && m <= M.pfanne,
+  farbe = (m) => (m >= M.zier && m < M.verband) || (m >= M.fries && m < M.schuppe);
 export const AFTER = 2.6; // so lange bleibt der Richtkranz nach dem letzten Handgriff
 // Eckdaten eines Baus. P = Bauplan aus join.js, sonst grob nach Höhe
 export function plan(it, P, c, top) {
@@ -153,7 +156,8 @@ export function stages(g, S) {
         if (st === 1) (t = b + D * 0.07 + rd * 0.05), (ty = k === K.glow ? POP : SEITE);
         else if (mk === M.stone) (t = D * (0.1 + (0.74 * (Math.floor((y0 - fy) / 0.36) + g0) * 0.36) / S.ridge)), (ty = STEIN), (du = 0.42);
         else if (mk === M.wood) (t = b - D * 0.015 + g0 * 0.2), (ty = hy > hh * 1.4 ? (hy > 1 ? STAND : SEITE) : FALL), (du = 0.5);
-        else if (mk === M.tile) (t = b + D * 0.05 + g0 * 0.35), (ty = ZIEGEL), (du = 0.35);
+        else if (ziegel(mk)) (t = b + D * 0.05 + g0 * 0.35), (ty = ZIEGEL), (du = 0.35);
+        else if (farbe(mk)) (t = b + D * 0.08), (ty = POP);
         else if (hy > 0.3) (t = b + 0.15), (ty = WAND), (du = Math.max(0.2, (D * 0.74 * hy) / S.ridge));
         else (t = b + D * 0.03 + g0 * 0.1), (ty = FALL);
         t = Math.min(t, D * 0.9);
@@ -165,8 +169,8 @@ export function stages(g, S) {
       } else if (fl & 4) {
         if (fl & 32) {
           // Giebel
-          t = D * (st ? 0.69 + 0.02 * rd : 0.575 + 0.085 * up);
-          ty = st ? (k === K.glow ? POP : SEITE) : mk === M.stone ? STEIN : mk === M.wood ? FALL : WAND;
+          t = D * (st || farbe(mk) ? 0.69 + 0.02 * rd : 0.575 + 0.085 * up);
+          ty = farbe(mk) ? POP : st ? (k === K.glow ? POP : SEITE) : mk === M.stone ? STEIN : mk === M.wood ? FALL : WAND;
           du = ty === WAND ? 0.25 : 0.4;
         } else {
           // Dach: Reihe für Reihe von der Traufe zum First, jede läuft einmal durch
@@ -178,14 +182,17 @@ export function stages(g, S) {
         }
       } else if (y > S.eave + 0.12) {
         // Gauben, Türmchen
-        t = D * (0.8 + 0.09 * up + (st ? 0.03 : mk === M.tile ? 0.02 : 0));
-        ty = st ? (k === K.glow ? POP : SEITE) : mk === M.tile ? ZIEGEL : mk === M.stone ? STEIN : mk === M.wood ? FALL : WAND;
+        t = D * (0.8 + 0.09 * up + (st ? 0.03 : ziegel(mk) ? 0.02 : 0));
+        ty = st ? (k === K.glow ? POP : SEITE) : ziegel(mk) ? ZIEGEL : mk === M.stone ? STEIN : mk === M.wood ? FALL : WAND;
         du = 0.35;
       } else {
         const holz = (l ? S.P.s.mat : S.P.s.gm) === 'holz';
         if (st === 1) {
           t = at + d * (0.72 + 0.25 * g0);
           ty = k === K.glow ? POP : SEITE;
+        } else if (farbe(mk)) {
+          t = at + d * (0.84 + 0.12 * g0);
+          du = 0.3;
         } else if (mk === M.stone) {
           const r = Math.max(3, Math.round(h / 0.36));
           t = at + (d * (0.03 + 0.78 * (Math.min(r - 1, Math.floor(v * r)) + g0))) / r;
@@ -202,7 +209,7 @@ export function stages(g, S) {
           du = Math.max(0.12, (d * 0.76 * hy) / h);
         } else {
           // Gefache und jeder andere Wandbelag
-          t = at + d * (0.42 + 0.32 * v0 + 0.06 * g0);
+          t = at + d * ((mk === M.feld || mk === M.feld + 1 ? 0.5 : 0.42) + 0.32 * v0 + 0.06 * g0);
           ty = hy < 0.12 ? POP : WAND;
           du = Math.max(0.2, (d * 0.34 * hy) / h);
         }
@@ -227,7 +234,7 @@ export function quick(g, on, b, hi) {
       rd = (A[a + 3] * 7.3) % 1,
       mk = W[q],
       t = ti(clamp((A[a + 1] - b) / hi) * 0.5 + rd * 0.14),
-      m = mo(mk === M.stone ? STEIN : mk === M.tile ? ZIEGEL : POP, 0.42);
+      m = mo(mk === M.stone ? STEIN : ziegel(mk) ? ZIEGEL : POP, 0.42);
     for (let i = q * 8; i < q * 8 + 8; i += 2) {
       out[i] = t;
       out[i + 1] = m;

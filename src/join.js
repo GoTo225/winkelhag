@@ -1,17 +1,19 @@
 // Verbundene Häuser: Baupläne, wer an wen anschließt und welche Teile im Nachbarn verschwinden.
 // Ein Haus wächst bis zu 1,2 m auf seinen Nachbarn zu (P.gx, P.gz), so entstehen geschlossene Zeilen.
 import { Frame } from './geo.js';
-import { rng, hyp, mixc, vary, sample, clamp } from './util.js';
+import { rng, hyp, hex, mixc, sample, clamp } from './util.js';
 import { PAL } from './parts.js';
 const pick = (it, k, l, r) => (it[k] ? l[(it[k] - 1) % l.length] : r.p(l));
 const WEDGE = 4.8,
   REACH = 1.25,
   MINP = 0.62;
-// Aussehen eines Hauses aus Zufallszahl und Wünschen
-export function look(it) {
+// Aussehen eines Hauses aus Zufallszahl und Wünschen. it.ls = [seed, Spielart]: die Spielart, die sich am besten von
+// den Nachbarn abhebt. Sie wird einmal gewählt (stamp) und bleibt, auch wenn Nachbarn kommen oder gehen.
+export function look(it, v = it.ls?.[0] === it.seed ? it.ls[1] : 0) {
   const barn = it.t === 'barn',
     n = barn ? 1 : it.h,
-    R = (...a) => rng(it.seed, ...a),
+    sd = (it.seed + v * 104729) | 0,
+    R = (...a) => rng(sd, ...a),
     r = R(1);
   const mat = it.mat || (barn ? r.p(['holz', 'holz', 'stein']) : r.p(['fach', 'fach', 'fach', 'fach', 'stein', 'stein', 'putz', 'putz', 'putz', 'holz']));
   r();
@@ -20,7 +22,7 @@ export function look(it) {
     : mat === 'stein'
       ? 'stein'
       : mat === 'fach'
-        ? r.p(['stein', 'stein', 'fach', 'putz'])
+        ? r.p(['stein', 'stein', 'fach', 'fach', 'putz'])
         : mat === 'putz'
           ? r.p(['stein', 'putz', 'putz'])
           : r.p(['stein', 'holz']);
@@ -30,57 +32,155 @@ export function look(it) {
       ? r.p(['stroh', 'ziegel', 'schindel'])
       : r.p(n > 2 ? ['ziegel', 'ziegel', 'schiefer', 'schindel', 'schindel'] : ['ziegel', 'ziegel', 'schiefer', 'schiefer', 'stroh', 'schindel', 'schiefer']));
   const q = R(40),
+    fach = mat === 'fach',
+    T = R(4),
+    W = R(70),
+    B = R(8),
+    tk = T.p(TIMP),
+    // Gefach: 0 Putz, 1 bis 5 Ziegel im Verband (siehe geo.js), 6 Bruchstein
+    inf = fach ? W.p([0, 0, 0, 0, 0, 0, 0, 1, 2, 2, 3, 5, 6]) : 0,
+    // Mauer: 0 Bruchstein, 1 Quader, 2 Feldsteine, 3 Ziegel, 4 Ziegel mit Steinlagen
+    st = barn ? W.p([0, 2]) : W.p([0, 0, 1, 2, 2, 3, 4]),
+    bc = W.p(PAL.brick),
     s = {
       mat,
       gm,
       rk,
-      pc: it.wc ? pick(it, 'wc', PAL.plaster, R(2)) : PAL.plaster[R(2).p([0, 0, 0, 3, 3, 1, 1, 7, 7, 4, 4, 5, 2, 6])], // meist ruhig, ein paar mutige
-      rc: it.rc ? pick(it, 'rc', PAL[rk], R(3)) : PAL[rk][R(3).p(rk === 'schiefer' ? [0, 0, 1, 2, 2, 3, 4] : [0, 1, 2, 3, 4])],
-      tc: PAL.timber[R(4).i(5)],
-      sc: PAL.stone[R(5).i(5)],
-      wc: PAL.wood[R(6).i(4)],
+      pc: it.wc ? pick(it, 'wc', PAL.plaster, R(2)) : R(2).p(fach ? WFACH : WPUTZ),
+      rc: it.rc ? pick(it, 'rc', PAL[rk], R(3)) : R(3).p([...PAL[rk], ...(MORE[rk] || [])]),
+      tc: TIM[tk],
+      tk,
+      sc: R(5).p(STONE),
+      wc: R(6).p(WOODC),
       pt: PAL.paint[R(7).i(7)],
-      bs: R(8).i(8),
+      bs: B.i(12), // Muster der geschlossenen Felder
+      bu: 0, // dasselbe oben
+      bl: B.p([0, 0, 1, 2, 3, 4, 5, 6, 7]), // Muster unter den Fenstern
+      tw: B.p([0.14, 0.16, 0.17, 0.19, 0.22]),
+      inf,
+      st,
+      bc,
+      rim: fach && !inf && W.is(0.5) ? W.p([1, 1, 2]) : 0, // gemalter Begleitstrich in den Gefachen
+      orn: 0,
+      band: W.p([0, 0, 0, 1, 2, 3, 4, 5, 6]), // geschnitzte oder gemalte Balken zwischen den Stockwerken
+      two: W.is(0.35), // Erdgeschoss in eigenem Ton
+      sur: W.p([0, 0, 1, 2]), // Putzhaus: gemalte Fensterrahmen, Eckquader
+      clad: W.p([0, 0, 0, 1, 2, 3]), // Giebel verkleidet: Bretter, Schindeln, Schiefer
+      jk: W.i(4), // Balkenköpfe
       jet: mat === 'fach' || mat === 'putz' ? R(9).p([0, 0.16, 0.28, 0.34]) : 0,
       shut: R(10).is(0.55),
+      sf: R(12).p([0, 0, 1, 1, 2, 3, 4, 4, 5, 6, 7, 7, 7]), // Form der Läden
       box: R(11).is(0.5),
+      wt: R(49).i(6), // Fenster: 0 normal, 1 Paare, 2 Bänder, 3 hoch, 4 klein, 5 gemischt
+      ld: R(51).i(6),
+      fh: barn ? 3.4 : W.p([2.46, 2.52, 2.6, 2.7]),
+      fg: barn ? 0 : W.p([0.06, 0.15, 0.3]),
+      rs: R(13).i(5), // Form der Ziegel
+      rp: R(14).p([0, 0, 0, 1, 2, 3, 4]), // Muster im Dach
       js: it.seed,
     };
+  s.bu = B.is(0.4) ? B.i(12) : s.bs;
+  s.fc = B.p([null, null, null, PAL.plaster[3], PAL.wood[2], mixc(s.pt, s.tc, 0.4)]); // Farbe der Fensterrahmen
+  if (inf && inf < 6) s.tc = TIM[(s.tk = W.p([0, 2, 5, 7, 7, 5]))]; // Ziegel brauchen dunkles oder silbernes Holz
+  if (fach && !inf) s.orn = W.p([0, 0, 0, 0, 1, 1, 2, 3, 4, 5, 6]);
   s.p = it.pitch || (barn ? q.r(0.85, 1.05) : rk === 'stroh' ? q.r(1.1, 1.4) : q.r(0.95, 1.5));
   s.hip = it.hip != null ? it.hip : q.p([0, 0, 0, 0.5, 0.5, 1]);
   s.sag = q.is(0.6) ? q.r(0.05, 0.22) : 0;
   s.q = q;
   const t = R(62);
-  s.gab = s.hip ? 0 : mat === 'fach' ? t.p([0, 2, 2, 3, 4]) : barn || mat === 'holz' ? t.p([0, 3, 3, 4]) : rk === 'stroh' ? t.p([0, 3]) : t.p([1, 1, 1, 0, 4]);
+  s.gab = s.hip ? 0 : fach ? t.p([0, 2, 2, 3, 4, 5, 5]) : barn || mat === 'holz' ? t.p([0, 3, 3, 4, 5]) : rk === 'stroh' ? t.p([0, 3]) : t.p([1, 1, 6, 6, 0, 4]);
   return s;
 }
-// Der ältere Nachbar gibt den Ton an. part: gleiches Haus (Flügel), sonst Familie mit eigener Front
-function inherit(it, s, o, po, part) {
-  if (part) {
-    if (!it.mat && po.t === it.t) {
-      s.mat = o.mat;
-      s.gm = o.gm;
+// Farben, die nur der Zufall nimmt. Die Felder in der Auswahl bleiben PAL.
+const TIM = [...PAL.timber, hex(0x7c7466), hex(0x6a2f26), hex(0x2c2826), hex(0x8f6a35), hex(0x4a5a52)],
+  TIMP = [0, 0, 1, 1, 2, 2, 3, 4, 5, 5, 6, 7, 7, 8, 9],
+  P0 = PAL.plaster,
+  LIME = [P0[0], P0[3], P0[7], hex(0xe6d3a6), hex(0xefe3cf), hex(0xddd8c8), hex(0xe9c9a4)],
+  CALM = [P0[1], P0[4], P0[5], hex(0xd9b38c), hex(0xc9cdb4), hex(0xd8b3a0), hex(0xc8c2ae)],
+  BOLD = [P0[2], P0[6], hex(0xc9a24e), hex(0x9db0a0), hex(0xb9705a), hex(0x8fa3b0)],
+  WFACH = [...LIME, ...LIME, ...LIME, ...CALM, ...CALM, ...BOLD],
+  WPUTZ = [...LIME, ...CALM, ...CALM, ...BOLD],
+  STONE = [...PAL.stone, hex(0xa99a86), hex(0x8d8f8c), hex(0xc0ab88), hex(0x9c8f7c)],
+  WOODC = [...PAL.wood, hex(0x6d6a62), hex(0x7a4438), hex(0x5d6b5c)],
+  MORE = {
+    ziegel: [hex(0xb0634a), hex(0x94493a), hex(0x8f6552)],
+    schiefer: [hex(0x55606b), hex(0x6d7478), hex(0x53636a)],
+    schindel: [hex(0x7f7a70), hex(0x86694c), hex(0x5f5a52)],
+  };
+const sq = (c) => c.map((x) => Math.sqrt(Math.max(0, x))),
+  far = (a, b) => {
+    const [p, q] = [sq(a), sq(b)];
+    return hyp(p[0] - q[0], p[1] - q[1], p[2] - q[2]);
+  },
+  near = (a, b, t) => clamp(1 - far(a, b) / t),
+  sat = (c) => {
+    const p = sq(c);
+    return Math.max(...p) - Math.min(...p);
+  },
+  // was man von weitem als Wandfarbe sieht
+  skin = (s) => (s.mat === 'stein' ? (s.st > 2 ? s.bc : s.sc) : s.mat === 'holz' ? s.wc : s.inf ? (s.inf > 5 ? s.sc : s.bc) : s.pc);
+function like(a, b, x, y) {
+  const m = a.mat === b.mat,
+    fach = m && a.mat === 'fach';
+  let k = 0.26 * near(skin(a), skin(b), 0.3) + 0.16 * near(a.rc, b.rc, 0.2) * (a.rk === b.rk ? 1 : 0.7);
+  k += m ? (fach ? 0.05 + 0.08 * (a.bs === b.bs) + 0.05 * (a.bl === b.bl) + 0.08 * near(a.tc, b.tc, 0.12) + 0.04 * (a.inf === b.inf) : 0.12 + (a.mat === 'stein' ? 0.12 * (a.st === b.st) : 0.08 * (a.sur === b.sur))) : 0;
+  k += 0.07 * (a.gab === b.gab && a.hip === b.hip) + 0.03 * (Math.abs(a.p - b.p) < 0.12);
+  k += 0.06 * (a.wt === b.wt) + 0.03 * (a.ld === b.ld) + 0.04 * (a.shut && b.shut ? near(a.pt, b.pt, 0.15) : +(a.shut === b.shut) * 0.4);
+  k += a.gm === b.gm ? 0.05 + (a.gm === 'stein' ? 0.04 * (a.st === b.st) : 0) : 0;
+  k += 0.03 * (Math.abs(a.fh - b.fh) < 0.05) + 0.03 * (x.h === y.h);
+  return clamp(k * 1.04);
+}
+// Wie ähnlich sind sich zwei Häuser? 0 = deutlich verschieden, 1 = Geschwister. it.ls zählt mit, wenn es gesetzt ist.
+export const kin = (a, b) => (a.t !== b.t ? 0 : like(look(a), look(b), a, b));
+// Neue Häuser suchen sich einmal eine Spielart, die zu den schon stehenden Nachbarn passt und sich doch abhebt
+export function stamp(items) {
+  const H = items.filter((i) => (i.t === 'house' || i.t === 'barn') && i.w),
+    ok = (i) => i.ls?.[0] === i.seed;
+  if (H.every(ok)) return;
+  const L = new Map(),
+    lk = (i) => L.get(i) ?? (L.set(i, look(i)), L.get(i)),
+    rad = (i) => hyp(i.w, i.d) / 2;
+  for (const it of H.filter((i) => !ok(i)).sort((a, b) => a.id - b.id)) {
+    const nb = H.filter((o) => ok(o) && hyp(o.x - it.x, o.z - it.z) < rad(o) + rad(it) + 7)
+      .map((o) => ({ o, d: hyp(o.x - it.x, o.z - it.z) }))
+      .sort((a, b) => a.d - b.d)
+      .slice(0, 4);
+    let best = null;
+    for (let v = 0; v < (nb.length ? 36 : 1); v++) {
+      const s = look(it, v);
+      let c = v * 0.0012,
+        m = 0;
+      nb.forEach(({ o, d }) => {
+        const e = lk(o),
+          w = d < (Math.min(o.w, o.d) + Math.min(it.w, it.d)) * 0.5 + 2.2 ? 1 : 0.55,
+          k = w * like(s, e, it, o);
+        m = Math.max(m, k);
+        // nie zwei kräftige Farben nebeneinander
+        c += k * 0.25 + (w === 1 ? 1.5 * Math.max(0, sat(skin(s)) + sat(skin(e)) - 0.42) : 0);
+      });
+      c += m;
+      if (!best || c < best.c) best = { c, v, s };
     }
-    if (!it.wc) s.pc = o.pc;
-    if (!it.roof) {
-      s.rk = o.rk;
-      s.rc = it.rc ? PAL[o.rk][(it.rc - 1) % PAL[o.rk].length] : o.rc;
-    } else if (!it.rc && it.roof === o.rk) s.rc = o.rc;
-    for (const k of ['tc', 'sc', 'wc', 'pt', 'bs', 'shut', 'box', 'js']) s[k] = o[k];
-    s.jet = s.mat === 'fach' || s.mat === 'putz' ? o.jet : 0;
-    if (!it.pitch) s.p = o.p;
-    return;
+    it.ls = [it.seed, best.v];
+    L.set(it, best.s);
   }
-  s.tc = o.tc;
-  s.sc = o.sc;
-  const r = rng(it.seed, 60);
-  if (!it.roof && it.t === po.t && !(o.rk === 'stroh' && it.h > 2) && r.is(0.22)) {
-    if (s.rk === 'stroh' || o.rk === 'stroh') s.p = o.p;
+}
+// Ein Flügel, der im rechten Winkel oder tief im älteren Haus steckt, gehört zu ihm und sieht aus wie er.
+// Schräg überlappende Ecken gibt es dagegen in jeder gebogenen Häuserzeile.
+const wing = (p, o, d) => d > 2 || (d > 0.35 && Math.abs(Math.sin(2 * (p.f.r - o.f.r))) < 0.06);
+function inherit(it, s, o, po) {
+  if (!it.mat && po.t === it.t) {
+    s.mat = o.mat;
+    s.gm = o.gm;
+  }
+  if (!it.wc) s.pc = o.pc;
+  if (!it.roof) {
     s.rk = o.rk;
-    // gleiche Deckung, aber deutlich anderer Ton als nebenan
-    const far = PAL[o.rk].filter((c) => hyp(c[0] - o.rc[0], c[1] - o.rc[1], c[2] - o.rc[2]) > 0.05);
-    if (!it.rc) s.rc = vary(r, mixc(o.rc, r.p(far), 0.88), 0.08);
-  }
+    s.rc = it.rc ? PAL[o.rk][(it.rc - 1) % PAL[o.rk].length] : o.rc;
+  } else if (!it.rc && it.roof === o.rk) s.rc = o.rc;
+  for (const k of ['tc', 'tk', 'sc', 'wc', 'pt', 'bs', 'bu', 'bl', 'tw', 'inf', 'st', 'bc', 'rim', 'orn', 'band', 'two', 'sur', 'jk', 'shut', 'sf', 'fc', 'box', 'fh', 'fg', 'rs', 'ld', 'js']) s[k] = o[k];
+  s.jet = s.mat === 'fach' || s.mat === 'putz' ? o.jet : 0;
+  if (!it.pitch) s.p = o.p;
 }
 // Maße: Stockwerke, Traufe, First
 function plan(it, s, y0, flip = false) {
@@ -89,14 +189,14 @@ function plan(it, s, y0, flip = false) {
     D = swap ? it.w : it.d,
     barn = it.t === 'barn',
     n = barn ? 1 : it.h,
-    fh = barn ? 3.4 : 2.55,
+    fh = s.fh,
     lv = [],
     more = rng(s.js, 25).is(0.4);
   let y = 0,
     hw = L / 2,
     hd = D / 2;
   for (let k = 0; k < n; k++) {
-    const h = k ? fh : fh + 0.15;
+    const h = k ? fh : fh + s.fg;
     lv.push({ y, h, hw, hd });
     y += h;
     if (k < n - 1 && s.jet && (k === 0 || more)) {
@@ -105,7 +205,7 @@ function plan(it, s, y0, flip = false) {
     }
   }
   const st = s.rk === 'stroh',
-    P = { it, s, swap, L, D, barn, n, fh, lv, y0, eave: y, hw, hd, ov: st ? 0.6 : 0.45, ox: s.gab === 1 && !st ? 0.03 : st ? 0.45 : 0.38 };
+    P = { it, s, swap, L, D, barn, n, fh, lv, y0, eave: y, hw, hd, ov: st ? 0.6 : 0.45, ox: (s.gab === 1 || s.gab === 6) && !st ? 0.03 : st ? 0.45 : 0.38 };
   P.f = new Frame(it.x, y0, it.z, (it.rot || 0) + (swap ? Math.PI / 2 : 0));
   P.hips = [s.hip, s.hip];
   P.gx = [0, 0]; // Wachstum an den Giebelseiten (+x, -x), ab Erdgeschosswand
@@ -114,6 +214,7 @@ function plan(it, s, y0, flip = false) {
   P.rel = [];
   P.close = [];
   P.side = [];
+  P.tight = [0, 0, 0, 0]; // +x, -x, +z, -z: Wand an Wand, dort kragt nichts aus
   P.setP = (p) => {
     P.p = p;
     P.W = P.hd + P.ov;
@@ -156,7 +257,7 @@ function within(P, lx, lz, y, m, d) {
   const l = y - P.y0 < P.lv[0].h + 0.06 ? P.lv[0] : P.lv[P.lv.length - 1],
     ex = P.gx[lx > 0 ? 0 : 1],
     ez = P.gz[lz > 0 ? 0 : 1];
-  if (Math.abs(lx) > Math.max(l.hw, ex && P.L / 2 + ex) + m || Math.abs(lz) > Math.max(l.hd, ez && P.D / 2 + ez) + m) return false;
+  if (Math.abs(lx) > (P.tight?.[lx > 0 ? 0 : 1] ? P.L / 2 : Math.max(l.hw, ex && P.L / 2 + ex)) + m || Math.abs(lz) > (P.tight?.[lz > 0 ? 2 : 3] ? P.D / 2 : Math.max(l.hd, ez && P.D / 2 + ez)) + m) return false;
   return y + d < roofY(P, lx, lz);
 }
 // Liegt ein Punkt im Haus? m = Rand nach außen, d = Tiefe unter dem Dach
@@ -296,6 +397,12 @@ const tips = (A, B) =>
       return Math.abs(x) < B.hw + 0.6 && Math.abs(z) < B.hd + 0.6;
     }),
   );
+// Auf welcher Seite steht der Nachbar bündig?
+const seite = (A, B) => {
+    const [x, z] = loc(A, B.f.x, B.f.z);
+    return Math.abs(x) - A.L / 2 > Math.abs(z) - A.D / 2 ? (x > 0 ? 0 : 1) : z > 0 ? 2 : 3;
+  },
+  snug = (A, B) => (A.tight[seite(A, B)] = 1);
 const need = (X, O) => (O.y0 + O.ridge - 0.04 - X.y0 - X.eave - 0.05) / X.hd;
 export function joins(items, y0of, h) {
   const H = items.filter((i) => (i.t === 'house' || i.t === 'barn') && i.w).sort((a, b) => a.id - b.id),
@@ -323,7 +430,7 @@ export function joins(items, y0of, h) {
         part = po.d > 0.08,
         o = po.O,
         dy = y - o.y0;
-      inherit(it, s, o.s, o.it, part);
+      if (wing(p, o, po.d)) inherit(it, s, o.s, o.it);
       if (part ? dy < 0.6 && dy > -1.7 : Math.abs(dy) < 0.3) y = o.y0;
       let flip = false;
       if (part && Math.max(it.w, it.d) / Math.min(it.w, it.d) < 1.9) {
@@ -355,16 +462,18 @@ export function joins(items, y0of, h) {
       gr = grow(less, top);
     if (d <= 0.08 && !gr) {
       if (d > -0.95) {
-        A.close.push({ O: B });
-        if (!B.box) B.close.push({ O: A });
+        A.close.push({ O: B, s: B.box ? -1 : seite(A, B) });
+        if (!B.box) B.close.push({ O: A, s: seite(B, A) });
+        if (!B.box && d > -0.4 && Math.abs(Math.sin(2 * (A.f.r - B.f.r))) < 0.3) (snug(A, B), snug(B, A));
       }
       return;
     }
     const flat = Math.abs(Math.cos(A.f.r - B.f.r)) > 0.97;
     e = ends(less, top);
-    less.rel.push({ O: top, less: true, flat, in: e, tip: sn > 0.12 && sn < 0.99 ? tips(less, top) : [] });
+    const reihe = !top.box && !wing(A, B, d); // nebeneinander in einer Zeile, nicht Haus und Flügel
+    less.rel.push({ O: top, less: true, s: reihe ? seite(less, top) : -1, flat, in: e, tip: sn > 0.12 && sn < 0.99 ? tips(less, top) : [] });
     if (top.box) return;
-    top.rel.push({ O: less, less: false, flat });
+    top.rel.push({ O: less, less: false, s: reihe ? seite(top, less) : -1, flat });
     if (e.length === 1 && sn > 0.4 && ok(less, top)) lim.push([less, top, e[0]]);
   };
   for (const [A, B, d] of pairs) relate(A, B, d);
@@ -405,7 +514,7 @@ export function joins(items, y0of, h) {
       hp = O.hips[i];
     if (hp && Math.abs(lx) + X.hd * 0.6 > endX(O, i) + O.ox - hipE(O, hp)) O.hips[i] = 0;
   }
-  for (const p of P) p.sig = [p.y0, p.p, p.swap, p.hips, p.gx, p.gz, p.ext, p.s.mat, p.s.gm, p.s.rk, p.s.rc, p.s.pc, p.s.tc, p.s.sc, p.s.bs, p.s.jet].join();
+  for (const p of P) p.sig = [p.y0, p.p, p.swap, p.hips, p.gx, p.gz, p.ext, p.tight, p.s.fh, p.s.js, Object.values(p.s).filter((v) => typeof v !== 'function')].join();
   for (const p of P) {
     p.key = p.sig + p.rel.concat(p.close).map((r) => JSON.stringify(r.O.it) + (r.O.sig || '')).join();
     out.set(p.it.id, p);
@@ -428,6 +537,11 @@ export function cutter(P, g) {
       [px, pz] = loc(P, x, z);
       if (part !== 'apr' && P.gz[pz > 0 ? 0 : 1] && Math.abs(pz) > P.hd + 0.06) return true;
     }
+    // Dachüberstand zur Seite eines höheren Nachbarn in der Zeile fällt ganz weg, sonst blieben Reste vor dessen Wand
+    if (rf)
+      for (const l of [P.rel, P.close])
+        for (const { O, s } of l)
+          if (s >= 0 && (s < 2 ? (s ? -px : px) > endX(P, s) + 0.03 : (s > 2 ? -pz : pz) > endZ(P, s - 2) + 0.03) && within(O, ...loc(O, x, z), y, 0.9, -0.15)) return true;
     for (const { O, less, flat, in: inn, tip } of P.rel) {
       if (tip?.length) {
         const [ax] = loc(P, x, z),

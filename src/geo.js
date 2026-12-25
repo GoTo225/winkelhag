@@ -7,7 +7,10 @@ export const K = { solid: 0, glow: 1, cloth: 2, leaf: 3, fire: 4 };
 // Art 5 = Stoff mit eigenem Gewicht je Ecke (Zufallsteil 0 fest bis .97 frei), 6 = schwingt am Angelpunkt.
 export const SOFT = 7;
 // Werkstoff je Viereck (Farbe.a, siehe shade.js): 0 glatt, sonst weiche Kanten und eigene Malerei
-export const M = { box: 1, stone: 2, wood: 3, putz: 4, tile: 5, raute: 20, blei: 21, tuch: 1024 };
+// Ab 32 malt der Shader Muster: feld Gefach mit Begleitstrich (feld + 1 abgeplatzt), zier + 0..5 Ornamente, verband + 0..4 Ziegel
+// (Läufer, Fischgrat, Flecht, schräg, Zickzack), bruch Steine, fries + 0..6 Zierbänder, quader gemalte Ecksteine links und rechts,
+// laden + 0..6 Fensterläden, ziffer + 0..9, schuppe Wandschindeln, schiefer, stuelp waagerechte Bretter
+export const M = { box: 1, stone: 2, wood: 3, putz: 4, tile: 5, biber: 6, spitz: 7, pfanne: 8, raute: 20, blei: 21, klar: 22, feld: 32, zier: 40, verband: 48, bruch: 53, fries: 56, quader: 64, laden: 68, ziffer: 76, schuppe: 88, schiefer: 89, stuelp: 90, tuch: 1024 };
 // Bauphase der Teile, die f erzeugt: 1 Fenster und Türen, 2 Schmuck und Kleinkram, 3 Kamin. Danach ordnet site.js den Bau
 export const phase = (f, s) =>
   function (g, ...a) {
@@ -78,12 +81,27 @@ export class G {
     this.mk = M.box; // Werkstoff der Körper
     this.qk = 0; // Werkstoff loser Vierecke
     this.r = rng(seed, 77);
+    this.hw = rng(seed, 78)(); // eigener Zufall des Hauses für Muster, siehe house()
+    this.hn = 0;
     // Schnittregel verbundener Häuser, siehe join.js
     this.cut = null;
     this.part = '';
     this.st = 0;
     this.nrm = null;
     this.out = { smoke: [], lamps: [], anim: [], fire: [] };
+  }
+  // Zufallsteil, der für das ganze Haus gleich ist (256 Stufen), damit Muster über Wandstücke hinweg laufen.
+  // Das letzte Bit wechselt, sonst hielte lod.js benachbarte Stücke für einen Körper.
+  house() {
+    this.hn ^= 1;
+    return (((this.hw * 256) | 0) / 256) * 0.98 + this.hn * 0.0006;
+  }
+  // Gemalte Fläche dicht vor der Wand
+  bild(m, u0, u1, v0, v1, o, mark, col) {
+    const q = this.qk;
+    this.qk = mark;
+    this.quad(m.at(u0, v0, o), m.at(u1, v0, o), m.at(u1, v1, o), m.at(u0, v1, o), col, 0, null, this.house());
+    this.qk = q;
   }
   quad(a, b, c, d, col, k = 0, cen = null, w = null, nrm = null) {
     if (this.cut && !this.in) {
@@ -205,24 +223,31 @@ export class G {
   // Lange Teile genau abschneiden, kurze ganz oder gar nicht
   trim(p, col, k, from) {
     const l = hyp(p[1][0] - p[0][0], p[1][1] - p[0][1], p[1][2] - p[0][2]),
-      n = l > 0.75 ? Math.ceil(l / 0.2) : 1,
+      n = l > 0.5 ? Math.ceil(l / 0.2) : 1,
       yt = Math.max(p[0][1], p[2][1], p[3][1], p[7][1]),
       yu = Math.max(p[1][1], p[2][1], p[6][1]);
     let a = -1;
-    const w = this.r() * 0.98;
+    const w = this.same ? this.house() : this.r() * 0.98;
     this.in = 1;
     const mix = (i, j, t) => [lerp(p[i][0], p[j][0], t), lerp(p[i][1], p[j][1], t), lerp(p[i][2], p[j][2], t)];
+    const gone = (t) => {
+        const m = [0, 1, 2].map((j) => ((p[0][j] + p[3][j] + p[4][j] + p[7][j]) * (1 - t) + (p[1][j] + p[2][j] + p[5][j] + p[6][j]) * t) / 4);
+        return this.cut(m[0], m[1], m[2], lerp(yt, yu, t));
+      },
+      // Schnittkante zwischen einer freien und einer verdeckten Stelle genau suchen, sonst klafft dort ein Spalt
+      edge = (f, c) => {
+        for (let i = 0; i < 4; i++) {
+          const t = (f + c) / 2;
+          gone(t) ? (c = t) : (f = t);
+        }
+        return c;
+      };
     for (let i = 0; i <= n; i++) {
-      let off = i === n;
-      if (!off) {
-        const t = (i + 0.5) / n,
-          m = [0, 1, 2].map((j) => ((p[0][j] + p[3][j] + p[4][j] + p[7][j]) * (1 - t) + (p[1][j] + p[2][j] + p[5][j] + p[6][j]) * t) / 4);
-        off = this.cut(m[0], m[1], m[2], lerp(yt, yu, t));
-      }
+      const off = i === n || gone((i + 0.5) / n);
       if (!off && a < 0) a = i;
       if (off && a >= 0) {
-        const s = a / n,
-          e = i / n;
+        const s = a ? edge((a + 0.5) / n, (a - 0.5) / n) : 0,
+          e = i < n ? edge((i - 0.5) / n, (i + 0.5) / n) : 1;
         // Reststücke behalten den Drehpunkt des ganzen Teils
         this.piv = [0, 1, 2].map((j) => p.reduce((t, q) => t + q[j] / 8, 0));
         this.hex8(s === 0 && e === 1 ? p : [mix(0, 1, s), mix(0, 1, e), mix(3, 2, e), mix(3, 2, s), mix(4, 5, s), mix(4, 5, e), mix(7, 6, e), mix(7, 6, s)], col, k, s > 0 || e < 1 ? 0 : from, w);
@@ -240,7 +265,7 @@ export class G {
       c[1] += q[1] / 8;
       c[2] += q[2] / 8;
     }
-    w ??= this.r() * 0.98;
+    w ??= this.same ? this.house() : this.r() * 0.98;
     this.soft = +(k === K.cloth);
     this.h8 = 1;
     for (let i = from; i < 6; i++) {
