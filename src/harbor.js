@@ -6,7 +6,7 @@ import { natur, kante, auf, lot, kaiY } from './harbor-ground.js';
 import { kai, anleger, mole, kaiW } from './harbor-build.js';
 import { leuchtturm, speicher, hafenkran, werft } from './harbor-haus.js';
 import { leben } from './harbor-life.js';
-export { berths } from './harbor-plan.js';
+export { berths, sperre } from './harbor-plan.js';
 export { kaimauer, linie, farbe } from './harbor-build.js'; // für Kanäle und andere Ufermauern
 Object.assign(FOOT, { speicher: 1, leuchtturm: 1, werft: 1 });
 const RAND = 58; // weiter draußen wird nicht gebaut
@@ -440,10 +440,10 @@ const HARBOR = {
       { name: 'Hafen', kind: 'kai', demo: UFER, o: { t: 'kai', w: 4.6, mat: 'stein', leb: 2, kran: 1, lat: 1, sp: 1, an: 1 }, bild: pic(kai, { t: 'kai', w: 4.6, leb: 3, pts: [[-5, 0], [5.6, 0]], seed: 12 }) },
       { name: 'Kai', kind: 'kai', demo: UFER, o: { t: 'kai', w: 3, mat: 'stein', leb: 1, kran: 0, lat: 1, sp: 0, an: 0 }, bild: pic(kai, { t: 'kai', w: 2.8, leb: 1, kran: 0, pts: [[-3.3, 0], [3.3, 0]], seed: 5 }) },
       { name: 'Anleger', kind: 'anleger', demo: 'M-20 60L30-60', o: { t: 'anleger', w: 2.2, kopf: 'T', mat: 'holz', leb: 2, lat: 1 }, bild: pic(anleger, { t: 'anleger', w: 2.2, kopf: 'T', pts: [[0, -4], [0, 3]], seed: 3 }) },
-      { name: 'Mole', kind: 'mole', demo: 'M-120 50C-60 0 10-40 110-30', o: { t: 'mole', w: 3.4 }, bild: pic(mole, { t: 'mole', w: 3.4, pts: [[-4, -1.5], [0, 0], [3.4, 0.4]], seed: 2 }) },
+      { name: 'Mole', kind: 'mole', demo: 'M-120 50C-60 0 10-40 110-30', o: { t: 'mole', w: 3.4, bake: 'feuer' }, bild: pic(mole, { t: 'mole', w: 3.4, pts: [[-4, -1.5], [0, 0], [3.4, 0.4]], seed: 2 }) },
       { name: 'Leuchtturm', kind: 'leuchtturm', demo: 'M0 0L74 30', o: { t: 'leuchtturm', r: 1.8, h: 4, mat: 'rot' }, bild: pic(leuchtturm, { t: 'leuchtturm', x: 0, z: 0, r: 1.8, h: 4, mat: 'rot', rot: 2.6 }) },
       { name: 'Hafenkran', kind: 'hafenkran', o: { t: 'hafenkran', gr: 1 }, bild: pic(hafenkran, { t: 'hafenkran', x: 0, z: 0, rot: 0.9 }) },
-      { name: 'Bootswerft', kind: 'werft', o: { t: 'werft', w: 8, d: 11.5, h: 1 }, bild: pic(werft, { t: 'werft', x: 0, z: 0, rot: 0.4, w: 8, d: 11.5, h: 1 }) },
+      { name: 'Bootswerft', kind: 'werft', o: { t: 'werft', w: 8, d: 11.5, h: 1, bau: 0.55 }, bild: pic(werft, { t: 'werft', x: 0, z: 0, rot: 0.4, w: 8, d: 11.5, h: 1 }) },
     ],
   },
   kinds,
@@ -463,7 +463,7 @@ const HARBOR = {
       if (it.kopf === 'L') chips('dreh', [[0, 'Rechts'], [1, 'Links']], 'Winkel');
       chips('w', [[1.6, 'Schmal'], [2.2, 'Mittel'], [3.4, 'Breit']], 'Breite');
       chips('leb', [[0, 'Leer'], [1, 'Ruhig'], [2, 'Rege'], [3, 'Voll']], 'Betrieb');
-      if (it.kopf !== 'ohne') chips('kran', [[undefined, 'Nein'], [1, 'Ja']], 'Kran');
+      if (it.kopf !== 'ohne') chips('kran', [[null, 'Nein'], [1, 'Ja']], 'Kran');
       chips('lat', [[0, 'Keine'], [1, 'Ja']], 'Laternen');
     },
     mole(it, { chips }) {

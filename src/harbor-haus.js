@@ -372,13 +372,13 @@ export function werft(it, ctx) {
       mini.barrel(g, T0.sub(-0.1, 0, -1.1), r);
       obst.push([T0.x, T0.z, 0.6, T0.y]);
       const p = T0.p(0.8, 0, 0.3);
-      platz.push({ k: 'steh', x: p[0], z: p[2], a: f.r - Math.PI / 2 });
+      platz.push({ k: 'stand', x: p[0], z: p[2], a: f.r - Math.PI / 2 });
     }
     H.waren(g, bo(-w / 2 + 0.8, -d / 2 + 1.4).sub(0, 0, 0, Math.PI / 2), R(12), 0.3);
     H.laterne(g, sf.sub(sl / 2 - 0.1, 0, -sb - 0.02, Math.PI), r, 2.3);
     for (const [x, v, a] of [[xb + B + 1.4, v0 - 0.6, -Math.PI / 2], [xb - B - 1.2, v0 + 1.1, Math.PI / 2]]) {
       const p = f.p(x, 0, v);
-      platz.push({ k: 'werk', x: p[0], z: p[2], a: f.r + a });
+      platz.push({ k: 'holz', x: p[0], z: p[2], a: f.r + a });
     }
   }, 2)(g);
   g.out.top = hoehe(-d / 2) + 5.2;
