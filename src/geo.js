@@ -6,6 +6,8 @@ export const K = { solid: 0, glow: 1, cloth: 2, leaf: 3, fire: 4 };
 // Stoff ohne Angelpunkt und Stoffkörper flattern nur leicht (SOFT).
 // Art 5 = Stoff mit eigenem Gewicht je Ecke (Zufallsteil 0 fest bis .97 frei), 6 = schwingt am Angelpunkt.
 export const SOFT = 7;
+// Werkstoff je Viereck (Farbe.a, siehe shade.js): 0 glatt, sonst weiche Kanten und eigene Malerei
+export const M = { box: 1, stone: 2, wood: 3, putz: 4, tile: 5, raute: 20, blei: 21, tuch: 1024 };
 export class Frame {
   constructor(x = 0, y = 0, z = 0, r = 0) {
     this.x = x;
@@ -60,9 +62,12 @@ const F = [
 export class G {
   constructor(seed = 1) {
     // je Viereck 34 Zahlen: 4 Ecken, 4 mal Angelpunkt mit Art + Zufall, Normale, Farbe; S = 1 für leicht flatternden Stoff
-    this.D = [new Float32Array(12 * 512), new Float32Array(16 * 512), new Float32Array(6 * 512), new Uint8Array(512)];
+    this.D = [new Float32Array(12 * 512), new Float32Array(16 * 512), new Float32Array(6 * 512), new Uint8Array(512), new Uint16Array(512)];
     this.n = 0;
+    this.sd = seed;
     this.soft = 0;
+    this.mk = M.box; // Werkstoff der Körper
+    this.qk = 0; // Werkstoff loser Vierecke
     this.r = rng(seed, 77);
     // Schnittregel verbundener Häuser, siehe join.js
     this.cut = null;
@@ -122,7 +127,7 @@ export class G {
       b = d;
       d = t;
     }
-    const [P, A, M, S] = this.D;
+    const [P, A, N, S, W] = this.D;
     let o = q * 12;
     for (const e of [a, b, c, d]) {
       P[o++] = e[0];
@@ -137,17 +142,18 @@ export class G {
       A[o++] = k + w;
     }
     o = q * 6;
-    M[o++] = x;
-    M[o++] = y;
-    M[o++] = z;
-    M[o++] = col[0];
-    M[o++] = col[1];
-    M[o++] = col[2];
-    S[q] = this.soft | soft;
+    N[o++] = x;
+    N[o++] = y;
+    N[o++] = z;
+    N[o++] = col[0];
+    N[o++] = col[1];
+    N[o++] = col[2];
+    S[q] = this.soft | soft | (flip ? 2 : 0);
+    W[q] = k === K.solid ? (this.h8 ? this.mk : this.qk) : this.qk;
   }
   // Teile eines anderen Bauplans anhängen
   add(b) {
-    const w = [12, 16, 6, 1];
+    const w = [12, 16, 6, 1, 1];
     this.D = this.D.map((o, i) => {
       const n = new o.constructor(Math.max(512, this.n + b.n) * w[i]);
       n.set(o.subarray(0, this.n * w[i]));
@@ -165,7 +171,7 @@ export class G {
     const a = this.D[1].subarray(0, this.n * 16);
     a.splice = (i, c, ...v) => {
       a.set(v, i);
-      this.D[3][i >> 4] = 0;
+      this.D[3][i >> 4] &= 2;
     };
     return a;
   }
@@ -226,11 +232,12 @@ export class G {
     }
     w ??= this.r() * 0.98;
     this.soft = +(k === K.cloth);
+    this.h8 = 1;
     for (let i = from; i < 6; i++) {
       const f = F[i];
       this.quad(p[f[0]], p[f[1]], p[f[2]], p[f[3]], col, k, c, w);
     }
-    this.soft = 0;
+    this.soft = this.h8 = 0;
   }
   // Trapez auf einer Fläche: unten a0..b0, oben a1..b1
   hq(m, a0, b0, a1, b1, v0, v1, o0, o1, col, k = 0, o2 = o1, bev = 0, from = 0) {
@@ -254,14 +261,20 @@ export class G {
     this.hq(m, u0, u1, u0, u1, v0, v1, o0, o1, col, k);
   }
   brick(m, u0, u1, v0, v1, o0, o1, col) {
+    const k = this.mk;
+    this.mk = M.stone;
     this.hq(m, u0, u1, u0, u1, v0, v1, o0, o1, col, 0, o1, Math.min(0.03, (v1 - v0) * 0.16), 1);
+    this.mk = k;
   }
   beam(m, ua, va, ub, vb, w, o0, o1, col) {
     const l = hyp(ub - ua, vb - va) || 1,
       x = ((-(vb - va) / l) * w) / 2,
       y = (((ub - ua) / l) * w) / 2;
     const q = (o) => [m.at(ua - x, va - y, o), m.at(ub - x, vb - y, o), m.at(ub + x, vb + y, o), m.at(ua + x, va + y, o)];
+    const k = this.mk;
+    if (k === M.box) this.mk = M.wood;
     this.hex8([...q(o0), ...q(o1)], col);
+    this.mk = k;
   }
   arc(m, uc, vc, r0, r1, a0, a1, n, o0, o1, col, k = 0) {
     for (let i = 0; i < n; i++) {
@@ -358,14 +371,13 @@ export class G {
   geometry() {
     const g = new T.BufferGeometry(),
       n = this.n,
-      [DP, DA, DM, DS] = this.D,
+      [DP, DA, DM, DS, DW] = this.D,
       P = DP.slice(0, n * 12),
       N = new Int8Array(n * 16),
       C = new Uint16Array(n * 16),
       A = new Int16Array(n * 16),
       I = new (n * 4 > 65535 ? Uint32Array : Uint16Array)(n * 6),
       H = T.DataUtils.toHalfFloat,
-      one = H(1),
       l = 32767 / 16,
       cl = (v) => (v > 32767 ? 32767 : v < -32767 ? -32767 : v);
     let x0 = 1e9,
@@ -381,7 +393,8 @@ export class G {
         nz = DM[o + 2] * 127,
         r = H(DM[o + 3]),
         v = H(DM[o + 4]),
-        b = H(DM[o + 5]);
+        b = H(DM[o + 5]),
+        one = H((DS[q] & 2 ? -1 : 1) * (1 + DW[q]));
       for (let i = 0; i < 4; i++) {
         const e = q * 16 + i * 4,
           t = q * 12 + i * 3,
@@ -404,7 +417,7 @@ export class G {
         A[e] = cl((DA[e] - x) * l);
         A[e + 1] = cl((DA[e + 1] - y) * l);
         A[e + 2] = cl((DA[e + 2] - z) * l);
-        A[e + 3] = Math.ceil(((DS[q] ? DA[e + 3] - K.cloth + SOFT : DA[e + 3]) * 32767) / 8);
+        A[e + 3] = Math.ceil(((DS[q] & 1 ? DA[e + 3] - K.cloth + SOFT : DA[e + 3]) * 32767) / 8);
       }
       const a = q * 4,
         i = q * 6;

@@ -1,26 +1,42 @@
 // Kleinkram und Einzelstücke, jedes mit eigenem Zufall
-import { Frame, boxMap, wallMap, roundMap, rectSides, K } from './geo.js';
+import { Frame, boxMap, wallMap, roundMap, rectSides, K, M } from './geo.js';
 import { hex, vary, rng, lerp, TAU, mixc, clamp } from './util.js';
 import * as P from './parts.js';
 const { PAL, IRON, GOLD } = P;
 const hay = hex(0xd0a850),
   cloth = [hex(0xc23b2e), hex(0x2f6d8f), hex(0xd9a233), hex(0x55803a), hex(0x7a4a86), hex(0xd9d0bc)];
+// Holzteile bekommen Maserung und weiche Kanten
+const holz = (fn) => (g, ...a) => {
+  const k = g.mk;
+  g.mk = M.wood;
+  fn(g, ...a);
+  g.mk = k;
+};
+let lehne = true; // Bänke am Tisch haben keine Lehne
 export const mini = {
   barrel(g, f, r) {
-    const c = vary(r, PAL.wood[0], 0.15);
-    g.cyl(f, 0, 0, 0, 0.24, 0.31, 0.38, 9, c, 0, false);
-    g.cyl(f, 0, 0.38, 0, 0.31, 0.24, 0.38, 9, c, 0, true);
-    for (const y of [0.12, 0.6]) g.cyl(f, 0, y, 0, 0.285, 0.295, 0.05, 9, IRON, 0, false);
+    P.cask(g, f, r, vary(r, PAL.wood[r.i(2)], 0.12));
   },
-  crate(g, f, r) {
-    const s = r.r(0.45, 0.65);
-    g.box(f, 0, 0, 0, s, s * 0.85, s, vary(r, PAL.wood[2], 0.15));
-    for (const x of [-1, 1]) g.box(f, x * s * 0.46, -0.01, 0, 0.07, s * 0.88, s + 0.04, vary(r, PAL.wood[1], 0.15));
+  crate: holz((g, f, r) => {
+    const s = r.r(0.45, 0.65),
+      h = s * 0.85,
+      c = PAL.wood[r.p([0, 2, 2])];
+    g.box(f, 0, 0.02, 0, s - 0.07, h - 0.09, s - 0.07, P.DARK);
+    // Latten rundum, Pfosten in den Ecken
+    for (let i = 0; i < 3; i++) {
+      const y = (i * h) / 3 + 0.01,
+        l = h / 3 - 0.03;
+      for (const e of [-1, 1]) {
+        g.box(f, 0, y, e * (s / 2 - 0.02), s, l, 0.04, vary(r, c, 0.18));
+        g.box(f, e * (s / 2 - 0.02), y, 0, 0.04, l, s - 0.08, vary(r, c, 0.18));
+      }
+    }
+    for (const x of [-1, 1]) for (const z of [-1, 1]) g.box(f, x * (s / 2 - 0.03), -0.01, z * (s / 2 - 0.03), 0.1, h + 0.03, 0.1, vary(r, PAL.wood[1], 0.15));
     if (r.is(0.6)) {
       const c = r.p([hex(0xc7402e), hex(0x7fa03a), hex(0xe0902f), hex(0xe9dfb8)]);
-      for (let i = 0; i < 9; i++) g.sphere(f.p(r.r(-0.17, 0.17), s * 0.87, r.r(-0.17, 0.17)), 0.085, 0.08, 0.085, vary(r, c, 0.2), 0, 5, 4);
+      for (let i = 0; i < 9; i++) g.sphere(f.p(r.r(-0.17, 0.17), h - 0.02, r.r(-0.17, 0.17)), 0.085, 0.08, 0.085, vary(r, c, 0.2), 0, 5, 4);
     }
-  },
+  }),
   sack(g, f, r) {
     g.sphere(f.p(0, 0.27, 0), 0.27, 0.32, 0.24, vary(r, hex(0xbfa878), 0.15), 0, 8, 5);
     g.cyl(f, 0, 0.52, 0, 0.08, 0.13, 0.14, 6, vary(r, hex(0xbfa878), 0.15));
@@ -34,18 +50,30 @@ export const mini = {
         g.sphere(f.p(x, y, 0.33), 0.1, 0.1, 0.02, hex(0xc9a873), 0, 6, 3);
       }
   },
-  bench(g, f, r) {
-    const c = vary(r, PAL.wood[1], 0.15);
-    g.box(f, 0, 0.4, 0, 1.5, 0.08, 0.36, c);
-    for (const x of [-0.6, 0.6]) g.box(f, x, 0, 0, 0.09, 0.4, 0.3, c);
-  },
-  table(g, f, r) {
-    const c = vary(r, PAL.wood[0], 0.15);
-    g.box(f, 0, 0.7, 0, 1.6, 0.08, 0.75, c);
-    for (const x of [-0.65, 0.65]) for (const z of [-0.28, 0.28]) g.box(f, x, 0, z, 0.08, 0.7, 0.08, c);
+  bench: holz((g, f, r) => {
+    const c = PAL.wood[r.i(4)],
+      m = boxMap(f);
+    for (const z of [-0.09, 0.1]) g.hq(m, -0.75, 0.75, -0.75, 0.75, 0.4, 0.47, z - 0.085, z + 0.085, vary(r, c, 0.12));
+    for (const x of [-0.58, 0.58]) {
+      g.hq(m, x - 0.05, x + 0.05, x - 0.04, x + 0.04, 0, 0.4, -0.15, 0.17, vary(r, c, 0.12), 0, 0.12);
+      if (lehne) g.hex8([[-0.04, 0.3, -0.22], [0.04, 0.3, -0.22], [0.04, 0.95, -0.31], [-0.04, 0.95, -0.31], [-0.04, 0.3, -0.15], [0.04, 0.3, -0.15], [0.04, 0.95, -0.25], [-0.04, 0.95, -0.25]].map((p) => f.p(p[0] + x, p[1], p[2])), vary(r, c, 0.12));
+    }
+    if (lehne) for (const [y, z] of [[0.6, -0.2], [0.79, -0.225]]) g.box(f, 0, y, z, 1.5, 0.13, 0.035, vary(r, c, 0.12));
+  }),
+  table: holz((g, f, r) => {
+    const c = PAL.wood[r.i(3)];
+    for (let i = 0; i < 4; i++) g.box(f, 0, 0.7, (i - 1.5) * 0.19, 1.6 + r.r(-0.03, 0.03), 0.07, 0.18, vary(r, c, 0.14));
+    for (const x of [-0.6, 0.6]) {
+      const m = { at: (u, v, o) => f.p(x + o, v, u) };
+      g.beam(m, -0.3, 0, 0.22, 0.7, 0.08, -0.04, 0.04, vary(r, c, 0.1));
+      g.beam(m, 0.3, 0, -0.22, 0.7, 0.08, -0.035, 0.035, vary(r, c, 0.1));
+    }
+    g.box(f, 0, 0.3, 0, 1.2, 0.07, 0.06, vary(r, c, 0.1));
+    lehne = false;
     for (const z of [-0.68, 0.68]) mini.bench(g, f.sub(0, 0, z), r);
+    lehne = true;
     for (let i = 0; i < 4; i++) g.cyl(f, r.r(-0.6, 0.6), 0.78, r.r(-0.25, 0.25), 0.06, 0.07, 0.16, 7, vary(r, hex(0xb79a62), 0.2));
-  },
+  }),
   pot(g, f, r) {
     g.cyl(f, 0, 0, 0, 0.15, 0.24, 0.32, 8, vary(r, PAL.ziegel[2], 0.15));
     const c = r.p(P.FLOWERS);
@@ -62,25 +90,30 @@ export const mini = {
     }
     g.cyl(f, 0, 0.6, 0, 0.68, 0.1, 0.75, 9, hay, 0, false);
   },
-  wheel(g, f, r, R = 0.42) {
-    const m = boxMap(f);
-    g.arc(m, 0, R, R - 0.07, R, 0, TAU, 12, -0.04, 0.04, vary(r, PAL.wood[1], 0.1));
+  wheel: holz((g, f, r, R = 0.42) => {
+    const m = boxMap(f),
+      c = PAL.wood[r.i(3)];
+    g.arc(m, 0, R, R - 0.09, R - 0.015, 0, TAU, 12, -0.045, 0.045, () => vary(r, c, 0.12));
     for (let i = 0; i < 4; i++) {
       const a = (i * Math.PI) / 4 + 0.2;
-      g.beam(m, -Math.cos(a) * R * 0.9, R - Math.sin(a) * R * 0.9, Math.cos(a) * R * 0.9, R + Math.sin(a) * R * 0.9, 0.05, -0.02, 0.02, PAL.wood[0]);
+      g.beam(m, -Math.cos(a) * R * 0.86, R - Math.sin(a) * R * 0.86, Math.cos(a) * R * 0.86, R + Math.sin(a) * R * 0.86, 0.05, -0.02, 0.02, vary(r, c, 0.1));
     }
-  },
+    g.mk = 0;
+    g.arc(m, 0, R, R - 0.02, R, 0, TAU, 12, -0.035, 0.035, IRON);
+    g.arc(m, 0, R, 0, 0.085, 0, TAU, 6, -0.1, 0.1, vary(r, PAL.wood[1], 0.1));
+    g.arc(m, 0, R, 0, 0.045, 0, TAU, 5, -0.12, 0.12, IRON);
+  }),
   bush(g, f, r, c = P.LEAF) {
     g.puff(f.p(0, 0.4, 0), 0.55, 90, c, 0.24);
   },
 };
-const post = (g, f, x, z, h, c, w = 0.13) => g.box(f, x, 0, z, w, h, w, c);
+const post = holz((g, f, x, z, h, c, w = 0.13) => g.box(f, x, 0, z, w, h, w, c));
 export const DECO = {
   well(g, f, r) {
     const m = roundMap(f, 1, 1, 1),
       c = PAL.stone[r.i(5)];
     P.stone(g, m, m.L, -0.4, 0.95, [], c, r, { t: 0.3, seg: 0.7, len: 0.42 });
-    for (let i = 0; i < 12; i++) g.brick(m, (m.L * i) / 12, (m.L * (i + 1)) / 12, 0.95, 1.1, -0.34, 0.1, vary(r, c, 0.15));
+    for (let i = 0; i < 12; i++) g.brick(m, (m.L * i) / 12, (m.L * (i + 1)) / 12, 0.95, 1.1, -0.34, 0.1 + r() * 0.03, P.stoneC(r, c, 0.7));
     g.cyl(f, 0, -0.3, 0, 0.7, 0.7, 0.75, 12, hex(0x1c3a40));
     const t = PAL.timber[r.i(5)];
     for (const x of [-0.95, 0.95]) post(g, f, x, 0, 2.5, vary(r, t, 0.1), 0.16);
@@ -173,14 +206,24 @@ export const DECO = {
     P.lantern(g, { at: (u, v, o) => f.p(u, 2.2 + v - 0.3, -0.3 + o) }, 0.9, 0, r);
   },
   cart(g, f, r) {
-    const c = PAL.wood[r.i(4)];
-    g.box(f, 0, 0.62, 0, 2, 0.09, 1.05, vary(r, c, 0.1));
-    for (const z of [-0.52, 0.52]) {
-      g.box(f, 0, 0.7, z, 2, 0.34, 0.06, vary(r, c, 0.15));
-      mini.wheel(g, f.sub(0.1, 0, z * 1.25), r, 0.52);
+    const c = PAL.wood[r.i(4)],
+      m = boxMap(f);
+    g.mk = M.wood;
+    for (let i = 0; i < 5; i++) g.box(f, r.r(-0.03, 0.03), 0.62, (i - 2) * 0.205, 2, 0.07, 0.195, vary(r, c, 0.16));
+    for (const x of [-0.7, 0.1, 0.8]) g.box(f, x, 0.54, 0, 0.1, 0.08, 1.1, vary(r, PAL.wood[1], 0.1));
+    // Bordwände: zwei Bretter, nach außen geneigt, mit Rungen
+    for (const e of [-1, 1]) {
+      const q = { at: (u, v, o) => f.p(u, 0.69 + v, e * (0.52 + v * 0.28 + o)) };
+      for (let k = 0; k < 2; k++) g.hex8([[-1, 0, 0], [1, 0, 0], [1, 1, 0], [-1, 1, 0], [-1, 0, 1], [1, 0, 1], [1, 1, 1], [-1, 1, 1]].map(([x, y, z]) => q.at(x * (1 + k * 0.02), k * 0.2 + y * 0.18, (e > 0 ? z : 1 - z) * 0.045)), vary(r, c, 0.16));
+      for (const x of [-0.85, 0, 0.85]) g.hex8([[-1, 0, 0], [1, 0, 0], [1, 1, 0], [-1, 1, 0], [-1, 0, 1], [1, 0, 1], [1, 1, 1], [-1, 1, 1]].map(([a, y, z]) => q.at(x + a * 0.04, -0.12 + y * 0.62, 0.045 + (e > 0 ? z : 1 - z) * 0.05)), vary(r, PAL.wood[1], 0.1));
+      mini.wheel(g, f.sub(0.1, 0, e * 0.76), r, 0.54);
     }
-    g.box(f, -1, 0.7, 0, 0.06, 0.34, 1, vary(r, c, 0.15));
-    for (const z of [-0.35, 0.35]) g.tube(f.p(1, 0.66, z), f.p(2.3, 0.2, z * 0.8), 0.045, vary(r, c, 0.1), 5);
+    g.box(f, -1, 0.7, 0, 0.05, 0.36, 1.08, vary(r, c, 0.15));
+    g.mk = 0;
+    g.tube(f.p(0.1, 0.54, -0.8), f.p(0.1, 0.54, 0.8), 0.04, IRON, 5);
+    for (const z of [-0.35, 0.35]) g.tube(f.p(0.9, 0.62, z), f.p(2.3, 0.2, z * 0.8), 0.045, vary(r, c, 0.1), 5);
+    g.tube(f.p(1.75, 0.37, -0.31), f.p(1.75, 0.37, 0.31), 0.035, vary(r, c, 0.1), 5);
+    g.mk = M.box;
     const k = r.i(3);
     if (k === 0)
       for (let i = 0; i < 110; i++) g.leaf(f.p(r.r(-0.9, 0.9), 0.8 + r() * 0.6, r.r(-0.45, 0.45)), 0.34, [0, 1, 0], vary(r, hay, 0.2), K.solid);
@@ -199,10 +242,10 @@ export const DECO = {
       m = roundMap(f, 1.9, 1.9, 1);
     for (let i = 0; i < 2; i++) {
       const q = roundMap(f, 2.3 - i * 0.35, 2.3 - i * 0.35, 1);
-      for (let k = 0; k < 20; k++) g.brick(q, (q.L * k) / 20, (q.L * (k + 1)) / 20, -0.3, 0.16 + i * 0.16, -0.6, 0.02, vary(r, c, 0.15));
+      for (let k = 0; k < 20; k++) g.brick(q, (q.L * k) / 20, (q.L * (k + 1)) / 20, -0.3, 0.16 + i * 0.16, -0.6, 0.02, P.stoneC(r, c, 0.7));
     }
     P.stone(g, m, m.L, 0.3, 0.8, [], c, r, { t: 0.28, seg: 0.8 });
-    for (let k = 0; k < 20; k++) g.brick(m, (m.L * k) / 20, (m.L * (k + 1)) / 20, 0.8, 0.93, -0.34, 0.08, vary(r, c, 0.12));
+    for (let k = 0; k < 20; k++) g.brick(m, (m.L * k) / 20, (m.L * (k + 1)) / 20, 0.8, 0.93, -0.34, 0.08 + r() * 0.02, P.stoneC(r, c, 0.6));
     g.cyl(f, 0, 0.1, 0, 1.65, 1.65, 0.5, 20, hex(0x2f6f78));
     g.cyl(f, 0, 0.4, 0, 0.32, 0.2, 1.3, 8, vary(r, c, 0.1));
     g.cyl(f, 0, 1.6, 0, 0.2, 0.75, 0.25, 12, vary(r, c, 0.1));
@@ -256,6 +299,7 @@ export const DECO = {
       g.tube(f.sub(0, 0, 0, a).p(-0.6, 0.2, 1.5), f.sub(0, 0, 0, a).p(0.6, 0.2, 1.5), 0.19, vary(r, PAL.wood[1], 0.15), 7);
     g.out.lamps.push([f.x, f.z, 6.5]);
     g.out.smoke.push(f.p(0, 0.8, 0));
+    g.out.fire.push([...f.p(0, 0.55, 0), 0]);
   },
   bees(g, f, r) {
     g.box(f, 0, 0.4, 0, 2.3, 0.08, 0.6, PAL.wood[1]);

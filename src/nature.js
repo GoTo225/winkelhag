@@ -1,5 +1,5 @@
 import * as T from 'three';
-import { G, Frame, K, SOFT } from './geo.js';
+import { G, Frame, K, M as WS, SOFT } from './geo.js';
 import { pieceMat, leafDepth, leafKeep, U, WL } from './shade.js';
 import { hex, vary, rng, lerp, TAU, clamp, smooth, hyp, inside, FOOT, fbm, noise, mixc } from './util.js';
 import { base } from './terrain.js';
@@ -101,6 +101,7 @@ function stamm(g, f, r, h, w, col, o = {}) {
         c = cen(t);
       return f.p(c[0] + Math.sin(a) * R, c[1] + y, c[2] + Math.cos(a) * R);
     };
+  g.qk = WS.wood; // gemalte Rinde
   for (let j = 0; j < m; j++)
     for (let i = 0; i < n; i++) {
       const c = cen((j + 0.5) / m),
@@ -123,6 +124,7 @@ function stamm(g, f, r, h, w, col, o = {}) {
     for (const b of [-0.9, 0.9]) g.tube(f.p(...e), f.p(e[0] + Math.sin(a + b) * sp * 0.5, e[1] + ri * r.r(0.4, 0.8), e[2] + Math.cos(a + b) * sp * 0.5), w * 0.17, col, 3);
   }
   g.r = zr;
+  g.qk = 0;
   return cen(1);
 }
 // Kantiger Fels: Körper aus Schnittebenen, je Fläche ein heller Rand nach oben hin
