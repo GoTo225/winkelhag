@@ -7,12 +7,12 @@ import * as T from 'three';
 const ART = T.RenderObjectRefreshType,
   FEST = /^(piece|gras|blume|staude)/,
   LAGE = [0, 1, 2, 4, 5, 6, 8, 9, 10, 12, 13, 14];
-export const ruhe = { an: true, da: false, voll: 0, alle: 0 }; // an = false frischt wieder alles auf
+export const ruhe = { an: true, da: false, voll: 0, alle: 0, tex: 0 }; // an = false frischt wieder alles auf, tex zählt neue Texturen
 export function ruhig(R) {
   const N = R._nodes,
     B = R.backend,
     alt = N?.needsRefresh;
-  if (!B?.isWebGPUBackend || typeof alt !== 'function' || alt.length !== 1 || typeof N.getNodeFrameForRender !== 'function' || ART?.FULL === undefined || ART.NONE === undefined) return;
+  if (!B?.isWebGPUBackend || typeof alt !== 'function' || alt.length !== 1 || typeof N.getNodeFrameForRender !== 'function' || typeof R._attributes?.disposeVersion !== 'number' || ART?.FULL === undefined || ART.NONE === undefined) return;
   const O = new WeakMap(), // je Renderobjekt der letzte Stand
     S = new WeakMap(), // je Shader: Durchgang und Texturen
     F = new WeakMap(); // Werkstoff ist ruhig
@@ -40,7 +40,7 @@ export function ruhig(R) {
       e = o.matrixWorld.elements;
     let z = O.get(ro),
       neu = !z;
-    if (neu) O.set(ro, (z = { a: [], v: [], e: new Float64Array(16), m: -1, n: -1 }));
+    if (neu) O.set(ro, (z = { a: [], v: [], e: new Float64Array(16), m: -1, n: -1, d: -1 }));
     let i = 0;
     const pruef = (a) => {
       const v = a ? (a.isInterleavedBufferAttribute ? a.data.version : a.version) : 0;
@@ -53,13 +53,18 @@ export function ruhig(R) {
     };
     for (const k in A) pruef(A[k]);
     pruef(g.index);
-    pruef(g.indirect);
+    pruef(g.indirect?.geteilt ? null : g.indirect);
     pruef(o.instanceMatrix);
     for (const k of LAGE)
       if (z.e[k] !== e[k]) {
         z.e[k] = e[k];
         neu = true;
       }
+    // Freigegebene Puffer können geteilt sein, dann müssen sie neu entstehen
+    if (z.d !== R._attributes.disposeVersion) {
+      z.d = R._attributes.disposeVersion;
+      neu = true;
+    }
     if (z.m !== m.version) {
       z.m = m.version;
       neu = true;
@@ -90,7 +95,10 @@ export function ruhig(R) {
     }
     // die Bindungen des ersten sind jetzt frisch: hat sich dort eine Textur geändert?
     if (s.ro) {
-      if (texturen(s.ro, s)) s.n++;
+      if (texturen(s.ro, s)) {
+        s.n++;
+        ruhe.tex++;
+      }
       s.z.n = s.n;
       s.ro = null;
     }

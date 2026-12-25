@@ -6,6 +6,7 @@ import { Sky } from './sky.js';
 import { Post } from './post.js';
 import { Lod } from './lod.js';
 import { ruhe, ruhig } from './ruhe.js';
+import { Buendel } from './buendel.js';
 import { Life } from './life.js';
 import { Sound } from './audio.js';
 import { village } from './gen.js';
@@ -73,9 +74,11 @@ const scene = new T.Scene(),
   sky = new Sky(scene),
   post = new Post(R),
   lod = new Lod(R),
+  bdl = new Buendel(R, scene, W, lod),
   life = new Life(scene, W),
   snd = new Sound();
 cam.coordinateSystem = R.coordinateSystem;
+bdl.start();
 sonne(sky.l);
 // ---------- Einstellungen und Umgebung ----------
 const Q = {
@@ -1314,7 +1317,10 @@ function mirror() {
   hid.forEach((o) => (o.visible = false));
   R.setRenderTarget(ter.refl);
   R.setClearColor(0, 1);
+  bdl.zahlen('spiegel', rcam);
+  bdl.spiegel(true);
   R.render(scene, rcam);
+  bdl.spiegel(false);
   hid.forEach((o) => (o.visible = true));
 }
 const calm = matchMedia('(prefers-reduced-motion: reduce)');
@@ -1428,10 +1434,13 @@ function frame(ms, once) {
   const tan = Math.tan((cam.fov * Math.PI) / 360) * 2;
   lod.k = window.__g.k ?? curQ.lod;
   lod.shadow = (sky.l.shadow.camera.right * 2) / curQ.sh;
+  bdl.sync(ms);
   R.info.reset();
+  if (sky.l.shadow.needsUpdate) bdl.zahlen('schatten', bdl.sonne(sky.l));
   lod.px = (tan / ter.refl.height) * 2; // im gekräuselten Wasser reicht grob
   if (fr % curQ.w === 0 || once) mirror();
   lod.px = tan / post.h;
+  bdl.zahlen('bild', cam);
   post.render(scene, cam, { foc: pho.foc(view.d), dof: pho.on ? pho.dof : curQ.dof * (once || view.d < 120 ? 1 : 0.4), night: U.uNight.value, ao: curQ.ao, aoN: curQ.aoN || 14, t: time, sky, rays: curQ.ray || 0 });
   if (!once) inp.draw();
   window.__g.calls = R.info.render.drawCalls;
@@ -1494,6 +1503,7 @@ let slow = 0,
   tour = false;
 window.__g = {
   ruhe,
+  bdl,
   R,
   post,
   sky,
