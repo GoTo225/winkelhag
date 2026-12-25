@@ -102,8 +102,8 @@ export function bemalen(it, { pflaster }) {
     X = g.w / 2 - 0.5,
     Y = g.d / 2 - 0.5;
   for (const s of [-1, 0, 1]) {
-    kies(g.x, g.z + s * Y, X + 0.6, 0.62);
-    kies(g.x + s * X, g.z, 0.62, Y + 0.6);
+    if (s || !schmal(g.d)) kies(g.x, g.z + s * Y, X + 0.6, 0.62);
+    if (s || !schmal(g.w)) kies(g.x + s * X, g.z, 0.62, Y + 0.6);
   }
 }
 // ---------- Stil ----------
@@ -257,6 +257,7 @@ export function schlossf(it, ctx) {
       [a, b] = l.reduce((x, y) => (y[1] - y[0] > x[1] - x[0] ? y : x), [0, 0]);
     if (b - a > 3.4) laube = [m, a, b, it.lau];
   }
+  let auf = false; // Erker steht auf den Säulen des Portals
   const zwei = laube && it.n > 1 && R(12).is(0.5);
   if (it.er !== undefined && it.er && it.n > 1) {
     const s = it.er === 3 ? 3 : 0,
@@ -265,7 +266,8 @@ export function schlossf(it, ctx) {
     if (!turm(m.at(u, 0, 0.6), 1.3) && !drin(m.at(u, 0, 1), GH[0] + 1, 0.4)) {
       const n = R(13).is(0.35) && it.n > 2 ? 2 : 1;
       weg[s].push([u, 1.55, 1, n]);
-      erker(Q, m, u, GH[0], hoch(n + 1) - GH[0] - 0.35, n, R(14));
+      auf = it.tuer !== undefined && s === (it.ris ? 3 : 0) && Math.abs(u - it.tuer) < 2.4;
+      erker(Q, m, auf ? it.tuer : u, GH[0], hoch(n + 1) - GH[0] - 0.35, n, R(14), auf);
     }
   }
   const tuer = it.tuer !== undefined ? (it.ris ? 3 : 0) : -1;
@@ -304,7 +306,7 @@ export function schlossf(it, ctx) {
           P.mkArch(2.9).ring(g, n, o.u, 1.55, 0.36, -0.3, 0.17, () => vary(q, Q.lt, 0.12));
           for (const e of [-1, 1]) P.quoins(g, n, o.u + e * 1.45, e, 0, 1.55, Q.lt, q, { o0: -0.3, o1: 0.17, over: 0 });
           if (s === 0) {
-            wappen(Q, n, o.u, 3.72, 0.42, q, 0.14);
+            wappen(Q, n, o.u, it.n > 1 ? 4.45 : 3.72, it.n > 1 ? 0.62 : 0.42, q, 0.14);
             for (const e of [-1, 1]) {
               P.drape(g, n, o.u + e * 2.25, 3.2, 0.62, 1.7, e > 0 ? Q.pt : Q.pt2, q, 0.16);
               P.lantern(g, n, o.u + e * 1.95, 1.2, q);
@@ -322,13 +324,14 @@ export function schlossf(it, ctx) {
         }
         // Fenster
         const saal = k === 1 && (it.haupt || it.ris || it.n < 3 || R(21).is(0.5)),
-          nb = Math.max(1, Math.round(l / (saal ? 2.05 : 1.95)));
+          nb = Math.max(1, Math.round(l / (saal ? 2.05 : 1.95))) | (it.tor && k === 1 && !s ? 1 : 0);
         if (l > 1.5)
           for (let i = 0; i < nb; i++) {
             const u = ((i + 0.5) * l) / nb,
               U = a + u;
             if (weg[s].some(([x, w, i0, i1]) => k >= i0 && k <= i1 && Math.abs(x - U) < w + 0.35)) continue;
             if (turm(m.at(U, 0, 0.1), 0.62) || drin(m.at(U, 0, 0.9), y + 1, 0.2)) continue;
+            if (k === 1 && it.tor && !s && Math.abs(U - hw) < 0.98) continue; // Platz für das Wappen
             if (!k && op.some((o) => Math.abs(o.u - u) < 2.6)) continue;
             if (!k && laube?.[3] === s && i % 2) continue;
             fenster(Q, n, u, y, last ? h - 0.42 : h, R(22, k, s, i), k ? (saal ? 'saal' : 'oben') : 'unten');
@@ -338,7 +341,7 @@ export function schlossf(it, ctx) {
     y += h;
   }
   if (laube) lauben(Q, laube, zwei ? 2 : 1, R(23), it.tuer);
-  if (tuer >= 0) portal(Q, S[tuer], it.tuer, R(24), !!laube && laube[3] === tuer);
+  if (tuer >= 0) portal(Q, S[tuer], it.tuer, R(24), !!laube && laube[3] === tuer, auf);
   if (it.tor) {
     // Durchfahrt: Boden, Gewölbe und offene Torflügel
     als(g, M.stone, () => {
@@ -360,7 +363,12 @@ export function schlossf(it, ctx) {
     g.out.lamps.push([it.x, it.z, 5, it.gm + 2.4]);
   }
   // Dach
-  const RF = P.gableRoof(g, f, { ...rq, L: 2 * hw, D: hd, y: H, ov: 0.42, ox: 0.05, gable: Q.gi, ends: enden, seed: it.seed, sag: 0 });
+  const RF = P.gableRoof(g, f, { ...rq, L: 2 * hw, D: hd, y: H, ov: 0.42, ox: 0.05, gable: Q.gi, ends: enden, seed: it.seed, winr: 0, sag: 0 });
+  // Fenster im Giebel, aus Stein wie alle anderen
+  [1, -1].forEach((s, i) => {
+    const m = { at: (u, v, o) => f.p(s * (hw + o), v, -s * u) };
+    if (enden[i] && hd * Q.p > 2.2 && !turm(m.at(0, 0, 0.1), 0.7)) P.win(g, m, 0, H + 0.4, 0.85, 1.15, R(33, i), { kind: Q.fen === 2 ? 'gothic' : 'arch', frame: Q.lt, mull: 1 });
+  });
   for (const [s, u, B] of zw) zwerch(Q, S[s], u, B, H, hd, rq, R(25, s, u | 0));
   gauben(Q, f, S, RF, hw, hd, H, zw, (p) => drin(p, H + 0.6, 0.3) || turm(p, 0.7), R(26));
   // Erkertürmchen an freien Ecken
@@ -458,7 +466,7 @@ function gauben(Q, f, S, RF, hw, hd, H, zw, zu, r) {
     }
 }
 // Erker: halbes Achteck auf Kragsteinen
-function erker(Q, m, u, v, h, n, r) {
+function erker(Q, m, u, v, h, n, r, auf) {
   const { g } = Q,
     E = [[-1.35, 0], [-0.8, 1], [0.8, 1], [1.35, 0]],
     ring = (k0, k1, v0, v1, col, mk) =>
@@ -468,7 +476,7 @@ function erker(Q, m, u, v, h, n, r) {
           g.hex8([m.at(u, v0, 0), m.at(u, v0, 0), m.at(u, v1, 0), m.at(u, v1, 0), m.at(u + a[0] * k0, v0, a[1] * k0), m.at(u + b[0] * k0, v0, b[1] * k0), m.at(u + b[0] * k1, v1, b[1] * k1), m.at(u + a[0] * k1, v1, a[1] * k1)], vary(r, col, 0.05));
         }
       });
-  for (let i = 0; i < 4; i++) ring(0.18 + i * 0.2, 0.36 + i * 0.2, v - 1.15 + i * 0.27, v - 0.9 + i * 0.27, Q.lt, M.stone);
+  for (let i = 0; i < 4 && !auf; i++) ring(0.18 + i * 0.2, 0.36 + i * 0.2, v - 1.15 + i * 0.27, v - 0.9 + i * 0.27, Q.lt, M.stone);
   ring(1.08, 1.08, v - 0.08, v + 0.1, Q.lt, M.stone);
   for (let i = 0; i < 3; i++) {
     const [a, b] = [E[i], E[i + 1]],
@@ -539,23 +547,24 @@ function lauben(Q, [m, a, b], n, r, tuer) {
   if (n > 1) lean(g, { at: (u, v, o) => m.at(a + u, v, o) }, -0.25, L + 0.25, y + 0.95, y - 0.05, T + 0.35, { rk: Q.rk, rc: Q.rc, tc: Q.tc }, r);
 }
 // Portal mit Säulen, Wappen und Freitreppe
-function portal(Q, m, u, r, eng) {
+function portal(Q, m, u, r, eng, auf) {
   const { g } = Q,
+    vo = auf ? 0.62 : 0,
     w = 1.5,
     h = 2.55;
   P.door(g, m, u, r, { w, h, paint: PAL.wood[1], stoneC: Q.lt, step: false, v: 0.12 });
   als(g, M.stone, () => {
-    for (let i = 0; i < 3; i++) g.hx(m, u - 1.25 - i * 0.3, u + 1.25 + i * 0.3, -0.2, 0.36 - i * 0.12 - 0.24, 0, 0.55 + i * 0.32, vary(r, Q.lt, 0.08));
+    for (let i = 0; i < 3; i++) g.hx(m, u - 1.25 - i * 0.3, u + 1.25 + i * 0.3, -0.2, 0.36 - i * 0.12 - 0.24, 0, 0.55 + vo + i * 0.32, vary(r, Q.lt, 0.08));
     if (eng) return;
     for (const e of [-1, 1]) {
       const x = u + e * 1.16;
-      g.hx(m, x - 0.2, x + 0.2, 0, 0.5, 0, 0.42, vary(r, Q.lt, 0.05));
-      g.hq(m, x - 0.15, x + 0.15, x - 0.12, x + 0.12, 0.5, 2.75, 0.05, 0.36, vary(r, Q.lt, 0.05));
-      g.hx(m, x - 0.22, x + 0.22, 2.75, 2.95, 0, 0.44, vary(r, Q.lt, 0.05));
+      g.hx(m, x - 0.2, x + 0.2, 0, 0.5, vo, 0.42 + vo, vary(r, Q.lt, 0.05));
+      g.hq(m, x - 0.15, x + 0.15, x - 0.12, x + 0.12, 0.5, 2.75, 0.05 + vo, 0.36 + vo, vary(r, Q.lt, 0.05));
+      g.hx(m, x - 0.22, x + 0.22, 2.75, 2.95, vo, 0.44 + vo, vary(r, Q.lt, 0.05));
     }
-    g.hx(m, u - 1.5, u + 1.5, 2.95, 3.15, 0, 0.5, vary(r, Q.lt, 0.05));
+    g.hx(m, u - 1.5, u + 1.5, 2.95, 3.15, 0, 0.5 + vo, vary(r, Q.lt, 0.05));
   });
-  if (!eng) {
+  if (!eng && !auf) {
     wappen(Q, m, u, 3.72, 0.4, r, 0.16);
     for (const e of [-1, 1]) g.sphere(m.at(u + e * 1.16, 3.34, 0.24), 0.17, 0.19, 0.17, Q.lt, 0, 8, 6);
   }
@@ -725,6 +734,8 @@ const formbaum = (g, f, art, r) => {
     if (art === 2) g.puff(f.p(0, 2.12, 0), 0.28, 24, c, 0.16);
   }
 };
+// Schmale Gärten bekommen in dieser Richtung keinen Weg in der Mitte
+const schmal = (w) => w / 2 - 1.8 < 1.65;
 export function schlossg(it, ctx) {
   const Q = kit(it, ctx),
     { g, lo, r } = Q,
@@ -742,15 +753,17 @@ export function schlossg(it, ctx) {
     fc = [r.p(P.FLOWERS), r.p(P.FLOWERS), r.p(P.FLOWERS)],
     baum = r.i(3);
   // vier Felder, mal der Länge nach geteilt, jedes gleich gemustert
-  const nx = Math.max(1, Math.round((X - ge) / 6)),
-    ny = Math.max(1, Math.round((Y - ge) / 6));
-  for (const s of [-1, 1])
-    for (const t of [-1, 1])
+  const sx = schmal(it.w),
+    sy = schmal(it.d),
+    nx = sx ? 1 : Math.max(1, Math.round((X - ge) / 6)),
+    ny = sy ? 1 : Math.max(1, Math.round((Y - ge) / 6));
+  for (const s of sx ? [1] : [-1, 1])
+    for (const t of sy ? [1] : [-1, 1])
       for (let i = 0; i < nx; i++)
         for (let j = 0; j < ny; j++) {
-          const bw = (X - ge) / nx,
-            bd = (Y - ge) / ny,
-            c = f.sub(s * (ge + (i + 0.5) * bw), 0, t * (ge + (j + 0.5) * bd)),
+          const bw = sx ? 2 * X : (X - ge) / nx,
+            bd = sy ? 2 * Y : (Y - ge) / ny,
+            c = f.sub(sx ? 0 : s * (ge + (i + 0.5) * bw), 0, sy ? 0 : t * (ge + (j + 0.5) * bd)),
             a = bw / 2 - 0.12,
             b = bd / 2 - 0.12,
             rund = nb && i === 0 && j === 0, // Ecke zum Brunnen ausgespart

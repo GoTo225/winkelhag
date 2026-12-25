@@ -650,8 +650,8 @@ export function grund(it) {
         tuer = [clamp(mx - t * 1, hx0 + 2, hx1 - 2), z0 + D];
         co.tuer = f2(tuer[0] - x0);
         if (typ === 'vier') {
-          flg(mx, vz, zw, D * 0.86, 0, clamp(h - 1, 1, 2), { tor: 1, zw: 2 });
-          ecken.push([x0, z1, hoch(clamp(h - 1, 1, 2))], [x1, z1, hoch(clamp(h - 1, 1, 2))]);
+          flg(mx, vz, zw, D * 0.86, 0, clamp(h, 1, 2), { tor: 1, zw: 2 });
+          ecken.push([x0, z1, hoch(clamp(h, 1, 2))], [x1, z1, hoch(clamp(h, 1, 2))]);
         }
       }
     }
