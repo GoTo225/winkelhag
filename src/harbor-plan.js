@@ -76,8 +76,8 @@ export function tend(W) {
   for (const o of W.items) if (o.an?.me !== undefined && o.an.me !== o.id) delete o.an; // Kopie: steht für sich
   for (const o of W.items) if (o.an?.id !== undefined) (alle.get(o.an.id) ?? alle.set(o.an.id, []).get(o.an.id)).push(o);
   for (const it of W.items.filter((i) => i.t === 'kai' && i.pts?.length > 1)) {
-    if (it.ich !== undefined && it.ich !== it.id) it.kids = []; // kopierter Kai stellt sein eigenes auf
-    it.ich = it.id;
+    if (!W.still && it.ich !== undefined && it.ich !== it.id) it.kids = []; // kopierter Kai stellt sein eigenes auf
+    if (!W.still) it.ich = it.id;
     const da = new Map();
     for (const o of alle.get(it.id) || []) {
       // von Hand geändert: gehört nun dem Spieler

@@ -16,7 +16,7 @@ export const breit = (it) => it.w || 7,
 const C = new Map();
 export function lauf(it) {
   if (it.ufer) return kante(it);
-  const key = it.pts.join(),
+  const key = it.pts.join() + '|' + it.seed, // die Länge hängt am Würfel, siehe rast()
     c = C.get(it.id ?? 0);
   if (c?.key === key) return c.F;
   const P = sample(it.pts, 0.5);
@@ -246,6 +246,8 @@ function frei(W, it, o) {
 let sts = [];
 export function pflege(W) {
   sts = W.items.filter((i) => i.t === 'fleet' && i.pts?.length > 1);
+  W.schuten = sts.flatMap((it) => schuten(it).map((q) => [q.x, q.z, q.a])); // die Ruderboote fahren darum herum
+  if (W.still) return; // geladenes oder zurückgeholtes Dorf: nichts umplanen
   const alle = new Map();
   for (const o of W.items) if (o.an?.me !== undefined && o.an.me !== o.id) delete o.an; // Kopie eines Hauses: steht für sich
   for (const o of W.items) if (o.an?.f !== undefined) (alle.get(o.an.f) ?? alle.set(o.an.f, []).get(o.an.f)).push(o);
@@ -317,7 +319,6 @@ export function pflege(W) {
       }
     it.hb = hb;
   }
-  W.schuten = sts.flatMap((it) => schuten(it).map((q) => [q.x, q.z, q.a])); // die Ruderboote fahren darum herum
   // Fleet abgerissen: alles geht mit, nur was der Spieler selbst eingerichtet hat, bleibt
   for (const l of alle.values()) for (const o of l) o.an.fix || art(o) !== o.an.a ? delete o.an : W.del(o);
 }
