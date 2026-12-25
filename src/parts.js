@@ -71,7 +71,9 @@ export function stoneC(r, c, a = 1) {
 }
 // Mauerwerk: große, ungleich hohe Blöcke, manche über zwei Schichten, Lagen leicht krumm
 export function masonry(g, m, L, v0, v1, c, r, { t = 0.28, row = 0.36, len = 0.6, both = false, seg = 9, rough = 1, op = [], lim = null, keep = null } = {}) {
-  const mk = g.mk,
+  // Jede Lage und jeder Abschnitt hat eigenen Zufall: ändert sich ein Fenster, bleiben die übrigen Steine liegen
+  const sd = (r() * 1e6) | 0,
+    mk = g.mk,
     mo = [c[0] * 0.5, c[1] * 0.47, c[2] * 0.43],
     at = (v) => (lim ? lim(v) : [0, L]),
     snap = [v0, v1];
@@ -79,15 +81,17 @@ export function masonry(g, m, L, v0, v1, c, r, { t = 0.28, row = 0.36, len = 0.6
   for (const o of op) for (const v of o.half ? [o.v] : [o.v, o.v + o.h]) if (v > v0 + 0.16 && v < v1 - 0.16 && snap.every((s) => Math.abs(s - v) > 0.16)) snap.push(v);
   snap.sort((a, b) => a - b);
   const R = [];
-  for (let i = 0; i < snap.length - 1; i++)
+  for (let i = 0; i < snap.length - 1; i++) {
+    const z = rng(sd, (snap[i] * 100) | 0);
     for (let v = snap[i]; v < snap[i + 1] - 0.01; ) {
       const q = snap[i + 1] - v;
-      let h = row * r.r(0.7, 1.34);
+      let h = row * z.r(0.7, 1.34);
       if (q < row * 1.45) h = q;
       else if (q - h < row * 0.7) h = q / 2;
       R.push([v, v + h]);
       v += h;
     }
+  }
   // Mörtel dahinter
   g.mk = 0;
   const bk = (p, q, a, b) => {
@@ -104,7 +108,7 @@ export function masonry(g, m, L, v0, v1, c, r, { t = 0.28, row = 0.36, len = 0.6
     }
   else for (const [a, b] of bands(v0, v1, op, g.cut ? 0.4 : 9)) for (const [p, q] of spans(0, L, (a + b) / 2, op)) bk(p, q, a, b);
   g.mk = M.stone;
-  const ph = r() * 6,
+  const ph = (sd % 97) / 16,
     wob = (u, v) => (0.03 * Math.sin(u * 1.9 + v * 2.3 + ph) + 0.018 * Math.sin(u * 4.3 - v * 3.1 + ph * 2)) * clamp(Math.min(v - v0, v1 - v) * 5),
     put = (p, q, a, b) => {
       const k = stoneC(r, c),
@@ -125,6 +129,7 @@ export function masonry(g, m, L, v0, v1, c, r, { t = 0.28, row = 0.36, len = 0.6
       nsp = nl && nl[1] - nl[0] > 0.05 ? spans(nl[0], nl[1], (nx[0] + nx[1]) / 2, op, op.length ? 0.03 : 0) : [];
     if (lb - la > 0.05)
       for (const [p, q] of spans(la, lb, (a + b) / 2, op.concat(busy))) {
+        r = rng(sd, (a * 100) | 0, (p * 50) | 0);
         let u = p;
         while (u < q - 0.02) {
           let e = u + len * r.r(0.5, 1.45);
@@ -225,6 +230,7 @@ function scar(g, m, u, v, w, h, r, c, s = 0) {
   }
 }
 export function plaster(g, m, L, v0, v1, op, c, r, seg = 9, t = 0.25, sc = PAL.stone[2], wear = 1) {
+  r = rng((r() * 1e6) | 0); // wer danach kommt, würfelt immer gleich
   const mk = g.mk;
   g.mk = M.putz;
   for (const [a, b] of bands(v0, v1, op))
@@ -251,7 +257,8 @@ export function plaster(g, m, L, v0, v1, op, c, r, seg = 9, t = 0.25, sc = PAL.s
   g.mk = mk;
 }
 export function boards(g, m, L, v0, v1, op, c, r, { lim = null, w = 0.25 } = {}) {
-  const n = Math.max(2, Math.round(L / w)),
+  const sd = (r() * 1e6) | 0,
+    n = Math.max(2, Math.round(L / w)),
     bw = L / n,
     mk = g.mk,
     dk = [c[0] * 0.34, c[1] * 0.32, c[2] * 0.3];
@@ -266,6 +273,7 @@ export function boards(g, m, L, v0, v1, op, c, r, { lim = null, w = 0.25 } = {})
   } else for (const [a, b] of bands(v0, v1, op, g.cut ? 0.4 : 9)) for (const [p, q] of spans(0, L, (a + b) / 2, op)) g.hx(m, p, q, a, b, -0.2, -0.05, dk);
   g.mk = M.wood;
   for (let i = 0; i < n; i++) {
+    r = rng(sd, i);
     const u = i * bw,
       x = u + bw / 2,
       k = vary(r, c, 0.17),
