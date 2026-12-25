@@ -344,7 +344,7 @@ export class Terrain {
     bl.setIndex(I);
     const vd = 'uniform vec3 uEye;attribute vec4 iP;varying vec3 vC;varying float vY;varying vec2 vX;';
     const common = `vec2 q=iP.xy;vec4 m1=texture2D(uM1,wuv(q)),m2=texture2D(uM2,wuv(q));float gy=texture2D(uHt,wuv(q)).r;vec2 e=vec2(.5,0.);float sl=abs(texture2D(uHt,wuv(q+e.xy)).r-gy)+abs(texture2D(uHt,wuv(q+e.yx)).r-gy);
- vec2 wa=waldAt(q);float jo=step(.80,iP.w)*step(m1.r,.6)*step(.53,fb(q*2.2)); // Halme auch zwischen den Steinen
+ vec2 wa=waldAt(q);float jo=0.;if(m1.r>.28&&iP.w>.8)jo=step(m1.r,.6)*step(.53,fb(q*2.2)); // Halme auch zwischen den Steinen
  float keep=max(step(m1.r,.30+iP.z*.14),jo)*step(m1.g,.25+iP.z*.25)*step(m2.g,.3)*step(${(WL + 0.07).toFixed(2)}+iP.z*.13,gy)*step(sl,.80);`;
     const wind = `float gu=fb(q*.07-uTime*vec2(.35,.22));vec2 wd=vec2(.8,.5)*(gu-.32)*1.1*uWind+vec2(sin(uTime*2.7+iP.w*30.),cos(uTime*2.3+iP.z*30.))*.05*uWind;`;
     this.gm = patch(new T.MeshLambertMaterial({ side: T.DoubleSide }), {
@@ -354,7 +354,7 @@ export class Terrain {
         common +
         wind +
         `
- float md=smoothstep(.44,.70,fb(q*.055+9.)),tf=fb(q*.45+3.),wl=smoothstep(.05,.2,m1.g);float tall=.17+.36*md*(.5+tf)+.13*smoothstep(.45,.7,tf)+.12*iP.w+wl*.20;tall*=keep*(1.-uSnow*mix(.86,.45,step(.88,iP.z)))*(1.-.45*smoothstep(.3,.8,wa.g))*(1.-.55*jo*step(.3,m1.r));float y=transformed.y;float an=iP.z*6.28;transformed.xz=mat2(cos(an),-sin(an),sin(an),cos(an))*transformed.xz*(keep*(1.+.6*iP.w)*(1.+.7*smoothstep(50.,120.,distance(vec3(q.x,gy,q.y),uEye))));
+ float md=smoothstep(.44,.70,fb(q*.055+9.)),tf=vn(q*.55+3.),wl=smoothstep(.05,.2,m1.g);float tall=.17+.36*md*(.5+tf)+.13*smoothstep(.45,.7,tf)+.12*iP.w+wl*.20;tall*=keep*(1.-uSnow*mix(.86,.45,step(.88,iP.z)))*(1.-.45*smoothstep(.3,.8,wa.g))*(1.-.55*jo*step(.3,m1.r));float y=transformed.y;float an=iP.z*6.28;transformed.xz=mat2(cos(an),-sin(an),sin(an),cos(an))*transformed.xz*(keep*(1.+.6*iP.w)*(1.+.7*smoothstep(50.,120.,distance(vec3(q.x,gy,q.y),uEye))));
  transformed.y=y*tall;transformed.xz+=wd*y*y*tall;transformed+=vec3(q.x,gy-.02,q.y);vY=y;vX=q;vC=grassC(q)*mix(vec3(.58,.66,.72),vec3(1.26,1.24,1.08),y)*(.84+.32*iP.w);vC=mix(vC,vC*vec3(1.42,1.22,.85),step(.72,fract(iP.w*7.))*y*(.4+.5*md));`,
       fdecl: 'varying vec3 vC;varying float vY;varying vec2 vX;',
       frag: 'diffuseColor.rgb=mix(vC,vec3(.80,.86,.95),uSnow*smoothstep(-.3,.6,vY)*.85)*(1.-uWet*.22);',
@@ -447,7 +447,7 @@ export class Terrain {
       const d = hyp(cam.x - m.userData.cx, cam.y, cam.z - m.userData.cz);
       m.geometry.instanceCount = Math.ceil(m.userData.n * q * clamp(1.35 - d / 115, 0.2, 1));
       if (m.userData.far) {
-        m.geometry.instanceCount = Math.ceil(m.userData.n * Math.max(m.userData.fix, Math.min(1, q * 1.2) * clamp(1.5 - d / m.userData.far)));
+        m.geometry.instanceCount = Math.ceil(m.userData.n * Math.max(m.userData.fix, Math.min(1, q * 1.15) * clamp(1.5 - d / m.userData.far)));
         m.visible = m.geometry.instanceCount > 0 && (!m.userData.wet || this.wet);
       }
     }

@@ -561,7 +561,7 @@ export class Nature {
     U.uLeaf.value.set(...near);
     FR.setFromProjectionMatrix(M.multiplyMatrices(cam.projectionMatrix, M.copy(cam.matrixWorld).invert()));
     const L = {},
-      far = [near[0] * 0.45, near[1] * 0.13],
+      far = [near[0] * (near[0] > 70 ? 0.45 : 0.3), near[1] * 0.13],
       // Blickabstand: Bäume dicht vor der Kamera ducken sich weg, sonst verdecken sie das Dorf
       D = clamp(p.y / Math.max(0.05, e[9]), 5, 110),
       see = (x, y, z, r) => {

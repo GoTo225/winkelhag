@@ -226,10 +226,10 @@ const W0 = WL.toFixed(2),
     schilf: {
       n: 4200,
       d: (x, z) => dr(x, z, 0.12, 55, 0.3, 0.46),
-      ok: (h) => h > WL - 0.7 && h < WL + 0.24,
+      ok: (h) => h > WL - 0.48 && h < WL + 0.24,
       far: 85,
       wet: 1,
-      c: `k=smoothstep(${W0}-.75,${W0}-.45,gy)*step(gy,${W0}+.22)*step(m1.r,.12)*step(m1.g,.12)*(.8+.55*iP.z);by=gy;tn=vec3(1.);dr=uSeason.w+uSeason.z*.75;`,
+      c: `k=smoothstep(${W0}-.50,${W0}-.30,gy)*step(gy,${W0}+.22)*step(m1.r,.12)*step(m1.g,.12)*(.8+.55*iP.z);by=gy;tn=vec3(1.);dr=uSeason.w+uSeason.z*.75;`,
     },
     rose: {
       n: 900,
