@@ -49,7 +49,7 @@ export class Overlay {
     if (it.pts) {
       if (it.pts.length < 2) return;
       const s = sample(it.pts, 1),
-        w = (it.t === 'path' ? it.w : 1) / 2 + m,
+        w = (it.t === 'path' || it.t === 'river' ? it.w : 1) / 2 + m,
         side = (k) => s.map((q) => [q.x - q.tz * w * k, q.z + q.tx * w * k]);
       this.line(kind, [...side(1), ...side(-1).reverse()], true);
       return;

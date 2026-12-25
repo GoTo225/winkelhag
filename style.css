@@ -441,6 +441,9 @@ body.touch #sel .sw button {
 #handles button:hover {
   background: #fff;
 }
+#handles .wide {
+  background: #7fb4c9;
+}
 #handles .dot {
   width: 22px;
   height: 22px;

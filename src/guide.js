@@ -30,6 +30,12 @@ export function guide(c) {
       ok: () => fresh().some((o) => o.w && o.t !== 'field' && (streetAt(W, o, 4 + o.d / 2 + 1)?.d ?? 99) < 4 + o.d / 2),
     },
     {
+      t: 'Zieh eine ganze Häuserzeile',
+      p: () => 'Nimm bei „Häuser“ die „Fachwerkzeile“ und zieh am Weg entlang. Zurückziehen macht sie wieder kürzer.',
+      at: () => (c.tool() === 'haus' ? '#sub button[data-i="7"]' : tool('haus')),
+      ok: () => fresh().filter((o) => o.t === 'house').length > 2,
+    },
+    {
       t: 'Zieh einen Weg durch das Haus',
       p: () => 'Fang vor dem Haus an und hör dahinter auf. Schau, was mit dem Haus passiert.',
       at: () => tool('weg'),

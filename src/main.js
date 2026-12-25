@@ -15,6 +15,7 @@ import { ell, joins } from './join.js';
 import { Frame } from './geo.js';
 import { clamp, lerp, hyp, FOOT, sample, inside } from './util.js';
 import { input } from './input.js';
+import { pathHeights } from './lines.js';
 import { shift } from './handles.js';
 import { checkItems } from './saves.js';
 import { villages } from './villages.js';
@@ -72,13 +73,13 @@ const view = { x: 0, z: 0, y: 1, d: 62, a: 0.7, e: 0.52 },
 let hist = [],
   fut = [],
   pend = null; // Stand vor der laufenden Handlung
-const snap = () => ({ i: JSON.stringify(W.items), h: ter.H.slice() });
+const snap = () => ({ i: JSON.stringify(W.items), h: ter.G.slice() });
 // Handlung abschließen. Hat sich nichts geändert, entsteht kein Schritt
 const commit = () => {
   if (!pend) return true;
   const p = pend;
   pend = null;
-  if (p.i === JSON.stringify(W.items) && p.h.every((v, i) => v === ter.H[i])) return false;
+  if (p.i === JSON.stringify(W.items) && p.h.every((v, i) => v === ter.G[i])) return false;
   hist.push(p);
   if (hist.length > 60) hist.shift();
   fut = [];
@@ -103,8 +104,7 @@ const apply = (s) => {
     return n;
   });
   W.id = Math.max(W.id, 1, ...W.items.map((i) => i.id + 1));
-  ter.H.set(s.h);
-  ter.update();
+  if (!s.h.every((v, i) => v === ter.G[i])) ter.load(s.h, true);
   W.tv++;
   pickAll(g.map((i) => W.get(i)).filter(Boolean));
   W.sync();
@@ -129,8 +129,8 @@ const step = (from, to) => {
   undo = () => step(hist, fut),
   redo = () => step(fut, hist);
 const pack = () => {
-  const a = new Int16Array(ter.H.length);
-  ter.H.forEach((v, i) => (a[i] = Math.round(v * 400)));
+  const a = new Int16Array(ter.G.length);
+  ter.G.forEach((v, i) => (a[i] = Math.round(v * 400)));
   let s = '';
   const b = new Uint8Array(a.buffer);
   for (let i = 0; i < b.length; i += 8192) s += String.fromCharCode(...b.subarray(i, i + 8192));
@@ -185,6 +185,9 @@ const I = {
   pen: '<path d="M4 20l1-4L16 5l3 3L8 19zM14 7l3 3"/>',
   dorf: '<path d="M2 12l5-5 5 5v8H2zM12 11l5-4 5 4v9H12M6 20v-4h2v4"/>',
   snap: '<path d="M7 4v7a5 5 0 0 0 10 0V4M4 4h6M14 4h6M4 8h6M14 8h6"/>',
+  river: '<path d="M5 3c6 3-3 7 4 10s1 6 4 8M13 3c6 3-3 7 4 10s1 6 4 8"/>',
+  lake: '<path d="M3 13c0-5 6-3 9-5s9 0 9 5-6 6-10 6-8-2-8-6zM8 13h4M12 16h4"/>',
+  hill: '<path d="M2 19c5 0 6-10 10-10s5 10 10 10zM12 6V2M10 4l2-2 2 2"/>',
   fest: '<path d="M2.500 5c5 4 14 4 19 0M5 6.600l1 6 3-4.600M10 8l2 6 2-6M15 8l3 4.600 1-6"/><path d="M12 18v3M7 18l-1.500 2M17 18l1.500 2"/>',
   gear: '<path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/>',
 };
@@ -202,8 +205,14 @@ const TOOLS = [
       ['Strohdach', { t: 'house', roof: 'stroh', h: 1 }, 6.4, 4.8],
       ['Scheune', { t: 'barn', h: 1 }, 7.5, 5.5],
       ['Winkelhaus', { t: 'house', h: 2 }, 8.4, 8, 1],
-    ].map((a) => ({ name: a[0], kind: 'box', o: a[1], w: a[2], d: a[3], ell: a[4] })),
-    hint: 'Zieh auf der Wiese ein Haus auf. Mausrad beim Ziehen: Stockwerke.',
+    ]
+      .map((a) => ({ name: a[0], kind: 'box', o: a[1], w: a[2], d: a[3], ell: a[4] }))
+      .concat([
+        { name: 'Häuserzeile', kind: 'row', o: { t: 'house' } },
+        { name: 'Fachwerkzeile', kind: 'row', o: { t: 'house', mat: 'fach' } },
+        { name: 'Straßenzug', kind: 'row', o: { t: 'house' }, road: { t: 'path', w: 3, cob: 1 } },
+      ]),
+    hint: 'Zieh ein Haus auf oder mit der Zeile gleich eine ganze Straße. Mausrad beim Ziehen: Stockwerke.',
   },
   {
     id: 'burg',
@@ -251,6 +260,8 @@ const TOOLS = [
       { name: 'Gasse', kind: 'line', o: { t: 'path', w: 2, cob: 1 } },
       { name: 'Feldweg', kind: 'line', o: { t: 'path', w: 2, cob: 0 } },
       { name: 'Trampelpfad', kind: 'line', o: { t: 'path', w: 1.2, cob: 0 } },
+      { name: 'Brücke', kind: 'bridge', o: { t: 'path', w: 3, cob: 1, bridge: 1 } },
+      { name: 'Holzbrücke', kind: 'bridge', o: { t: 'path', w: 1.5, cob: 0, bridge: 1 } },
       { name: 'Steg', kind: 'line', o: { t: 'jetty', w: 2 } },
     ],
     hint: 'Zieh Wege durch Häuser (Durchfahrt), Mauern (Tor) oder Wasser (Brücke).',
@@ -260,12 +271,15 @@ const TOOLS = [
     name: 'Land',
     size: 6,
     list: [
-      { name: 'Wasser', kind: 'land', m: 'dig', icon: 'dig' },
+      { name: 'Fluss', kind: 'river', o: { t: 'river', w: 5 }, icon: 'river' },
+      { name: 'See', kind: 'lake', o: { t: 'lake' }, icon: 'lake' },
+      { name: 'Hügel', kind: 'hill', o: { t: 'hill' }, icon: 'hill' },
+      { name: 'Graben', kind: 'land', m: 'dig', icon: 'dig' },
       { name: 'Heben', kind: 'land', m: 'up', icon: 'up' },
       { name: 'Senken', kind: 'land', m: 'down', icon: 'down' },
       { name: 'Glätten', kind: 'land', m: 'flat', icon: 'flat' },
     ],
-    hint: 'Mal mit gedrückter Maustaste. Senken unter den Wasserspiegel füllt sich mit Wasser.',
+    hint: 'Zieh einen Fluss oder See auf. Hügel: drücken und nach oben ziehen, nach unten wird es ein Tal.',
   },
   {
     id: 'natur',
@@ -373,6 +387,10 @@ function thumbs() {
   for (const t of TOOLS)
     for (const e of t.list || []) {
       if (e.icon) continue;
+      if (e.kind === 'bridge') {
+        e.img = shot(bridgeG(e.o));
+        continue;
+      }
       if (e.kind === 'spray') {
         e.img = shot(treeG(e.k, 2));
         continue;
@@ -398,6 +416,13 @@ function thumbs() {
         }
       }
       try {
+        if (e.kind === 'row') {
+          const l = [0, 1, 2].map((i) => ({ ...it, id: i + 1, seed: [61, 12, 33][i] + (e.o.mat ? 7 : 0), w: 4.6, d: 5.4, h: [2, 3, 2][i], x: (i - 1) * 4.6, z: 0 })),
+            J = joins(l, () => 0),
+            g = l.map((i) => buildAny(i, { ...f, J: J.get(i.id) }));
+          e.img = shot(g[0].add(g[1]).add(g[2]));
+          continue;
+        }
         if (e.ell) {
           const wi = { ...it, id: 2, seed: 5 };
           Object.assign(it, { id: 1, seed: 61, roof: 'ziegel' });
@@ -416,6 +441,11 @@ function thumbs() {
   rt.dispose();
   m.dispose();
 }
+const bridgeG = (o) => {
+  const it = { ...o, seed: 5, pts: [[-4, 0], [4, 0]] },
+    h = (x) => (Math.abs(x) > 3 ? 0 : -1.2);
+  return buildAny(it, { ...freeCtx, h, self: pathHeights(it, h) });
+};
 const roadImg = (it) => {
   const c = document.createElement('canvas');
   c.width = c.height = 128;
@@ -470,10 +500,10 @@ function barUI() {
 function subUI() {
   $('#sub').innerHTML =
     (tool.list || []).map((e, i) => `<button data-i="${i}" aria-pressed="${e === cur()}">${pic(e)}<span>${e.name}</span></button>`).join('') +
-    (tool.size
+    (tool.size && ['land', 'spray', 'hill'].includes(cur()?.kind)
       ? `<label>Pinselgröße<input type="range" id="size" min="${tool.id === 'land' ? 2 : 1}" max="${tool.id === 'land' ? 16 : 9}" step=".5" value="${size[tool.id]}"></label>`
       : '') +
-    (tool.list?.some((e) => e.kind === 'box' || e.kind === 'round')
+    (tool.list?.some((e) => e.kind === 'box' || e.kind === 'round' || e.kind === 'row')
       ? `<button id="snap" class="sn" aria-pressed="${inp.snap}" title="Einrasten an Nachbarn und Straßen (G). Alt gedrückt halten schaltet es kurz um.">${pic({ icon: 'snap' })}<span>Einrasten</span></button>`
       : '');
 }
@@ -619,7 +649,9 @@ const help = () => {
   dlg.onclose = null;
   const maus = `<h4>Maus</h4>${dl([
     ['Links', 'Bauen, malen, auswählen'],
-    ['Rechts', 'Ansicht drehen'],
+    ['Links ziehen', 'Bauwerke verschieben, Häuser und ganze Zeilen aufziehen'],
+    ['Rechts ziehen', 'Ansicht drehen'],
+    ['Rechtsklick', 'Bauwerk auswählen, egal welches Werkzeug. Beim Ziehen: neu würfeln oder Zeile auf die andere Seite'],
     ['Mitte', 'Ansicht verschieben'],
     ['Rad', 'Näher heran. Beim Ziehen eines Hauses: Stockwerke'],
     ['Umschalt und Klick', 'Mehrere Dinge auswählen'],
@@ -640,7 +672,7 @@ const help = () => {
     ['Strg+Z, Strg+Y', 'Rückgängig, wiederholen'],
     ['G, Alt halten', 'Einrasten aus und an'],
     ['O, F, M', 'Dörfer, Fotomodus, Ton'],
-  ])}</section></div><h4>Probier das aus</h4><p>Zieh einen Weg durch ein Haus, durch eine Burgmauer und über einen Fluss. Stell ein Haus ans Wasser. Setz Häuser dicht an eine Straße, dann ziehen Bäcker, Schmied oder Wirt ein. Doppelklick auf einen Punkt entfernt ihn aus der Linie.</p><button class="ok" id="ok">Losbauen</button> <button class="ok no" id="tour">Erste Schritte zeigen</button>`;
+  ])}</section></div><h4>Probier das aus</h4><p>Zieh unter Land einen Fluss quer über eine Straße: Die Brücke baut sich von selbst. Klick ihn später an, um seinen Lauf und seine Breite zu ändern. Hügel ziehst du mit gedrückter Maus aus dem Boden. Das Mausrad ändert dabei die Größe. Brücken über Täler gibt es unter Wege.</p><p>Zieh einen Weg durch ein Haus, durch eine Burgmauer und über einen Fluss. Stell ein Haus ans Wasser. Setz Häuser dicht an eine Straße, dann ziehen Bäcker, Schmied oder Wirt ein. Doppelklick auf einen Punkt entfernt ihn aus der Linie.</p><button class="ok" id="ok">Losbauen</button> <button class="ok no" id="tour">Erste Schritte zeigen</button>`;
   dlg.showModal();
   dlg.scrollTop = 0;
   $('#ok').onclick = () => dlg.close();
@@ -670,6 +702,9 @@ const NAME = {
   ruin: 'Ruine',
   market: 'Markthalle',
   jetty: 'Steg',
+  river: 'Fluss',
+  lake: 'See',
+  hill: 'Hügel',
 };
 const css = (c) => `rgb(${c.map((v) => Math.round(255 * Math.pow(clamp(v), 1 / 2.2))).join()})`;
 // add: dazunehmen oder wieder abwählen
@@ -827,6 +862,17 @@ function selHTML() {
         ['hecke', 'Hecke'],
       ],
       'Art',
+    );
+  if (b === 'river')
+    chips(
+      'w',
+      [
+        [2.5, 'Bach'],
+        [5, 'Fluss'],
+        [8, 'Breit'],
+        [12, 'Strom'],
+      ],
+      'Breite',
     );
   if (b === 'path') {
     chips(
@@ -1036,7 +1082,7 @@ const pho = photo({
     return p && { x: p.x, y: Math.max(ter.h(p.x, p.z), WL), z: p.z };
   },
 });
-const gui = guide({ W, E, goal, store, hint, snd, TOOLS, layout, busy: () => !!(inp.act || inp.hd) });
+const gui = guide({ W, E, goal, store, hint, snd, TOOLS, tool: () => tool.id, layout, busy: () => !!(inp.act || inp.hd) });
 // Welt gegen ein anderes Dorf tauschen: Inhalt s, sonst Zufallsdorf seed, sonst leere Wiese
 const show = (s, seed, v, first) => {
   const old = first ? null : snap();
@@ -1046,8 +1092,9 @@ const show = (s, seed, v, first) => {
     if (s) {
       W.items = JSON.parse(s.i);
       W.id = Math.max(1, ...W.items.map((i) => i.id + 1));
-      ter.H.set(s.h);
+      ter.load(s.h);
     } else ter.reset();
+    ter.mold(W.items, true);
     ter.update();
     W.tv++;
     W.sync();
@@ -1269,7 +1316,14 @@ function frame(ms, once) {
   w.uSky.value.copy(sky.top).lerp(sky.hor, 0.5);
   w.fogColor.value.copy(scene.fog.color);
   w.fogDensity.value = scene.fog.density;
-  const act = inp.act;
+  const act = inp.act,
+    fl = ter.flow(dt); // Gelände gleitet in seine neue Form
+  if (fl === 2 || (fl && ms - brushT > 220)) {
+    brushT = ms;
+    W.ground(ter.moved);
+    if (fl === 2) W.lv++;
+    W.sync();
+  }
   if (act?.kind === 'land') {
     ter.brush(act.p.x, act.p.z, size.land, act.m, act.m === 'dig' ? dt * 5 : act.m === 'flat' ? dt * 2.5 : dt * 3.2, act.ref);
     life.fx.dig(act.p, size.land, act.m, dt);
@@ -1290,7 +1344,7 @@ function frame(ms, once) {
     cursor.position.set(br.x, Math.max(ter.h(br.x, br.z), WL) + 0.3, br.z);
     cursor.scale.setScalar(size[tool.id]);
   }
-  if (sm || fr % curQ.n === 0 || once || act) R.shadowMap.needsUpdate = true;
+  if (sm || fr % curQ.n === 0 || once || act || fl) R.shadowMap.needsUpdate = true;
   W.nat.view(cam, curQ.leaf, ter.wmesh.visible && ter.lake ? WL : null);
   if (lodNew || fr % 90 === 0) {
     lodNew = false;
