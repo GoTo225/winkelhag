@@ -1,11 +1,12 @@
 import * as T from 'three';
 import { renderGroup, texture, uniform } from 'three/tsl';
-import { U, GL, SIZE, WL, patch } from './shade.js';
+import { U, SIZE, WL } from './shade.js';
 import { fbm, clamp, lerp, smooth, hyp, rng, TAU } from './util.js';
 import { changed, shape, join } from './land.js';
 import { sea, seaAt, shore } from './sea.js';
 import { boden, wasser } from './boden.js';
 import { stauden, sieve } from './plants.js';
+import { grasMat, blumenMat } from './gras.js';
 import { press } from './harbor-ground.js';
 export const N = 289,
   PLAY = 60;
@@ -393,24 +394,7 @@ export class Terrain {
       ),
     );
     bl.setIndex(I);
-    const vd = 'uniform vec3 uEye;attribute vec4 iP;varying vec3 vC;varying float vY;varying vec2 vX;';
-    const common = `vec2 q=iP.xy;vec4 m1=texture2D(uM1,wuv(q)),m2=texture2D(uM2,wuv(q));float gy=texture2D(uHt,wuv(q)).r;vec2 e=vec2(.5,0.);float sl=abs(texture2D(uHt,wuv(q+e.xy)).r-gy)+abs(texture2D(uHt,wuv(q+e.yx)).r-gy);
- vec2 wa=waldAt(q);float jo=0.;if(m1.r>.28&&iP.w>.8)jo=step(m1.r,.6)*step(.53,fb(q*2.2)); // Halme auch zwischen den Steinen
- float keep=max(step(m1.r,.30+iP.z*.14),jo)*step(m1.g,.25+iP.z*.25)*step(m2.g,.3)*step(${(WL + 0.07).toFixed(2)}+iP.z*.13,gy)*step(sl,.80);`;
-    const wind = `float gu=fb(q*.07-uTime*vec2(.35,.22));vec2 wd=vec2(.8,.5)*(gu-.32)*1.1*uWind+vec2(sin(uTime*2.7+iP.w*30.),cos(uTime*2.3+iP.z*30.))*.05*uWind;`;
-    this.gm = patch(new T.MeshLambertMaterial({ side: T.DoubleSide }), {
-      key: 'grass',
-      vdecl: vd,
-      vert:
-        common +
-        wind +
-        `
- float md=smoothstep(.44,.70,fb(q*.055+9.)),tf=vn(q*.55+3.),wl=smoothstep(.05,.2,m1.g);float tall=.17+.36*md*(.5+tf)+.13*smoothstep(.45,.7,tf)+.12*iP.w+wl*.20;tall*=keep*(1.-uSnow*mix(.86,.45,step(.88,iP.z)))*(1.-.45*smoothstep(.3,.8,wa.g))*(1.-.55*jo*step(.3,m1.r));float y=transformed.y;float an=iP.z*6.28;transformed.xz=mat2(cos(an),-sin(an),sin(an),cos(an))*transformed.xz*(keep*(1.+.6*iP.w)*(1.+.7*smoothstep(50.,120.,distance(vec3(q.x,gy,q.y),uEye))));
- transformed.y=y*tall;transformed.xz+=wd*y*y*tall;transformed+=vec3(q.x,gy-.02,q.y);vY=y;vX=q;vC=grassC(q)*mix(vec3(.58,.66,.72),vec3(1.26,1.24,1.08),y)*(.84+.32*iP.w);vC=mix(vC,vC*vec3(1.42,1.22,.85),step(.72,fract(iP.w*7.))*y*(.4+.5*md));`,
-      fdecl: 'varying vec3 vC;varying float vY;varying vec2 vX;',
-      frag: 'diffuseColor.rgb=mix(vC,vec3(.80,.86,.95),uSnow*smoothstep(-.3,.6,vY)*.85)*(1.-uWet*.22);',
-      emis: 'totalEmissiveRadiance+=diffuseColor.rgb*(lampL(vX)+vec3(.06,.055,.02)*vY*(1.-uNight));',
-    });
+    this.gm = grasMat();
     mk(bl, per, this.gm);
     // Blumen: Stängel und fünf Blütenblätter
     const FP = [],
@@ -435,31 +419,9 @@ export class Terrain {
     fl.setAttribute('position', new T.Float32BufferAttribute(FP, 3));
     fl.setAttribute('normal', new T.Float32BufferAttribute(FN, 3));
     fl.setIndex(FI);
-    this.fm = patch(new T.MeshLambertMaterial({ side: T.DoubleSide }), {
-      key: 'flower',
-      vdecl: vd,
-      vert:
-        common +
-        wind +
-        `
- float md=smoothstep(.44,.70,fb(q*.055+9.));float pt=smoothstep(.60,.70,fb(q*.085+31.))*.62*(.35+uSeason.x*.8+uSeason.y*.65);float dn=max(pt,m2.b*1.4);
- // im Herbst liegt hier Laub, auch auf dem Wasser
- float li=step(.5,uSeason.z)*step(fract(iP.w*3.7),wa.r*1.25+.025+.30*step(gy,(${WL.toFixed(2)})))*step(m1.g,.35)*step(m2.g,.3);
- float k=keep*step(iP.w,dn)*(1.-uSeason.w)*step(uSeason.z*.7,iP.z+.12);
- float part=normal.x;float y=transformed.y;float hh=.16+.12*md+.22*iP.z;
- if(li>.5){float s=(1.+.7*iP.z)*smoothstep(.5,1.,uSeason.z);float an=iP.w*40.;transformed.xz=mat2(cos(an),-sin(an),sin(an),cos(an))*transformed.xz*s*step(.9,y);transformed.y=max(gy+.02,(${WL.toFixed(2)})+.015)+(y-1.)*step(.9,y)*.7*iP.z;transformed.xz+=q;}
- else{transformed.xz*=(1.15+.5*iP.z)*k;transformed.y=y>.9?(hh+(y-1.)*1.3)*k:y*hh*k;transformed.xz+=wd*min(y,1.)*hh;transformed+=vec3(q.x,gy,q.y);}
- vX=q;vY=y;
- // je Fleck ein Farbklang aus zwei verwandten Tönen
- float hu=fract(fb(q*.028+5.)*4.3),h2=step(.55,fract(iP.z*7.));vec3 f=hu<.25?mix(vec3(.84,.79,.70),vec3(.86,.70,.30),h2):hu<.5?mix(vec3(.20,.17,.62),vec3(.44,.28,.70),h2):hu<.75?mix(vec3(.76,.24,.30),vec3(.86,.60,.58),h2):mix(vec3(.80,.27,.06),vec3(.86,.55,.10),h2);if(iP.w*23.-floor(iP.w*23.)<.08)f=vec3(.84,.80,.74);
- if(li>.5){f=mix(mix(vec3(.62,.33,.06),vec3(.60,.17,.035),fract(iP.z*5.)),vec3(.42,.08,.03),step(.8,fract(iP.w*11.)));part=1.;}
- vC=part<.5?vec3(.10,.22,.03):part<1.5?f:vec3(.75,.45,.05);`,
-      fdecl: 'varying vec3 vC;varying float vY;varying vec2 vX;',
-      frag: 'diffuseColor.rgb=vC;',
-      emis: 'totalEmissiveRadiance+=diffuseColor.rgb*(lampL(vX)+vec3(.12)*(1.-uNight));',
-    });
+    this.fm = blumenMat();
     mk(fl, 650, this.fm);
-    stauden(this, scene, vd, common, wind);
+    stauden(this, scene);
   }
   // Sichtbare Kacheln und Grasdichte; q = Grasmenge, wl = Wasserhöhe, wenn gespiegelt wird
   lod(cam, q, wl = null, near = 70) {

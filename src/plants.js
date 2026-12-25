@@ -1,13 +1,39 @@
 // Stauden, Farne, Schilf, Seerosen, Pilze und Felsen: je Art ein kleines Modell. Mögliche Orte stehen fest, nach Gelände und Bäumen
-// wird hier vorsortiert, den Rest (Wege, Häuser, Jahreszeit) entscheidet der Shader.
+// wird hier vorsortiert, den Rest (Wege, Häuser, Jahreszeit) entscheidet die Grafikkarte.
 import * as T from 'three';
-import { U, WL, SIZE, patch } from './shade.js';
+import {
+  Fn,
+  If,
+  attribute,
+  cameraViewMatrix,
+  cos,
+  diffuseColor,
+  dot,
+  float,
+  fract,
+  mat2,
+  max,
+  mix,
+  normalGeometry,
+  normalize,
+  positionGeometry,
+  select,
+  sin,
+  smoothstep,
+  step,
+  varyingProperty,
+  vec3,
+  vec4,
+} from 'three/tsl';
+import { U, WL, SIZE, fb, lampL } from './shade.js';
+import { ort, wind, vC, vX, vY } from './gras.js';
 import { verbaut } from './land.js';
 import { seaAt } from './sea.js';
 import { amWerk } from './land.js';
 import { Frame } from './geo.js';
 import { rng, hex, TAU, lerp, mixc, clamp, smooth, fbm } from './util.js';
 import { kante } from './nature.js';
+const { uTime, uSeason, uSnow, uWet, uNight } = U;
 // Kleiner Sammler: Vierecke mit Normale, Farbe und Anteil der Blütenfarbe
 class B {
   constructor() {
@@ -57,7 +83,11 @@ const polster = (b, r, n, R, h, c0 = D, c1 = H) => {
       up = 1 - e * 0.75,
       t = [d[0] * e, 0.35 + up * 0.5, d[2] * e],
       v = clamp(0.25 + up * 0.55 + r.r(-0.12, 0.2));
-    b.leaf([d[0] * R * e * 0.55, h * up * 0.45, d[2] * R * e * 0.55], t, [d[2], 0, -d[0]], r.r(0.75, 1.15) * R * 0.75, R * 0.13, v < 0.5 ? mixc(c0, M, v * 2) : mixc(M, c1, v * 2 - 1), [d[0] * e * 0.7, 0.8, d[2] * e * 0.7]);
+    b.leaf([d[0] * R * e * 0.55, h * up * 0.45, d[2] * R * e * 0.55], t, [d[2], 0, -d[0]], r.r(0.75, 1.15) * R * 0.75, R * 0.13, v < 0.5 ? mixc(c0, M, v * 2) : mixc(M, c1, v * 2 - 1), [
+      d[0] * e * 0.7,
+      0.8,
+      d[2] * e * 0.7,
+    ]);
   }
 };
 const ART = {
@@ -84,7 +114,17 @@ const ART = {
         for (const o of [0, 1.7]) {
           const d = [Math.sin(c + o), 0, Math.cos(c + o)],
             v = lerp(0.62, 1.3, t) * r.r(0.88, 1.12);
-          b.leaf([x + lx * e - d[0] * q * 0.9, y - 0.02, z + lz * e - d[2] * q * 0.9], [d[0], 0.18, d[2]], [d[2] * 0.5, 0.85, -d[0] * 0.5], q * 1.9, 0.048 * (1.25 - 0.4 * t), WHITE.map((k) => k * v), [d[0] * 0.5, 0.75, d[2] * 0.5], 1, 0.5);
+          b.leaf(
+            [x + lx * e - d[0] * q * 0.9, y - 0.02, z + lz * e - d[2] * q * 0.9],
+            [d[0], 0.18, d[2]],
+            [d[2] * 0.5, 0.85, -d[0] * 0.5],
+            q * 1.9,
+            0.048 * (1.25 - 0.4 * t),
+            WHITE.map((k) => k * v),
+            [d[0] * 0.5, 0.75, d[2] * 0.5],
+            1,
+            0.5,
+          );
         }
       }
     }
@@ -104,7 +144,17 @@ const ART = {
         const c = (j / 6) * TAU + a,
           d = [Math.sin(c), 0, Math.cos(c)],
           v = r.r(0.82, 1.08);
-        b.leaf([x, h + 0.02, z], [d[0], 0.12, d[2]], [d[2], 0, -d[0]], s, s * 0.5, WHITE.map((k) => k * v), [d[0] * 0.3, 0.9, d[2] * 0.3], 1, 0.62);
+        b.leaf(
+          [x, h + 0.02, z],
+          [d[0], 0.12, d[2]],
+          [d[2], 0, -d[0]],
+          s,
+          s * 0.5,
+          WHITE.map((k) => k * v),
+          [d[0] * 0.3, 0.9, d[2] * 0.3],
+          1,
+          0.62,
+        );
       }
     }
   },
@@ -134,7 +184,17 @@ const ART = {
         z = Math.cos(a) * R,
         h = r.r(0.85, 1.5),
         l = r.r(0.12, 0.42);
-      b.leaf([x, -0.25, z], [Math.sin(a) * l, 1, Math.cos(a) * l], [Math.cos(a), 0, -Math.sin(a)], h, 0.042, mixc(D, hex(0xa3a85e), r.r(0.25, 0.85)), [Math.sin(a) * 0.4, 0.8, Math.cos(a) * 0.4], 0.5, 0.35);
+      b.leaf(
+        [x, -0.25, z],
+        [Math.sin(a) * l, 1, Math.cos(a) * l],
+        [Math.cos(a), 0, -Math.sin(a)],
+        h,
+        0.042,
+        mixc(D, hex(0xa3a85e), r.r(0.25, 0.85)),
+        [Math.sin(a) * 0.4, 0.8, Math.cos(a) * 0.4],
+        0.5,
+        0.35,
+      );
     }
     for (let i = 0; i < 3; i++) {
       const a = (i / 3) * TAU + r(),
@@ -147,7 +207,11 @@ const ART = {
         [1, 0],
         [0, 1],
       ])
-        b.quad([x - ux * 0.032, h - 0.26, z - uz * 0.032], [x + ux * 0.032, h - 0.26, z + uz * 0.032], [x + ux * 0.028, h, z + uz * 0.028], [x - ux * 0.028, h, z - uz * 0.028], br, 0, 0, 0, [uz * 0.6, 0.6, ux * 0.6]);
+        b.quad([x - ux * 0.032, h - 0.26, z - uz * 0.032], [x + ux * 0.032, h - 0.26, z + uz * 0.032], [x + ux * 0.028, h, z + uz * 0.028], [x - ux * 0.028, h, z - uz * 0.028], br, 0, 0, 0, [
+          uz * 0.6,
+          0.6,
+          ux * 0.6,
+        ]);
     }
   },
   // Seerosen: runde Blätter mit Kerbe, eine Blüte
@@ -160,7 +224,17 @@ const ART = {
         o = r() * TAU,
         c = mixc(hex(0x2f5f45), hex(0x8aa555), r.r(0.2, 0.8)),
         q = (j, k = 1) => [x + Math.sin(o + (j / 8) * 5.7) * R * k, 0.004 * i + (k > 0.9 ? 0.012 : 0), z + Math.cos(o + (j / 8) * 5.7) * R * k];
-      for (let j = 0; j < 8; j += 2) b.quad([x, 0.004 * i, z], q(j), q(j + 1), q(j + 2), c.map((v) => v * r.r(0.88, 1.12)), 0, 0, 0);
+      for (let j = 0; j < 8; j += 2)
+        b.quad(
+          [x, 0.004 * i, z],
+          q(j),
+          q(j + 1),
+          q(j + 2),
+          c.map((v) => v * r.r(0.88, 1.12)),
+          0,
+          0,
+          0,
+        );
     }
     for (let j = 0; j < 14; j++) {
       const a = (j / 7) * TAU + (j > 6 ? 0.45 : 0),
@@ -199,9 +273,8 @@ const ART = {
   },
 };
 // Wo etwas wächst: d = Dichte der festen Orte, ok = Prüfung mit Höhe, Gefälle und Baumschatten.
-// Im Shader: k = Größe (0 = nicht), by = Höhe, tn = Blütenfarbe, dr = Anteil trocken. iP.w > 1: nur an Mauern und in gemalten Beeten
-const W0 = WL.toFixed(2),
-  dr = (x, z, f, o, a, b) => smooth(a, b, fbm(x * f + o, z * f + o, 3)),
+// c, je Ecke: k = Größe (0 = nicht), by = Höhe, tn = Blütenfarbe, dr = Anteil trocken. iP.w > 1: nur an Mauern und in gemalten Beeten
+const dr = (x, z, f, o, a, b) => smooth(a, b, fbm(x * f + o, z * f + o, 3)),
   slope = (T_, x, z) => Math.hypot(T_.h(x + 0.4, z) - T_.h(x - 0.4, z), T_.h(x, z + 0.4) - T_.h(x, z - 0.4)) / 0.8,
   WO = {
     kerze: {
@@ -209,22 +282,58 @@ const W0 = WL.toFixed(2),
       wall: 0.12,
       d: (x, z) => dr(x, z, 0.05, 70, 0.54, 0.63) * 0.85,
       far: 60,
-      c: `k=keep*(iP.w<1.?1.:max(step(.04,m1.g),step(.2,m2.b)))*step(wa.g,.5)*(.75+.6*iP.z)*step(.12,uSeason.y+uSeason.x*.8+uSeason.z*step(iP.z,.4)+uSeason.w*step(iP.z,.5));
- float hu=fract(fb(q*.03+12.)*3.7);tn=hu<.4?mix(vec3(.17,.09,.50),vec3(.36,.20,.62),iP.z):hu<.7?mix(vec3(.62,.16,.36),vec3(.74,.42,.56),iP.z):mix(vec3(.10,.17,.50),vec3(.34,.42,.70),iP.z);dr=uSeason.w+uSeason.z*.5;`,
+      c: ({ iP, q, m1, m2, wa, keep, k, tn, dr }) => {
+        k.assign(
+          keep
+            .mul(select(iP.w.lessThan(1), 1, max(step(0.04, m1.g), step(0.2, m2.b))))
+            .mul(step(wa.g, 0.5))
+            .mul(iP.z.mul(0.6).add(0.75))
+            .mul(
+              step(
+                0.12,
+                uSeason.y
+                  .add(uSeason.x.mul(0.8))
+                  .add(uSeason.z.mul(step(iP.z, 0.4)))
+                  .add(uSeason.w.mul(step(iP.z, 0.5))),
+              ),
+            ),
+        );
+        const hu = fract(fb(q.mul(0.03).add(12)).mul(3.7)).toConst();
+        tn.assign(
+          select(
+            hu.lessThan(0.4),
+            mix(vec3(0.17, 0.09, 0.5), vec3(0.36, 0.2, 0.62), iP.z),
+            select(hu.lessThan(0.7), mix(vec3(0.62, 0.16, 0.36), vec3(0.74, 0.42, 0.56), iP.z), mix(vec3(0.1, 0.17, 0.5), vec3(0.34, 0.42, 0.7), iP.z)),
+          ),
+        );
+        dr.assign(uSeason.w.add(uSeason.z.mul(0.5)));
+      },
     },
     dolde: {
       n: 260,
       wall: 0.1,
       d: (x, z) => dr(x, z, 0.06, 140, 0.55, 0.63) * 0.7,
       far: 55,
-      c: `k=keep*(iP.w<1.?1.:max(step(.04,m1.g),step(.2,m2.b)))*step(wa.g,.55)*(.75+.6*iP.z);tn=mix(vec3(.80,.77,.68),vec3(.82,.70,.62),iP.z);dr=uSeason.w+uSeason.z*.7;`,
+      c: ({ iP, m1, m2, wa, keep, k, tn, dr }) => {
+        k.assign(
+          keep
+            .mul(select(iP.w.lessThan(1), 1, max(step(0.04, m1.g), step(0.2, m2.b))))
+            .mul(step(wa.g, 0.55))
+            .mul(iP.z.mul(0.6).add(0.75)),
+        );
+        tn.assign(mix(vec3(0.8, 0.77, 0.68), vec3(0.82, 0.7, 0.62), iP.z));
+        dr.assign(uSeason.w.add(uSeason.z.mul(0.7)));
+      },
     },
     farn: {
       n: 340,
       d: (x, z) => dr(x, z, 0.1, 90, 0.38, 0.55),
       ok: (h, s, w, u) => w > 0.1 && u < w * 1.8,
       far: 55,
-      c: `k=keep*step(.08,wa.g)*(.7+.7*iP.z);dr=uSeason.w+uSeason.z*(.35+.5*iP.z);`,
+      c: ({ iP, wa, keep, k, dr }) => {
+        k.assign(keep.mul(step(0.08, wa.g)).mul(iP.z.mul(0.7).add(0.7)));
+        dr.assign(uSeason.w.add(uSeason.z.mul(iP.z.mul(0.5).add(0.35))));
+      },
     },
     schilf: {
       n: 4200,
@@ -232,7 +341,12 @@ const W0 = WL.toFixed(2),
       ok: (h) => h > WL - 0.48 && h < WL + 0.24,
       far: 85,
       wet: 1,
-      c: `k=smoothstep(${W0}-.50,${W0}-.30,gy)*step(gy,${W0}+.22)*step(m1.r,.12)*step(m1.g,.12)*(.8+.55*iP.z);by=gy;tn=vec3(1.);dr=uSeason.w+uSeason.z*.75;`,
+      c: ({ iP, m1, gy, k, by, tn, dr }) => {
+        k.assign(smoothstep(-1, -0.8, gy).mul(step(gy, -0.28)).mul(step(m1.r, 0.12)).mul(step(m1.g, 0.12)).mul(iP.z.mul(0.55).add(0.8)));
+        by.assign(gy);
+        tn.assign(vec3(1));
+        dr.assign(uSeason.w.add(uSeason.z.mul(0.75)));
+      },
     },
     rose: {
       n: 900,
@@ -240,14 +354,36 @@ const W0 = WL.toFixed(2),
       ok: (h) => h < WL - 0.22,
       far: 70,
       wet: 1,
-      c: `k=step(gy,${W0}-.22)*step(m1.r,.1)*step(m1.g,.1)*(1.-uSeason.w)*(.8+.6*iP.z);if(pc.a>.5)k*=step(iP.w,.24)*step(uSeason.z,.5);by=${W0}+.022+.01*sin(uTime*.8+iP.z*30.);tn=mix(vec3(.90,.86,.84),vec3(.84,.42,.56),step(.5,iP.z));dr=uSeason.z*.55;wv=0.;`,
+      c: ({ iP, pc, m1, gy, k, by, tn, dr, wv }) => {
+        k.assign(step(gy, -0.72).mul(step(m1.r, 0.1)).mul(step(m1.g, 0.1)).mul(uSeason.w.oneMinus()).mul(iP.z.mul(0.6).add(0.8)));
+        If(pc.a.greaterThan(0.5), () => {
+          k.mulAssign(step(iP.w, 0.24).mul(step(uSeason.z, 0.5)));
+        });
+        by.assign(
+          sin(uTime.mul(0.8).add(iP.z.mul(30)))
+            .mul(0.01)
+            .add(-0.478),
+        );
+        tn.assign(mix(vec3(0.9, 0.86, 0.84), vec3(0.84, 0.42, 0.56), step(0.5, iP.z)));
+        dr.assign(uSeason.z.mul(0.55));
+        wv.assign(0);
+      },
     },
     pilz: {
       n: 300,
       d: () => 1,
       ok: (h, s, w, u) => w > 0.16 && u < 0.5,
       far: 26,
-      c: `k=keep*step(iP.w,smoothstep(.15,.5,wa.g)*(.2+.35*uSeason.z))*(.8+.9*iP.z)*(1.-uSeason.w);tn=iP.z>.6?vec3(.52,.075,.035):vec3(.40,.21,.09);wv=0.;`,
+      c: ({ iP, wa, keep, k, tn, wv }) => {
+        k.assign(
+          keep
+            .mul(step(iP.w, smoothstep(0.15, 0.5, wa.g).mul(uSeason.z.mul(0.35).add(0.2))))
+            .mul(iP.z.mul(0.9).add(0.8))
+            .mul(uSeason.w.oneMinus()),
+        );
+        tn.assign(select(iP.z.greaterThan(0.6), vec3(0.52, 0.075, 0.035), vec3(0.4, 0.21, 0.09)));
+        wv.assign(0);
+      },
     },
     // Ufersteine
     kiesel: {
@@ -258,7 +394,11 @@ const W0 = WL.toFixed(2),
       far: 110,
       fix: 0.25,
       wet: 1,
-      c: `k=smoothstep(${W0}-.75,${W0}-.4,gy)*step(gy,${W0}+.30)*step(m1.r,.1)*step(m1.g,.1)*(.13+.42*iP.z*iP.z*iP.z);by=gy+k*.15;wv=0.;`,
+      c: ({ iP, m1, gy, k, by, wv }) => {
+        k.assign(smoothstep(-1.25, -0.9, gy).mul(step(gy, -0.2)).mul(step(m1.r, 0.1)).mul(step(m1.g, 0.1)).mul(iP.z.mul(0.42).mul(iP.z).mul(iP.z).add(0.13)));
+        by.assign(gy.add(k.mul(0.15)));
+        wv.assign(0);
+      },
     },
     // Felswände an steilen Hängen
     klippe: {
@@ -269,10 +409,85 @@ const W0 = WL.toFixed(2),
       ok: (h, s, w, u) => (h > WL + 0.5 || (s > 1.7 && h > WL - 0.8)) && u < (s - 0.8) * 2,
       far: 200,
       fix: 1,
-      c: `k=step(m1.r,.06)*step(m1.g,.06)*step(m2.g,.1)*step(${W0}-.9,gy)*(.60+.75*iP.z*iP.z);by=gy-.28*k;wv=0.;ty=.75+.65*fract(iP.w*17.);`,
+      c: ({ iP, m1, m2, gy, k, by, wv, ty }) => {
+        k.assign(step(m1.r, 0.06).mul(step(m1.g, 0.06)).mul(step(m2.g, 0.1)).mul(step(-1.4, gy)).mul(iP.z.mul(0.75).mul(iP.z).add(0.6)));
+        by.assign(gy.sub(k.mul(0.28)));
+        wv.assign(0);
+        ty.assign(fract(iP.w.mul(17)).mul(0.65).add(0.75));
+      },
     },
   };
-export function stauden(ter, scene, vd, common, wind) {
+const vN = varyingProperty('vec3', 'vN');
+function werkstoff(id, o, rock) {
+  const m = new T.MeshLambertNodeMaterial({ side: rock ? T.FrontSide : T.DoubleSide });
+  m.name = 'staude ' + id;
+  m.positionNode = Fn(() => {
+    const iP = attribute('iP', 'vec4').toConst(),
+      pc = attribute('pc', 'vec4').toConst(),
+      q = iP.xy.toConst(),
+      O = ort(q, iP),
+      { gy, wa } = O,
+      t = positionGeometry.toVar(),
+      k = float(0).toVar(),
+      by = gy.toVar(),
+      dr = float(0).toVar(),
+      wv = float(1).toVar(),
+      ty = float(1).toVar(),
+      tn = vec3(1).toVar();
+    o.c({ ...O, iP, pc, q, k, by, dr, wv, ty, tn });
+    const an = iP.w.mul(97).toConst(),
+      ro = mat2(cos(an), sin(an).negate(), sin(an), cos(an)).toConst(),
+      y = t.y.toConst();
+    vN.assign(vec3(ro.mul(normalGeometry.xz), normalGeometry.y).xzy);
+    t.xz.assign(ro.mul(t.xz));
+    t.mulAssign(vec3(k, k.mul(ty), k));
+    if (!rock) t.xz.addAssign(wind(q, iP).mul(y).mul(y).mul(k).mul(0.55).mul(wv));
+    t.addAssign(vec3(q.x, by, q.y));
+    vX.assign(q);
+    vY.assign(y);
+    if (rock) {
+      vC.assign(pc.rgb.mul(fract(iP.w.mul(31)).mul(0.35).add(0.8)).mul(mix(vec3(0.88, 0.84, 0.78), vec3(0.72, 0.8, 0.88), fract(iP.z.mul(13)))));
+      vC.mulAssign(mix(0.55, 1, smoothstep(-0.6, -0.28, t.y)).mul(mix(0.62, 1, smoothstep(-0.7, 0.5, y))));
+      vC.mulAssign(wa.g.mul(0.35).oneMinus());
+    } else {
+      vC.assign(mix(pc.rgb, pc.rgb.mul(tn), step(0.75, pc.a)));
+      const gg = step(0.75, pc.a).oneMinus().toConst();
+      vC.mulAssign(mix(vec3(1), mix(vec3(0.86, 0.95, 1.05), vec3(1.12, 1.05, 0.85), iP.z), gg));
+      vC.assign(mix(vC, mix(vec3(0.34, 0.21, 0.1), vec3(0.5, 0.36, 0.19), y.clamp()).mul(dot(pc.rgb, vec3(1.1)).mul(0.5).add(0.45)), dr.clamp().mul(mix(0.75, 1, gg))));
+      vC.mulAssign(mix(0.6, 1.12, smoothstep(0, 0.5, y)).mul(wa.g.mul(0.3).mul(gg).oneMinus()));
+    }
+    return t;
+  })();
+  m.colorNode = Fn(() => {
+    if (!rock) return vec4(mix(vC, vec3(0.8, 0.86, 0.95), uSnow.mul(smoothstep(0.35, 0.95, vY)).mul(0.55)).mul(uWet.mul(0.18).oneMinus()), 1);
+    const n = normalize(vN).toConst();
+    const n1 = fb(vX.mul(1.7).add(vY)).toConst();
+    const c = vC.mul(n1.mul(0.28).add(0.86)).toVar();
+    c.assign(
+      mix(
+        c,
+        vec3(0.115, 0.15, 0.05).mul(n1.mul(0.7).add(0.7)),
+        smoothstep(0.5, 0.85, n.y.add(n1.sub(0.5).mul(0.9)))
+          .mul(0.72)
+          .mul(uSnow.oneMinus()),
+      ),
+    );
+    c.assign(
+      mix(
+        c,
+        vec3(0.8, 0.86, 0.95),
+        smoothstep(0.35, 0.75, n.y.add(n1.sub(0.5).mul(0.5)))
+          .mul(uSnow)
+          .clamp(),
+      ).mul(uWet.mul(0.28).oneMinus()),
+    );
+    return vec4(c, 1);
+  })();
+  m.emissiveNode = diffuseColor.rgb.mul(rock ? lampL(vX) : lampL(vX).add(uNight.oneMinus().mul(0.05)));
+  m.normalNode = cameraViewMatrix.mul(vec4(vN, 0)).xyz.normalize();
+  return m;
+}
+export function stauden(ter, scene) {
   const r = rng(8),
     C = 4,
     cs = SIZE / C,
@@ -286,28 +501,7 @@ export function stauden(ter, scene, vd, common, wind) {
       ART[art](b, rng(art.length, art.charCodeAt(0)));
       geo[art] = b.geo();
     }
-    const m = patch(new T.MeshLambertMaterial({ side: rock ? T.FrontSide : T.DoubleSide }), {
-      key: 'staude' + id,
-      vdecl: vd + 'attribute vec4 pc;varying vec3 vN;',
-      vert:
-        common +
-        (rock ? '' : wind) +
-        `
- float k=0.,by=gy,dr=0.,wv=1.,ty=1.;vec3 tn=vec3(1.);${o.c}
- float an=iP.w*97.;mat2 ro=mat2(cos(an),-sin(an),sin(an),cos(an));vec3 nn=normal;nn.xz=ro*nn.xz;float y=transformed.y;transformed.xz=ro*transformed.xz;transformed*=vec3(k,k*ty,k);
- ${rock ? '' : 'transformed.xz+=wd*y*y*k*.55*wv;'}
- transformed+=vec3(q.x,by,q.y);vN=nn;vNormal=normalize(normalMatrix*nn);vX=q;vY=y;
- ${
-   rock
-     ? `vC=pc.rgb*(.80+.35*fract(iP.w*31.))*mix(vec3(.88,.84,.78),vec3(.72,.80,.88),fract(iP.z*13.));vC*=mix(.55,1.,smoothstep(${W0}-.1,${W0}+.22,transformed.y))*mix(.62,1.,smoothstep(-.7,.5,y));vC*=1.-.35*wa.g;`
-     : `vC=mix(pc.rgb,pc.rgb*tn,step(.75,pc.a));float gg=1.-step(.75,pc.a);vC*=mix(vec3(1.),mix(vec3(.86,.95,1.05),vec3(1.12,1.05,.85),iP.z),gg);vC=mix(vC,mix(vec3(.34,.21,.10),vec3(.50,.36,.19),clamp(y,0.,1.))*(.45+dot(pc.rgb,vec3(1.1))*.5),clamp(dr,0.,1.)*mix(.75,1.,gg));vC*=mix(.60,1.12,smoothstep(0.,.5,y))*(1.-.3*wa.g*gg);`
- }`,
-      fdecl: 'varying vec3 vC,vN;varying float vY;varying vec2 vX;',
-      frag: rock
-        ? `float n1=fb(vX*1.7+vY);vec3 c=vC*(.86+.28*n1);c=mix(c,vec3(.115,.150,.050)*(.7+.7*n1),smoothstep(.50,.85,normalize(vN).y+(n1-.5)*.9)*.72*(1.-uSnow));diffuseColor.rgb=mix(c,vec3(.80,.86,.95),clamp(smoothstep(.35,.75,normalize(vN).y+(n1-.5)*.5)*uSnow,0.,1.))*(1.-uWet*.28);`
-        : 'diffuseColor.rgb=mix(vC,vec3(.80,.86,.95),uSnow*smoothstep(.35,.95,vY)*.55)*(1.-uWet*.18);',
-      emis: `totalEmissiveRadiance+=diffuseColor.rgb*(lampL(vX)+vec3(${rock ? 0 : '.05'})*(1.-uNight));`,
-    });
+    const m = werkstoff(id, o, rock);
     for (let j = 0; j < C; j++)
       for (let i = 0; i < C; i++) {
         const x0 = i * cs - SIZE / 2,

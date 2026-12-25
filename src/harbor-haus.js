@@ -1,5 +1,6 @@
 // Baupläne der einzelnen Bauten am Hafen: Leuchtturm, Speicher am Kai, Kran, Bootswerft
 import * as T from 'three';
+import { Fn, abs, attribute, cameraPosition, cameraProjectionMatrix, cameraViewMatrix, dot, mat3, max, modelWorldMatrix, normalGeometry, normalize, positionGeometry, pow, sin, smoothstep, varyingProperty, vec3, vec4 } from 'three/tsl';
 import { WL, U } from './shade.js';
 import { rng, vary, lerp, clamp, TAU, mixc, hex } from './util.js';
 import { roundMap, wallMap, phase } from './geo.js';
@@ -154,18 +155,27 @@ const strahlG = () => {
   g.computeBoundingSphere();
   return g;
 };
-const strahlM = () =>
-  (sM ??= new T.ShaderMaterial({
-    transparent: true,
-    depthWrite: false,
-    side: T.DoubleSide,
-    blending: T.AdditiveBlending,
-    uniforms: { uNight: U.uNight, uTime: U.uTime },
-    vertexShader:
-      'attribute float q;varying float vq,vf;varying vec3 vw;void main(){vq=q;vec4 w=modelMatrix*vec4(position,1.);vw=w.xyz;vec3 n=normalize(mat3(modelMatrix)*normal);vf=abs(dot(n,normalize(cameraPosition-w.xyz)));gl_Position=projectionMatrix*viewMatrix*w;}',
-    fragmentShader:
-      'uniform float uNight,uTime;varying float vq,vf;varying vec3 vw;void main(){float d=pow(max(1.-vq,0.),1.9)*smoothstep(0.,.02,vq);float m=.85+.15*sin(vw.x*.35+vw.z*.27+uTime*.25);gl_FragColor=vec4(vec3(1.,.83,.5)*d*pow(max(vf,0.),1.7)*m*.6*uNight,1.);}',
-  }));
+const strahlM = () => {
+  if (sM) return sM;
+  const vq = varyingProperty('float', 'vq'),
+    vf = varyingProperty('float', 'vf'),
+    vw = varyingProperty('vec3', 'vw');
+  sM = new T.NodeMaterial();
+  Object.assign(sM, { name: 'strahl', transparent: true, depthWrite: false, side: T.DoubleSide, blending: T.AdditiveBlending, forceSinglePass: true });
+  sM.vertexNode = Fn(() => {
+    const w = modelWorldMatrix.mul(vec4(positionGeometry, 1)).toConst();
+    vq.assign(attribute('q', 'float'));
+    vw.assign(w.xyz);
+    vf.assign(abs(dot(normalize(mat3(modelWorldMatrix).mul(normalGeometry)), normalize(cameraPosition.sub(w.xyz)))));
+    return cameraProjectionMatrix.mul(cameraViewMatrix).mul(w);
+  })();
+  sM.fragmentNode = Fn(() => {
+    const d = pow(max(vq.oneMinus(), 0), 1.9).mul(smoothstep(0, 0.02, vq)),
+      m = sin(vw.x.mul(0.35).add(vw.z.mul(0.27)).add(U.uTime.mul(0.25))).mul(0.15).add(0.85);
+    return vec4(vec3(1, 0.83, 0.5).mul(d).mul(pow(max(vf, 0), 1.7)).mul(m).mul(0.6).mul(U.uNight), 1);
+  })();
+  return sM;
+};
 const licht = (seed) => (me, t, dt, e) => {
   const p = me.userData.p;
   me.castShadow = me.receiveShadow = false;

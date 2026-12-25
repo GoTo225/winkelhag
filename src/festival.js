@@ -2,7 +2,8 @@
 import * as T from 'three';
 import { Frame, K } from './geo.js';
 import { Rig } from './rig.js';
-import { U, GL, WL } from './shade.js';
+import { himmelslaternen, feuerwerk, festStoff } from './festival-shade.js';
+import { WL } from './shade.js';
 import { hex, vary, mixc, rng, lerp, clamp, TAU, hyp, inside, FOOT } from './util.js';
 import { cc } from './nav.js';
 import { mini } from './props.js';
@@ -34,7 +35,7 @@ export class Festival {
     this.on = 0;
     this.th = 0;
     this.om = 0.2;
-    this.mat = this.material();
+    this.mat = festStoff();
     this.sky = this.lanterns();
     this.fw = this.fireworks();
     this.pops = [];
@@ -244,7 +245,7 @@ export class Festival {
     this.bunting(g, r, tag, still, open, block, gy);
     this.mesh = this.toMesh(g, S);
     this.s.add(this.mesh);
-    const L = this.sky.material.uniforms.uO.value;
+    const L = this.sky.material.userData.uO.value;
     L.set(c.x, y0, c.z, 8);
     people.fest = this;
     if (was && hyp(was.x - c.x, was.z - c.z) < 0.5 && Math.abs(was.R - c.R) < 0.1)
@@ -420,30 +421,6 @@ export class Festival {
       tag(still);
     });
     this.lit = this.lit.filter((_, i) => i % Math.ceil(this.lit.length / 16) === 0);
-  }
-  material() {
-    const m = new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.85, side: T.DoubleSide, shadowSide: T.DoubleSide }),
-      sway = `vec3 transformed=position;{float f=uTime*(.9+.5*uWind);vec3 w=vec3(sin(f*.83+aS.z)+.4*sin(f*1.9+aS.z*2.),.45*sin(f*1.13+aS.z*1.7),cos(f*.71+aS.z*1.3));transformed+=w*aS.x*.09*(.5+.6*uWind);
- float q=aS.y;float a=f*3.1+aS.z-q*2.6;transformed+=vec3(sin(a)+.35*sin(a*2.3+1.),.55*q*sin(a*.7+2.)+q*.25,cos(a*.87+aS.z))*q*.085*(.35+.85*uWind);}`;
-    m.onBeforeCompile = (s) => {
-      Object.assign(s.uniforms, U);
-      s.vertexShader = s.vertexShader
-        .replace('#include <common>', '#include <common>\n' + GL + 'attribute vec3 aS;attribute float aK;varying vec3 vW;varying float vK,vF;')
-        .replace('#include <begin_vertex>', sway + 'vK=aK;vW=transformed;vF=sin(uTime*(2.8+uWind)+aS.z-aS.y*2.6)*aS.y;');
-      s.fragmentShader = s.fragmentShader
-        .replace('#include <common>', '#include <common>\n' + GL + 'varying vec3 vW;varying float vK,vF;')
-        .replace('#include <color_fragment>', '#include <color_fragment>\ndiffuseColor.rgb*=(1.+.22*vF)*(1.-uWet*.25);')
-        .replace('#include <normal_fragment_begin>', '#include <normal_fragment_begin>\nnormal=normalize(vNormal);if(vK>1.5&&vK<2.5)normal=normalize(normal*sign(normal.z)+vec3(0.,.5,0.));')
-        .replace(
-          '#include <emissivemap_fragment>',
-          `#include <emissivemap_fragment>
- if(vK>.5&&vK<1.5)totalEmissiveRadiance+=diffuseColor.rgb*(.18+uNight*vec3(2.3,1.5,.85)*(.9+.1*sin(uTime*5.+vW.x*9.)));
- else totalEmissiveRadiance+=diffuseColor.rgb*(vec3(.10)*step(1.5,vK)+vec3(.55,.33,.16)*uNight*.5+lampL(vW.xz)*.35);`,
-        );
-    };
-    m.customProgramCacheKey = () => 'fest';
-    this.sway = sway;
-    return m;
   }
   toMesh(g, S) {
     g.fill();
@@ -672,21 +649,7 @@ export class Festival {
     g.setIndex(I);
     g.setAttribute('iR', new T.InstancedBufferAttribute(Float32Array.from({ length: n * 4 }, () => Math.random()), 4));
     g.instanceCount = n;
-    const m = new T.Mesh(
-      g,
-      new T.ShaderMaterial({
-        side: T.DoubleSide,
-        uniforms: { ...U, uO: { value: new T.Vector4() }, uA: { value: 0 } },
-        vertexShader:
-          GL +
-          `attribute vec4 iR;uniform vec4 uO;uniform float uA;varying float y,k;varying vec3 c;void main(){float T=30.+iR.w*26.;float s=uTime/T+iR.x*7.;float t=fract(s),id=floor(s);vec2 r=h22(iR.yz*91.+id*3.7);
- y=position.y/.62;k=.85+.15*sin(uTime*(4.+iR.z*4.)+iR.w*50.);c=mix(vec3(1.,.55,.18),mix(vec3(1.,.72,.36),vec3(1.,.42,.26),step(.75,iR.z)),step(.4,iR.z));
- float a=r.x*6.283,R=sqrt(r.y)*uO.w;float h=1.4+t*24.+t*t*16.;vec3 p=vec3(uO.x+cos(a)*R,uO.y+h,uO.z+sin(a)*R);
- p.xz+=vec2(.8,.5)*t*t*(16.+uWind*9.)*(.7+.6*iR.y)+vec2(sin(uTime*.31+iR.x*40.)+sin(uTime*.13+iR.w*30.),cos(uTime*.27+iR.y*40.))*(.3+t*1.6);
- float z=smoothstep(0.,.05,t)*(1.-smoothstep(.86,1.,t))*uA*(.75+.5*iR.w)*step(iR.x,.05+uA);float b=sin(uTime*.7+iR.w*20.)*.12;vec3 q=position*z;q.x+=q.y*b;gl_Position=projectionMatrix*viewMatrix*vec4(p+q,1.);}`,
-        fragmentShader: `varying float y,k;varying vec3 c;void main(){gl_FragColor=vec4(c*k*mix(2.5,.75,smoothstep(0.,.9,y)),1.);}`,
-      }),
-    );
+    const m = new T.Mesh(g, himmelslaternen());
     m.frustumCulled = false;
     m.visible = false;
     return m;
@@ -706,36 +669,14 @@ export class Festival {
     }
     g.setAttribute('iR', new T.InstancedBufferAttribute(a, 4));
     g.instanceCount = S * n;
-    const v = () => Array.from({ length: S }, () => new T.Vector4(0, 0, 0, -99));
-    const m = new T.Mesh(
-      g,
-      new T.ShaderMaterial({
-        transparent: true,
-        depthWrite: false,
-        blending: T.AdditiveBlending,
-        uniforms: { ...U, uP: { value: v() }, uC: { value: v() }, uD: { value: v() } },
-        // uP: Ort und Startzeit, uC: Farbe und Art, uD: zweite Farbe und Größe
-        vertexShader:
-          GL +
-          `attribute vec4 iR;uniform vec4 uP[${S}],uC[${S}],uD[${S}];varying vec2 q;varying vec4 c;void main(){q=position.xy;int i=int(iR.x+.5);vec4 P=uP[i],C=uC[i],D=uD[i];float t=uTime-P.w;float rise=1.15;vec3 p=P.xyz;float s=0.;c=vec4(0.);
- if(t>0.&&t<rise){float e=iR.y*4.;if(e<1.){float u=clamp(t/rise-e*.16,0.,1.);p.y-=11.*(1.-u)*(1.-u);p.x+=sin(u*9.+D.w*9.)*.18;s=.09*(1.-e);c=vec4(1.,.72,.35,1.-e)*step(e*.16,t/rise);}}
- float a=t-rise;float L=C.w>1.5&&C.w<2.5?2.9:1.9;if(a>0.&&a<L){float f=iR.y,z=f*2.-1.,w=f*${n}.*2.39996;vec3 d=vec3(cos(w)*sqrt(1.-z*z),z,sin(w)*sqrt(1.-z*z))*(.86+.14*iR.z);
- if(C.w>.5&&C.w<1.5){float h=f*6.2832;d=vec3(cos(h),sin(h)*.32,sin(h));d=mix(d,normalize(vec3(cos(w)*.4,z*.5,sin(w)*.4))*.42,step(.72,iR.z));}
- if(C.w>2.5&&C.w<3.5){float h=f*6.2832;vec2 e=vec2(pow(sin(h),3.),(13.*cos(h)-5.*cos(2.*h)-2.*cos(3.*h)-cos(4.*h))/16.);vec3 X=vec3(viewMatrix[0][0],viewMatrix[1][0],viewMatrix[2][0]);d=X*e.x+vec3(0.,e.y,0.);}
- if(C.w>3.5)d*=mix(1.,.5,step(.5,iR.z));
- float g=C.w>1.5&&C.w<2.5?1.25:.55;float k=1.-exp(-a*2.6);p+=d*D.w*k;p.y-=g*a*a;float fade=1.-smoothstep(L*.45,L,a);float tw=a>L*.4?.45+.55*sin(uTime*22.+iR.w*80.):1.;
- c=vec4(mix(C.rgb,D.rgb,C.w>3.5?step(.5,iR.z):smoothstep(.2,.9,a/L)),fade*tw);s=(.075+.05*iR.w)*(1.+.8*exp(-a*7.));}
- vec4 v=viewMatrix*vec4(p,1.);v.xy+=q*s*1.5*max(1.,-v.z*.014);gl_Position=projectionMatrix*v;}`,
-        fragmentShader: `varying vec2 q;varying vec4 c;void main(){float d=length(q);float k=pow(max(0.,1.-d),2.);gl_FragColor=vec4(c.rgb*k*c.a*3.4,1.);}`,
-      }),
-    );
+    const m = new T.Mesh(g, feuerwerk(S, n));
     m.frustumCulled = false;
     m.renderOrder = 7;
     m.visible = false;
     return m;
   }
   shoot(t) {
-    const u = this.fw.material.uniforms,
+    const u = this.fw.material.userData,
       i = (this.sl = ((this.sl ?? 0) + 1) % 5),
       c = this.c,
       a = Math.random() * TAU,
@@ -752,9 +693,9 @@ export class Festival {
       k = [0, 1, 2, 0, 4, 3, 2, 1, 4][(Math.random() * 9) | 0],
       q = k === 2 ? C[1] : k === 3 ? C[6] : C[(Math.random() * 7) | 0],
       w = C[(Math.random() * 7) | 0];
-    u.uP.value[i].set(c.x + Math.sin(a) * R, c.y + rr(14, 19), c.z + Math.cos(a) * R, t);
-    u.uC.value[i].set(...q, k);
-    u.uD.value[i].set(...(k === 2 ? [1, 0.45, 0.12] : w), rr(4.2, 7.5));
+    u.uP.array[i].set(c.x + Math.sin(a) * R, c.y + rr(14, 19), c.z + Math.cos(a) * R, t);
+    u.uC.array[i].set(...q, k);
+    u.uD.array[i].set(...(k === 2 ? [1, 0.45, 0.12] : w), rr(4.2, 7.5));
     this.pops.push(t + 1.15);
   }
   tick(t, dt, env) {
@@ -770,7 +711,7 @@ export class Festival {
       this.clear();
     }
     const n = this.c && env.fest ? env.night * (1 - env.rain) : 0,
-      u = this.sky.material.uniforms.uA;
+      u = this.sky.material.userData.uA;
     u.value += clamp(n - u.value, -dt * 0.5, dt * 0.25);
     this.sky.visible = u.value > 0.01;
     this.fw.visible = this.sky.visible;
