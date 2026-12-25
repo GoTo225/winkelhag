@@ -1,4 +1,5 @@
 // Umrisse über dem Bild: Vorschau, Auswahl, gemeinsame Kanten. Als SVG, damit sie immer scharf sind.
+import { umriss } from './square.js';
 import * as T from 'three';
 import { WL } from './shade.js';
 import { half, sample, TAU } from './util.js';
@@ -54,6 +55,7 @@ export class Overlay {
       this.line(kind, [...side(1), ...side(-1).reverse()], true);
       return;
     }
+    if (it.t === 'platz') return this.line(kind, umriss(it).map((q) => [q.x, q.z]), true);
     if (!it.w) return this.ring(kind, it.x, it.z, (it.r || (it.t === 'tree' ? 0.9 * (it.s || 1) : 1.1)) + m);
     this.line(kind, this.rect(it, m), true);
   }

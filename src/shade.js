@@ -12,6 +12,8 @@ export const U = {
   uHt: { value: null },
   uM1: { value: null },
   uM2: { value: null },
+  uM3: { value: null },
+  uPl: { value: [...Array(16)].map(() => new T.Vector4()) }, // Plätze: Mitte, Größe, Drehung
   uFlat: { value: 0 },
   uNz: { value: null },
   uWald: { value: null },
@@ -56,7 +58,7 @@ if(s5<.5)shadow=0.;else if(s5<4.5)`,
 export const GL = `
 #define WHGL
 uniform vec3 uCk;
-uniform float uTime,uSnow,uWet,uNight,uWind;uniform vec4 uSeason;uniform sampler2D uHt,uM1,uM2,uNz,uWald,uSee;
+uniform float uTime,uSnow,uWet,uNight,uWind;uniform vec4 uSeason;uniform sampler2D uHt,uM1,uM2,uNz,uWald,uSee,uM3;uniform vec4 uPl[16];
 float h21(vec2 p){p=fract(p*vec2(123.34,456.21));p+=dot(p,p+45.32);return fract(p.x*p.y);}
 vec2 h22(vec2 p){float n=h21(p);return vec2(n,h21(p+n+3.1));}
 float vn(vec2 p){vec2 i=floor(p),f=p-i;return textureLod(uNz,(i+f*f*(3.-2.*f)+.5)/256.,0.).r;}

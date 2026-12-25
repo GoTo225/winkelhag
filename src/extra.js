@@ -11,9 +11,10 @@
 //   life    (W, scene, life) => ({build(), tick(t, dt, env)})  Bewegtes
 import { FORT } from './fort.js';
 import { CASTLE } from './castle.js';
+import { SQUARE } from './square.js';
 import { HARBOR } from './harbor.js';
 import { SHIPS } from './ships.js';
-export const EXTRA = [FORT, CASTLE, HARBOR, SHIPS];
+export const EXTRA = [SQUARE, FORT, CASTLE, HARBOR, SHIPS];
 const all = (k) => Object.assign({}, ...EXTRA.map((e) => e[k]));
 export const BUILD = all('build'),
   NAMES = all('names'),
