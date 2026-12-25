@@ -129,7 +129,7 @@ export function stages(g, S) {
         const v = (S.pts[i].x - px) ** 2 + (S.pts[i].z - pz) ** 2;
         if (v < b) (b = v), (near = i);
       }
-      t = (S.pts[near].s / Math.max(S.L, 0.1)) * (D - 0.9) + clamp(y0 - S.gy(px, pz), 0, 4) * 0.13 + rd * 0.12;
+      t = front(S, S.pts[near].s) + clamp((y0 - S.gy(px, pz)) / S.H, 0, 1.6) * S.wv * 0.62 + rd * 0.12;
       ty = mk === M.stone || S.it.t === 'path' ? STEIN : mk === M.wood ? STAND : POP;
       du = 0.45;
     } else {
@@ -274,7 +274,7 @@ export function works(S, full, env) {
     g = new Werk((it.seed || 1) + 5),
     r = rng(it.seed || 1, 71),
     base = [];
-  if (S.pts) return { g, piles: [], decks: [] };
+  if (S.pts) return full ? zug(S, g, r, env) : { g };
   const w3 = (p) => f.p(p[0], p[1], p[2]),
     // Kantholz zwischen zwei Punkten in Hauskoordinaten
     bar = (p, q, w, col, h = w) => {
@@ -656,60 +656,7 @@ export function works(S, full, env) {
   // Laufradkran für Großes
   if (big) {
     const b = place(1.5, 2.7);
-    if (b) {
-      const F = new Frame(b.p[0], b.h, b.p[2], f.r),
-        q = (x, y, z) => F.p(x, y, z),
-        t0 = D * 0.06,
-        t1 = D * 0.885,
-        top = Math.min(S.eave + 2.4, 13),
-        R = 1.15,
-        dir = [-b.L[0], -b.L[2]],
-        l = hyp(...dir) || 1,
-        reach = Math.min(l * 0.75, 3.2),
-        tip = [(dir[0] / l) * reach, top + 0.9, (dir[1] / l) * reach],
-        rd = (a, c, R, n) => g.tube(q(...a), q(...c), R, po(), n);
-      b.kran = { p: q(0.5, 0, 0), h: b.h, R };
-      g.on(t0, STAND, 0.8, t1, AB);
-      rd([-0.35, -0.1, 0], [-0.1, top, 0], 0.09, 6);
-      for (const [x, z] of [[-1.2, 0.9], [-1.2, -0.9], [0.1, 1.5], [0.1, -1.5]]) rd([x, -0.1, z], [-0.2, top * 0.62, 0], 0.06, 5);
-      for (const x of [0.02, 0.98]) for (const z of [-0.6, 0.6]) rd([x, -0.1, z], [x, 1.45, 0], 0.055, 5);
-      g.on(t0 + 0.4, FALL, 0.6, t1 - 0.02 * D, AB);
-      rd([(-dir[0] / l) * 0.9, top - 0.9, (-dir[1] / l) * 0.9], tip, 0.075, 6);
-      rd([-0.12, top - 1.6, 0], [tip[0] * 0.6, lerp(top, tip[1], 0.45), tip[2] * 0.6], 0.05, 5);
-      // Rad
-      g.piv = q(0.5, 1.4, 0);
-      g.on(t0 + 0.3, RAD, 0.6, t1 - 0.01 * D, WEG);
-      const m = (x) => ({ at: (u, v, o) => q(x + o, 1.4 + v, u) });
-      for (const x of [0.12, 0.88]) {
-        g.arc(m(x), 0, 0, R - 0.1, R, 0, TAU, 14, -0.035, 0.035, () => vary(r, FRESH[1], 0.15));
-        for (let i = 0; i < 4; i++) {
-          const a = (i / 4) * TAU + 0.4;
-          g.beam(m(x), Math.cos(a) * -R, Math.sin(a) * -R, Math.cos(a) * R, Math.sin(a) * R, 0.07, -0.03, 0.03, vary(r, FRESH[0], 0.12));
-        }
-      }
-      for (let i = 0; i < 14; i++) {
-        const a = ((i + 0.5) / 14) * TAU;
-        g.beam({ at: (u, v, o) => q(u, 1.4 + Math.sin(a) * (R - 0.05 + o) + Math.cos(a) * v, Math.cos(a) * (R - 0.05 + o) - Math.sin(a) * v) }, 0.12, 0, 0.88, 0, 0.13, -0.02, 0.02, vary(r, PLANK[0], 0.15));
-      }
-      g.piv = null;
-      // Seil und Last
-      const H = tip[1] - 0.5;
-      g.on(t0 + 0.8, SEIL, 0.3, t1 - 0.04 * D, WEG, H - 1.1);
-      g.tube(q(tip[0], 0.75, tip[2]), q(tip[0], tip[1], tip[2]), 0.018, ROPE, 4);
-      g.on(t0 + 0.8, LAST, 0.3, t1 - 0.04 * D, WEG, H - 1.1);
-      const L = new Frame(...q(tip[0], 0, tip[2]), f.r + 0.4);
-      g.piv = L.p(0, 0.35, 0);
-      if (woody) for (let i = 0; i < 3; i++) g.box(L, (i - 1) * 0.15, 0.22 + (i % 2) * 0.03, 0, 0.13, 0.14, 1.5, fr());
-      else {
-        g.mk = M.stone;
-        g.box(L, 0, 0.1, 0, 0.55, 0.38, 0.45, stoneOf(r, kit));
-        g.mk = M.wood;
-      }
-      g.tube(L.p(-0.25, 0.35, 0), L.p(0, 0.78, 0), 0.015, ROPE, 3);
-      g.tube(L.p(0.25, 0.35, 0), L.p(0, 0.78, 0), 0.015, ROPE, 3);
-      g.piv = null;
-      S.kran = b.kran;
-    }
+    if (b) kran(g, S, r, kit, b, [-b.L[0], -b.L[2]], D * 0.06, D * 0.885, Math.min(S.eave + 2.4, 13), woody);
   }
   // Balkenstapel
   const use = (i, N) => lerp(D * 0.13, D * 0.62, (i + r() * 0.4) / N);
@@ -778,3 +725,258 @@ export function works(S, full, env) {
   return { g };
 }
 const stoneOf = (r, c) => vary(r, mixc(c, [hex(0xc2a165), hex(0x84939f), hex(0xd8cdb6)][r.i(3)], r() * 0.35), 0.14);
+// Laufradkran: b = Platz, dir = Weg zum Bau
+function kran(g, S, r, kit, b, dir, t0, t1, top, woody) {
+  const F = new Frame(b.p[0], b.h, b.p[2], S.f.r),
+    q = (x, y, z) => F.p(x, y, z),
+    D = S.T,
+    po = () => vary(r, r.p(POLE), 0.14),
+    fr = () => vary(r, r.p(FRESH), 0.14),
+    R = 1.15,
+    l = hyp(...dir) || 1,
+    reach = Math.min(l * 0.75, 3.2),
+    tip = [(dir[0] / l) * reach, top + 0.9, (dir[1] / l) * reach],
+    rd = (a, c, R, n) => g.tube(q(...a), q(...c), R, po(), n);
+  b.kran = { p: q(0.5, 0, 0), h: b.h, R };
+  g.on(t0, STAND, 0.8, t1, AB);
+  rd([-0.35, -0.1, 0], [-0.1, top, 0], 0.09, 6);
+  for (const [x, z] of [[-1.2, 0.9], [-1.2, -0.9], [0.1, 1.5], [0.1, -1.5]]) rd([x, -0.1, z], [-0.2, top * 0.62, 0], 0.06, 5);
+  for (const x of [0.02, 0.98]) for (const z of [-0.6, 0.6]) rd([x, -0.1, z], [x, 1.45, 0], 0.055, 5);
+  g.on(t0 + 0.4, FALL, 0.6, t1 - 0.02 * D, AB);
+  rd([(-dir[0] / l) * 0.9, top - 0.9, (-dir[1] / l) * 0.9], tip, 0.075, 6);
+  rd([-0.12, top - 1.6, 0], [tip[0] * 0.6, lerp(top, tip[1], 0.45), tip[2] * 0.6], 0.05, 5);
+  // Rad
+  g.piv = q(0.5, 1.4, 0);
+  g.on(t0 + 0.3, RAD, 0.6, t1 - 0.01 * D, WEG);
+  const m = (x) => ({ at: (u, v, o) => q(x + o, 1.4 + v, u) });
+  for (const x of [0.12, 0.88]) {
+    g.arc(m(x), 0, 0, R - 0.1, R, 0, TAU, 14, -0.035, 0.035, () => vary(r, FRESH[1], 0.15));
+    for (let i = 0; i < 4; i++) {
+      const a = (i / 4) * TAU + 0.4;
+      g.beam(m(x), Math.cos(a) * -R, Math.sin(a) * -R, Math.cos(a) * R, Math.sin(a) * R, 0.07, -0.03, 0.03, vary(r, FRESH[0], 0.12));
+    }
+  }
+  for (let i = 0; i < 14; i++) {
+    const a = ((i + 0.5) / 14) * TAU;
+    g.beam({ at: (u, v, o) => q(u, 1.4 + Math.sin(a) * (R - 0.05 + o) + Math.cos(a) * v, Math.cos(a) * (R - 0.05 + o) - Math.sin(a) * v) }, 0.12, 0, 0.88, 0, 0.13, -0.02, 0.02, vary(r, PLANK[0], 0.15));
+  }
+  g.piv = null;
+  // Seil und Last
+  const H = tip[1] - 0.5;
+  g.on(t0 + 0.8, SEIL, 0.3, t1 - 0.04 * D, WEG, H - 1.1);
+  g.tube(q(tip[0], 0.75, tip[2]), q(tip[0], tip[1], tip[2]), 0.018, ROPE, 4);
+  g.on(t0 + 0.8, LAST, 0.3, t1 - 0.04 * D, WEG, H - 1.1);
+  const L = new Frame(...q(tip[0], 0, tip[2]), S.f.r + 0.4);
+  g.piv = L.p(0, 0.35, 0);
+  if (woody) for (let i = 0; i < 3; i++) g.box(L, (i - 1) * 0.15, 0.22 + (i % 2) * 0.03, 0, 0.13, 0.14, 1.5, fr());
+  else {
+    g.mk = M.stone;
+    g.box(L, 0, 0.1, 0, 0.55, 0.38, 0.45, stoneOf(r, kit));
+    g.mk = M.wood;
+  }
+  g.tube(L.p(-0.25, 0.35, 0), L.p(0, 0.78, 0), 0.015, ROPE, 3);
+  g.tube(L.p(0.25, 0.35, 0), L.p(0, 0.78, 0), 0.015, ROPE, 3);
+  g.piv = null;
+  S.kran = b.kran;
+}
+// ---------- Baustelle an einer Linie: Mauer, Kai, Weg ----------
+const ZUG = 22; // so lang ist ein Abschnitt, alle Abschnitte wachsen gleichzeitig
+// g.out.bau = {hw: halbe Dicke, H: Höhe, deck: Höhe des Belags über dem Wasser}, alles freiwillig
+export function strecke(S, o, top) {
+  const { it, pts: l } = S,
+    low = it.t === 'path' || it.t === 'jetty' || it.kind === 'zaun' || it.kind === 'hecke',
+    g = l.reduce((m, p) => Math.max(m, S.gy(p.x, p.z)), -9);
+  S.hw = o?.hw ?? (it.t === 'wall' ? 0.45 : (it.w || 0.8) / 2);
+  S.H = clamp(o?.H ?? (low ? 0.6 : it.h || top - g), 0.3, 12);
+  S.deck = o?.deck ?? (it.t === 'jetty' ? WL + 0.75 : null);
+  S.n = Math.max(1, Math.round(S.L / ZUG));
+  S.z = S.L / S.n;
+  S.hoch = S.H > 1.9;
+  S.wv = S.hoch ? clamp(S.H * 0.4, 1, 3) : 0.5;
+  S.T = clamp((S.hoch ? 2.6 : 1.4) + S.z * (S.hoch ? 0.15 : 0.12) + S.wv, 2, 10);
+  S.sides = [];
+  S.gerüst = [];
+  S.lagers = [];
+}
+// Wann kommt die Welle an der Stelle s vorbei? Und wo ist sie zur Zeit t im Abschnitt k
+export const front = (S, s) => (Math.min(s - Math.min(S.n - 1, Math.floor(s / S.z)) * S.z, S.z) / Math.max(S.z, 0.1)) * Math.max(0.2, S.T - S.wv - 0.9) + (S.hoch ? 0.35 : 0),
+  welle = (S, k, t) => (k + clamp((t - (S.hoch ? 0.35 : 0)) / Math.max(0.2, S.T - S.wv - 0.9))) * S.z;
+function zug(S, g, r, env) {
+  const { it, pts: l, T: D } = S,
+    po = () => vary(r, r.p(POLE), 0.14),
+    fr = () => vary(r, r.p(FRESH), 0.14),
+    at = (s) => l[clamp(Math.round((s / Math.max(S.L, 0.1)) * (l.length - 1)), 0, l.length - 1)],
+    kit = PAL.stone[r.i(3)],
+    // Punkt neben der Linie: Seite e, Abstand o
+    nb = (p, e, o) => [p.x - p.tz * e * o, p.z + p.tx * e * o],
+    dry = (q) => env.h(q[0], q[1]) > WL + 0.05,
+    ok = (q, pad) => dry(q) && env.free(q[0], q[1], pad) && !env.path(q[0], q[1], pad);
+  g.mk = M.wood;
+  // ---------- Gerüst, wandert mit der Mauer ----------
+  if (S.hoch) {
+    const ds = [];
+    for (let y = Math.max(1.25, ((S.H - 0.7) % 1.9) + (S.H > 3.2 ? 0 : 0.6)); y < S.H - 0.45; y += 1.9) ds.push(y);
+    if (!ds.length) ds.push(1.25);
+    S.ds = ds;
+    const N = Math.max(2, Math.round(S.L / 2.2)),
+      o0 = S.hw + 0.2,
+      o1 = S.hw + 1.12,
+      half = it.kind === 'palisade' ? [1] : [1, -1];
+    for (const e of half) {
+      const P = [...Array(N + 1)].map((_, i) => {
+        const p = at((i / N) * S.L),
+          a = nb(p, e, o0),
+          b = nb(p, e, o1);
+        return { p, a, b, y: Math.min(env.h(p.x, p.z), env.h(...a) + 0.5), ok: ok(a, 0.05) && ok(b, 0.12) };
+      });
+      for (let i = 0; i < N; i++) {
+        const A = P[i],
+          B = P[i + 1],
+          s = ((i + 0.5) / N) * S.L,
+          // ein Feld nur, wenn beide Enden stehen können und die Linie hier nicht zu scharf knickt
+          go = A.ok && B.ok && hyp(A.b[0] - B.b[0], A.b[1] - B.b[1]) < 3.6 && hyp(A.b[0] - B.b[0], A.b[1] - B.b[1]) > 0.7 && (e > 0 || i % 7 < 5);
+        if (!go) continue;
+        const t0 = Math.max(0.05, front(S, s) - 0.55),
+          t1 = Math.min(D * 0.97, front(S, s) + S.wv + 1.15),
+          ab = () => t1 + r() * 0.3,
+          q = (F, o, y) => [lerp(F.a[0], F.b[0], o), F.y + y, lerp(F.a[1], F.b[1], o)],
+          fuss = (F, o) => {
+            const v = q(F, o, 0);
+            return [v[0], env.h(v[0], v[2]) - 0.1, v[2]];
+          };
+        S.gerüst.push({ s, e, a: t0 + 0.5, b: t1, y: Math.max(A.y, B.y), k: Math.min(S.n - 1, Math.floor(s / S.z)) });
+        const last = !(i + 1 < N && P[i + 2]?.ok);
+        for (const F of last ? [A, B] : [A])
+          for (const o of [0, 1]) {
+            g.on(t0 + r() * 0.2, STAND, 0.45, ab(), AB);
+            g.tube(fuss(F, o), q(F, o, ds.at(-1) + (o ? 1.05 : 0.45)), 0.05, po(), 5);
+          }
+        ds.forEach((y, k) => {
+          const t = t0 + 0.2 + k * 0.22;
+          g.on(t, FALL, 0.4, ab(), AB);
+          g.tube(q(A, -0.18, y - 0.05), q(A, 1.12, y - 0.05), 0.04, po(), 4);
+          if (last) g.tube(q(B, -0.18, y - 0.05), q(B, 1.12, y - 0.05), 0.04, po(), 4);
+          g.on(t + 0.06, SEITE, 0.4, ab(), AB);
+          g.tube(q(A, 1.05, y - 0.11), q(B, 1.05, y - 0.11), 0.042, po(), 4);
+          g.tube(q(A, 0.97, y + 0.8), q(B, 0.97, y + 0.8 + (r() - 0.5) * 0.1), 0.035, po(), 4);
+          if ((i + k) % 2 === 0) g.tube(q(A, 1.08, k ? ds[k - 1] : 0.1), q(B, 1.08, y), 0.033, po(), 4);
+          for (let b = 0; b < 3; b++) {
+            const m = (b + 0.5) / 3,
+              x = r() * 0.02;
+            g.on(t + 0.12 + b * 0.05, FALL, 0.4, ab(), AB);
+            const c0 = q(A, m - 0.15, y),
+              c1 = q(A, m + 0.15, y),
+              d0 = q(B, m - 0.15, y + x),
+              d1 = q(B, m + 0.15, y + x),
+              dn = (v) => [v[0], v[1] - 0.045, v[2]],
+              H = e > 0 ? [dn(c0), dn(d0), dn(d1), dn(c1), c0, d0, d1, c1] : [dn(c1), dn(d1), dn(d0), dn(c0), c1, d1, d0, c0];
+            g.hex8(H, vary(r, r.p(PLANK), 0.16));
+          }
+          // Leiter
+          if (i % 5 === 2) {
+            const lo = k ? ds[k - 1] + 0.05 : null,
+              n = Math.round((y + 0.75 - (lo ?? 0)) / 0.32),
+              u = k % 2 ? 0.7 : 0.3,
+              X = (v, z) => {
+                const m = u + z * 0.08,
+                  o = lo === null ? lerp(1.75, 1.12, v) : lerp(0.9, 0.5, v),
+                  a = q(A, o, 0),
+                  c = q(B, o, 0),
+                  x = lerp(a[0], c[0], m),
+                  w = lerp(a[2], c[2], m);
+                return [x, lerp(lo === null ? env.h(x, w) : A.y + lo, A.y + y + 0.75, v), w];
+              };
+            g.on(t + 0.15, STAND, 0.5, t1, AB);
+            for (const z of [-1, 1]) g.tube(X(0, z), X(1, z), 0.03, fr(), 4);
+            g.on(t + 0.3, POP, 0.3, t1, WEG);
+            for (let v = 1; v < n; v++) g.tube(X(v / n, -1), X(v / n, 1), 0.02, fr(), 4);
+          }
+        });
+      }
+    }
+  }
+  // ---------- Lager: Stein, Holz, Mörtel, je Abschnitt ----------
+  const stein = it.t === 'path' ? it.cob : it.kind !== 'palisade' && it.kind !== 'zaun' && it.kind !== 'hecke' && it.t !== 'jetty',
+    used = [],
+    platz = (s, R, o) => {
+      for (let i = 0; i < 14; i++) {
+        const p = at(clamp(s + (i >> 1) * (i % 2 ? 0.9 : -0.9), 0, S.L)),
+          e = (i >> 2) % 2 ? -1 : 1,
+          q = nb(p, e, o);
+        if (!ok(q, R * 0.7) || used.some((u) => hyp(u[0] - q[0], u[1] - q[1]) < R + u[2])) continue;
+        if (l.some((v) => hyp(v.x - q[0], v.z - q[1]) < S.hw + R * 0.8)) continue; // die Linie kommt noch einmal vorbei
+        const h = env.h(...q);
+        if ([[R, 0], [-R, 0], [0, R], [0, -R]].some(([x, z]) => Math.abs(env.h(q[0] + x, q[1] + z) - h) > 0.7)) continue;
+        used.push([...q, R]);
+        return { p: [q[0], h, q[1]], h, e, P: p };
+      }
+    },
+    off = S.hw + (S.hoch ? 2.5 : 1.5);
+  // Kran an hohen Mauern
+  if (S.H > 3 && S.L > 6) {
+    const b = platz(S.z * 0.5, 1.5, S.hw + 3.6);
+    if (b) kran(g, S, r, kit, b, [(b.P.x - b.p[0]) * 1.33, (b.P.z - b.p[2]) * 1.33], 0.05, D * 0.93, Math.min(S.H + 2.2, 11), !stein);
+  }
+  for (let k = 0; k < S.n; k++)
+    for (const [j, w] of (S.hoch ? [0.25, 0.7] : [0.45]).entries()) {
+      const s = (k + w) * S.z,
+        t0 = 0.05 + j * 0.2,
+        t1 = Math.min(D * 0.95, front(S, s) + S.wv + 0.8),
+        use = (i, n) => lerp(t0 + 0.9, t1, (i + r() * 0.4) / n);
+      let b = platz(s, 0.9, off);
+      if (b) {
+        S.lagers.push({ p: b.p, k });
+        const F = new Frame(b.p[0], b.h, b.p[2], Math.atan2(b.P.tx, b.P.tz) + Math.PI / 2 + r.r(-0.3, 0.3));
+        if (stein) {
+          g.mk = M.stone;
+          for (let i = 12; i >= 0; i--) {
+            const y = i < 7 ? 0 : i < 11 ? 1 : 2,
+              a = i * 2.4,
+              R = [0.5, 0.28, 0.1][y] * Math.sqrt((i % 7) / 7 + 0.15);
+            g.on(t0 + 0.04 * i, STEIN, 0.45, use(12 - i, 13), REIN);
+            g.box(F.sub(Math.sin(a) * R, y * 0.2 - 0.03, Math.cos(a) * R, r() * 3), 0, 0, 0, r.r(0.28, 0.42), 0.21, r.r(0.22, 0.3), stoneOf(r, kit));
+          }
+          g.mk = M.wood;
+          if (S.hoch) {
+            // Mörteltrog
+            const q = F.sub(1, 0, 0.1, 0.4);
+            g.on(t0 + 0.2, FALL, 0.4, t1, WEG);
+            for (const z of [-0.22, 0.22]) g.box(q, 0, 0, z, 0.9, 0.24, 0.05, po());
+            for (const x of [-0.42, 0.42]) g.box(q, x, 0, 0, 0.05, 0.24, 0.42, po());
+            g.mk = 0;
+            g.box(q, 0, 0.05, 0, 0.8, 0.13, 0.4, hex(0xcfc6b2));
+          }
+        } else {
+          for (let i = 8; i >= 0; i--) {
+            const y = i < 4 ? 0 : i < 7 ? 1 : 2;
+            g.mk = M.wood;
+            g.on(t0 + 0.05 * i, FALL, 0.45, use(8 - i, 9), REIN);
+            g.box(F, r.r(-0.1, 0.1), 0.02 + y * 0.17, (i - [0, 4, 7][y] - (3 - y) / 2) * 0.2, r.r(1.5, 2.1), 0.15, 0.17, fr());
+          }
+        }
+        g.mk = M.wood;
+      }
+      // Balken und Sägebock auch bei Mauern, fürs Gerüst
+      if (S.hoch && !j && (b = platz(s + 3, 1, off + 0.2))) {
+        const F = new Frame(b.p[0], b.h, b.p[2], Math.atan2(b.P.tx, b.P.tz) + Math.PI / 2 + r.r(-0.2, 0.2));
+        g.on(t0, STAND, 0.4, t1, WEG);
+        for (const x of [-0.5, 0.5]) for (const z of [-1, 1]) g.tube(F.p(x, 0, z * 0.32), F.p(x, 0.82, -z * 0.12), 0.035, po(), 4);
+        g.on(t0 + 0.25, FALL, 0.4, t1, WEG);
+        g.box(F, 0.1, 0.62, 0, 2, 0.13, 0.15, fr());
+        S.bock ??= { p: F.p(-0.35, 0, 0.55), a: Math.atan2(-Math.sin(F.r), -Math.cos(F.r)) };
+      }
+    }
+  // ---------- Schnur und Pflöcke geben die Linie vor ----------
+  for (let i = 0; i + 4 < l.length; i += 4) {
+    const a = l[i],
+      b = l[i + 4],
+      A = [a.x, env.h(a.x, a.z), a.z],
+      B = [b.x, env.h(b.x, b.z), b.z],
+      t1 = Math.max(0.3, front(S, a.s) - 0.1);
+    if (A[1] < WL || B[1] < WL) continue;
+    g.on(null, POP, 0.1, t1, WEG);
+    g.tube([A[0], A[1] - 0.1, A[2]], [A[0], A[1] + 0.55, A[2]], 0.03, fr(), 4);
+    g.tube([A[0], A[1] + 0.45, A[2]], [B[0], B[1] + 0.45, B[2]], 0.011, hex(0xefe3c4), 3);
+  }
+  return { g };
+}

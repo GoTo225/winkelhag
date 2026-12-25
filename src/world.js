@@ -12,7 +12,7 @@ import { abbey, inn, smithy, ruin, market, jetty } from './build2.js';
 import { Nature } from './nature.js';
 import { Between } from './between.js';
 import { PAL } from './parts.js';
-import { plan, stages, quick, works, AFTER } from './site.js';
+import { plan, stages, quick, works, AFTER, strecke } from './site.js';
 import { Crew } from './crew.js';
 const WIND = 0.65,
   NIX = new T.Vector3();
@@ -477,7 +477,8 @@ export class World {
   raise(n, s, it, c, g, bs, o) {
     const S = plan(it, c.J, c, n.mesh.geometry.boundingBox.max.y);
     S.gy = c.h;
-    S.stein = S.P ? S.P.s.mat === 'stein' : it.t !== 'market' && it.t !== 'inn';
+    if (S.pts) strecke(S, g.out.bau, n.mesh.geometry.boundingBox.max.y);
+    S.stein = S.pts ? !(it.kind === 'palisade' || it.kind === 'zaun' || it.kind === 'hecke' || it.t === 'jetty') : S.P ? S.P.s.mat === 'stein' : it.t !== 'market' && it.t !== 'inn';
     if (s.calm) S.T *= 0.4;
     if (!s.S) s.at = Math.max(s.at, this.now);
     else if (S.T !== s.T) s.at = this.now - ((this.now - s.at) * S.T) / s.T;

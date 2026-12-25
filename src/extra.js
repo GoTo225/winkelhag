@@ -10,9 +10,10 @@
 //   measure {art: (it, was) => 'Text'}     Maß neben der Maus
 //   life    (W, scene, life) => ({build(), tick(t, dt, env)})  Bewegtes
 import { FORT } from './fort.js';
+import { CASTLE } from './castle.js';
 import { HARBOR } from './harbor.js';
 import { SHIPS } from './ships.js';
-export const EXTRA = [FORT, HARBOR, SHIPS];
+export const EXTRA = [FORT, CASTLE, HARBOR, SHIPS];
 const all = (k) => Object.assign({}, ...EXTRA.map((e) => e[k]));
 export const BUILD = all('build'),
   NAMES = all('names'),
