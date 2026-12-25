@@ -8,6 +8,7 @@ import { path, wall, pathHeights } from './lines.js';
 import { DECO, field } from './props.js';
 import { abbey, inn, smithy, ruin, market, jetty } from './build2.js';
 import { Nature } from './nature.js';
+import { Between } from './between.js';
 import { PAL } from './parts.js';
 const WIND = 0.65;
 export const topOf = (b) =>
@@ -69,6 +70,7 @@ export class World {
     this.on = () => {};
     this.wheelG = this.mkWheel();
     this.wind = WIND;
+    this.btw = new Between(this);
   }
   add(it) {
     it.id ??= this.id++;
@@ -162,6 +164,7 @@ export class World {
       if (!alive.has(id)) {
         this.drop(m);
         this.M.delete(id);
+        this.dirty = true;
       }
     const list = full ? solid : solid.filter((i) => i === act);
     for (const it of list) {
@@ -257,6 +260,7 @@ export class World {
     while (this.queue.length && performance.now() - t0 < budget) this.make(this.queue.shift());
     if (this.dirty && !this.queue.length) {
       this.dirty = false;
+      this.btw.sync();
       this.masks();
       this.on('settled');
     }
@@ -342,6 +346,13 @@ export class World {
         dot(c2, b.x, b.z, b.r, '0,0,160');
       }
     }
+    const poly = (c, p, col) => {
+      c.fillStyle = col;
+      c.beginPath();
+      p.forEach((a, i) => c[i ? 'lineTo' : 'moveTo'](q(a.x), q(a.z)));
+      c.fill();
+    };
+    this.btw.paint(c1, c2, line, poly, dot);
     for (const n of this.M.values()) for (const [x, z, r] of n.out.lamps) dot(c1, x, z, r, '0,0,255');
     t1.needsUpdate = t2.needsUpdate = true;
   }

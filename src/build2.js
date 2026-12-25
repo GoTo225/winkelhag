@@ -350,7 +350,7 @@ function base(g, f, w, d, ymin, y0, c, r) {
 }
 // ---------- Dach ----------
 const sf = (f, k) => ({ x: f.x, y: f.y, z: f.z, r: f.r, p: (x, y, z) => f.p(x * k, y * k, z * k) });
-function roof(g, f, o, k = 1) {
+export function roof(g, f, o, k = 1) {
   const s = { ov: 0.45, ox: 0.4, sag: 0, ...o };
   for (const n of ['L', 'D', 'y', 'ov', 'ox', 'sag']) s[n] /= k;
   const q = P.gableRoof(g, k === 1 ? f : sf(f, k), s);
@@ -458,7 +458,7 @@ function gableFill(g, F, RF, x, hd, y, c) {
 }
 // ---------- Flügel eines Hauses ----------
 // F: Mitte des Grundrisses. Seiten wie rectSides: 0 vorn (+z), 1 rechts (+x), 2 hinten, 3 links
-function wing(g, F, o) {
+export function wing(g, F, o) {
   const {
       L,
       D,
@@ -743,8 +743,8 @@ function lay(f, w, d, B, s) {
   return { F: F.sub(x, 0, z), L: e[0] + e[1], D, ext, x };
 }
 // ---------- Kloster ----------
-const HERBS = [hex(0x6f8f4a), hex(0x4f7a34), hex(0x8fa36a), hex(0x7f9a86), hex(0x5d8a52), hex(0x9aa84a)];
-function herbBed(g, f, w, d, r, st, edge = r.i(3)) {
+export const HERBS = [hex(0x6f8f4a), hex(0x4f7a34), hex(0x8fa36a), hex(0x7f9a86), hex(0x5d8a52), hex(0x9aa84a)];
+export function herbBed(g, f, w, d, r, st, edge = r.i(3)) {
   // Rand: Bretter, Steine oder Flechtwerk
   g.box(f, 0, -0.05, 0, w - 0.1, 0.24, d - 0.1, hex(0x4a3423));
   if (edge === 1) {
@@ -1189,7 +1189,7 @@ export function abbey(it, ctx) {
   return g;
 }
 // Verkleinerter Rahmen für Einzelstücke
-const sfr = (f, k) => {
+export const sfr = (f, k) => {
   const e = new Frame(f.x, f.y, f.z, f.r);
   const p = Frame.prototype.p;
   e.p = (x, y, z) => p.call(f, x * k, y * k, z * k);
@@ -1205,7 +1205,7 @@ function trough(g, f, r) {
   g.box(f, 0, 0.44, 0, 1.36, 0.07, 0.38, hex(0x2f6f78));
   for (const x of [-0.6, 0.6]) g.box(f, x, 0, 0, 0.12, 0.54, 0.6, vary(r, PAL.wood[3], 0.1));
 }
-function barrels(g, f, r) {
+export function barrels(g, f, r) {
   const T = (x, y, z) => {
     const e = f.p(x, y, z),
       A = { p: (a, b, c) => f.p(x + c, y + a, z + b - 0.38) },
@@ -1237,7 +1237,7 @@ export function steps(g, m, u0, u1, v0, v1, o0, o1, st, r) {
     g.hx(m, u - 0.035, u + 0.035, v - 0.05, v + 0.98, o1 - 0.07, o1 - 0.01, st.tc);
   }
 }
-function railing(g, m, u0, u1, v, o, st, kind, gap = null) {
+export function railing(g, m, u0, u1, v, o, st, kind, gap = null) {
   const L = u1 - u0;
   if (L < 0.2) return;
   const seg = gap
@@ -1918,7 +1918,7 @@ export function smithy(it, ctx) {
 }
 // ---------- Markthalle ----------
 const GOODS = [hex(0xcf3a2c), hex(0x86a83c), hex(0xe58a2b), hex(0xe9d9a0), hex(0x7a4a86), hex(0xb9c96a)];
-function counter(g, f, r, st) {
+export function counter(g, f, r, st) {
   const w = r.r(1.5, 2.1),
     k = r.i(5);
   g.box(f, 0, 0.72, 0, w, 0.08, 0.8, vary(r, st.wc, 0.12));
@@ -2178,7 +2178,7 @@ export function market(it, ctx) {
   return g;
 }
 // ---------- Ruine ----------
-function creeper(g, m, u, w, topf, r) {
+export function creeper(g, m, u, w, topf, r) {
   const c = r.is(0.3) ? hex(0x7d8a2e) : hex(0x3f6a24);
   for (let k = 0; k < 4; k++) {
     let a = u + r.r(-0.3, 0.3) * w,
