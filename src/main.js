@@ -1,6 +1,5 @@
 import * as T from 'three';
 import { U, WL, pieceMat, sonne } from './shade.js';
-import { AUS } from './umbau.js';
 import { Terrain, PLAY, N } from './terrain.js';
 import { World, buildAny, freeCtx } from './world.js';
 import { Sky } from './sky.js';
@@ -356,21 +355,23 @@ const hint = (s, ms = 5200) => {
   clearTimeout(ht);
   ht = setTimeout(() => h.classList.remove('on'), ms);
 };
-function thumbs() {
+// Vorschaubilder für die Leiste. Gezeichnet wird sofort, gelesen erst, wenn die Grafikkarte fertig ist
+async function thumbs() {
   const S = 128,
-    rt = new T.WebGLRenderTarget(S * 2, S * 2, { type: T.HalfFloatType, samples: 4 }),
+    rt = new T.RenderTarget(S * 2, S * 2, { type: T.HalfFloatType, samples: 4 }),
     sc = new T.Scene(),
     c = new T.OrthographicCamera(-1, 1, 1, -1, 0.1, 400),
     l = new T.DirectionalLight(0xfff0d8, 3.6);
   l.position.set(3, 5, 4);
   sc.add(l, new T.HemisphereLight(0xcfe2ff, 0x77704a, 1.5));
   const m = pieceMat(),
-    buf = new Uint16Array(S * S * 16),
     o = document.createElement('canvas');
   o.width = o.height = S * 2;
   const x = o.getContext('2d'),
     half = T.DataUtils.fromHalfFloat;
-  const shot = (g) => {
+  const oben = R.coordinateSystem === T.WebGPUCoordinateSystem, // erste Zeile ist oben
+    lauf = [];
+  const shot = (e, g) => {
     const ge = g.geometry(),
       me = new T.Mesh(ge, m);
     sc.add(me);
@@ -398,11 +399,15 @@ function thumbs() {
     R.setClearColor(0, 0);
     R.clear();
     R.render(sc, c);
-    R.readRenderTargetPixels(rt, 0, 0, S * 2, S * 2, buf);
+    lauf.push(R.readRenderTargetPixelsAsync(rt, 0, 0, S * 2, S * 2).then((buf) => (e.img = malen(buf))));
+    sc.remove(me);
+    ge.dispose();
+  };
+  const malen = (buf) => {
     const im = x.createImageData(S * 2, S * 2);
     for (let j = 0; j < S * 2; j++)
       for (let i = 0; i < S * 2; i++) {
-        const a = ((S * 2 - 1 - j) * S * 2 + i) * 4,
+        const a = ((oben ? j : S * 2 - 1 - j) * S * 2 + i) * 4,
           k = (j * S * 2 + i) * 4,
           A = half(buf[a + 3]);
         for (let n = 0; n < 3; n++) {
@@ -413,8 +418,6 @@ function thumbs() {
         im.data[k + 3] = A * 255;
       }
     x.putImageData(im, 0, 0);
-    sc.remove(me);
-    ge.dispose();
     return o.toDataURL('image/webp', 0.9);
   };
   const f = { ...freeCtx };
@@ -422,15 +425,15 @@ function thumbs() {
     for (const e of t.list || []) {
       if (e.icon) continue;
       if (e.bild) {
-        e.img = shot(e.bild(f));
+        shot(e, e.bild(f));
         continue;
       }
       if (e.kind === 'bridge') {
-        e.img = shot(bridgeG(e.o));
+        shot(e, bridgeG(e.o));
         continue;
       }
       if (e.kind === 'spray') {
-        e.img = shot(treeG(e.k, 2));
+        shot(e, treeG(e.k, 2));
         continue;
       }
       const it = { seed: e.name.length * 7 + 3, rot: 0, x: 0, z: 0, h: 2, ...e.o };
@@ -459,7 +462,7 @@ function thumbs() {
           const l = [0, 1, 2].map((i) => ({ ...it, id: i + 1, seed: [61, 12, 33][i] + (e.o.mat ? 7 : 0), w: 4.6, d: 5.4, h: [2, 3, 2][i], x: (i - 1) * 4.6, z: 0 })),
             J = joins(l, () => 0),
             g = l.map((i) => buildAny(i, { ...f, J: J.get(i.id) }));
-          e.img = shot(g[0].add(g[1]).add(g[2]));
+          shot(e, g[0].add(g[1]).add(g[2]));
           continue;
         }
         if (e.ell) {
@@ -468,15 +471,16 @@ function thumbs() {
           ell({ x: -4, z: -4 }, 0, e.w, e.d, it, wi);
           const J = joins([it, wi], () => 0),
             [a, b] = [it, wi].map((i) => buildAny(i, { ...f, J: J.get(i.id) }));
-          e.img = shot(a.add(b));
+          shot(e, a.add(b));
           continue;
         }
-        e.img = shot(buildAny(it, e.o.t === 'jetty' ? { ...f, h: () => -1.6 } : f));
+        shot(e, buildAny(it, e.o.t === 'jetty' ? { ...f, h: () => -1.6 } : f));
       } catch (err) {
         console.error('Bildchen', e.name, err);
       }
     }
   R.setRenderTarget(null);
+  await Promise.all(lauf).catch((e) => console.error('Bildchen', e));
   rt.dispose();
   m.dispose();
 }
@@ -1523,12 +1527,13 @@ window.__g = {
   subI,
   ready: () => !booting && !W.queue.length,
 };
-if (!AUS.bildchen) thumbs();
+const bilder = thumbs();
 // #neu startet immer frisch und rührt kein gesichertes Dorf an
 const how = await vil.boot(location.hash === '#neu');
 tour = how === 'neu' && !gui.seen();
 boot0 = W.queue.length;
 Object.assign(view, goal);
+await bilder;
 bar();
 setInterval(() => store.set('view', { ...goal, id: vil.id }), 4000);
 requestAnimationFrame(frame);
