@@ -1,8 +1,12 @@
 <!DOCTYPE html><html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Winkelhag</title><link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><path d='M3 16 16 4l13 12z' fill='%23b4502f'/><path d='M7 15h18v13H7z' fill='%23efe3c8'/><path d='M13 19h6v9h-6z' fill='%234a3222'/></svg>"><link rel="stylesheet" href="style.css">
 <script type="importmap">{"imports":{"three":"./vendor/three.module.js"}}</script></head><body>
-<canvas id="c" aria-label="Spielwelt"></canvas><div id="handles"></div><canvas id="ring" hidden></canvas>
-<header id="top"><h1>Winkelhag</h1><div class="pill" id="sys"></div></header>
-<aside id="env" class="card"></aside><aside id="sel" class="card" hidden></aside>
-<div id="hint" role="status"></div><div id="sub" class="card"></div><nav id="bar" class="card" aria-label="Werkzeuge"></nav>
-<dialog id="help"></dialog><div id="load"><h2>Winkelhag</h2><p>Steine werden behauen …</p><div><i></i></div></div>
+<canvas id="c" role="img" aria-label="Spielwelt"></canvas><svg id="ov" aria-hidden="true"></svg><div id="handles"></div><canvas id="ring" hidden></canvas>
+<header id="top"><h1>Winkelhag</h1><div class="pill" id="sys" role="toolbar" aria-label="Spiel"></div></header>
+<button id="b-env" class="card" title="Uhrzeit, Jahreszeit und Wetter" aria-label="Uhrzeit, Jahreszeit und Wetter" aria-expanded="false" aria-controls="env"><b></b></button>
+<aside id="env" class="card" aria-label="Uhrzeit, Jahreszeit und Wetter"></aside><aside id="sel" class="card" aria-label="Auswahl" hidden></aside>
+<section id="guide" class="card" aria-live="polite" aria-label="Erste Schritte" hidden></section>
+<div id="hint" role="status"></div><div id="note" class="card" role="alert" hidden></div>
+<div id="dock"><div id="sub" class="card" role="toolbar" aria-label="Varianten"></div><nav id="bar" class="card" aria-label="Werkzeuge"></nav></div>
+<div id="dim" aria-hidden="true" hidden></div><div id="frame" hidden></div><section id="photo" class="card" aria-label="Fotomodus" hidden></section>
+<dialog id="dorf" aria-label="Dörfer"></dialog><dialog id="help"></dialog><div id="load"><h2>Winkelhag</h2><p>Steine werden behauen …</p><div><i></i></div></div>
 <script type="module" src="src/main.js"></script></body></html>

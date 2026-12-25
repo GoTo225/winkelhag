@@ -1,0 +1,773 @@
+// Maus, Finger und Tasten: bauen, auswählen, Ansicht bewegen. Dazu Vorschau, Einrasten und Maßangaben.
+import * as T from 'three';
+import { WL } from './shade.js';
+import { PLAY } from './terrain.js';
+import { Frame } from './geo.js';
+import { clamp, lerp, hyp, TAU, FOOT, inside, local, sample } from './util.js';
+import { align, dock, stretch, corner, wallEnd } from './snap.js';
+import { makeHandles, shift } from './handles.js';
+import { Overlay } from './overlay.js';
+const m1 = (v) => (Math.round(v * 10) / 10).toLocaleString('de-DE');
+const seed = () => (Math.random() * 1e6) | 0;
+export function input(c) {
+  const { cv, cam, W, ter, view, goal, snd, MIN, size, hint } = c,
+    $ = (s) => document.querySelector(s),
+    rc = new T.Raycaster(),
+    nd = new T.Vector2(),
+    pts = new Map(),
+    ov = new Overlay($('#ov'), cam, ter),
+    dimEl = $('#dim'),
+    S = { act: null, hd: null, ptr: null, keys: new Set(), snap: true, alt: false, docks: [] };
+  let lastSync = 0,
+    next = null,
+    ghost = null,
+    hover = null,
+    hoverT = 0,
+    hoverP = null,
+    lp = 0,
+    nudgeT = 0,
+    nudging = false;
+  S.snapping = () => S.snap !== S.alt;
+  const aim = (e) => {
+    nd.set((e.clientX / innerWidth) * 2 - 1, 1 - (e.clientY / innerHeight) * 2);
+    rc.setFromCamera(nd, cam);
+  };
+  const ground = (S.ground = (e) => {
+    aim(e);
+    const o = rc.ray.origin,
+      d = rc.ray.direction;
+    let a = 0;
+    for (let t = 1; t < 420; t += Math.max(0.35, t * 0.012)) {
+      const x = o.x + d.x * t,
+        z = o.z + d.z * t,
+        y = o.y + d.y * t;
+      if (y < Math.max(ter.h(x, z), WL)) {
+        let b = t;
+        for (let i = 0; i < 14; i++) {
+          const m = (a + b) / 2;
+          o.y + d.y * m < Math.max(ter.h(o.x + d.x * m, o.z + d.z * m), WL) ? (b = m) : (a = m);
+        }
+        const p = { x: o.x + d.x * b, z: o.z + d.z * b };
+        const l = hyp(p.x, p.z);
+        if (l > PLAY) {
+          p.x *= PLAY / l;
+          p.z *= PLAY / l;
+          p.out = l > PLAY + 4;
+        }
+        return p;
+      }
+      a = t;
+    }
+    return null;
+  });
+  const flowerAt = (e) => {
+    const p = ground(e);
+    return p && W.items.find((i) => i.t === 'flower' && hyp(i.x - p.x, i.z - p.z) < i.r * 0.6);
+  };
+  const pick = (e, soft) => {
+    aim(e);
+    return W.pick(rc)?.it || (soft ? flowerAt(e) : null) || null;
+  };
+  // ---------- Maße ----------
+  S.dim = (s, e) => {
+    dimEl.hidden = !s;
+    if (!s) return;
+    dimEl.textContent = s;
+    if (!e) return;
+    const up = e.pointerType === 'touch' ? 84 : 44;
+    dimEl.style.left = clamp(e.clientX, 80, innerWidth - 80) + 'px';
+    dimEl.style.top = Math.max(8, e.clientY - up) + 'px';
+  };
+  const floors = (it) => (it.t === 'house' || it.t === 'keep' || it.t === 'tower' || it.t === 'mill' || it.t === 'church' ? (it.h === 1 ? '1 Stockwerk' : it.h + ' Stockwerke') : '');
+  S.measure = (it, what) => {
+    if (c.group.length > 1) return '';
+    if (what === 'rot') return Math.round((((it.rot * 180) / Math.PI) % 360) + 360) % 360 + ' Grad';
+    if (it.pts) return what === 'h' ? m1(it.h) + ' m hoch' : m1(sample(it.pts, 0.5).at(-1)?.s || 0) + ' m lang';
+    if (what === 'h') return floors(it);
+    const f = floors(it);
+    if (it.w) return `${m1(it.w)} × ${m1(it.d)} m${f ? ' · ' + f : ''}`;
+    if (it.r) return `${m1(it.r * 2)} m breit${f ? ' · ' + f : ''}`;
+    return '';
+  };
+  // ---------- Auswahl bewegen ----------
+  S.grab = () => c.group.map((it) => structuredClone(it));
+  S.move = (st, dx, dz) => {
+    for (const s of st) {
+      const q = s.pts || [[s.x, s.z]];
+      if (q.some((p) => hyp(p[0] + dx, p[1] + dz) > PLAY + (s.pts ? 6 : 0) && hyp(p[0] + dx, p[1] + dz) > hyp(p[0], p[1]))) return;
+    }
+    S.docks = [];
+    const l = c.group;
+    if (l.length === 1 && FOOT[l[0].t] && S.snapping()) {
+      const it = l[0],
+        t = { ...st[0], x: st[0].x + dx, z: st[0].z + dz };
+      S.docks = dock(W, t, (q) => q === it);
+      Object.assign(it, { x: t.x, z: t.z, rot: t.rot });
+      return;
+    }
+    l.forEach((it, i) => shift(it, st[i], dx, dz));
+  };
+  // ---------- Vorschau ----------
+  // Maße und Aussehen des nächsten Baus stehen vorher fest, damit die Vorschau stimmt
+  const nextFor = (t) => {
+    if (next?.t !== t)
+      next = {
+        t,
+        seed: seed(),
+        w: t.w * (0.85 + Math.random() * 0.4),
+        d: t.d * (0.88 + Math.random() * 0.3),
+        h: t.o?.h || (t.kind === 'round' ? 3 : 1 + ((Math.random() * 3) | 0)),
+        rot: Math.random() * 6,
+      };
+    return next;
+  };
+  const lookPath = (p) => {
+    let rot = view.a,
+      b = 9;
+    for (const q of W.paths)
+      for (const s of q.pts) {
+        const d = hyp(s.x - p.x, s.z - p.z);
+        if (d < b) {
+          b = d;
+          if (d > 0.3) rot = Math.atan2(s.x - p.x, s.z - p.z);
+        }
+      }
+    return rot;
+  };
+  // so entsteht ein Bau bei einem einfachen Klick auf p
+  const placed = (p, t) => {
+    const n = nextFor(t),
+      it = { ...t.o, x: p.x, z: p.z, seed: n.seed };
+    if (t.kind === 'box') {
+      Object.assign(it, { rot: S.snapping() ? align(W, p, view) : view.a, w: n.w, d: n.d, h: n.h });
+      S.docks = S.snapping() ? dock(W, it) : [];
+    } else if (t.kind === 'round') {
+      Object.assign(it, { r: t.r, h: n.h });
+      if (S.snapping()) dock(W, it);
+    } else if (t.kind === 'spot') it.rot = t.o.k === 'boat' ? n.rot : lookPath(p);
+    return it;
+  };
+  const snapEnd = (p, t) => {
+    if (!S.snapping()) return p;
+    let b = null;
+    for (const q of W.items)
+      if (q.t === t && q.pts && q !== S.act?.it)
+        for (const s of t === 'path' ? W.paths.find((k) => k.id === q.id)?.pts || [] : [q.pts[0], q.pts.at(-1)].map((a) => ({ x: a[0], z: a[1] }))) {
+          const d = hyp(s.x - p.x, s.z - p.z);
+          if (d < 1.5 && (!b || d < b.d)) b = { d, x: s.x, z: s.z };
+        }
+    return b || (t === 'wall' && wallEnd(W, p)) || p;
+  };
+  const top = (it) => (it.t === 'field' || it.t === 'deco' ? 0 : it.t === 'barn' ? 3.4 : it.h * 2.6);
+  S.stale = () => (next = ghost = hover = null);
+  const isMouse = () => S.ptr && S.ptr.pointerType !== 'touch';
+  // je Bild: Umrisse zeichnen
+  S.draw = () => {
+    ov.begin();
+    const a = S.act,
+      t = c.cur();
+    ghost = null;
+    if (!a && !S.hd && isMouse() && !c.photo.on) {
+      if (t && ['box', 'round', 'spot', 'line'].includes(t.kind)) {
+        const p = ground(S.ptr);
+        if (p && !p.out) {
+          if (t.kind === 'line') {
+            const s = snapEnd(p, t.o.t);
+            ov.ring(s === p ? 'ghost' : 'dock', s.x, s.z, Math.max(0.5, (t.o.w || 0.8) / 2));
+          } else {
+            ghost = placed(p, t);
+            ov.ghost(ghost, top(ghost));
+          }
+        } else S.docks = [];
+      } else if (c.tool.id === 'sel' || c.tool.id === 'weg-damit') {
+        const n = performance.now();
+        if (S.ptr !== hoverP && n - hoverT > 90) {
+          hoverT = n;
+          hoverP = S.ptr;
+          hover = pick(S.ptr, c.tool.id === 'weg-damit');
+        }
+        if (hover && W.get(hover.id) && !c.group.includes(hover)) ov.shape(c.tool.id === 'sel' ? 'over' : 'gone', hover);
+      }
+    }
+    if (a?.it && a.on) ov.shape('ghost', a.it, 0);
+    if (!c.photo.on) for (const it of c.group) ov.shape('sel', it);
+    if (a?.kind || S.hd || ghost) for (const l of S.docks) ov.line('dock', l);
+    ov.end();
+    H.place();
+    cv.style.cursor = a?.cam ? 'grabbing' : c.tool.id === 'sel' || c.photo.on ? (hover && isMouse() ? 'pointer' : 'default') : 'crosshair';
+  };
+  // Pinselkreis: Punkt auf dem Boden oder null
+  S.brush = () => (c.tool.size && S.ptr && !S.act?.cam && !c.photo.on ? ground(S.ptr) : null);
+  // ---------- Zeiger ----------
+  const two = () => {
+    const [a, b] = [...pts.values()];
+    return { mx: (a[0] + b[0]) / 2, my: (a[1] + b[1]) / 2, l: Math.max(20, hyp(a[0] - b[0], a[1] - b[1])), an: Math.atan2(b[1] - a[1], b[0] - a[0]) };
+  };
+  // laufende Handlung abbrechen, als wäre nichts gewesen
+  S.cancel = () => {
+    clearTimeout(lp);
+    if (S.hd) return S.hd.cancel();
+    const a = S.act;
+    S.act = null;
+    S.docks = [];
+    S.dim(null);
+    if (a?.kind && a.kind !== 'arm') c.revert();
+  };
+  addEventListener(
+    'pointerdown',
+    (e) => document.body.classList.toggle('touch', e.pointerType === 'touch' || (e.pointerType !== 'mouse' && matchMedia('(pointer:coarse)').matches)),
+    true,
+  );
+  document.body.classList.toggle('touch', matchMedia('(pointer:coarse)').matches);
+  cv.onpointerdown = (e) => {
+    if (S.hd) return;
+    document.activeElement?.blur?.();
+    endNudge();
+    cv.setPointerCapture(e.pointerId);
+    pts.set(e.pointerId, [e.clientX, e.clientY]);
+    const touch = e.pointerType === 'touch';
+    S.ptr = e;
+    if (pts.size === 2) {
+      S.cancel();
+      S.ptr = null;
+      S.act = { cam: 'touch', ...two() };
+      return;
+    }
+    if (pts.size > 2) return;
+    if (e.button === 2 || e.button === 1) {
+      if (S.act) return;
+      S.act = { cam: e.button === 1 || e.shiftKey ? 'pan' : 'orb', x: e.clientX, y: e.clientY };
+      return;
+    }
+    if (e.button) return;
+    if (c.photo.on) {
+      S.act = { cam: e.shiftKey ? 'pan' : 'orb', x: e.clientX, y: e.clientY, m: 0, click: 'foto' };
+      return;
+    }
+    if (c.tool.id === 'sel') {
+      const it = pick(e);
+      if (it && c.group.includes(it) && !e.shiftKey && (!it.pts || c.group.length > 1)) {
+        const p = ground(e);
+        if (p) {
+          c.mark();
+          S.act = { kind: 'move', p0: p, x: e.clientX, y: e.clientY, dead: touch ? 9 : 4 };
+          return;
+        }
+      }
+      S.act = { cam: 'orb', x: e.clientX, y: e.clientY, click: it, m: 0, dead: touch ? 12 : 4, add: e.shiftKey };
+      if (touch && it) hold(e, it);
+      return;
+    }
+    if (!touch) return begin(e);
+    // Finger: erst abwarten, ob ein zweiter dazukommt oder lange gedrückt wird
+    S.act = { kind: 'arm', e };
+    if (c.cur()?.kind === 'land') lp = setTimeout(() => S.act?.kind === 'arm' && begin(e), 150);
+    else hold(e);
+  };
+  const hold = (e, it) => {
+    clearTimeout(lp);
+    lp = setTimeout(() => {
+      const a = S.act;
+      if (!(a?.kind === 'arm' || (a?.cam === 'orb' && a.m <= a.dead))) return;
+      it ??= pick(e, true);
+      if (!it) return;
+      S.act = null;
+      S.ptr = null;
+      navigator.vibrate?.(15);
+      c.select(it, c.tool.id === 'sel' && c.group.length > 0);
+    }, 480);
+  };
+  function begin(e) {
+    clearTimeout(lp);
+    S.act = null;
+    const p = ground(e),
+      t = c.cur();
+    if (!p || p.out) return;
+    if (c.tool.id === 'weg-damit') {
+      c.mark();
+      S.act = { kind: 'del' };
+      erase(e);
+      return;
+    }
+    c.select(null);
+    c.mark();
+    if (t.kind === 'box') {
+      const n = nextFor(t),
+        rot = S.snapping() ? align(W, p, view) : view.a,
+        it = { ...t.o, rot, x: p.x, z: p.z, w: MIN[t.o.t] || 2.6, d: MIN[t.o.t] || 2.6, h: n.h, seed: n.seed };
+      S.act = { kind: 'box', it, p0: p, c0: S.snapping() ? corner(W, p, rot) : p, t };
+    } else if (t.kind === 'round') S.act = { kind: 'round', it: placed(p, t), p0: p, t };
+    else if (t.kind === 'line') {
+      const s = snapEnd(p, t.o.t);
+      S.act = { kind: 'line', it: { ...t.o, pts: [[s.x, s.z]], seed: seed() }, raw: [[s.x, s.z]] };
+    } else if (t.kind === 'land') S.act = { kind: 'land', m: t.m, ref: ter.h(p.x, p.z), p };
+    else if (t.kind === 'spray') {
+      S.act = { kind: 'spray', t };
+      spray(p, true);
+    } else {
+      const it = W.add(placed(p, t));
+      next = null;
+      W.sync(it);
+      snd.clack(3);
+      S.act = { kind: 'spot', it, p0: p, s: { x: p.x, z: p.z } };
+    }
+  }
+  const erase = (e) => {
+    const it = pick(e, true);
+    if (!it) return;
+    W.del(it);
+    W.sync();
+    snd.clack(3, 0.5);
+  };
+  function spray(p, first) {
+    const k = S.act.t.k,
+      r = size.natur;
+    if (k === 'blumen') {
+      if (!first && W.items.some((i) => i.t === 'flower' && hyp(i.x - p.x, i.z - p.z) < r * 0.6)) return;
+      W.add({ t: 'flower', x: p.x, z: p.z, r: Math.max(1.5, r) });
+      W.masks();
+      return;
+    }
+    const gap = k === 'busch' || k === 'fels' ? 1.3 : 2.1;
+    for (let i = 0; i < (first ? 1 : 3); i++) {
+      const a = Math.random() * TAU,
+        q = first ? 0 : Math.sqrt(Math.random()) * r,
+        x = p.x + Math.cos(a) * q,
+        z = p.z + Math.sin(a) * q;
+      if (
+        hyp(x, z) > PLAY ||
+        W.items.some((o) => (o.t === 'tree' && hyp(o.x - x, o.z - z) < gap) || (FOOT[o.t] && inside(o, x, z, 0.8))) ||
+        W.pathNear(x, z, 0.4) ||
+        ter.h(x, z) < WL
+      )
+        continue;
+      W.add({ t: 'tree', k, x, z, s: 0.75 + Math.random() * 0.5 });
+      W.nat.sync(W, W.now);
+      snd.clack(1, 1.5);
+      if (first) break;
+    }
+  }
+  const orbit = (dx, dy) => {
+      goal.a -= dx * 0.005;
+      goal.e = clamp(goal.e + dy * 0.004, 0.09, 1.45);
+    },
+    pan = (dx, dy) => {
+      const k = view.d * 0.0011,
+        C = Math.cos(view.a),
+        s = Math.sin(view.a);
+      goal.x += (-dx * C - dy * s) * k;
+      goal.z += (dx * s - dy * C) * k;
+      const l = hyp(goal.x, goal.z);
+      if (l > 62) {
+        goal.x *= 62 / l;
+        goal.z *= 62 / l;
+      }
+    };
+  // Umschalt beim Ziehen einer Linie: gerade Stücke mit rechten Winkeln
+  const straight = (a, p) => {
+    if (!a.sq) {
+      const l = a.raw.at(-1);
+      let r = null;
+      // Richtung aus dem letzten geraden Stück oder aus der Umgebung
+      if (a.dir !== undefined) r = a.dir;
+      else r = align(W, { x: l[0], z: l[1] }, view);
+      a.dir = r;
+      l[2] = 1;
+      a.sq = { i: a.raw.length - 1, ax: null };
+    }
+    const q = a.sq,
+      o = a.raw[q.i],
+      C = Math.cos(a.dir),
+      s = Math.sin(a.dir),
+      dx = p.x - o[0],
+      dz = p.z - o[1],
+      u = dx * C - dz * s,
+      v = dx * s + dz * C,
+      at = (u, v) => [o[0] + u * C + v * s, o[1] - u * s + v * C, 1];
+    if (q.ax === null || (hyp(u, v) < 2.5 && q.first !== false)) q.ax = Math.abs(u) >= Math.abs(v) ? 0 : 1;
+    const along = q.ax ? v : u,
+      off = q.ax ? u : v;
+    a.raw.length = q.i + 1;
+    if (Math.abs(off) > 2.5 && Math.abs(along) > 1) {
+      // Ecke setzen und quer weiter
+      a.raw.push(q.ax ? at(0, v) : at(u, 0));
+      a.sq = { i: q.i + 1, ax: 1 - q.ax, first: false };
+      a.raw.push(q.ax ? at(u, v) : at(u, v));
+      return true;
+    }
+    if (Math.abs(along) < 0.6) {
+      if (q.first === false && Math.abs(off) > 1 && q.i > 0) {
+        // zurückgezogen: letzte Ecke wieder lösen
+        a.raw.length = q.i;
+        a.sq = { i: q.i - 1, ax: 1 - q.ax, first: q.i - 1 > 0 && a.raw[q.i - 1][2] ? false : undefined };
+        a.raw.push([p.x, p.z, 1]);
+        const b = a.raw[a.sq.i];
+        const du = (p.x - b[0]) * C - (p.z - b[1]) * s,
+          dv = (p.x - b[0]) * s + (p.z - b[1]) * C;
+        a.raw[a.raw.length - 1] = a.sq.ax ? [b[0] + dv * s, b[1] + dv * C, 1] : [b[0] + du * C, b[1] - du * s, 1];
+        return true;
+      }
+      return a.on && a.raw.length > 1;
+    }
+    a.raw.push(q.ax ? at(0, v) : at(u, 0));
+    return true;
+  };
+  cv.onpointermove = (e) => {
+    if (!pts.size || pts.size === 1) S.ptr = e;
+    if (pts.has(e.pointerId)) pts.set(e.pointerId, [e.clientX, e.clientY]);
+    const a = S.act;
+    if (!a) return;
+    if (a.cam === 'touch') {
+      if (pts.size < 2) return;
+      const n = two();
+      let da = n.an - a.an;
+      da -= Math.round(da / TAU) * TAU;
+      pan(n.mx - a.mx, n.my - a.my);
+      goal.d = clamp((goal.d * a.l) / n.l, 9, 150);
+      goal.a += da;
+      Object.assign(a, n);
+      return;
+    }
+    if (a.cam) {
+      const dx = e.clientX - a.x,
+        dy = e.clientY - a.y;
+      a.m = (a.m || 0) + Math.abs(dx) + Math.abs(dy);
+      a.x = e.clientX;
+      a.y = e.clientY;
+      if (a.m > (a.dead || 4) || a.click === undefined) a.cam === 'pan' ? pan(dx, dy) : orbit(dx, dy);
+      return;
+    }
+    if (a.kind === 'arm') {
+      if (hyp(e.clientX - a.e.clientX, e.clientY - a.e.clientY) < 8) return;
+      begin(a.e);
+      if (!S.act) return;
+      return drag(e);
+    }
+    drag(e);
+  };
+  function drag(e) {
+    const a = S.act;
+    if (a.kind === 'del') return erase(e);
+    const p = ground(e);
+    if (!p) return;
+    const it = a.it,
+      now = performance.now();
+    if (a.kind === 'box') {
+      let [lx, lz] = local({ x: a.p0.x, z: a.p0.z, rot: it.rot }, p.x, p.z);
+      if (!a.on && hyp(lx, lz) < 1.2) return;
+      if (!a.on) {
+        a.on = true;
+        W.add(it);
+        next = null;
+      }
+      const m = MIN[it.t] || 2.6,
+        f0 = { x: a.c0.x, z: a.c0.z, rot: it.rot },
+        lim = (v) => (v < 0 ? -1 : 1) * clamp(Math.abs(v), m, 22);
+      [lx, lz] = local(f0, p.x, p.z).map(lim);
+      S.docks = [];
+      if (S.snapping()) [lx, lz, S.docks] = stretch(W, f0, lx, lz, (q) => q === it);
+      lx = lim(lx);
+      lz = lim(lz);
+      const f = new Frame(f0.x, 0, f0.z, it.rot).p(lx / 2, 0, lz / 2);
+      Object.assign(it, { w: Math.abs(lx), d: Math.abs(lz), x: f[0], z: f[2] });
+    } else if (a.kind === 'round') {
+      const d = hyp(p.x - a.p0.x, p.z - a.p0.z);
+      if (!a.on && d < 0.8) return;
+      if (!a.on) {
+        a.on = true;
+        W.add(it);
+        next = null;
+      }
+      it.r = clamp(d, 1.2, 4.5);
+    } else if (a.kind === 'line') {
+      if (e.shiftKey) {
+        if (!straight(a, p)) return;
+      } else {
+        if (a.sq) {
+          a.sq = null;
+          a.raw.at(-1)[2] = 1;
+        }
+        const l = a.raw.at(-1);
+        if (hyp(p.x - l[0], p.z - l[1]) < 1.1) return;
+        a.raw.push([p.x, p.z]);
+      }
+      if (!a.on) {
+        a.on = true;
+        W.add(it);
+      }
+      it.pts = smoothLine(a.raw);
+    } else if (a.kind === 'spray') {
+      if (now - lastSync < 60) return;
+      lastSync = now;
+      spray(p);
+      return;
+    } else if (a.kind === 'land') {
+      a.p = p;
+      return;
+    } else if (a.kind === 'move') {
+      if (!a.st) {
+        if (hyp(e.clientX - a.x, e.clientY - a.y) < a.dead) return;
+        a.st = S.grab();
+      }
+      S.move(a.st, p.x - a.p0.x, p.z - a.p0.z);
+      follow(now);
+      return;
+    } else if (a.kind === 'spot') {
+      it.x = a.s.x + p.x - a.p0.x;
+      it.z = a.s.z + p.z - a.p0.z;
+      if (it.k !== 'boat') it.rot = lookPath(it);
+    }
+    S.dim(S.measure(it), e);
+    const full = now - lastSync > 150;
+    if (full) lastSync = now;
+    W.sync(it, full);
+  }
+  const follow = (now) => {
+    const full = now - lastSync > 140 || c.group.length > 1;
+    if (full) lastSync = now;
+    W.sync(c.sel, full);
+    if (c.group.some((i) => i.t === 'tree')) W.nat.sync(W, W.now);
+  };
+  // Hand glätten und ausdünnen. Punkte mit drittem Wert sind feste Ecken
+  const smoothLine = (r) => {
+    const cut = r.map((p, i) => (p[2] ? i : -1)).filter((i) => i > 0 && i < r.length - 1);
+    if (cut.length) {
+      const o = [];
+      let a = 0;
+      for (const b of [...cut, r.length - 1]) {
+        const s = smoothLine(r.slice(a, b + 1).map((p) => [p[0], p[1]]));
+        if (o.length) s.shift();
+        o.push(...s);
+        if (b < r.length - 1) o.at(-1)[2] = 1;
+        a = b;
+      }
+      return o;
+    }
+    if (r.length < 3) return r.map((p) => [p[0], p[1]]);
+    const q = r.map((p, i) => (i && i < r.length - 1 ? [(r[i - 1][0] + p[0] * 2 + r[i + 1][0]) / 4, (r[i - 1][1] + p[1] * 2 + r[i + 1][1]) / 4] : [p[0], p[1]])),
+      o = [q[0]];
+    const rec = (a, b) => {
+      let m = 0.32,
+        k = 0;
+      const l = hyp(q[b][0] - q[a][0], q[b][1] - q[a][1]) || 1;
+      for (let i = a + 1; i < b; i++) {
+        const d = Math.abs((q[b][0] - q[a][0]) * (q[a][1] - q[i][1]) - (q[a][0] - q[i][0]) * (q[b][1] - q[a][1])) / l;
+        if (d > m) {
+          m = d;
+          k = i;
+        }
+      }
+      if (k) {
+        rec(a, k);
+        rec(k, b);
+      } else o.push(q[b]);
+    };
+    rec(0, q.length - 1);
+    return o;
+  };
+  cv.onpointercancel = (e) => {
+    pts.delete(e.pointerId);
+    S.cancel();
+    S.ptr = null;
+  };
+  cv.onpointerup = (e) => {
+    pts.delete(e.pointerId);
+    clearTimeout(lp);
+    let a = S.act;
+    if (e.pointerType === 'touch') setTimeout(() => S.ptr === e && (S.ptr = null));
+    if (a?.kind === 'arm') {
+      begin(a.e);
+      a = S.act;
+    }
+    S.act = null;
+    S.ptr = e.pointerType === 'touch' ? null : e;
+    S.dim(null);
+    if (!a) return;
+    if (a.cam) {
+      if (a.click === 'foto') {
+        if (a.m <= 6) c.photo.focus(e);
+      } else if (a.click !== undefined && a.m <= (a.dead || 4)) c.select(a.click, a.add);
+      return;
+    }
+    let it = a.it;
+    if (a.kind === 'box' && !a.on) {
+      it = placed(a.p0, a.t);
+      W.add(it);
+    }
+    if (a.kind === 'round' && !a.on) W.add(it);
+    S.docks = [];
+    if (a.kind === 'line') {
+      if (!a.on) {
+        c.revert();
+        hint(e.pointerType === 'touch' ? 'Zieh mit dem Finger eine Linie.' : 'Halte die Maustaste gedrückt und zieh eine Linie.');
+        return;
+      }
+      const l = a.raw.at(-1),
+        f = a.raw[0],
+        n = snapEnd({ x: l[0], z: l[1] }, it.t);
+      if (a.raw.length > 5 && hyp(l[0] - f[0], l[1] - f[1]) < 2.6) a.raw[a.raw.length - 1] = [f[0], f[1]];
+      else if (!a.sq) a.raw[a.raw.length - 1] = [n.x, n.z];
+      it.pts = smoothLine(a.raw);
+    }
+    if (a.kind === 'land') W.tv++;
+    if (a.kind === 'move' && a.st) snd.clack(3);
+    W.sync(it);
+    if (['box', 'round', 'line'].includes(a.kind)) {
+      next = null;
+      snd.clack(7);
+      c.save();
+      c.select(it);
+      return;
+    }
+    c.save();
+  };
+  cv.oncontextmenu = (e) => e.preventDefault();
+  cv.onpointerleave = () => {
+    if (!S.act) S.ptr = null;
+    if (!S.act && !S.hd) S.docks = [];
+  };
+  cv.addEventListener(
+    'wheel',
+    (e) => {
+      e.preventDefault();
+      if (S.act?.on && S.act.it.h && FOOT[S.act.it.t]) {
+        S.act.it.h = clamp(S.act.it.h - Math.sign(e.deltaY), 1, 6);
+        W.sync(S.act.it, false);
+        S.dim(S.measure(S.act.it), e);
+        snd.clack(2);
+        return;
+      }
+      const p = ground(e),
+        k = Math.exp(clamp(e.deltaY, -240, 240) * 0.0011),
+        d = clamp(goal.d * k, 9, 150);
+      if (p && d < goal.d) {
+        const f = 1 - d / goal.d;
+        goal.x = lerp(goal.x, p.x, f);
+        goal.z = lerp(goal.z, p.z, f);
+      }
+      goal.d = d;
+    },
+    { passive: false },
+  );
+  // ---------- Tasten ----------
+  // Pfeile schieben die Auswahl. Mehrere Schritte hintereinander sind eine Handlung
+  const endNudge = (S.endNudge = () => {
+    clearTimeout(nudgeT);
+    if (!nudging) return;
+    nudging = false;
+    W.sync(c.sel);
+    c.save();
+  });
+  const step = (f) => {
+    if (S.act || S.hd) return;
+    if (!nudging) {
+      c.mark();
+      nudging = true;
+    }
+    f();
+    follow(performance.now());
+    clearTimeout(nudgeT);
+    nudgeT = setTimeout(endNudge, 600);
+  };
+  const nudge = (k, far) => {
+    const s = far ? 1 : 0.25,
+      a = view.a,
+      [u, v] = { arrowleft: [-1, 0], arrowright: [1, 0], arrowup: [0, -1], arrowdown: [0, 1] }[k];
+    step(() => {
+      const on = S.snap;
+      S.snap = S.alt; // Schrittweise ohne Einrasten
+      S.move(S.grab(), (u * Math.cos(a) + v * Math.sin(a)) * s, (-u * Math.sin(a) + v * Math.cos(a)) * s);
+      S.snap = on;
+      S.docks = [];
+    });
+  };
+  S.toggleSnap = () => {
+    S.snap = !S.snap;
+    hint(S.snap ? 'Einrasten ist an. Häuser docken an Nachbarn und Straßen an.' : 'Einrasten ist aus. Du setzt alles frei.');
+    c.bar();
+  };
+  addEventListener('keydown', (e) => {
+    if (document.querySelector('dialog[open]')) return;
+    const k = e.key.toLowerCase(),
+      tag = e.target.tagName;
+    if (k === 'alt') {
+      S.alt = true;
+      e.preventDefault();
+      return;
+    }
+    if (c.photo.on) {
+      if (k === 'escape' || k === 'f') return c.photo.close();
+      if (!e.ctrlKey && !e.metaKey && !(tag === 'INPUT' && k.startsWith('arrow'))) S.keys.add(k);
+      return;
+    }
+    if (e.ctrlKey || e.metaKey) {
+      if (!'zyd'.includes(k)) return;
+      e.preventDefault();
+      if (S.act || S.hd) {
+        if (k === 'z') S.cancel();
+        return;
+      }
+      endNudge();
+      if (k === 'z') e.shiftKey ? c.redo() : c.undo();
+      if (k === 'y') c.redo();
+      if (k === 'd' && c.sel && !e.repeat) c.copy();
+      return;
+    }
+    if (tag === 'INPUT' && (k.startsWith('arrow') || e.target.type === 'text')) return;
+    if (k.startsWith('arrow') && c.sel) {
+      e.preventDefault();
+      return nudge(k, e.shiftKey);
+    }
+    if (c.sel && (k === 'pageup' || k === 'pagedown' || k === '+' || k === '-')) {
+      const it = c.sel,
+        d = k === 'pageup' || k === '+' ? 1 : -1;
+      e.preventDefault();
+      if (c.group.length > 1 || (!FOOT[it.t] && it.t !== 'wall') || it.t === 'barn') return;
+      step(() => (it.h = it.t === 'wall' ? clamp(it.h + d * 0.25, 0.7, 8) : clamp(it.h + d, 1, it.t === 'tower' ? 8 : it.t === 'church' ? 7 : 6)));
+      return;
+    }
+    if (c.sel && (k === ',' || k === '.') && !c.sel.pts && c.group.length === 1) {
+      step(() => (c.sel.rot = (c.sel.rot || 0) + ((k === ',' ? 1 : -1) * Math.PI) / 12));
+      return;
+    }
+    S.keys.add(k);
+    if (e.repeat) return;
+    const busy = S.act?.kind || S.hd;
+    if (k === 'escape') {
+      if (busy) S.cancel();
+      else if (c.sel) c.select(null);
+      else c.setTool(c.TOOLS[0]);
+      return;
+    }
+    if (busy) return;
+    if (/^[0-9]$/.test(k)) c.setTool(c.TOOLS[k === '0' ? 9 : k - 1], true);
+    if (k === 'x') c.setTool(c.TOOLS.find((t) => t.id === 'weg-damit'));
+    if ((k === 'delete' || k === 'backspace') && c.sel) c.remove();
+    if (k === 'r') c.reroll();
+    if (k === 'h') c.help();
+    if (k === 'm') c.sound();
+    if (k === 'f') c.photo.open();
+    if (k === 'g') S.toggleSnap();
+    if (k === 'o') c.villages();
+  });
+  addEventListener('keyup', (e) => {
+    const k = e.key.toLowerCase();
+    if (k === 'alt') {
+      S.alt = false;
+      e.preventDefault();
+    }
+    S.keys.delete(k);
+  });
+  addEventListener('blur', () => {
+    S.keys.clear();
+    S.alt = false;
+    if (S.act?.kind || S.hd) S.cancel();
+    S.act = null;
+    pts.clear();
+  });
+  const H = makeHandles(c, S);
+  S.handles = H.build;
+  S.pick = pick;
+  S.aim = (e) => (aim(e), rc);
+  return S;
+}

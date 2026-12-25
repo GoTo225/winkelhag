@@ -1,7 +1,7 @@
 import * as T from 'three';
 import { U, WL, pieceMat } from './shade.js';
 import { Terrain, PLAY, N } from './terrain.js';
-import { World, buildAny, freeCtx, topOf } from './world.js';
+import { World, buildAny, freeCtx } from './world.js';
 import { Sky } from './sky.js';
 import { Post } from './post.js';
 import { Life } from './life.js';
@@ -11,7 +11,13 @@ import { treeG, TREES } from './nature.js';
 import { DECOS } from './props.js';
 import { PAL } from './parts.js';
 import { Frame } from './geo.js';
-import { clamp, lerp, hyp, TAU, FOOT, half, inside, sample, local } from './util.js';
+import { clamp, lerp, hyp, FOOT, sample, inside } from './util.js';
+import { input } from './input.js';
+import { shift } from './handles.js';
+import { checkItems } from './saves.js';
+import { villages } from './villages.js';
+import { guide } from './guide.js';
+import { photo } from './photo.js';
 const $ = (s) => document.querySelector(s),
   cv = $('#c'),
   store = {
@@ -59,16 +65,30 @@ const view = { x: 0, z: 0, y: 1, d: 62, a: 0.7, e: 0.52 },
   goal = { ...view };
 // ---------- Speichern, Rückgängig ----------
 let hist = [],
-  fut = [];
+  fut = [],
+  pend = null; // Stand vor der laufenden Handlung
 const snap = () => ({ i: JSON.stringify(W.items), h: ter.H.slice() });
-const mark = () => {
-  hist.push(snap());
+// Handlung abschließen. Hat sich nichts geändert, entsteht kein Schritt
+const commit = () => {
+  if (!pend) return true;
+  const p = pend;
+  pend = null;
+  if (p.i === JSON.stringify(W.items) && p.h.every((v, i) => v === ter.H[i])) return false;
+  hist.push(p);
   if (hist.length > 60) hist.shift();
   fut = [];
   btns();
+  return true;
+};
+// mark() vor einer Änderung, save() danach: das ist genau ein Schritt
+const mark = () => {
+  inp.endNudge();
+  if (commit()) vil.dirt();
+  pend = snap();
 };
 const apply = (s) => {
-  const a = new Map(W.items.map((i) => [i.id, i]));
+  const a = new Map(W.items.map((i) => [i.id, i])),
+    g = group.map((i) => i.id);
   W.items = JSON.parse(s.i).map((n) => {
     const o = a.get(n.id);
     if (o) {
@@ -81,25 +101,28 @@ const apply = (s) => {
   ter.H.set(s.h);
   ter.update();
   W.tv++;
-  if (sel && !W.get(sel.id)) select(null);
-  else if (sel) select(W.get(sel.id));
+  pickAll(g.map((i) => W.get(i)).filter(Boolean));
   W.sync();
-  save();
 };
-const undo = () => {
-    if (hist.length) {
-      fut.push(snap());
-      apply(hist.pop());
-      btns();
-    }
+// laufende Handlung verwerfen
+const revert = () => {
+  if (!pend) return;
+  const p = pend;
+  pend = null;
+  apply(p);
+};
+const step = (from, to) => {
+    inp.endNudge();
+    if (inp.act?.kind || inp.hd) return inp.cancel();
+    commit();
+    if (!from.length) return;
+    to.push(snap());
+    apply(from.pop());
+    btns();
+    vil.dirt();
   },
-  redo = () => {
-    if (fut.length) {
-      hist.push(snap());
-      apply(fut.pop());
-      btns();
-    }
-  };
+  undo = () => step(hist, fut),
+  redo = () => step(fut, hist);
 const pack = () => {
   const a = new Int16Array(ter.H.length);
   ter.H.forEach((v, i) => (a[i] = Math.round(v * 400)));
@@ -108,18 +131,14 @@ const pack = () => {
   for (let i = 0; i < b.length; i += 8192) s += String.fromCharCode(...b.subarray(i, i + 8192));
   return { v: 1, items: W.items, h: btoa(s) };
 };
-const unpack = (d) => {
+const unpack = (d, soft) => {
   const b = Uint8Array.from(atob(d.h), (c) => c.charCodeAt(0)),
     a = new Int16Array(b.buffer);
-  if (a.length !== N * N || !Array.isArray(d.items)) throw Error('Datei passt nicht');
-  return { i: JSON.stringify(d.items), h: Float32Array.from(a, (v) => v / 400) };
+  if (a.length !== N * N) throw Error('Datei passt nicht');
+  return { i: JSON.stringify(checkItems(d.items, soft)), h: Float32Array.from(a, (v) => v / 400) };
 };
-let st = 0;
 const save = () => {
-  clearTimeout(st);
-  st = setTimeout(() => {
-    if (!store.set('dorf', pack())) hint('Automatisch speichern geht gerade nicht. Sichere dein Dorf als Datei.');
-  }, 900);
+  if (commit()) vil.dirt();
 };
 // ---------- Werkzeuge ----------
 const I = {
@@ -155,6 +174,12 @@ const I = {
   high: '<path d="M12 3v18M8 7l4-4 4 4M8 17l4 4 4-4"/>',
   rot: '<path d="M19 12a7 7 0 1 1-2.500-5.400M17 2v5h-5"/>',
   copy: '<path d="M8 8h11v12H8zM16 8V4H5v12h3"/>',
+  plus: '<path d="M12 6v12M6 12h12"/>',
+  x: '<path d="M6 6l12 12M18 6L6 18"/>',
+  fold: '<path d="M6 9.500l6 6 6-6"/>',
+  pen: '<path d="M4 20l1-4L16 5l3 3L8 19zM14 7l3 3"/>',
+  dorf: '<path d="M2 12l5-5 5 5v8H2zM12 11l5-4 5 4v9H12M6 20v-4h2v4"/>',
+  snap: '<path d="M7 4v7a5 5 0 0 0 10 0V4M4 4h6M14 4h6M4 8h6M14 8h6"/>',
   gear: '<path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/>',
 };
 const ic = (k) => `<svg viewBox="0 0 24 24" aria-hidden="true">${I[k]}</svg>`;
@@ -393,15 +418,36 @@ const roadImg = (it) => {
   return c.toDataURL();
 };
 const pic = (e) => (e.img ? `<img src="${e.img}" alt="">` : `<span class="ic">${ic(e.icon || 'sel')}</span>`);
+// Leisten werden neu gezeichnet, der Tastaturfokus bleibt an seinem Platz
+const keep = (el, f) => {
+  const i = [...el.querySelectorAll('button,input')].indexOf(document.activeElement);
+  f();
+  if (i >= 0) [...el.querySelectorAll('button,input')][i]?.focus({ preventScroll: true });
+};
 function bar() {
+  const l = $('#bar').scrollLeft,
+    m = $('#sub').scrollLeft;
+  keep($('#dock'), barUI);
+  $('#bar').scrollLeft = l;
+  $('#sub').scrollLeft = m;
+  for (const e of [$('#bar'), $('#sub')]) {
+    const b = e.querySelector('[aria-pressed="true"]');
+    if (b && (b.offsetLeft < e.scrollLeft || b.offsetLeft + b.offsetWidth > e.scrollLeft + e.clientWidth)) e.scrollLeft = b.offsetLeft - e.clientWidth / 2 + b.offsetWidth / 2;
+  }
+  layout();
+}
+function barUI() {
   $('#bar').innerHTML = TOOLS.map(
     (t, i) =>
-      `<button data-i="${i}" aria-pressed="${t === tool}" title="Taste ${i === 9 ? 0 : i === 10 ? 'X' : i + 1}">${pic(t.icon ? t : t.list[0].img ? t.list[0] : t.list[0])}<span>${t.name}</span></button>`,
+      `<button data-i="${i}" aria-pressed="${t === tool}" title="${t.name} (Taste ${t.id === 'weg-damit' ? 'X' : i === 9 ? 0 : i + 1})">${pic(t.icon ? t : t.list[0].img ? t.list[0] : t.list[0])}<span>${t.name}</span></button>`,
   ).join('');
   $('#sub').innerHTML =
     (tool.list || []).map((e, i) => `<button data-i="${i}" aria-pressed="${e === cur()}">${pic(e)}<span>${e.name}</span></button>`).join('') +
     (tool.size
       ? `<label>Pinselgröße<input type="range" id="size" min="${tool.id === 'land' ? 2 : 1}" max="${tool.id === 'land' ? 16 : 9}" step=".5" value="${size[tool.id]}"></label>`
+      : '') +
+    (tool.list?.some((e) => e.kind === 'box' || e.kind === 'round')
+      ? `<button id="snap" class="sn" aria-pressed="${inp.snap}" title="Einrasten an Nachbarn und Straßen (G). Alt gedrückt halten schaltet es kurz um.">${pic({ icon: 'snap' })}<span>Einrasten</span></button>`
       : '');
 }
 $('#bar').onclick = (e) => {
@@ -410,79 +456,38 @@ $('#bar').onclick = (e) => {
 };
 $('#sub').onclick = (e) => {
   const b = e.target.closest('button');
+  if (b?.id === 'snap') return inp.toggleSnap();
   if (b) {
     subI[tool.id] = +b.dataset.i;
+    inp.stale();
     bar();
   }
 };
 $('#sub').oninput = (e) => {
   if (e.target.id === 'size') size[tool.id] = +e.target.value;
 };
-const setTool = (t) => {
+// again: nochmal dieselbe Taste nimmt die nächste Variante
+const setTool = (t, again) => {
+  if (!t) return;
+  if (again && t === tool && t.list) subI[t.id] = ((subI[t.id] || 0) + 1) % t.list.length;
   tool = t;
+  inp.stale();
   select(null);
   bar();
-  hint(t.hint);
-  cv.style.cursor = t.id === 'sel' ? 'default' : 'crosshair';
+  if (!gui.on) hint(t.hint);
 };
 // ---------- Kopfzeile, Umgebung ----------
 const SYS = [
   ['undo', 'Rückgängig (Strg+Z)', () => undo()],
   ['redo', 'Wiederholen (Strg+Y)', () => redo()],
-  [
-    'dice',
-    'Neues Zufallsdorf',
-    () =>
-      ask('Neues Zufallsdorf bauen?', 'Dein jetziges Dorf wird ersetzt. Mit Rückgängig bekommst du es zurück.', 'Dorf bauen', () =>
-        newVillage((Math.random() * 1e6) | 0),
-      ),
-  ],
+  ['dorf', 'Dörfer (O)', () => vil.open()],
   [
     'new',
-    'Leere Wiese',
+    'Neue leere Wiese',
     () =>
-      ask('Mit leerer Wiese anfangen?', 'Dein jetziges Dorf wird ersetzt. Mit Rückgängig bekommst du es zurück.', 'Leeren', () => {
-        mark();
-        W.items = [];
-        ter.reset();
-        ter.update();
-        W.tv++;
-        select(null);
-        W.sync();
-        save();
-      }),
+      ask('Mit leerer Wiese anfangen?', 'Dein jetziges Dorf bleibt unter Dörfer gesichert.', 'Neue Wiese', () => vil.blank()),
   ],
-  [
-    'save',
-    'Als Datei sichern',
-    () => {
-      const a = document.createElement('a');
-      a.href = URL.createObjectURL(new Blob([JSON.stringify(pack())], { type: 'application/json' }));
-      a.download = 'winkelhag-dorf.json';
-      a.click();
-      setTimeout(() => URL.revokeObjectURL(a.href), 5e3);
-    },
-  ],
-  [
-    'load',
-    'Datei öffnen',
-    () => {
-      const f = document.createElement('input');
-      f.type = 'file';
-      f.accept = '.json';
-      f.onchange = async () => {
-        try {
-          const s = unpack(JSON.parse(await f.files[0].text()));
-          mark();
-          apply(s);
-        } catch {
-          hint('Diese Datei ist kein Dorf aus Winkelhag.');
-        }
-      };
-      f.click();
-    },
-  ],
-  ['cam', 'Foto aufnehmen (F)', () => photo()],
+  ['cam', 'Fotomodus (F)', () => pho.open()],
   [
     'gear',
     'Bildqualität',
@@ -540,7 +545,7 @@ function envUI() {
 }
 const clock = () => {
   const m = Math.round(E.t * 60) % 1440;
-  $('#env b').textContent = `${(m / 60) | 0}:${String(m % 60).padStart(2, '0')}`;
+  $('#env b').textContent = $('#b-env b').textContent = `${(m / 60) | 0}:${String(m % 60).padStart(2, '0')}`;
 };
 $('#env').onclick = (e) => {
   const b = e.target.closest('button');
@@ -548,7 +553,7 @@ $('#env').onclick = (e) => {
   if (b.id === 'run') E.run = !E.run;
   if (b.dataset.s) E.season = +b.dataset.s;
   if (b.dataset.w) E.wx = +b.dataset.w;
-  envUI();
+  keep($('#env'), envUI);
   store.set('env', E);
 };
 $('#env').oninput = (e) => {
@@ -558,34 +563,56 @@ $('#env').oninput = (e) => {
 $('#env').onchange = () => store.set('env', E);
 envUI();
 const dlg = $('#help');
-const ask = (h, p, b, f) => {
-  dlg.innerHTML = `<h2>${h}</h2><p style="margin-top:14px">${p}</p><button class="ok" id="ok">${b}</button> <button class="ok" style="background:#e6dabd;color:inherit" id="no">Abbrechen</button>`;
-  dlg.showModal();
-  $('#ok').onclick = () => {
-    dlg.close();
-    f();
+const ask = (h, p, b, f, no, noText = 'Abbrechen') => {
+  dlg.innerHTML = `<h2>${h}</h2><p style="margin-top:14px">${p}</p><button class="ok" id="ok">${b}</button> ${no === null ? '' : `<button class="ok no" id="no">${noText}</button>`}`;
+  let yes = false;
+  dlg.onclose = () => {
+    dlg.onclose = null;
+    yes ? f() : no?.();
   };
-  $('#no').onclick = () => dlg.close();
+  $('#ok').onclick = () => {
+    yes = true;
+    dlg.close();
+  };
+  if ($('#no')) $('#no').onclick = () => dlg.close();
+  if (!dlg.open) dlg.showModal();
 };
 const help = () => {
-  dlg.innerHTML = `<h2>So baust du</h2><dl><dt>Linke Maustaste</dt><dd>Bauen, malen oder auswählen</dd><dt>Rechte Maustaste</dt><dd>Ansicht drehen</dd><dt>Mittlere Taste, WASD</dt><dd>Ansicht verschieben</dd><dt>Mausrad</dt><dd>Näher heran. Beim Ziehen eines Hauses: Stockwerke</dd><dt>1 bis 0, X</dt><dd>Werkzeuge</dd><dt>R, Entf</dt><dd>Ausgewähltes neu würfeln, abreißen</dd><dt>Strg+Z, Strg+Y</dt><dd>Rückgängig, wiederholen</dd></dl><h4>Probier das aus</h4><p>Zieh einen Weg durch ein Haus, durch eine Burgmauer und über einen Fluss. Stell ein Haus ans Wasser. Setz Häuser dicht an eine Straße, dann ziehen Bäcker, Schmied oder Wirt ein. Dreh die Uhr auf 21 Uhr.</p><button class="ok" id="ok">Losbauen</button>`;
+  const dl = (l) => `<dl>${l.map(([a, b]) => `<dt>${a}</dt><dd>${b}</dd>`).join('')}</dl>`;
+  dlg.onclose = null;
+  dlg.innerHTML = `<h2>So baust du</h2><div class="cols"><section><h4>Maus</h4>${dl([
+    ['Links', 'Bauen, malen, auswählen'],
+    ['Rechts', 'Ansicht drehen'],
+    ['Mitte', 'Ansicht verschieben'],
+    ['Rad', 'Näher heran. Beim Ziehen eines Hauses: Stockwerke'],
+    ['Umschalt und Klick', 'Mehrere Dinge auswählen'],
+    ['Umschalt beim Ziehen', 'Gerade Linien mit rechten Winkeln'],
+  ])}<h4>Finger</h4>${dl([
+    ['Ein Finger', 'Bauen. Mit „Auswählen“: Ansicht drehen'],
+    ['Zwei Finger', 'Verschieben, zoomen, drehen'],
+    ['Lange drücken', 'Auswählen, danach weitere dazu'],
+  ])}</section><section><h4>Tasten</h4>${dl([
+    ['1 bis 0, X', 'Werkzeuge. Nochmal drücken: nächste Variante'],
+    ['WASD, Q, E', 'Ansicht verschieben und drehen'],
+    ['Pfeile', 'Auswahl schieben, mit Umschalt weiter'],
+    ['Bild auf, Bild ab', 'Höher oder niedriger'],
+    ['Komma, Punkt', 'Auswahl drehen'],
+    ['Strg+D, R, Entf', 'Kopieren, neu würfeln, abreißen'],
+    ['Strg+Z, Strg+Y', 'Rückgängig, wiederholen'],
+    ['G, Alt halten', 'Einrasten aus und an'],
+    ['O, F, M', 'Dörfer, Fotomodus, Ton'],
+  ])}</section></div><h4>Probier das aus</h4><p>Zieh einen Weg durch ein Haus, durch eine Burgmauer und über einen Fluss. Stell ein Haus ans Wasser. Setz Häuser dicht an eine Straße, dann ziehen Bäcker, Schmied oder Wirt ein. Doppelklick auf einen Punkt entfernt ihn aus der Linie.</p><button class="ok" id="ok">Losbauen</button> <button class="ok no" id="tour">Erste Schritte zeigen</button>`;
   dlg.showModal();
+  dlg.scrollTop = 0;
   $('#ok').onclick = () => dlg.close();
-};
-const photo = () => {
-  document.body.classList.add('photo');
-  frame(performance.now(), true);
-  cv.toBlob((b) => {
-    const a = document.createElement('a');
-    a.href = URL.createObjectURL(b);
-    a.download = 'winkelhag.png';
-    a.click();
-    document.body.classList.remove('photo');
-    setTimeout(() => URL.revokeObjectURL(a.href), 5e3);
-  });
+  $('#tour').onclick = () => {
+    dlg.close();
+    gui.start();
+  };
 };
 // ---------- Auswahl ----------
-let sel = null;
+let sel = null, // zuletzt gewählt, Griffe und Optionen gehören dazu
+  group = []; // alles Gewählte
 const NAME = {
   house: 'Haus',
   barn: 'Scheune',
@@ -599,13 +626,33 @@ const NAME = {
   flower: 'Blumen',
 };
 const css = (c) => `rgb(${c.map((v) => Math.round(255 * Math.pow(clamp(v), 1 / 2.2))).join()})`;
-function select(it) {
-  sel = it;
-  $('#sel').hidden = !it;
-  if (it) selUI();
-  handles();
+// add: dazunehmen oder wieder abwählen
+function select(it, add) {
+  if (add && !it) return;
+  if (add && it) pickAll(group.includes(it) ? group.filter((i) => i !== it) : [...group, it]);
+  else pickAll(it ? [it] : []);
+}
+function pickAll(l) {
+  inp.endNudge();
+  group = l;
+  sel = l.at(-1) || null;
+  $('#sel').hidden = !sel;
+  if (sel) selUI();
+  inp.handles();
+  layout();
 }
 function selUI() {
+  keep($('#sel'), selHTML);
+}
+function selHTML() {
+  const btn = (a, k, n, t) => `<button data-a="${a}" title="${t}" aria-label="${t}">${ic(k)}<span>${n}</span></button>`,
+    head = (n) =>
+      `<div class="hd"><h3>${n}</h3><button data-a="fold" class="fo" title="Optionen auf oder zu" aria-label="Optionen auf oder zu" aria-expanded="${document.body.classList.contains('opts')}">${ic('fold')}</button><button data-a="x" title="Auswahl aufheben (Escape)" aria-label="Auswahl aufheben">${ic('x')}</button></div>`,
+    acts = `<div class="act">${btn('dice', 'dice', 'Neu würfeln', 'Neu würfeln (R)')}${btn('copy', 'copy', 'Kopie', 'Kopie anlegen (Strg+D)')}${btn('del', 'del', 'Weg', 'Abreißen (Entf)')}</div>`;
+  if (group.length > 1) {
+    $('#sel').innerHTML = head(group.length + ' Dinge') + `<div class="opts"><small>Zieh eins davon, dann wandern alle mit.</small></div>` + acts;
+    return;
+  }
   const it = sel,
     o = [],
     chips = (k, l, t) =>
@@ -729,33 +776,22 @@ function selUI() {
   if (b === 'deco') chips('k', Object.entries(DECOS), 'Stück');
   if (b === 'tree') chips('k', Object.entries(TREES), 'Art');
   $('#sel').innerHTML =
-    `<h3>${b === 'deco' ? DECOS[it.k] : b === 'tree' ? TREES[it.k] : NAME[b]}</h3>${o.join('')}<div class="act"><button data-a="dice">${ic('dice')} Neu würfeln</button><button data-a="copy">${ic('copy')} Kopie</button><button data-a="del">${ic('del')} Weg</button></div>`;
+    head(b === 'deco' ? DECOS[it.k] : b === 'tree' ? TREES[it.k] : NAME[b] || it.t) + `<div class="opts">${o.join('')}</div>` + acts;
 }
 $('#sel').onclick = (e) => {
   const b = e.target.closest('button');
   if (!b || !sel) return;
   const a = b.dataset.a;
-  if (a === 'del') return remove(sel);
-  if (a === 'dice') return reroll();
-  if (a === 'copy') {
-    mark();
-    const c = JSON.parse(JSON.stringify(sel));
-    delete c.id;
-    c.seed = (Math.random() * 1e6) | 0;
-    const m = (c.w || c.r * 2 || 2) + 1.5;
-    if (c.pts) c.pts = c.pts.map((p) => [p[0] + 3, p[1] + 3]);
-    else {
-      const f = new Frame(c.x, 0, c.z, c.rot || 0).p(m, 0, 0);
-      c.x = f[0];
-      c.z = f[2];
-    }
-    W.add(c);
-    W.sync();
-    select(c);
-    snd.clack();
-    save();
-    return;
+  if (a === 'x') return select(null);
+  if (a === 'fold') {
+    document.body.classList.toggle('opts');
+    selUI();
+    return layout();
   }
+  if (a === 'del') return remove();
+  if (a === 'dice') return reroll();
+  if (a === 'copy') return copy();
+  inp.endNudge();
   mark();
   const v = JSON.parse(b.dataset.v);
   if (v === null) delete sel[b.dataset.k];
@@ -770,628 +806,224 @@ $('#sel').onclick = (e) => {
 const reroll = () => {
     if (!sel) return;
     mark();
-    sel.seed = (Math.random() * 1e6) | 0;
-    const n = W.M.get(sel.id);
-    if (n) n.grow = W.now;
-    W.nat.born.delete(sel.id);
+    for (const it of group) {
+      it.seed = (Math.random() * 1e6) | 0;
+      const n = W.M.get(it.id);
+      if (n) n.grow = W.now;
+      W.nat.born.delete(it.id);
+    }
     W.sync(sel);
     snd.clack(6);
     save();
   },
-  remove = (it) => {
+  remove = () => {
+    if (!sel) return;
     mark();
-    W.del(it);
+    for (const it of group) W.del(it);
     select(null);
     W.sync();
     snd.clack(4, 0.5);
     save();
+  },
+  // Kopie auf den nächsten freien Platz daneben, mehrere behalten ihre Anordnung
+  copy = () => {
+    if (!sel) return;
+    mark();
+    const one = group.length === 1 && !sel.pts,
+      f = new Frame(0, 0, 0, sel.rot || 0),
+      m = one ? (sel.w || sel.r * 2 || 2) + (FOOT[sel.t] && sel.w ? 0 : 1) : 3,
+      n = one ? (sel.d || sel.r * 2 || 2) + 1.5 : 3,
+      make = ([u, v]) => {
+        const p = f.p(u, 0, v);
+        return group.map((o) => {
+          const c = JSON.parse(JSON.stringify(o));
+          shift(c, o, p[0], p[2]);
+          return c;
+        });
+      },
+      bad = (l) =>
+        l.some((c) => (c.pts || [[c.x, c.z]]).some((p) => hyp(p[0], p[1]) > 60)) ||
+        (one && FOOT[sel.t] && W.items.some((o) => FOOT[o.t] && (inside(o, l[0].x, l[0].z, 1) || inside(l[0], o.x, o.z, 1))));
+    let l = [
+      [m, 0],
+      [-m, 0],
+      [0, -n],
+      [0, n],
+      [m * 2, 0],
+      [-m * 2, 0],
+    ]
+      .map(make)
+      .find((l) => !bad(l));
+    l ??= make([m, 0]);
+    for (const c of l) {
+      delete c.id;
+      c.seed = (Math.random() * 1e6) | 0;
+      W.add(c);
+    }
+    W.sync();
+    pickAll(l);
+    snd.clack();
+    save();
   };
-// Griffe
-let hs = [];
-function handles() {
-  const H = $('#handles');
-  H.innerHTML = '';
-  hs = [];
-  const it = sel;
-  if (!it) return;
-  const add = (cls, icon, label, pos, drag) => {
-    const b = document.createElement('button');
-    b.className = cls;
-    b.innerHTML = icon ? ic(icon) : '';
-    b.title = label;
-    b.setAttribute('aria-label', label);
-    H.append(b);
-    const h = { b, pos };
-    hs.push(h);
-    b.onpointerdown = (e) => {
-      if (e.button) return;
-      e.preventDefault();
-      e.stopPropagation();
-      b.setPointerCapture(e.pointerId);
-      mark();
-      const s = JSON.parse(JSON.stringify(it)),
-        p0 = ground(e),
-        y0 = e.clientY;
-      let last = 0;
-      b.onpointermove = (m) => {
-        drag(m, { s, p0, p: ground(m), dy: y0 - m.clientY });
-        const n = performance.now(),
-          full = n - last > 140;
-        if (full) last = n;
-        W.sync(it, full);
-        if (!FOOT[it.t] && !it.pts) W.nat.sync(W, W.now);
-      };
-      b.onpointerup = () => {
-        b.onpointermove = b.onpointerup = null;
-        W.sync(it);
-        selUI();
-        snd.clack(4);
-        save();
-      };
-    };
-    return h;
-  };
-  const y = () => ter.h(it.x, it.z),
-    F = () => new Frame(it.x, 0, it.z, it.rot || 0),
-    gp = (p) => [p[0], Math.max(ter.h(p[0], p[2]), WL) + 0.4, p[2]];
-  if (it.pts) {
-    it.pts.forEach((_, i) => {
-      const closed = hyp(it.pts[0][0] - it.pts.at(-1)[0], it.pts[0][1] - it.pts.at(-1)[1]) < 0.1;
-      if (closed && i === it.pts.length - 1) return;
-      add(
-        'dot',
-        '',
-        'Punkt verschieben',
-        () => it.pts[i] && gp([it.pts[i][0], 0, it.pts[i][1]]),
-        (e, { p }) => {
-          if (p) {
-            it.pts[i] = [p.x, p.z];
-            if (closed && i === 0) it.pts[it.pts.length - 1] = [p.x, p.z];
-          }
-        },
-      );
-    });
-    const m = () => it.pts[it.pts.length >> 1];
-    if (it.t === 'wall')
-      add(
-        '',
-        'high',
-        'Höhe ändern',
-        () => {
-          const p = m();
-          return [p[0], ter.h(...p) + it.h + 1.6, p[1]];
-        },
-        (e, { s, dy }) => (it.h = clamp(s.h + dy / 38, 0.7, 8)),
-      );
-    add(
-      'big',
-      'move',
-      'Verschieben',
-      () => {
-        const p = m();
-        return [p[0], ter.h(...p) + (it.h || 0) * 0.5 + 0.6, p[1]];
-      },
-      (e, { s, p, p0 }) => {
-        if (p && p0) it.pts = s.pts.map((q) => [q[0] + p.x - p0.x, q[1] + p.z - p0.z]);
-      },
-    );
-    return;
-  }
-  add(
-    'big',
-    'move',
-    'Verschieben',
-    () => [it.x, y() + 0.6, it.z],
-    (e, { s, p, p0 }) => {
-      if (!p || !p0) return;
-      const x = s.x + p.x - p0.x,
-        z = s.z + p.z - p0.z;
-      if (hyp(x, z) < PLAY) {
-        it.x = x;
-        it.z = z;
-      }
-    },
-  );
-  if (FOOT[it.t] && it.t !== 'barn')
-    add(
-      '',
-      'high',
-      'Höhe ändern',
-      () => {
-        const n = W.M.get(it.id);
-        return [it.x, (n?.out.top ?? y() + topOf(it)) + 1, it.z];
-      },
-      (e, { s, dy }) => (it.h = clamp(Math.round(s.h + dy / 42), 1, it.t === 'tower' ? 8 : it.t === 'church' ? 7 : 6)),
-    );
-  if (it.t === 'tree')
-    add(
-      '',
-      'high',
-      'Größe ändern',
-      () => [it.x, y() + 5 * it.s, it.z],
-      (e, { s, dy }) => (it.s = clamp(s.s + dy / 150, 0.4, 2.2)),
-    );
-  if (it.t !== 'flower' && it.t !== 'tree' && it.t !== 'tower' && it.t !== 'mill')
-    add(
-      '',
-      'rot',
-      'Drehen',
-      () => {
-        const h = it.w ? half(it) : [1.4, 1.4];
-        return gp(F().p(0, 0, h[1] + 2.4));
-      },
-      (e, { p }) => {
-        if (p) {
-          let a = Math.atan2(p.x - it.x, p.z - it.z);
-          if (e.shiftKey) a = (Math.round(a / (Math.PI / 12)) * Math.PI) / 12;
-          it.rot = a;
-        }
-      },
-    );
-  if (it.r)
-    add(
-      'dot',
-      '',
-      'Größe ändern',
-      () => gp([it.x + it.r, 0, it.z]),
-      (e, { p }) => {
-        if (p) it.r = clamp(hyp(p.x - it.x, p.z - it.z), it.t === 'flower' ? 1 : 1.2, it.t === 'flower' ? 9 : 4.5);
-      },
-    );
-  if (it.w)
-    for (const [a, b] of [
-      [1, 1],
-      [1, -1],
-      [-1, -1],
-      [-1, 1],
-    ])
-      add(
-        'dot',
-        '',
-        'Größe ändern',
-        () => gp(F().p((a * it.w) / 2, 0, (b * it.d) / 2)),
-        (e, { s, p }) => {
-          if (!p) return;
-          const f = new Frame(s.x, 0, s.z, s.rot),
-            o = f.p((-a * s.w) / 2, 0, (-b * s.d) / 2),
-            [lx, lz] = local({ x: o[0], z: o[2], rot: s.rot }, p.x, p.z),
-            w = clamp(Math.abs(lx), MIN[it.t] || 2.6, 22),
-            d = clamp(Math.abs(lz), MIN[it.t] || 2.6, 22),
-            c = new Frame(o[0], 0, o[2], s.rot).p((a * w) / 2, 0, (b * d) / 2);
-          Object.assign(it, { w, d, x: c[0], z: c[2] });
-        },
-      );
-}
 const MIN = { house: 2.8, barn: 3.5, keep: 4, church: 4, field: 2.5 };
-const pv = new T.Vector3();
-function placeHandles() {
-  for (const h of hs) {
-    const p = h.pos();
-    if (!p) {
-      h.b.hidden = true;
-      continue;
-    }
-    pv.set(...p).project(cam);
-    h.b.hidden = pv.z > 1;
-    h.b.style.transform = `translate(${(pv.x * 0.5 + 0.5) * innerWidth}px,${(0.5 - pv.y * 0.5) * innerHeight}px)`;
-  }
-}
-// ---------- Eingabe ----------
-const rc = new T.Raycaster(),
-  nd = new T.Vector2();
-const aim = (e) => {
-  nd.set((e.clientX / innerWidth) * 2 - 1, 1 - (e.clientY / innerHeight) * 2);
-  rc.setFromCamera(nd, cam);
-};
-function ground(e) {
-  aim(e);
-  const o = rc.ray.origin,
-    d = rc.ray.direction;
-  let a = 0;
-  for (let t = 1; t < 420; t += Math.max(0.35, t * 0.012)) {
-    const x = o.x + d.x * t,
-      z = o.z + d.z * t,
-      y = o.y + d.y * t;
-    if (y < Math.max(ter.h(x, z), WL)) {
-      let b = t;
-      for (let i = 0; i < 14; i++) {
-        const m = (a + b) / 2;
-        o.y + d.y * m < Math.max(ter.h(o.x + d.x * m, o.z + d.z * m), WL) ? (b = m) : (a = m);
-      }
-      const p = { x: o.x + d.x * b, z: o.z + d.z * b };
-      const l = hyp(p.x, p.z);
-      if (l > PLAY) {
-        p.x *= PLAY / l;
-        p.z *= PLAY / l;
-        p.out = l > PLAY + 4;
-      }
-      return p;
-    }
-    a = t;
-  }
-  return null;
-}
-// Ausrichtung: am nächsten Weg oder Haus, sonst zur Kamera
-const align = (p) => {
-  let b = { d: 9, r: view.a };
-  for (const q of W.paths)
-    for (const s of q.pts) {
-      const d = hyp(s.x - p.x, s.z - p.z) - q.w / 2;
-      if (d < b.d) {
-        const n = (p.x - s.x) * -s.tz + (p.z - s.z) * s.tx > 0 ? -1 : 1;
-        b = { d, r: Math.atan2(-s.tz * n, s.tx * n) };
-      }
-    }
-  for (const o of W.items)
-    if (((FOOT[o.t] && o.w) || o.t === 'field') && hyp(o.x - p.x, o.z - p.z) - Math.max(...half(o)) < Math.min(b.d, 4))
-      b = { d: Math.min(b.d, 4) - 0.01, r: o.rot };
-  return b.r;
-};
 const cursor = new T.Mesh(
   new T.RingGeometry(0.94, 1, 64).rotateX(-Math.PI / 2),
   new T.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.75, depthTest: false }),
 );
 cursor.renderOrder = 9;
 scene.add(cursor);
-let act = null,
-  ptr = null,
-  pts = new Map(),
-  keys = new Set();
-const snapEnd = (p, t) => {
-  let b = null;
-  for (const q of W.items)
-    if (q.t === t && q.pts && q !== act?.it)
-      for (const s of t === 'path' ? W.paths.find((k) => k.id === q.id)?.pts || [] : [q.pts[0], q.pts.at(-1)].map((a) => ({ x: a[0], z: a[1] }))) {
-        const d = hyp(s.x - p.x, s.z - p.z);
-        if (d < 1.5 && (!b || d < b.d)) b = { d, x: s.x, z: s.z };
-      }
-  return b || p;
-};
-cv.onpointerdown = (e) => {
-  cv.setPointerCapture(e.pointerId);
-  pts.set(e.pointerId, [e.clientX, e.clientY]);
-  if (pts.size === 2) {
-    if (act?.kind) cancel();
-    act = { cam: 'touch', ...two() };
-    return;
-  }
-  if (e.button === 2 || e.button === 1) {
-    act = { cam: e.button === 1 || e.shiftKey ? 'pan' : 'orb', x: e.clientX, y: e.clientY };
-    return;
-  }
-  if (e.button) return;
-  const p = ground(e),
-    t = cur();
-  if (tool.id === 'sel') {
-    aim(e);
-    const h = W.pick(rc);
-    if (h?.it && h.it === sel && !sel.pts && p) {
-      mark();
-      act = { kind: 'move', s: { x: sel.x, z: sel.z }, p0: p, last: 0 };
-      return;
-    }
-    act = { cam: 'orb', x: e.clientX, y: e.clientY, click: h?.it || null, m: 0 };
-    return;
-  }
-  if (!p || p.out) return;
-  if (tool.id === 'weg-damit') {
-    mark();
-    act = { kind: 'del' };
-    erase(e);
-    return;
-  }
-  select(null);
-  mark();
-  if (t.kind === 'box') {
-    const it = {
-      ...t.o,
-      rot: align(p),
-      x: p.x,
-      z: p.z,
-      w: MIN[t.o.t],
-      d: MIN[t.o.t],
-      h: t.o.h || 1 + ((Math.random() * 3) | 0),
-      seed: (Math.random() * 1e6) | 0,
-    };
-    act = { kind: 'box', it, p0: p, t };
-  } else if (t.kind === 'round')
-    act = { kind: 'round', it: { ...t.o, x: p.x, z: p.z, r: t.r, h: t.o.h || 3, seed: (Math.random() * 1e6) | 0 }, p0: p, t };
-  else if (t.kind === 'line') {
-    const s = snapEnd(p, t.o.t);
-    act = { kind: 'line', it: { ...t.o, pts: [[s.x, s.z]], seed: (Math.random() * 1e6) | 0 }, raw: [[s.x, s.z]] };
-  } else if (t.kind === 'land') {
-    act = { kind: 'land', m: t.m, ref: ter.h(p.x, p.z), p };
-  } else if (t.kind === 'spray') {
-    act = { kind: 'spray', t };
-    spray(p, true);
-  } else {
-    let rot = view.a;
-    let b = 9;
-    for (const q of W.paths)
-      for (const s of q.pts) {
-        const d = hyp(s.x - p.x, s.z - p.z);
-        if (d < b) {
-          b = d;
-          if (d > 0.3) rot = Math.atan2(s.x - p.x, s.z - p.z);
-        }
-      }
-    const it = W.add({ ...t.o, x: p.x, z: p.z, rot: t.o.k === 'boat' ? Math.random() * 6 : rot });
-    W.sync(it);
-    snd.clack(3);
-    save();
-    act = { kind: 'spot', it, p0: p, s: { x: p.x, z: p.z } };
-  }
-};
-const two = () => {
-  const [a, b] = [...pts.values()];
-  return { mx: (a[0] + b[0]) / 2, my: (a[1] + b[1]) / 2, l: hyp(a[0] - b[0], a[1] - b[1]), an: Math.atan2(b[1] - a[1], b[0] - a[0]) };
-};
-const cancel = () => {
-  if (act?.it && act.kind !== 'spot') W.del(act.it);
-  if (hist.length) hist.pop();
-  btns();
-  W.sync();
-  act = null;
-};
-const erase = (e) => {
-  aim(e);
-  const h = W.pick(rc);
-  if (h?.it) {
-    W.del(h.it);
-    W.sync();
-    snd.clack(3, 0.5);
-  } else {
-    const p = ground(e);
-    const f = p && W.items.find((i) => i.t === 'flower' && hyp(i.x - p.x, i.z - p.z) < i.r * 0.6);
-    if (f) {
-      W.del(f);
-      W.sync();
-    }
-  }
-};
-function spray(p, first) {
-  const k = act.t.k,
-    r = size.natur;
-  if (k === 'blumen') {
-    if (!first && W.items.some((i) => i.t === 'flower' && hyp(i.x - p.x, i.z - p.z) < r * 0.6)) return;
-    W.add({ t: 'flower', x: p.x, z: p.z, r: Math.max(1.5, r) });
-    W.masks();
-    return;
-  }
-  const gap = k === 'busch' || k === 'fels' ? 1.3 : 2.1;
-  for (let i = 0; i < (first ? 1 : 3); i++) {
-    const a = Math.random() * TAU,
-      q = first ? 0 : Math.sqrt(Math.random()) * r,
-      x = p.x + Math.cos(a) * q,
-      z = p.z + Math.sin(a) * q;
-    if (
-      hyp(x, z) > PLAY ||
-      W.items.some((o) => (o.t === 'tree' && hyp(o.x - x, o.z - z) < gap) || (FOOT[o.t] && inside(o, x, z, 0.8))) ||
-      W.pathNear(x, z, 0.4) ||
-      ter.h(x, z) < WL
-    )
-      continue;
-    W.add({ t: 'tree', k, x, z, s: 0.75 + Math.random() * 0.5 });
-    W.nat.sync(W, W.now);
-    snd.clack(1, 1.5);
-    if (first) break;
-  }
-}
-const orbit = (dx, dy) => {
-    goal.a -= dx * 0.005;
-    goal.e = clamp(goal.e + dy * 0.004, 0.09, 1.45);
+// ---------- Eingabe, Dörfer, Hilfe: siehe input.js, villages.js, guide.js, photo.js ----------
+const soon = []; // läuft, sobald das Dorf steht
+const inp = input({
+  cv,
+  cam,
+  W,
+  ter,
+  view,
+  goal,
+  snd,
+  MIN,
+  size,
+  hint,
+  TOOLS,
+  ic,
+  cur,
+  bar,
+  select,
+  selUI,
+  setTool,
+  mark,
+  save,
+  revert,
+  undo,
+  redo,
+  copy,
+  remove,
+  reroll,
+  help,
+  sound,
+  villages: () => vil.open(),
+  get tool() {
+    return tool;
   },
-  pan = (dx, dy) => {
-    const k = view.d * 0.0011,
-      c = Math.cos(view.a),
-      s = Math.sin(view.a);
-    goal.x += (-dx * c - dy * s) * k;
-    goal.z += (dx * s - dy * c) * k;
-    const l = hyp(goal.x, goal.z);
-    if (l > 62) {
-      goal.x *= 62 / l;
-      goal.z *= 62 / l;
-    }
-  };
-let lastSync = 0;
-cv.onpointermove = (e) => {
-  ptr = e;
-  if (pts.has(e.pointerId)) pts.set(e.pointerId, [e.clientX, e.clientY]);
-  if (!act) return;
-  if (act.cam === 'touch') {
-    if (pts.size < 2) return;
-    const n = two();
-    pan(n.mx - act.mx, n.my - act.my);
-    goal.d = clamp((goal.d * act.l) / n.l, 9, 150);
-    goal.a += n.an - act.an;
-    Object.assign(act, n);
-    return;
-  }
-  if (act.cam) {
-    const dx = e.clientX - act.x,
-      dy = e.clientY - act.y;
-    act.m = (act.m || 0) + Math.abs(dx) + Math.abs(dy);
-    act.x = e.clientX;
-    act.y = e.clientY;
-    if (act.m > 4 || act.click === undefined) act.cam === 'pan' ? pan(dx, dy) : orbit(dx, dy);
-    return;
-  }
-  if (act.kind === 'del') return erase(e);
-  const p = ground(e);
-  if (!p) return;
-  const it = act.it,
-    now = performance.now();
-  if (act.kind === 'box') {
-    const [lx, lz] = local({ x: act.p0.x, z: act.p0.z, rot: it.rot }, p.x, p.z),
-      m = MIN[it.t];
-    if (!act.on && hyp(lx, lz) < 1.2) return;
-    if (!act.on) {
-      act.on = true;
-      W.add(it);
-    }
-    it.w = clamp(Math.abs(lx), m, 22);
-    it.d = clamp(Math.abs(lz), m, 22);
-    const f = new Frame(act.p0.x, 0, act.p0.z, it.rot).p(((lx < 0 ? -1 : 1) * it.w) / 2, 0, ((lz < 0 ? -1 : 1) * it.d) / 2);
-    it.x = f[0];
-    it.z = f[2];
-  } else if (act.kind === 'round') {
-    const d = hyp(p.x - act.p0.x, p.z - act.p0.z);
-    if (!act.on && d < 0.8) return;
-    if (!act.on) {
-      act.on = true;
-      W.add(it);
-    }
-    it.r = clamp(d, 1.2, 4.5);
-  } else if (act.kind === 'line') {
-    const l = act.raw.at(-1);
-    if (hyp(p.x - l[0], p.z - l[1]) < 1.1) return;
-    act.raw.push([p.x, p.z]);
-    if (!act.on) {
-      act.on = true;
-      W.add(it);
-    }
-    it.pts = smoothLine(act.raw);
-  } else if (act.kind === 'spray') {
-    if (now - lastSync < 60) return;
-    lastSync = now;
-    spray(p);
-    return;
-  } else if (act.kind === 'land') {
-    act.p = p;
-    return;
-  } else if (act.kind === 'move' || act.kind === 'spot') {
-    const T_ = act.kind === 'move' ? sel : it;
-    T_.x = act.s.x + p.x - act.p0.x;
-    T_.z = act.s.z + p.z - act.p0.z;
-    const full = now - lastSync > 140;
-    if (full) lastSync = now;
-    W.sync(T_, full);
-    if (T_.t === 'tree') W.nat.sync(W, W.now);
-    return;
-  }
-  const full = now - lastSync > 150;
-  if (full) lastSync = now;
-  W.sync(it, full);
-};
-// Hand glätten und ausdünnen
-const smoothLine = (r) => {
-  if (r.length < 3) return r.map((p) => [...p]);
-  let q = r.map((p, i) => (i && i < r.length - 1 ? [(r[i - 1][0] + p[0] * 2 + r[i + 1][0]) / 4, (r[i - 1][1] + p[1] * 2 + r[i + 1][1]) / 4] : p));
-  const o = [q[0]];
-  const rec = (a, b) => {
-    let m = 0.32,
-      k = 0;
-    const l = hyp(q[b][0] - q[a][0], q[b][1] - q[a][1]) || 1;
-    for (let i = a + 1; i < b; i++) {
-      const d = Math.abs((q[b][0] - q[a][0]) * (q[a][1] - q[i][1]) - (q[a][0] - q[i][0]) * (q[b][1] - q[a][1])) / l;
-      if (d > m) {
-        m = d;
-        k = i;
-      }
-    }
-    if (k) {
-      rec(a, k);
-      rec(k, b);
-    } else o.push(q[b]);
-  };
-  rec(0, q.length - 1);
-  return o;
-};
-cv.onpointerup = cv.onpointercancel = (e) => {
-  pts.delete(e.pointerId);
-  const a = act;
-  act = null;
-  if (!a) return;
-  if (a.cam) {
-    if (a.click !== undefined && a.m <= 4) select(a.click);
-    return;
-  }
-  const it = a.it;
-  if (a.kind === 'box' && !a.on) {
-    W.add(it);
-    const w = a.t.w * (0.85 + Math.random() * 0.4),
-      d = a.t.d * (0.88 + Math.random() * 0.3);
-    Object.assign(it, { w, d });
-  }
-  if (a.kind === 'round' && !a.on) W.add(it);
-  if (a.kind === 'line') {
-    if (!a.on) {
-      hist.pop();
-      btns();
-      hint('Halte die Maustaste gedrückt und zieh eine Linie.');
-      return;
-    }
-    const l = a.raw.at(-1),
-      f = a.raw[0],
-      n = snapEnd({ x: l[0], z: l[1] }, it.t);
-    if (a.raw.length > 5 && hyp(l[0] - f[0], l[1] - f[1]) < 2.6) a.raw[a.raw.length - 1] = [...f];
-    else a.raw[a.raw.length - 1] = [n.x, n.z];
-    it.pts = smoothLine(a.raw);
-  }
-  if (a.kind === 'land') {
-    W.tv++;
-  }
-  if (a.kind === 'move') snd.clack(3);
-  W.sync(it);
-  if (['box', 'round', 'line'].includes(a.kind)) {
-    snd.clack(7);
-    select(it);
-  }
-  save();
-};
-cv.oncontextmenu = (e) => e.preventDefault();
-cv.onpointerleave = () => (ptr = null);
-cv.addEventListener(
-  'wheel',
-  (e) => {
-    e.preventDefault();
-    if (act?.on && act.it.h && FOOT[act.it.t]) {
-      act.it.h = clamp(act.it.h - Math.sign(e.deltaY), 1, 6);
-      W.sync(act.it, false);
-      snd.clack(2);
-      return;
-    }
-    const p = ground(e),
-      k = Math.exp(clamp(e.deltaY, -240, 240) * 0.0011),
-      d = clamp(goal.d * k, 9, 150);
-    if (p && d < goal.d) {
-      const f = 1 - d / goal.d;
-      goal.x = lerp(goal.x, p.x, f);
-      goal.z = lerp(goal.z, p.z, f);
-    }
-    goal.d = d;
+  get sel() {
+    return sel;
   },
-  { passive: false },
-);
-addEventListener('keydown', (e) => {
-  if (dlg.open) return;
-  const k = e.key.toLowerCase();
-  if (e.ctrlKey || e.metaKey) {
-    if (k === 'z') {
-      e.preventDefault();
-      e.shiftKey ? redo() : undo();
-    }
-    if (k === 'y') {
-      e.preventDefault();
-      redo();
-    }
-    return;
-  }
-  if (e.target.tagName === 'INPUT' && k.startsWith('arrow')) return;
-  keys.add(k);
-  if (/^[0-9]$/.test(k)) setTool(TOOLS[k === '0' ? 9 : k - 1]);
-  if (k === 'x') setTool(TOOLS[10]);
-  if (k === 'escape') {
-    act?.kind && act.it ? cancel() : sel ? select(null) : setTool(TOOLS[0]);
-  }
-  if ((k === 'delete' || k === 'backspace') && sel) remove(sel);
-  if (k === 'r') reroll();
-  if (k === 'h') help();
-  if (k === 'm') sound();
-  if (k === 'f') photo();
+  get group() {
+    return group;
+  },
+  get photo() {
+    return pho;
+  },
 });
-addEventListener('keyup', (e) => keys.delete(e.key.toLowerCase()));
-addEventListener('blur', () => keys.clear());
+const { keys } = inp;
+const pho = photo({
+  R,
+  cam,
+  post,
+  E,
+  cv,
+  ic,
+  snd,
+  hint,
+  envUI,
+  resize,
+  stop() {
+    inp.cancel();
+    select(null);
+  },
+  render: () => frame(performance.now(), true),
+  name: () => vil.name,
+  pick(e) {
+    const r = inp.aim(e),
+      h = W.pick(r),
+      p = inp.ground(e);
+    if (h) return r.ray.at(h.d, new T.Vector3());
+    return p && { x: p.x, y: Math.max(ter.h(p.x, p.z), WL), z: p.z };
+  },
+});
+const gui = guide({ W, E, store, snd, TOOLS, layout, busy: () => !!(inp.act || inp.hd) });
+// Welt gegen ein anderes Dorf tauschen: Inhalt s, sonst Zufallsdorf seed, sonst leere Wiese
+const show = (s, seed, v, first) => {
+  const old = first ? null : snap();
+  const put = (s) => {
+    W.items = [];
+    W.sync();
+    if (s) {
+      W.items = JSON.parse(s.i);
+      W.id = Math.max(1, ...W.items.map((i) => i.id + 1));
+      ter.H.set(s.h);
+    } else ter.reset();
+    ter.update();
+    W.tv++;
+    W.sync();
+  };
+  if (inp.act || inp.hd) inp.cancel();
+  select(null);
+  try {
+    if (!s && seed !== null) build(seed);
+    else {
+      put(s);
+      Object.assign(goal, { x: 0, z: 0, d: 62, a: 0.7, e: 0.52 });
+    }
+  } catch (e) {
+    if (old) put(old);
+    throw e;
+  }
+  for (const k of ['x', 'z', 'd', 'a', 'e']) if (Number.isFinite(v?.[k])) goal[k] = v[k];
+  if (first || v) Object.assign(view, goal, { y: view.y });
+  pend = null;
+  hist = [];
+  fut = [];
+  btns();
+};
+const vil = villages({
+  store,
+  hint,
+  ask,
+  ic,
+  pack,
+  unpack,
+  show,
+  view: goal,
+  count: () => W.items.length,
+  after: (f) => (booting ? soon.push(f) : f()),
+  // Handlung abschließen, bevor gesichert wird
+  settle() {
+    if (inp.act?.kind || inp.hd) inp.cancel();
+    inp.endNudge();
+    save();
+  },
+  // kleines Bild der jetzigen Ansicht, null solange noch gebaut wird
+  thumb() {
+    if (booting || W.queue.length || inp.act || inp.hd || pho.on || !cv.width) return null;
+    frame(performance.now(), true);
+    const o = document.createElement('canvas'),
+      a = 1.6;
+    o.width = 320;
+    o.height = 200;
+    const w = Math.min(cv.width, cv.height * a),
+      h = w / a;
+    o.getContext('2d').drawImage(cv, (cv.width - w) / 2, (cv.height - h) / 2, w, h, 0, 0, 320, 200);
+    return o.toDataURL('image/webp', 0.8);
+  },
+});
+// Höhe der Leisten für die Anordnung, siehe style.css
+function layout() {
+  const s = document.documentElement.style,
+    h = (q) => $(q).offsetHeight || 0;
+  s.setProperty('--dock', h('#dock') + 'px');
+  s.setProperty('--env', h('#env') + 'px');
+  s.setProperty('--gui', h('#guide') + 'px');
+}
+new ResizeObserver(layout).observe($('#dock'));
+new ResizeObserver(layout).observe($('#env'));
+$('#b-env').innerHTML = `${ic('clear')}<b></b>`;
+$('#b-env').onclick = () => {
+  $('#b-env').setAttribute('aria-expanded', document.body.classList.toggle('env'));
+  layout();
+};
+clock();
 // ---------- Bild ----------
 let curQ;
 function resize() {
@@ -1458,8 +1090,10 @@ function mirror() {
   R.render(scene, rcam);
   hid.forEach((o) => (o.visible = true));
 }
+const calm = matchMedia('(prefers-reduced-motion: reduce)');
 let last = 0,
   fr = 0,
+  brushT = 0,
   ft = 16,
   time = 0;
 const env = { rain: 0, snowfall: 0, wind: 0, night: 0 };
@@ -1486,7 +1120,7 @@ function frame(ms, once) {
     }
   }
   goal.a += ((keys.has('q') ? 1 : 0) - (keys.has('e') ? 1 : 0)) * dt * 1.6;
-  const k = 1 - Math.exp(-dt * 9);
+  const k = calm.matches ? 1 : 1 - Math.exp(-dt * 9);
   for (const q of ['x', 'z', 'd', 'a', 'e']) view[q] += (goal[q] - view[q]) * k;
   view.y += (Math.max(ter.h(view.x, view.z), WL) + 1.4 - view.y) * (1 - Math.exp(-dt * 4));
   const ce = Math.cos(view.e);
@@ -1523,10 +1157,11 @@ function frame(ms, once) {
   w.uSky.value.copy(sky.top).lerp(sky.hor, 0.5);
   w.fogColor.value.copy(scene.fog.color);
   w.fogDensity.value = scene.fog.density;
+  const act = inp.act;
   if (act?.kind === 'land') {
     ter.brush(act.p.x, act.p.z, size.land, act.m, act.m === 'dig' ? dt * 5 : act.m === 'flat' ? dt * 2.5 : dt * 3.2, act.ref);
-    if (ms - lastSync > 180) {
-      lastSync = ms;
+    if (ms - brushT > 180) {
+      brushT = ms;
       W.tv++;
       W.sync();
     }
@@ -1535,24 +1170,21 @@ function frame(ms, once) {
   life.tick(time, dt, cam, view, env);
   if (fr % 6 === 0) snd.tick(env);
   ter.lod(cam.position, curQ.g);
-  const br = tool.size && ptr && !act?.cam;
-  cursor.visible = !!br && !once;
+  const br = once ? null : inp.brush();
+  cursor.visible = !!br;
   if (br) {
-    const p = ground(ptr);
-    if (p) {
-      cursor.position.set(p.x, Math.max(ter.h(p.x, p.z), WL) + 0.3, p.z);
-      cursor.scale.setScalar(size[tool.id]);
-    }
+    cursor.position.set(br.x, Math.max(ter.h(br.x, br.z), WL) + 0.3, br.z);
+    cursor.scale.setScalar(size[tool.id]);
   }
   if (sm || fr % curQ.n === 0 || once || act) R.shadowMap.needsUpdate = true;
   R.info.reset();
   if (fr % curQ.w === 0 || once) mirror();
-  post.render(scene, cam, { foc: view.d, dof: curQ.dof * (once || view.d < 120 ? 1 : 0.4), night: U.uNight.value, ao: curQ.ao, t: time });
-  placeHandles();
+  post.render(scene, cam, { foc: pho.foc(view.d), dof: pho.on ? pho.dof : curQ.dof * (once || view.d < 120 ? 1 : 0.4), night: U.uNight.value, ao: curQ.ao, t: time });
+  if (!once) inp.draw();
   window.__g.calls = R.info.render.calls;
   window.__g.tris = R.info.render.triangles;
   window.__g.ms = ft;
-  if (!booting && !once && !act) {
+  if (!booting && !once && !act && !pho.on) {
     slow = ft > 34 ? slow + 1 : 0;
     if (slow > 150) {
       slow = -200;
@@ -1572,25 +1204,31 @@ function frame(ms, once) {
     if (!n) {
       booting = false;
       $('#load').classList.add('off');
-      hint('Willkommen in Winkelhag. Rechte Maustaste dreht die Ansicht, H zeigt die Hilfe.', 8000);
+      if (tour) gui.start();
+      else if (!soon.length) hint(document.body.classList.contains('touch') ? 'Willkommen in Winkelhag. Zwei Finger bewegen die Ansicht.' : 'Willkommen in Winkelhag. Rechte Maustaste dreht die Ansicht, H zeigt die Hilfe.', 8000);
+      soon.splice(0).forEach((f) => f());
     }
   }
 }
-const newVillage = (seed, first) => {
-  if (!first) mark();
-  select(null);
+const build = (seed) => {
   W.items = [];
   ter.reset();
   const v = village(W, seed);
   W.tv++;
   W.sync();
   Object.assign(goal, { x: 0, z: 0, d: 64, e: 0.5, a: v.base * -1 + Math.PI / 2 + 2.6 });
-  if (first) Object.assign(view, goal);
+};
+// ersetzt das offene Dorf, mit Rückgängig
+const newVillage = (seed) => {
+  mark();
+  select(null);
+  build(seed);
   save();
 };
 let slow = 0,
   booting = true,
-  boot0 = 1;
+  boot0 = 1,
+  tour = false;
 window.__g = {
   W,
   ter,
@@ -1606,6 +1244,16 @@ window.__g = {
   village,
   undo,
   redo,
+  inp,
+  vil,
+  pho,
+  gui,
+  get group() {
+    return group;
+  },
+  get steps() {
+    return [hist.length, fut.length];
+  },
   get sel() {
     return sel;
   },
@@ -1613,21 +1261,11 @@ window.__g = {
   ready: () => !booting && !W.queue.length,
 };
 thumbs();
-const old = store.get('dorf');
-try {
-  if (!old || location.hash === '#neu') throw 0;
-  const s = unpack(old);
-  W.items = JSON.parse(s.i);
-  W.id = Math.max(1, ...W.items.map((i) => i.id + 1));
-  ter.H.set(s.h);
-  ter.update();
-  W.sync();
-  Object.assign(goal, store.get('view') || {});
-} catch {
-  newVillage(7, true);
-}
+// #neu startet immer frisch und rührt kein gesichertes Dorf an
+const how = await vil.boot(location.hash === '#neu');
+tour = how === 'neu' && !gui.seen();
 boot0 = W.queue.length;
 Object.assign(view, goal);
 bar();
-setInterval(() => store.set('view', goal), 4000);
+setInterval(() => store.set('view', { ...goal, id: vil.id }), 4000);
 requestAnimationFrame(frame);
