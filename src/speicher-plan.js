@@ -247,8 +247,11 @@ let sts = [];
 export function pflege(W) {
   sts = W.items.filter((i) => i.t === 'fleet' && i.pts?.length > 1);
   const alle = new Map();
+  for (const o of W.items) if (o.an?.me !== undefined && o.an.me !== o.id) delete o.an; // Kopie eines Hauses: steht für sich
   for (const o of W.items) if (o.an?.f !== undefined) (alle.get(o.an.f) ?? alle.set(o.an.f, []).get(o.an.f)).push(o);
   for (const it of sts) {
+    // kopiertes Fleet: baut sich seine eigenen Häuser
+    if (it.ich !== it.id) (it.ich = it.id), (it.kids = []);
     const F = lauf(it),
       da = new Map();
     for (const o of alle.get(it.id) || []) {
@@ -275,8 +278,17 @@ export function pflege(W) {
       const alt = da.get(k),
         q = ort(o),
         a = art(o);
-      if (!alt) W.add({ ...o, seed: seed ?? rng(it.seed, 84, k.length, k.charCodeAt(k.length - 1)).i(1e6), an: { f: it.id, i: k, q, a } });
-      else if (alt.an.q !== q || (alt.an.a !== a && !alt.an.fix)) {
+      if (!alt) {
+        const n = W.add({ ...o, seed: seed ?? rng(it.seed, 84, k.length, k.charCodeAt(k.length - 1)).i(1e6), an: { f: it.id, i: k, q, a, s: seed } });
+        n.an.me = n.id;
+        continue;
+      }
+      // neu gewürfelt: auch die Häuser sehen neu aus, außer der Spieler hat sie selbst eingerichtet
+      if (seed !== undefined && alt.an.s !== seed) {
+        alt.an.s = seed;
+        if (!alt.an.fix) alt.seed = seed;
+      }
+      if (alt.an.q !== q || (alt.an.a !== a && !alt.an.fix)) {
         for (const x in o) if (ORT.includes(x) || !alt.an.fix) alt[x] = o[x];
         alt.an.q = q;
         if (!alt.an.fix) alt.an.a = a;
@@ -305,8 +317,8 @@ export function pflege(W) {
       }
     it.hb = hb;
   }
-  // Fleet abgerissen: Speicher und Wege bleiben
-  for (const l of alle.values()) for (const o of l) delete o.an;
+  // Fleet abgerissen: alles geht mit, nur was der Spieler selbst eingerichtet hat, bleibt
+  for (const l of alle.values()) for (const o of l) o.an.fix || art(o) !== o.an.a ? delete o.an : W.del(o);
 }
 // ---------- Gelände ----------
 PRESS.fleet = (it, Y, Z, each) => {

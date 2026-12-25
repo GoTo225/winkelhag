@@ -73,8 +73,11 @@ function platz(W, it, o) {
 let nr = '';
 export function tend(W) {
   const alle = new Map();
+  for (const o of W.items) if (o.an?.me !== undefined && o.an.me !== o.id) delete o.an; // Kopie: steht für sich
   for (const o of W.items) if (o.an?.id !== undefined) (alle.get(o.an.id) ?? alle.set(o.an.id, []).get(o.an.id)).push(o);
   for (const it of W.items.filter((i) => i.t === 'kai' && i.pts?.length > 1)) {
+    if (it.ich !== undefined && it.ich !== it.id) it.kids = []; // kopierter Kai stellt sein eigenes auf
+    it.ich = it.id;
     const da = new Map();
     for (const o of alle.get(it.id) || []) {
       // von Hand geändert: gehört nun dem Spieler
@@ -94,8 +97,10 @@ export function tend(W) {
       }
       const q = mass(o),
         alt = da.get(k);
-      if (!alt) W.add({ ...o, seed: rng(it.seed, 72, k.charCodeAt(0), +k.slice(1)).i(1e6), an: { id: it.id, i: k, q } });
-      else if (alt.an.q !== q) {
+      if (!alt) {
+        const n = W.add({ ...o, seed: rng(it.seed, 72, k.charCodeAt(0), +k.slice(1)).i(1e6), an: { id: it.id, i: k, q } });
+        n.an.me = n.id;
+      } else if (alt.an.q !== q) {
         for (const a in alt) if (!['id', 'seed', 'an', 'ls'].includes(a) && !(a in o)) delete alt[a];
         Object.assign(alt, o);
         alt.an.q = q;

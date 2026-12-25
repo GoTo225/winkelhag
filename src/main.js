@@ -1012,8 +1012,8 @@ const reroll = () => {
     mark();
     const one = group.length === 1 && !sel.pts,
       f = new Frame(0, 0, 0, sel.rot || 0),
-      m = one ? (sel.w || sel.r * 2 || 2) + (FOOT[sel.t] && sel.w ? 0 : 1) : 3,
-      n = one ? (sel.d || sel.r * 2 || 2) + 1.5 : 3,
+      m = one ? (sel.w || sel.r * 2 || 2) + (FOOT[sel.t] && sel.w ? 0 : 1) : sel.t === 'fleet' ? 42 : 3, // eine Speicherstadt ist breit
+      n = one ? (sel.d || sel.r * 2 || 2) + 1.5 : sel.t === 'fleet' ? 42 : 3,
       make = ([u, v]) => {
         const p = f.p(u, 0, v);
         return group.map((o) => {
@@ -1035,6 +1035,10 @@ const reroll = () => {
     ]
       .map(make)
       .find((l) => !bad(l));
+    if (!l && sel.t === 'fleet') {
+      revert();
+      return hint('Für eine Kopie ist hier kein Platz mehr. Versuch es mit einer kürzeren Speicherstadt.');
+    }
     l ??= make([m, 0]);
     for (const c of l) {
       delete c.id;
