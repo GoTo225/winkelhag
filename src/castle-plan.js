@@ -1,7 +1,7 @@
 // Festungen, Terrassen und Gräben: Grundrisse, Höhen und Wege. Rechnet nur, zeichnet nichts.
 import { rng, clamp, lerp, hyp, sample, smooth, noise, TAU } from './util.js';
 import { WL } from './shade.js';
-export const FORM = { fest: 1, terr: 1, moat: 1 }; // formen das Gelände und sind zugleich Bauwerke
+export const FORM = { fest: 1, schloss: 1, terr: 1, moat: 1 }; // formen das Gelände und sind zugleich Bauwerke
 export const STEIL = 0.34, // Rampe für Wagen
   STUFE = 0.62, // Treppe
   ZUG = 4.1; // Länge der Zugbrücke
@@ -124,6 +124,12 @@ export const memo = (k, f) => {
 const formKey = (it) => JSON.stringify([it.x, it.z, it.r, it.rot, it.lv, it.seed, it.hs, it.out]);
 // [{P Mauerlinie, h Höhe über dem Boden, th halbe Dicke, E Kanten}], außen zuerst
 export function ebenen(it) {
+  if (it.t === 'schloss')
+    return memo('se' + JSON.stringify([it.x, it.z, it.r, it.rot, it.seed, it.dh]), () => {
+      const P = grund(it).P.map(([u, v]) => welt(it, u, v)),
+        h = it.dh ?? 0.75 + (it.seed % 4) * 0.2;
+      return [{ P, h, dh: h, k: 0, th: 0.45, c: mitte(P), E: kanten(P) }];
+    });
   return memo('e' + formKey(it), () => {
     const R = (...a) => rng(it.seed, ...a),
       q = R(1),
@@ -252,6 +258,7 @@ export function form(it, y) {
   const F = { it, y, E: [], b: formBox(it) };
   if (it.t === 'terr') F.E.push({ P: geh(it), th: 0.45, y: y.hoch, land: 0.9 });
   if (it.t === 'fest') for (const e of ebenen(it)) F.E.push({ P: e.P, th: e.th, y: y.fuss + e.h, land: 2.7, tor: 1 });
+  if (it.t === 'schloss') F.E.push({ P: ebenen(it)[0].P, th: 0.45, y: y.fuss + ebenen(it)[0].h, land: 0.9 });
   if (it.t === 'moat' || it.mo) {
     const l = ringSample(grabenLinie(it)),
       nass = (it.t === 'moat' ? it.wa : it.mo) !== 'trocken';
@@ -535,5 +542,131 @@ export const imBau = (F, x, z, m = 0) => {
   const b = F.b;
   if (x < b[0] || x > b[2] || z < b[1] || z > b[3]) return false;
   if (F.G && F.G.d(x, z, F.G.w / 2 + 1.1 + m) < F.G.w / 2 + 1 + m) return true;
-  return F.it.t === 'fest' ? sd(F.E[0].P, x, z) < 1.4 + m : F.E.some((e) => Math.abs(sd(e.P, x, z)) < 1.5 + m);
+  return F.it.t === 'fest' || F.it.t === 'schloss' ? sd(F.E[0].P, x, z) < 1.4 + m : F.E.some((e) => Math.abs(sd(e.P, x, z)) < 1.5 + m);
 };
+// ---------- Schloss: Grundriss ----------
+const f2 = (v) => +v.toFixed(2);
+export const stock = (it) => it.h || (it.r > 17 ? 3 : 2) + (it.seed % 5 === 0 ? 1 : 0);
+// Geschosse: unten niedrig, darüber das hohe Hauptgeschoss mit dem Saal
+export const GH = [3.1, 3.9, 3, 2.8, 2.7],
+  hoch = (n) => GH.slice(0, n).reduce((a, b) => a + b, 0);
+// {P Umriss, D, fl Flügel, tu Türme, ga Garten, typ, weg} in eigenen Koordinaten, +v ist vorn
+export function grund(it) {
+  return memo('sg' + JSON.stringify([it.r, it.seed, it.h, it.gar, it.ka, it.out]), () => {
+    const q = rng(it.seed, 1),
+      r = it.r,
+      h = stock(it),
+      a = r * q.r(0.94, 1.06),
+      b = r * q.r(0.94, 1.06),
+      c = q.is(0.7) ? Math.min(q.r(1.6, 3.4), r * 0.3) : 0,
+      U = c ? [[-a + c, -b], [a - c, -b], [a, -b + c], [a, b - c], [a - c, b], [-a + c, b], [-a, b - c], [-a, -b + c]] : [[-a, -b], [a, -b], [a, b], [-a, b]],
+      fl = [],
+      tu = [];
+    let [x0, x1, z0, z1] = [-a + 2.3, a - 2.3, -b + 2.3, b - 4.4],
+      ga = null;
+    const wo = q.p(['hinten', 'hinten', 'links', 'rechts']);
+    if (it.gar !== 0 && r > 8.4) {
+      if (wo === 'hinten') {
+        const d = clamp((z1 - z0) * 0.37, 5.5, 14);
+        if (z1 - z0 - d > 8.5) {
+          ga = { x: 0, z: z0 + d / 2 - 0.5, w: x1 - x0, d: d - 1 };
+          z0 += d + 0.8;
+        }
+      } else {
+        const w = clamp((x1 - x0) * 0.35, 5.5, 13),
+          s = wo === 'links' ? -1 : 1;
+        if (x1 - x0 - w > 10) {
+          ga = { x: s < 0 ? x0 + w / 2 - 0.5 : x1 - w / 2 + 0.5, z: (z0 + b - 2.3) / 2, w: w - 1, d: b - 2.3 - z0 };
+          if (s < 0) x0 += w + 0.8;
+          else x1 -= w + 0.8;
+        }
+      }
+    }
+    const zw = x1 - x0,
+      zd = z1 - z0,
+      D = f2(clamp(Math.min(zw, zd) * 0.3, 4.3, 6.6)),
+      mx = (x0 + x1) / 2,
+      kann = ['lust'];
+    if (zw > 2 * D + 2 && zd > D + 3.4) kann.push('T', 'L');
+    if (zw > 2 * D + 5.4 && zd > D + 5) kann.push('U');
+    if (zw > 2 * D + 5.4 && zd > 2 * D + 5.6) kann.push('vier', 'vier');
+    const typ = kann.length === 1 ? 'lust' : q.p(kann.slice(-3)),
+      rs = clamp(D * 0.33, 1.45, 2.1),
+      flg = (x, z, L, d, rot, n, o = {}) => {
+        const w = { x, z, L: f2(L), D: f2(d), rot, n, H: f2(hoch(n)), ...o };
+        fl.push(w);
+        return w;
+      },
+      turm = (x, z, R, H, o = {}) => tu.push({ x, z, R: f2(R), H: f2(H), ...o });
+    let tuer = null, // Ziel des Wegs
+      hof = null,
+      ecken = [];
+    if (typ === 'lust') {
+      const L = Math.min(zw - 1, Math.max(8, r * 1.4)),
+        d = clamp(zd * 0.6, 4.6, 7),
+        z = z0 + d / 2 + Math.max(0, zd - d) * 0.35,
+        s = q.is(0.5) ? 1 : -1;
+      const w = flg(mx, z, L, d, 0, h, { zw: q.is(0.7) ? 1 : 0, er: -s });
+      turm(mx + s * L * 0.2, z + d / 2 + rs * 0.35, rs, w.H + q.r(2.4, 4.4), { ty: 'treppe' });
+      w.tuer = f2(L / 2 - s * L * 0.08);
+      tuer = [mx - s * L * 0.08, z + d / 2];
+      ecken = [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([i, j]) => [mx + (i * L) / 2, z + (j * d) / 2, w.H]);
+    } else {
+      const s = q.is(0.5) ? 1 : -1,
+        cz = z0 + D / 2,
+        co = flg(mx, cz, zw, D, 0, h, { zw: 1, haupt: 1 }),
+        vz = typ === 'vier' ? z1 - D * 0.43 : z1,
+        n2 = [Math.max(1, h - q.i(2)), Math.max(1, h - q.i(2))],
+        kap = it.ka !== 0 && (typ === 'U' || typ === 'vier') && zd > D + 6.5 && (it.ka || q.is(0.65)) ? (q.is(0.5) ? 1 : -1) : 0,
+        lau = q.i(3);
+      ecken.push([x0, z0, co.H], [x1, z0, co.H]);
+      if (typ === 'T') {
+        const l = D / 2 + clamp(zd - D, 2.4, 4.2),
+          B = clamp(D * 0.95, 4.4, 6);
+        flg(mx, cz + l / 2, l, B, PI / 2, Math.min(5, h + (q.is(0.4) ? 1 : 0)), { ris: 1, er: 3 });
+        turm(mx + s * (B / 2 + rs * 0.55), z0 + D + rs * 0.5, rs, co.H + q.r(3, 5.5), { ty: 'treppe' });
+        tuer = [mx, cz + l];
+        fl[1].tuer = f2(B / 2);
+        ecken.push([x0, z0 + D, co.H], [x1, z0 + D, co.H]);
+      } else {
+        for (const [i, e] of [[0, -1], [1, 1]]) {
+          if (typ === 'L' && e !== s) continue;
+          const x = e < 0 ? x0 + D / 2 : x1 - D / 2,
+            l = vz - cz;
+          if (kap === e) {
+            flg(x, z0 + D + (vz - z0 - D) / 2 - 0.4, vz - z0 - D + 0.4 + (typ === 'vier' ? 0 : -0.6), D * 0.94, PI / 2, 2, { kap: 1 });
+            continue;
+          }
+          const w = flg(x, cz + l / 2, l, D, PI / 2, n2[i], { zw: typ === 'U' && q.is(0.4) ? 1 : 0, er: typ !== 'vier' && q.is(0.75) ? 3 : 0, st: 1 });
+          if (lau === 1 && !kap) w.lau = e < 0 ? 0 : 2;
+          if (typ !== 'vier') ecken.push([e < 0 ? x0 : x1, z1, w.H]);
+        }
+        const t = typ === 'L' ? s : kap ? -kap : s;
+        turm(t < 0 ? x0 + D + rs * 0.5 : x1 - D - rs * 0.5, z0 + D + rs * 0.5, rs, co.H + q.r(3, 6), { ty: 'treppe' });
+        if (lau !== 1 || kap) co.lau = 0;
+        const hx0 = x0 + (typ === 'L' && s > 0 ? 0 : D),
+          hx1 = x1 - (typ === 'L' && s < 0 ? 0 : D);
+        hof = { x: (hx0 + hx1) / 2, z: (z0 + D + vz - (typ === 'vier' ? D * 0.43 : 0)) / 2, w: hx1 - hx0, d: vz - z0 - D - (typ === 'vier' ? D * 0.43 : 0) };
+        tuer = [clamp(mx - t * 1, hx0 + 2, hx1 - 2), z0 + D];
+        co.tuer = f2(tuer[0] - x0);
+        if (typ === 'vier') {
+          flg(mx, vz, zw, D * 0.86, 0, clamp(h - 1, 1, 2), { tor: 1, zw: 2 });
+          ecken.push([x0, z1, hoch(clamp(h - 1, 1, 2))], [x1, z1, hoch(clamp(h - 1, 1, 2))]);
+        }
+      }
+    }
+    // Ecktürme, einer davon der hohe
+    const z = q.i(ecken.length),
+      ed = q.p([0, 0, 8, 8, 4]);
+    ecken.forEach(([x, v, H], i) => {
+      const m = i === z && typ !== 'lust';
+      if (!m && !q.is(typ === 'lust' ? 0.8 : 0.72)) return;
+      const R = clamp(D * 0.24, 1, 1.6) * q.r(0.9, 1.15) * (m ? 1.4 : 1);
+      turm(x, v, R, H + (m ? q.r(4.5, 7.5) : q.r(0.6, 2.8)), { ty: m ? 'haupt' : 'eck', ed });
+    });
+    const Z = { x0, x1, z0, z1, b };
+    const weg = tuer && [[tuer[0], b - 3.2], ...(typ === 'vier' ? [[mx, b - 3.6], [mx, z1 - D - 1]] : []), [tuer[0], tuer[1] + (typ === 'vier' || typ === 'U' || typ === 'L' ? 1.2 : 1.4)]];
+    if (weg && typ === 'vier') weg.shift();
+    return { P: U, a, b, D, fl, tu, ga, typ, h, Z, hof, weg };
+  });
+}

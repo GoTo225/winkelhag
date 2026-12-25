@@ -3,6 +3,7 @@ import { G, Frame, K, M, rectSides, boxMap } from './geo.js';
 import { hex, vary, mixc, rng, lerp, clamp, hyp, TAU } from './util.js';
 import * as P from './parts.js';
 import { mini } from './props.js';
+import { balu } from './castle-schloss.js';
 import { WL } from './shade.js';
 const { PAL, IRON } = P;
 const MOOS = hex(0x5d6b34),
@@ -95,7 +96,7 @@ export function festm(it, ctx) {
         const a = -0.3 + (k * (L + 0.6)) / z,
           b = a + (L + 0.6) / z;
         for (const [o0, o1] of lo ? [[-1.75, 0.12]] : [[-0.62, 0.12 + r() * 0.05], [-1.2, -0.63], [-1.8 - r() * 0.2, -1.21]]) g.hx({ at }, a + 0.008, b - 0.008, y - 0.18, y + 0.03 + r() * 0.03, o0, o1, vary(r, lt, 0.16));
-        if (auf(a, b) || !ho) continue;
+        if (auf(a, b) || !ho || (it.balu && !lo)) continue;
         const h = y + ho + r() * 0.03;
         if (lo) g.hx({ at }, a, b, y, h, -0.4, 0, F.sc);
         else {
@@ -103,6 +104,24 @@ export function festm(it, ctx) {
           g.hx({ at }, a + 0.006, b - 0.006, y + ho * 0.5, h, -0.39, r() * 0.03, P.stoneC(r, F.sc, 0.8));
         }
         g.hx({ at }, a + 0.004, b - 0.004, h, h + 0.13, -0.47, 0.08, vary(r, lt, 0.12));
+      }
+      if (it.balu && !lo) {
+        // Schloss: Baluster statt Brüstung
+        let a = 0;
+        const T = [...(it.tor || []).map(([u, w]) => [u - w - 0.2, u + w + 0.2]).sort((x, y) => x[0] - y[0]), [L, L]];
+        for (const [u, w] of T) {
+          const z = Math.max(1, Math.round((u - a) / 3.2));
+          for (let k = 0; k < z && u - a > 0.7; k++) {
+            const p = lerp(a, u, k / z),
+              q = lerp(a, u, (k + 1) / z);
+            balu(g, { at }, p + 0.27, q - 0.27, y, -0.19, lt, r, ho + 0.1);
+            if (k) {
+              g.hx({ at }, p - 0.24, p + 0.24, y - 0.1, y + ho + 0.16, -0.43, 0.05, vary(r, lt, 0.08));
+              if (k % 2) g.sphere(at(p, y + ho + 0.32, -0.19), 0.2, 0.18, 0.2, vary(r, lt, 0.06), 0, 8, 6);
+            }
+          }
+          a = w;
+        }
       }
       if (ho && !lo) {
         // Pfosten an Ecken und Durchgängen

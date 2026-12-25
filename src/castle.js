@@ -9,8 +9,9 @@ import { PAL } from './parts.js';
 import { layout } from './fort-plan.js';
 import { formOf, alleFormen } from './land.js';
 import { pathHeights } from './lines.js';
-import { ebenen, stufen, aufgang, sd, segD, geh, kanten, punkt, memo, area } from './castle-plan.js';
+import { grund, stock, ebenen, stufen, aufgang, sd, segD, geh, kanten, punkt, memo, area, welt, lokal } from './castle-plan.js';
 import { festm, festk, festh, festd } from './castle-bau.js';
+import { SCHLOSS, teile, bemalen } from './castle-schloss.js';
 import { bruecken } from './castle-bridge.js';
 import { fortw, fortt, fortg } from './fort-bau.js';
 const seed = () => (Math.random() * 1e6) | 0,
@@ -263,13 +264,12 @@ function hof(it, L, k, y, wo, tore, S, lo, R, A) {
   return o;
 }
 // ---------- Terrasse und freier Graben ----------
-function terrasse(it, W) {
+function terrasse(it, W, P = geh(it), mehr = [], o = {}) {
   const F = formOf(it.id);
   if (!F?.E.length) return [];
-  const ro = strassen(W, F.b),
-    P = geh(it),
+  const ro = [...strassen(W, F.b), ...mehr],
     si = area(P) > 0 ? -1 : 1,
-    y = f2(F.y.hoch),
+    y = f2(F.E[0].y),
     h = (x, z) => W.T.hz(x, z);
   return kanten(P).map((e, i) => {
     const tor = [];
@@ -284,7 +284,28 @@ function terrasse(it, W) {
           u = (lerp(a.x, b.x, t) - e.a[0]) * e.tx + (lerp(a.z, b.z, t) - e.a[1]) * e.tz;
         if (u > -0.5 && u < e.L + 0.5) tor.push([f2(u), f2((w.w / 2 + 0.35) / Math.max(0.5, Math.abs(va - vb) / (hyp(b.x - a.x, b.z - a.z) || 1)))]);
       }
-    return { t: 'festm', id: `T${it.id}:${i}`, of: it.id, sd: it.seed, ...stil(it), seed: it.seed + i * 3, pts: [e.a.map(f2), e.b.map(f2)], w: 0.9, th: 0.45, si, y, gm: y, gr: davor(h, e, 0.45), tor, terr: 1, bh: it.bh, str: it.str === 0 ? 0 : (it.seed + i) % 2 };
+    return { t: 'festm', id: `T${it.id}:${i}`, of: it.id, sd: it.seed, ...stil(it), seed: it.seed + i * 3, pts: [e.a.map(f2), e.b.map(f2)], w: 0.9, th: 0.45, si, y, gm: y, gr: davor(h, e, 0.45), tor, terr: 1, bh: it.bh, str: it.str === 0 ? 0 : (it.seed + i) % 2, ...o };
+  });
+}
+// Schloss: Terrasse mit Balustrade, Zufahrt bis zum Portal, darauf die Teile aus castle-schloss.js
+function schloss(it, W) {
+  const F = formOf(it.id);
+  if (!F?.E.length) return [];
+  const ro = strassen(W, F.b);
+  return memo('q' + JSON.stringify([it, F.y, ro.map((p) => p.key)]), () => {
+    const h = (x, z) => W.T.hz(x, z),
+      B = grund(it),
+      y = f2(F.E[0].y),
+      S = { of: it.id, sd: it.seed, ...stil(it) },
+      A = aufgang(it, ro),
+      t = A.tore[0],
+      pts = A.pts.map((p) => [f2(p[0]), f2(p[1]), ...p.slice(2)]),
+      vorn = lokal(it, t.x, t.z);
+    // liegt das Tor vorn, führt der Weg weiter bis zur Tür
+    if (B.weg && vorn[1] > B.b * 0.6) for (const [u, v] of B.weg) pts.push(welt(it, u, v).map(f2));
+    const weg = { ...S, t: 'path', id: 'P' + it.id, pts, w: A.w, cob: 1, seed: it.seed, gm: y, stufe: 0.1 },
+      wp = { id: weg.id, w: A.w, pts: pathHeights(weg, h) };
+    return [...(F.G ? ufer(it, F.G, h, S) : []), ...terrasse(it, W, ebenen(it)[0].P, [wp], { str: 0, balu: 1, bh: 0.75 }), weg, ...teile(it, y)];
   });
 }
 function graben(it, W) {
@@ -298,17 +319,21 @@ const text = (it) => {
     const l = ebenen(it);
     return `${l.length} ${l.length === 1 ? 'Ebene' : 'Ebenen'}, ${Math.round(it.r * 2)} m breit, ${m1(l.at(-1).h)} m hoch`;
   }
+  if (it.t === 'schloss') {
+    const B = grund(it);
+    return `${{ lust: 'Schlösschen', T: 'Schloss mit Mittelbau', L: 'Schloss mit zwei Flügeln', U: 'Schloss mit drei Flügeln', vier: 'Vierflügelschloss' }[B.typ]}, ${B.h} Geschosse, ${B.tu.length} Türme`;
+  }
   if (it.t === 'terr') return `${m1(it.h)} m hoch, ${Math.round(Math.abs(area(geh(it))))} m²`;
   return `${m1(it.w)} m breit, ${it.wa === 'trocken' ? 'trocken' : 'mit Wasser'}`;
 };
 // Von unten nach oben: Graben, Stützmauern, Mauern und Türme, Häuser
 export function errichten(W, it) {
   const l = [...W.virt.values()].filter((p) => p.of === it.id).sort((a, b) => (a.stufe || 0) - (b.stufe || 0)),
-    z = it.t === 'fest' ? clamp(3 + it.r * 0.32, 5, 11) : clamp(l.length * 0.3, 0.5, 5);
+    z = it.t === 'fest' || it.t === 'schloss' ? clamp(3 + it.r * 0.32, 5, 11) : clamp(l.length * 0.3, 0.5, 5);
   W.site(l.map((p) => p.id), z / Math.max(1, l.length));
 }
 const innen = (W, p) => {
-  const F = alleFormen().find((F) => F.it.t === 'fest' && sd(F.E[0].P, p.x, p.z) < 0);
+  const F = alleFormen().find((F) => (F.it.t === 'fest' || F.it.t === 'schloss') && sd(F.E[0].P, p.x, p.z) < 0);
   return F && W.get(F.it.id);
 };
 const kinds = (S, c, h) => {
@@ -395,7 +420,55 @@ const kinds = (S, c, h) => {
         }),
       );
     };
+  // Schloss: ziehen wie die Festung, Mausrad sind die Geschosse
+  const LOOK = [{}, { ho: 'haube' }, { wa: 'ziegel' }, { gi: 6 }, { ho: 'spitz', rk: 'schiefer' }, { mo: 1 }, { wa: 'quader' }, { ka: 1 }, { gi: 1, wa: 'putz' }],
+    vorn = (it) => {
+      it.rot = 0;
+      richt(it);
+      it.rot = it.ga;
+      delete it.ga;
+    };
   return {
+    schlosszug: {
+      hover(p, t, ov) {
+        ov.ring('ghost', p.x, p.z, 4);
+      },
+      start: (p, t) => ({ it: { ...t.o, x: f2(p.x), z: f2(p.z), r: 6.5, rot: 0, seed: seed() }, on: false, v: 0 }),
+      drag(e, p, a) {
+        const d = hyp(p.x - a.it.x, p.z - a.it.z),
+          r = passt(a.it, clamp(d, 7, 29));
+        if (r < 7 || (!a.on && d < 3) || (a.on && r === a.it.r)) return;
+        a.it.r = r;
+        vorn(a.it);
+        zeig(a, e);
+      },
+      wheel(d, a, e) {
+        a.it.h = clamp(stock(a.it) + Math.sign(d), 1, 5);
+        if (a.on) zeig(a, e);
+        else S.dim(a.it.h + ' Geschosse', e);
+      },
+      right(a, e) {
+        a.v = (a.v + 1) % LOOK.length;
+        for (const k of ['mo', 'wa', 'ho', 'gi', 'rk', 'ka']) delete a.it[k];
+        Object.assign(a.it, LOOK[a.v], { seed: seed() });
+        if (!a.on) return;
+        a.it.r = passt(a.it, a.it.r);
+        vorn(a.it);
+        zeig(a, e);
+      },
+      end(a) {
+        if (!a.on) {
+          a.it.r = passt(a.it, 14);
+          if (a.it.r < 7) {
+            c.revert();
+            return hint('Hier ist zu wenig Platz. Drück weiter innen und zieh das Schloss nach außen auf.');
+          }
+          vorn(a.it);
+          W.add(a.it);
+        }
+        fertig(a);
+      },
+    },
     festzug: {
       hover(p, t, ov) {
         ov.ring('ghost', p.x, p.z, 2.5);
@@ -522,11 +595,11 @@ const kinds = (S, c, h) => {
       end(a) {
         if (a.on) return fertig(a);
         const b = a.ziel || innen(W, a.p0);
-        if (b?.t === 'fest' || b?.t === 'fort') {
+        if (b?.t === 'fest' || b?.t === 'schloss' || b?.t === 'fort') {
           b.mo = 1;
           W.sync(b);
           W.voll(b.id);
-          if (b.t === 'fest') W.site([...W.virt.values()].filter((p) => p.of === b.id && p.t === 'festk').map((p) => p.id), 0.12);
+          if (b.t !== 'fort') W.site([...W.virt.values()].filter((p) => p.of === b.id && p.t === 'festk').map((p) => p.id), 0.12);
           snd.glanz(5, true);
           c.save();
           return c.select(b);
@@ -560,6 +633,11 @@ const bildF = (o) => (ctx) => {
   l.push(festh({ seed: 4, sd: it.seed, x: t.c[0], z: t.c[1], w: 5, d: 4.6, rot: 0.3, H: 9, gm: t.h }, c(true)));
   return summe(l);
 };
+// Kleines Schloss für das Werkzeug
+const bildS = (ctx) => {
+  const it = { id: 0, seed: 8, x: 0, z: 0, rot: 0.35, r: 9, h: 2, gar: 0 };
+  return summe(teile(it, 0).filter((p) => SCHLOSS[p.t] && p.t !== 'schlossd').map((p) => SCHLOSS[p.t](p, { ...ctx, paths: [], lo: false })));
+};
 const bildT = (ctx) => {
   const P = [[-6, -4], [5, -5], [6, 3], [-5, 5]];
   return summe(kanten(P).map((q) => festm({ seed: 3 + q.i, sd: 8, pts: [q.a, q.b], th: 0.45, si: area(P) > 0 ? -1 : 1, y: 2.2, gr: [0, 0, 0], tor: [], terr: 1 }, ctx)));
@@ -567,20 +645,21 @@ const bildT = (ctx) => {
 const bildG = (ctx) => summe([-1, 1].map((e) => festk({ seed: 3, sd: 8, pts: [[-6, e * 2.4], [0, e * 2.6], [6, e * 2.4]], si: -e, gr: [0, 0, 0], yw: null, un: -1.6 }, { ...ctx, paths: [] })));
 const ZIEH = 'M0 0C30 10 60 20 90 26';
 export const CASTLE = {
-  build: { festm, festk, festh, festd },
-  names: { fest: 'Festung', terr: 'Terrasse', moat: 'Burggraben' },
+  build: { festm, festk, festh, festd, ...SCHLOSS },
+  names: { fest: 'Festung', schloss: 'Schloss', terr: 'Terrasse', moat: 'Burggraben' },
   menu: {
     burg: [
       { name: 'Festung', kind: 'festzug', o: { t: 'fest' }, bild: bildF({}), demo: ZIEH },
       { name: 'Wasserfestung', kind: 'festzug', o: { t: 'fest', mo: 1 }, bild: bildF({ seed: 77, lv: 2 }), demo: ZIEH },
+      { name: 'Schloss', kind: 'schlosszug', o: { t: 'schloss' }, bild: bildS, demo: ZIEH },
       { name: 'Terrasse', kind: 'terrzug', o: { t: 'terr', h: 1.75 }, bild: bildT, demo: ZIEH },
       { name: 'Terrasse frei', kind: 'terrzug', frei: 1, o: { t: 'terr', h: 1.75 }, bild: bildT },
       { name: 'Burggraben', kind: 'grabenzug', o: { t: 'moat', w: 5 }, bild: bildG },
     ],
   },
   kinds,
-  parts: { fest: festung, terr: terrasse, moat: graben },
-  measure: { fest: text, terr: text, moat: text },
+  parts: { fest: festung, schloss, terr: terrasse, moat: graben },
+  measure: { fest: text, schloss: text, terr: text, moat: text },
   paint: {
     fest(it, { c1, c2, line, poly }) {
       const F = formOf(it.id);
@@ -594,6 +673,12 @@ export const CASTLE = {
         } else line(c1, [...P, P[0]], 6, 'rgb(58,0,0)');
       });
       if (F.G) line(c1, F.G.l, F.G.w + 1.9, 'rgb(0,110,0)');
+    },
+    schloss(it, p) {
+      const F = formOf(it.id);
+      if (!F) return;
+      bemalen(it, p);
+      if (F.G) p.line(p.c1, F.G.l, F.G.w + 1.9, 'rgb(0,110,0)');
     },
     moat(it, { c1, line }) {
       const F = formOf(it.id);
@@ -619,6 +704,24 @@ export const CASTLE = {
       chips('zf', [[null, 'Zufall'], [1, 'Gerade'], [2, 'Dächlein'], [3, 'Schwalbe'], [4, 'Rund']], 'Zinnen');
       chips('rk', [[null, 'Zufall'], ['ziegel', 'Ziegel'], ['schiefer', 'Schiefer'], ['schindel', 'Schindel']], 'Dächer');
       if (it.rk) sw('rc', PAL[it.rk], 'Dachfarbe');
+      sw('sc', PAL.stone, 'Steinfarbe');
+      sw('fa', PAL.paint, 'Fahnen');
+    },
+    schloss: (it, { chips, sw }) => {
+      chips('h', [[null, 'Von selbst'], [1, '1'], [2, '2'], [3, '3'], [4, '4'], [5, '5']], 'Geschosse');
+      chips('wa', [[null, 'Zufall'], ['putz', 'Putz'], ['quader', 'Quader'], ['ziegel', 'Backstein']], 'Wände');
+      if (it.wa === 'putz') sw('wc', PAL.plaster, 'Putzfarbe');
+      chips('ho', [[null, 'Zufall'], ['bunt', 'Bunt'], ['spitz', 'Spitz'], ['haube', 'Hauben']], 'Turmdächer');
+      chips('gi', [[null, 'Zufall'], [1, 'Stufen'], [6, 'Geschweift']], 'Giebel');
+      chips('rk', [[null, 'Zufall'], ['schiefer', 'Schiefer'], ['ziegel', 'Ziegel']], 'Dach');
+      if (it.rk) sw('rc', PAL[it.rk], 'Dachfarbe');
+      chips('gar', [[null, 'Mit'], [0, 'Ohne']], 'Garten');
+      chips('ka', [[null, 'Zufall'], [1, 'Mit'], [0, 'Ohne']], 'Kapelle');
+      chips('mo', [[null, 'Ohne'], [1, 'Wasser'], ['trocken', 'Trocken']], 'Schlossgraben');
+      if (it.mo) {
+        chips('uf', [[null, 'Gemauert'], ['gras', 'Wiese']], 'Ufer');
+        chips('zb', [[null, 'Nachts hoch'], [1, 'Unten'], [2, 'Oben']], 'Zugbrücke');
+      }
       sw('sc', PAL.stone, 'Steinfarbe');
       sw('fa', PAL.paint, 'Fahnen');
     },
@@ -694,6 +797,18 @@ export const CASTLE = {
         ),
       );
     },
+    schloss: (add, it) =>
+      add(
+        '',
+        'high',
+        'Mehr oder weniger Geschosse',
+        () => {
+          const w = grund(it).fl[0],
+            p = welt(it, w.x, w.z);
+          return [p[0], (formOf(it.id)?.E[0].y ?? 0) + w.H + w.D * 0.8 + 1.5, p[1]];
+        },
+        (e, { s, dy }) => (it.h = clamp(stock(s) + Math.round(dy / 45), 1, 5)),
+      ),
     terr: (add, it, { ter }) =>
       add(
         '',

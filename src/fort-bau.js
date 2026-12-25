@@ -1399,7 +1399,7 @@ function torstube(Q, it, f, y, hw, dz, r, over = 0.3, hip = null) {
   P.banner(Q.g, f, (r.is(0.5) ? 1 : -1) * a * 0.55, y + h + b * 0.9, 0, Q.pt, 2.6, 1.3);
 }
 // Stadtwappen: geteilter Schild mit goldenem Rand
-function wappen(Q, m, u, v, s, r, o) {
+export function wappen(Q, m, u, v, s, r, o) {
   const { g } = Q,
     A = Q.pt,
     B = r.is(0.5) ? HELL : Q.pt2,
