@@ -8,6 +8,7 @@
 //   panel   {art: (it, {chips, sw}) => {}} Auswahl im Feld rechts
 //   handles {art: (add, it, {W, ter, gp, clamp, cam}) => {}} zusätzliche Griffe
 //   measure {art: (it, was) => 'Text'}     Maß neben der Maus
+//   parts   {art: (it, W) => [Ding]}       zerlegt ein Ding in Teile mit eigenem Modell. Jedes Teil hat id und of (id des Ganzen)
 //   life    (W, scene, life) => ({build(), tick(t, dt, env)})  Bewegtes
 import { FORT } from './fort.js';
 import { HARBOR } from './harbor.js';
@@ -19,6 +20,7 @@ export const BUILD = all('build'),
   PANEL = all('panel'),
   GRIFFE = all('handles'),
   MASS = all('measure'),
+  TEILE = all('parts'),
   menu = (g) => EXTRA.flatMap((e) => e.menu?.[g] || []),
   kinds = (S, c, h) => Object.assign({}, ...EXTRA.map((e) => e.kinds?.(S, c, h))),
   life = (...a) => EXTRA.map((e) => e.life?.(...a)).filter(Boolean);
