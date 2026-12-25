@@ -12,6 +12,9 @@ export const sea = { on: false, nr: 0 };
 const tex = new T.DataTexture(D, FN, FN, T.RGFormat, T.HalfFloatType);
 tex.minFilter = tex.magFilter = T.LinearFilter;
 U.uSee.value = tex;
+// ohne Meer ist die Küste überall weit weg
+for (let a = 0; a < D.length; a += 2) D[a] = T.DataUtils.toHalfFloat(-500);
+tex.needsUpdate = true;
 const at = (A, x, z) => {
   const u = clamp((x / FW + 0.5) * FN - 0.5, 0, FN - 1.001),
     v = clamp((z / FW + 0.5) * FN - 0.5, 0, FN - 1.001),
