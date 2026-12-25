@@ -187,9 +187,9 @@ const colr = `float n1=mix(fb(vec2(vW.x*.9+vW.z*1.1,vW.y*1.2)*1.25),fb(vW.xz*1.7
   c*=mix(vec3(1.),mix(vec3(.80,.94,1.16),vec3(1.20,1.04,.78),clamp(tw*.75+n1*.9-.3,0.,1.)),gr);float l=dot(c,vec3(.3,.6,.1));
   vec3 au=mix(vec3(.66,.40,.075),vec3(.70,.255,.04),smoothstep(.15,.6,tq+n1*.5-.25));au=mix(au,vec3(.50,.105,.035),smoothstep(.72,.95,tq+n1*.4-.2));
   au*=mix(vec3(.62,.36,.42),vec3(1.12,1.12,1.05),smoothstep(.02,.22,l))*(.16+l*3.3);
-  vec3 wi=mix(vec3(.46,.27,.13),vec3(.42,.20,.13),tq)*mix(vec3(.55,.5,.62),vec3(1.),smoothstep(.02,.2,l))*(.2+l*2.6);
+  vec3 wi=mix(vec3(.62,.33,.12),vec3(.56,.21,.10),tq)*mix(vec3(.55,.5,.62),vec3(1.),smoothstep(.02,.2,l))*(.2+l*2.6);
   c=mix(c,au,uSeason.z*gr*DECID);c=mix(c,wi,uSeason.w*gr*DECID);c=mix(c,c*vec3(1.12,1.24,.84)+vec3(.012,.02,0.),uSeason.x*gr*DECID);diffuseColor.rgb=c;}
- float sn=vK>.5&&vK<1.5||vK>3.5?0.:vK>2.5&&vK<3.5&&vT>0.?clamp(smoothstep(DECID>.5?.38:.62,DECID>.5?1.05:1.15,vWN.y+(vR-.5)*.55+(n1-.5)*.8+DECID*.1)*uSnow*1.1,0.,.96):snowAt(vW.xz,vWN.y-(vK>2.5?.12:0.));diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.80,.86,.95),sn);`;
+ float sn=vK>.5&&vK<1.5||vK>3.5?0.:vK>2.5&&vK<3.5&&vT>0.?clamp(smoothstep(DECID>.5?.10:.50,DECID>.5?.72:1.05,vWN.y+(vR-.5)*.5+(n1-.5)*.7)*uSnow*1.1,0.,.96):snowAt(vW.xz,vWN.y-(vK>2.5?.12:0.));diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.80,.86,.95),sn);`;
 const em = `if(vK>.5&&vK<1.5){float on=step(vR,.86)*smoothstep(vR*.35,vR*.35+.3,uNight);float fl=.88+.12*sin(uTime*(3.+vR*5.)+vR*60.);totalEmissiveRadiance+=vec3(2.6,1.25,.38)*on*fl;}
  if(vK>3.5)totalEmissiveRadiance+=diffuseColor.rgb*(2.+uNight*2.);
  totalEmissiveRadiance+=diffuseColor.rgb*lampL(vW.xz+vWN.xz*.8)*.55*smoothstep(5.,.5,vW.y-texture2D(uHt,wuv(vW.xz)).r);

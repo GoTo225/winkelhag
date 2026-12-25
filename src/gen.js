@@ -2,7 +2,6 @@
 import { rng, hyp, sample, inside, half, TAU, FOOT, clamp, fbm, lerp } from './util.js';
 import { WL } from './shade.js';
 import { Frame } from './geo.js';
-import { TREES } from './nature.js';
 export function village(W, seed) {
   const r = rng(seed, 5),
     T = W.T,
@@ -406,7 +405,7 @@ export function village(W, seed) {
     trees.push(put({ t: 'tree', k, x, z, s }));
     return true;
   };
-  for (let i = 0; i < 74; i++) {
+  for (let i = 0; i < 120; i++) {
     const a = r() * TAU,
       out = r.is(0.68),
       R = out ? r.r(43, 58) : Math.sqrt(r()) * 44,

@@ -1,8 +1,9 @@
-// Stauden, Farne, Schilf, Seerosen, Pilze und Felsen: je Art ein kleines Modell, das der Shader selbst an passende Stellen setzt.
+// Stauden, Farne, Schilf, Seerosen, Pilze und Felsen: je Art ein kleines Modell. Mögliche Orte stehen fest, nach Gelände und Bäumen
+// wird hier vorsortiert, den Rest (Wege, Häuser, Jahreszeit) entscheidet der Shader.
 import * as T from 'three';
-import { WL, SIZE, patch } from './shade.js';
+import { U, WL, SIZE, patch } from './shade.js';
 import { Frame } from './geo.js';
-import { rng, hex, TAU, lerp, mixc, clamp } from './util.js';
+import { rng, hex, TAU, lerp, mixc, clamp, smooth, fbm } from './util.js';
 import { kante } from './nature.js';
 // Kleiner Sammler: Vierecke mit Normale, Farbe und Anteil der Blütenfarbe
 class B {
@@ -185,58 +186,77 @@ const ART = {
     kante(b, new Frame(), r, [0, 0, 0], [1, 1.05, 0.82], 13, hex(0x948f78), 0);
   },
 };
-// Wo etwas wächst: k = Größe (0 = nicht), by = Höhe, tn = Blütenfarbe, dr = Anteil trocken
+// Wo etwas wächst: d = Dichte der festen Orte, ok = Prüfung mit Höhe, Gefälle und Baumschatten.
+// Im Shader: k = Größe (0 = nicht), by = Höhe, tn = Blütenfarbe, dr = Anteil trocken. iP.w > 1: nur an Mauern und in gemalten Beeten
 const W0 = WL.toFixed(2),
+  dr = (x, z, f, o, a, b) => smooth(a, b, fbm(x * f + o, z * f + o, 3)),
+  slope = (T_, x, z, h) => Math.abs(T_.h(x + 0.5, z) - h) + Math.abs(T_.h(x, z + 0.5) - h),
   WO = {
     kerze: {
       n: 330,
+      wall: 0.12,
+      d: (x, z) => dr(x, z, 0.05, 70, 0.54, 0.63) * 0.85,
       far: 60,
-      c: `float d1=smoothstep(.57,.66,fb(q*.07+70.));k=keep*step(iP.w,d1*.75+.16*step(.04,m1.g)+m2.b*.35)*step(wa.g,.5)*(.75+.6*iP.z)*step(.12,uSeason.y+uSeason.x*.8+uSeason.z*step(iP.z,.4)+uSeason.w*step(iP.z,.5));
+      c: `k=keep*(iP.w<1.?1.:max(step(.04,m1.g),step(.2,m2.b)))*step(wa.g,.5)*(.75+.6*iP.z)*step(.12,uSeason.y+uSeason.x*.8+uSeason.z*step(iP.z,.4)+uSeason.w*step(iP.z,.5));
  float hu=fract(fb(q*.03+12.)*3.7);tn=hu<.4?mix(vec3(.17,.09,.50),vec3(.36,.20,.62),iP.z):hu<.7?mix(vec3(.62,.16,.36),vec3(.74,.42,.56),iP.z):mix(vec3(.10,.17,.50),vec3(.34,.42,.70),iP.z);dr=uSeason.w+uSeason.z*.5;`,
     },
     dolde: {
       n: 260,
+      wall: 0.1,
+      d: (x, z) => dr(x, z, 0.06, 140, 0.55, 0.63) * 0.7,
       far: 55,
-      c: `float d1=smoothstep(.56,.64,fb(q*.08+140.));k=keep*step(iP.w,d1*.6+.09*step(.04,m1.g)+.25*smoothstep(${W0}+.8,${W0}+.25,gy))*step(wa.g,.55)*(.75+.6*iP.z);tn=mix(vec3(.80,.77,.68),vec3(.82,.70,.62),iP.z);dr=uSeason.w+uSeason.z*.7;`,
+      c: `k=keep*(iP.w<1.?1.:max(step(.04,m1.g),step(.2,m2.b)))*step(wa.g,.55)*(.75+.6*iP.z);tn=mix(vec3(.80,.77,.68),vec3(.82,.70,.62),iP.z);dr=uSeason.w+uSeason.z*.7;`,
     },
     farn: {
-      n: 300,
+      n: 340,
+      d: (x, z) => dr(x, z, 0.1, 90, 0.38, 0.55),
+      ok: (h, s, w, u) => w > 0.1 && u < w * 1.8,
       far: 55,
-      c: `k=keep*step(iP.w,smoothstep(.12,.4,wa.g)*.75*smoothstep(.40,.56,fb(q*.13+90.))+.05*step(.06,m1.g))*(.7+.7*iP.z);dr=uSeason.w+uSeason.z*(.35+.5*iP.z);`,
+      c: `k=keep*step(.08,wa.g)*(.7+.7*iP.z);dr=uSeason.w+uSeason.z*(.35+.5*iP.z);`,
     },
     schilf: {
-      n: 1100,
+      n: 2600,
+      d: (x, z) => dr(x, z, 0.12, 55, 0.4, 0.54),
+      ok: (h) => h > WL - 0.7 && h < WL + 0.24,
       far: 85,
       wet: 1,
-      c: `float cl=smoothstep(.47,.58,fb(q*.16+55.));k=step(iP.w,cl*.95)*smoothstep(${W0}-.62,${W0}-.35,gy)*step(gy,${W0}+.16)*step(m1.r,.12)*step(m1.g,.12)*(.8+.55*iP.z);by=gy;tn=vec3(1.);dr=uSeason.w+uSeason.z*.75;`,
+      c: `k=smoothstep(${W0}-.75,${W0}-.45,gy)*step(gy,${W0}+.22)*step(m1.r,.12)*step(m1.g,.12)*(.8+.55*iP.z);by=gy;tn=vec3(1.);dr=uSeason.w+uSeason.z*.75;`,
     },
     rose: {
-      n: 520,
+      n: 900,
+      d: (x, z) => dr(x, z, 0.1, 15, 0.45, 0.57),
+      ok: (h) => h < WL - 0.22,
       far: 70,
       wet: 1,
-      c: `float cl=smoothstep(.50,.60,fb(q*.13+15.));k=step(iP.w,cl*.8)*step(gy,${W0}-.22)*step(m1.r,.1)*step(m1.g,.1)*(1.-uSeason.w)*(.8+.6*iP.z);if(pc.a>.5)k*=step(iP.w,.28)*step(uSeason.z,.5);by=${W0}+.022+.01*sin(uTime*.8+iP.z*30.);tn=mix(vec3(.90,.86,.84),vec3(.84,.42,.56),step(.5,iP.z));dr=uSeason.z*.55;wv=0.;`,
+      c: `k=step(gy,${W0}-.22)*step(m1.r,.1)*step(m1.g,.1)*(1.-uSeason.w)*(.8+.6*iP.z);if(pc.a>.5)k*=step(iP.w,.24)*step(uSeason.z,.5);by=${W0}+.022+.01*sin(uTime*.8+iP.z*30.);tn=mix(vec3(.90,.86,.84),vec3(.84,.42,.56),step(.5,iP.z));dr=uSeason.z*.55;wv=0.;`,
     },
     pilz: {
-      n: 260,
+      n: 300,
+      d: () => 1,
+      ok: (h, s, w, u) => w > 0.16 && u < 0.5,
       far: 26,
-      c: `k=keep*step(iP.w,smoothstep(.2,.5,wa.g)*(.22+.5*uSeason.z))*(.8+.9*iP.z)*(1.-uSeason.w);tn=iP.z>.6?vec3(.52,.075,.035):vec3(.40,.21,.09);wv=0.;`,
+      c: `k=keep*step(iP.w,smoothstep(.15,.5,wa.g)*(.2+.35*uSeason.z))*(.8+.9*iP.z)*(1.-uSeason.w);tn=iP.z>.6?vec3(.52,.075,.035):vec3(.40,.21,.09);wv=0.;`,
     },
     // Ufersteine
     kiesel: {
       art: 'fels',
-      n: 700,
+      n: 1300,
+      d: (x, z) => dr(x, z, 0.16, 25, 0.36, 0.6),
+      ok: (h) => h > WL - 0.75 && h < WL + 0.31,
       far: 110,
       fix: 0.25,
       wet: 1,
-      c: `float cl=smoothstep(.40,.60,fb(q*.21+25.));k=step(iP.w,cl*.8)*smoothstep(${W0}-.75,${W0}-.4,gy)*step(gy,${W0}+.30)*step(m1.r,.1)*step(m1.g,.1)*(.13+.42*iP.z*iP.z*iP.z);by=gy+k*.15;wv=0.;`,
+      c: `k=smoothstep(${W0}-.75,${W0}-.4,gy)*step(gy,${W0}+.30)*step(m1.r,.1)*step(m1.g,.1)*(.13+.42*iP.z*iP.z*iP.z);by=gy+k*.15;wv=0.;`,
     },
     // Felswände an steilen Hängen
     klippe: {
       art: 'fels',
-      n: 520,
+      n: 560,
+      d: () => 1,
+      ok: (h, s, w, u) => h > WL - 0.9 && s > 0.6 && u < (s - 0.62) * 3,
       far: 200,
       fix: 1,
-      c: `float cl=fb(q*.10+33.);k=step(iP.w,smoothstep(.80,1.15,sl+(cl-.5)*1.1))*step(m1.r,.06)*step(m1.g,.06)*step(m2.g,.1)*step(${W0}-.9,gy)*(.62+.75*iP.z);by=gy-.15*k;wv=0.;ty=.85+.75*fract(iP.w*17.);`,
+      c: `k=smoothstep(.55,.75,sl)*step(m1.r,.06)*step(m1.g,.06)*step(m2.g,.1)*step(${W0}-.9,gy)*(.62+.75*iP.z);by=gy-.15*k;wv=0.;ty=.85+.75*fract(iP.w*17.);`,
     },
   };
 export function stauden(ter, scene, vd, common, wind) {
@@ -266,7 +286,7 @@ export function stauden(ter, scene, vd, common, wind) {
  transformed+=vec3(q.x,by,q.y);vN=nn;vNormal=normalize(normalMatrix*nn);vX=q;vY=y;
  ${
    rock
-     ? `vC=pc.rgb*(.80+.35*fract(iP.w*31.))*mix(vec3(1.06,1.,.90),vec3(.90,.98,1.06),fract(iP.z*13.));vC*=mix(.55,1.,smoothstep(${W0}-.1,${W0}+.22,transformed.y))*mix(.62,1.,smoothstep(-.7,.5,y));vC*=1.-.35*wa.g;`
+     ? `vC=pc.rgb*(.80+.35*fract(iP.w*31.))*mix(vec3(.88,.84,.78),vec3(.72,.80,.88),fract(iP.z*13.));vC*=mix(.55,1.,smoothstep(${W0}-.1,${W0}+.22,transformed.y))*mix(.62,1.,smoothstep(-.7,.5,y));vC*=1.-.35*wa.g;`
      : `vC=mix(pc.rgb,pc.rgb*tn,step(.75,pc.a));float gg=1.-step(.75,pc.a);vC*=mix(vec3(1.),mix(vec3(.86,.95,1.05),vec3(1.12,1.05,.85),iP.z),gg);vC=mix(vC,mix(vec3(.34,.21,.10),vec3(.50,.36,.19),clamp(y,0.,1.))*(.45+dot(pc.rgb,vec3(1.1))*.5),clamp(dr,0.,1.)*mix(.75,1.,gg));vC*=mix(.60,1.12,smoothstep(0.,.5,y))*(1.-.3*wa.g*gg);`
  }`,
       fdecl: 'varying vec3 vC,vN;varying float vY;varying vec2 vX;',
@@ -279,19 +299,49 @@ export function stauden(ter, scene, vd, common, wind) {
       for (let i = 0; i < C; i++) {
         const x0 = i * cs - SIZE / 2,
           z0 = j * cs - SIZE / 2,
-          a = new Float32Array(o.n * 4).map((_, e) => (e % 4 === 0 ? x0 + r() * cs : e % 4 === 1 ? z0 + r() * cs : r())),
+          a = [],
           g = new T.InstancedBufferGeometry();
+        for (let e = 0; e < o.n; e++) {
+          const x = x0 + r() * cs,
+            z = z0 + r() * cs,
+            u = r(),
+            w = r(),
+            f = r();
+          if (f < o.d(x, z)) a.push(x, z, u, w);
+          else if (w < o.wall) a.push(x, z, u, 1 + r());
+        }
         for (const k of ['position', 'normal', 'pc']) g.setAttribute(k, geo[art].attributes[k]);
         g.setIndex(geo[art].index);
-        g.setAttribute('iP', new T.InstancedBufferAttribute(a, 4));
-        g.instanceCount = o.n;
+        g.setAttribute('iP', new T.InstancedBufferAttribute(new Float32Array(a), 4));
         g.boundingSphere = new T.Sphere(new T.Vector3(x0 + cs / 2, 2, z0 + cs / 2), cs * 0.75 + 5);
         const e = new T.Mesh(g, m);
         e.receiveShadow = true;
         e.renderOrder = rock ? 0.4 : 0.45;
-        e.userData = { n: o.n, cx: x0 + cs / 2, cz: z0 + cs / 2, far: o.far, fix: o.fix || 0, wet: o.wet };
+        e.userData = { all: a, ok: o.ok, n: a.length / 4, cx: x0 + cs / 2, cz: z0 + cs / 2, far: o.far, fix: o.fix || 0, wet: o.wet };
         scene.add(e);
         ter.chunks.push(e);
       }
+  }
+}
+// Nach Änderungen an Gelände oder Bäumen die möglichen Orte neu prüfen
+export function sieve(ter) {
+  const w = U.uWald.value?.px;
+  for (const { geometry: g, userData: d } of ter.chunks) {
+    if (!d.ok) continue;
+    const p = g.attributes.iP,
+      A = p.array;
+    let n = 0;
+    for (let i = 0; i < d.all.length; i += 4) {
+      const x = d.all[i],
+        z = d.all[i + 1],
+        h = ter.h(x, z);
+      if (!d.ok(h, d.far > 150 ? slope(ter, x, z, h) : 0, w ? w(x, z) : 0, d.all[i + 3])) continue;
+      for (let e = 0; e < 4; e++) A[n * 4 + e] = d.all[i + e];
+      n++;
+    }
+    d.n = n;
+    p.clearUpdateRanges();
+    p.addUpdateRange(0, n * 4);
+    p.needsUpdate = true;
   }
 }

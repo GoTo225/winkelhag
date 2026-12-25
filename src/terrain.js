@@ -1,7 +1,7 @@
 import * as T from 'three';
 import { U, GL, SIZE, WL, patch } from './shade.js';
 import { fbm, clamp, lerp, smooth, hyp, rng, TAU } from './util.js';
-import { stauden } from './plants.js';
+import { stauden, sieve } from './plants.js';
 export const N = 289,
   PLAY = 60;
 const S = SIZE / (N - 1),
@@ -115,7 +115,7 @@ export class Terrain {
  // Laubteppich unter den Bäumen, im Frühling und Sommer nur ein dunkler, erdiger Grund
  float lb=smoothstep(.62,.40,n3+.12-wa.r*.62)*smoothstep(.02,.22,wa.r);vec3 lc=mix(vec3(.50,.27,.05),vec3(.44,.13,.035),smoothstep(.35,.65,fb(p*3.1+5.)))*(.55+.8*n3);
  c=mix(c,lc,lb*uSeason.z*.85);c=mix(c,vec3(.085,.068,.040)*(.7+.6*n),smoothstep(.35,.9,wa.g)*(1.-uSeason.z*.7)*.55*smoothstep(.62,.45,n));
- float sh=smoothstep(.42,.05,vW.y-(${WL.toFixed(2)})+(n-.5)*.35);c=mix(c,mix(vec3(.30,.245,.15),vec3(.085,.085,.055),smoothstep(0.,-.8,vW.y-(${WL.toFixed(2)}))),sh);
+ float sh=smoothstep(.24,.02,vW.y-(${WL.toFixed(2)})+(n-.5)*.35);c=mix(c,mix(vec3(.30,.245,.15),vec3(.085,.085,.055),smoothstep(0.,-.8,vW.y-(${WL.toFixed(2)}))),sh);
  c=mix(c,dirt*.75,smoothstep(.25,.75,m1.g+(n-.5)*.5)*.8);
  float so=smoothstep(.4,.6,m2.g+(n-.5)*.15);c=mix(c,vec3(.155,.092,.05)*(.7+.6*n3),so);
  float pe=smoothstep(.36,.60,m1.r+(n-.5)*.62+(n3-.5)*.12);
@@ -209,6 +209,7 @@ export class Terrain {
       }
     for (const t of this.tl.list) if (t.box.max.x >= x0 - 1 && t.box.min.x <= x1 + 1 && t.box.max.z >= z0 - 1 && t.box.min.z <= z1 + 1) this.tl.fit(t);
     this.wet = wet;
+    this.neu = true;
     this.wmesh.visible = wet;
     g.attributes.position.needsUpdate = g.attributes.normal.needsUpdate = true;
     this.tex.needsUpdate = true;
@@ -344,7 +345,7 @@ export class Terrain {
     const vd = 'uniform vec3 uEye;attribute vec4 iP;varying vec3 vC;varying float vY;varying vec2 vX;';
     const common = `vec2 q=iP.xy;vec4 m1=texture2D(uM1,wuv(q)),m2=texture2D(uM2,wuv(q));float gy=texture2D(uHt,wuv(q)).r;vec2 e=vec2(.5,0.);float sl=abs(texture2D(uHt,wuv(q+e.xy)).r-gy)+abs(texture2D(uHt,wuv(q+e.yx)).r-gy);
  vec2 wa=waldAt(q);float jo=step(.80,iP.w)*step(m1.r,.6)*step(.53,fb(q*2.2)); // Halme auch zwischen den Steinen
- float keep=max(step(m1.r,.30+iP.z*.14),jo)*step(m1.g,.25+iP.z*.25)*step(m2.g,.3)*step(${(WL + 0.22).toFixed(2)}+iP.z*.15,gy)*step(sl,.62);`;
+ float keep=max(step(m1.r,.30+iP.z*.14),jo)*step(m1.g,.25+iP.z*.25)*step(m2.g,.3)*step(${(WL + 0.07).toFixed(2)}+iP.z*.13,gy)*step(sl,.62);`;
     const wind = `float gu=fb(q*.07-uTime*vec2(.35,.22));vec2 wd=vec2(.8,.5)*(gu-.32)*1.1*uWind+vec2(sin(uTime*2.7+iP.w*30.),cos(uTime*2.3+iP.z*30.))*.05*uWind;`;
     this.gm = patch(new T.MeshLambertMaterial({ side: T.DoubleSide }), {
       key: 'grass',
@@ -375,9 +376,8 @@ export class Terrain {
     for (let i = 0; i < 5; i++) {
       const a = (i / 5) * TAU,
         q = (o, R, y) => [Math.cos(a + o) * R, y, Math.sin(a + o) * R];
-      tri([0, 1.01, 0], q(-0.52, 0.088, 1.03), q(-0.2, 0.118, 1.035), 1);
-      tri([0, 1.01, 0], q(-0.2, 0.118, 1.035), q(0.2, 0.118, 1.035), 1);
-      tri([0, 1.01, 0], q(0.2, 0.118, 1.035), q(0.52, 0.088, 1.03), 1);
+      tri([0, 1.01, 0], q(-0.54, 0.09, 1.03), q(0, 0.125, 1.035), 1);
+      tri([0, 1.01, 0], q(0, 0.125, 1.035), q(0.54, 0.09, 1.03), 1);
     }
     tri([-0.03, 1.045, -0.02], [0.03, 1.045, -0.02], [0, 1.05, 0.035], 2);
     const fl = new T.BufferGeometry();
@@ -433,6 +433,14 @@ export class Terrain {
         const d = t.box.distanceToPoint(cam.position) / (t.box.min.y < WL + 0.1 ? 2.5 : 1);
         g.addGroup(...(t.lv[d < near ? 0 : d < near * 1.8 ? 1 : 2] || t.lv[0]), 0);
       }
+    }
+    const wt = U.uWald.value?.nr,
+      now = performance.now();
+    if ((this.neu || wt !== this.wnr) && now > (this.nx || 0)) {
+      this.neu = false;
+      this.wnr = wt;
+      this.nx = now + 250;
+      sieve(this);
     }
     cam = cam.position;
     for (const m of this.chunks) {

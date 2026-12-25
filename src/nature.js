@@ -191,7 +191,7 @@ const MK = {
   birke(g, f, r) {
     const h = r.r(2.6, 3.2),
       p = pal(0x3a6448, 0x86a34c, 0xd6d58c),
-      t = stamm(g, f, r, h, 0.13, hex(0xe2dccb), { fl: 0.45, k: 4, sp: 0.7, ri: 1.5, ring: (j, i) => ((j * 7 + i * 5) % 11 < 2 ? hex(0x3a3430) : j ? 0 : hex(0x6f675a)) });
+      t = stamm(g, f, r, h, 0.13, hex(0xe2dccb), { fl: 0.45, k: 4, sp: 0.7, ri: 1.5, ring: (j, i) => ((j * 7 + i * 5) % 11 < 1 ? hex(0x5a5148) : j ? 0 : hex(0x6f675a)) });
     krone(g, r, f.p(t[0], h + 0.95, t[2]), [r.r(0.95, 1.15), r.r(1.75, 2.1), r.r(0.95, 1.12)], { b: 6, amp: 0.4, n: 720, s: 0.33, p, up: -0.35, low: 0.95 });
   },
   tanne(g, f, r) {
@@ -381,10 +381,10 @@ export class Nature {
             R = hyp(x, z),
             q = r();
           if (R < r0 || R > r1) continue;
-          const d = fbm(x * 0.017 + 9, z * 0.017, 3) + smooth(90, 62, R) * 0.05;
-          if (d < 0.47 && q > 0.035) continue;
+          const d = fbm(x * 0.017 + 9, z * 0.017, 3) + smooth(96, 66, R) * 0.09;
+          if (d < 0.44 && q > 0.05) continue;
           const e = noise(x * 0.03 + 50, z * 0.03),
-            k = d < 0.485 && R < 112 && q < 0.6 ? 'busch' : e + q * 0.25 > 0.72 ? 'tanne' : r.p(['eiche', 'eiche', 'eiche', 'obst', 'birke', e < 0.35 ? 'pappel' : 'eiche']),
+            k = d < 0.46 && R < 112 && q < 0.6 ? 'busch' : e + q * 0.25 > 0.72 ? 'tanne' : r.p(['eiche', 'eiche', 'eiche', 'obst', 'birke', e < 0.35 ? 'pappel' : 'eiche']),
             t = this.rec(k + r.i(V), x, base(x, z) - 0.15, z, r() * TAU, r.r(s0, s1) * (k === 'busch' ? 1.5 : k === 'obst' ? 1.35 : k === 'tanne' ? 0.95 : 1)),
             c = Math.floor((Math.atan2(x, z) / TAU + 0.5) * 24) + '|' + Math.floor(Math.log2(R / 60) * 2.5);
           this.wood.push(t);
@@ -435,6 +435,13 @@ export class Nature {
     b.globalCompositeOperation = 'lighter';
     for (const t of this.own) this.spot(b, t);
     this.wt.needsUpdate = true;
+    // grobes Abbild zum Nachschlagen
+    const n = 230;
+    this.wk ??= Object.assign(document.createElement('canvas'), { width: n, height: n }).getContext('2d', { willReadFrequently: true });
+    this.wk.drawImage(this.wc, 0, 0, n, n);
+    const D = this.wk.getImageData(0, 0, n, n).data;
+    this.wt.px = (x, z) => D[(((z / WM + 0.5) * n) | 0) * n * 4 + (((x / WM + 0.5) * n) | 0) * 4 + 1] / 255;
+    this.wt.nr = (this.wt.nr || 0) + 1;
   }
   rec(k, x, y, z, a, s) {
     const b = this.g[k].boundingSphere;
