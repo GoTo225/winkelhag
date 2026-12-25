@@ -601,6 +601,7 @@ export class World {
     for (const [id, t] of this.lite)
       if (t0 - t > 260 && t < Infinity) {
         this.lite.delete(id);
+        for (const v of this.virt.values()) if (v.of === id) this.hot.push(bb(v));
         this.sync();
       }
     // Bodenmasken höchstens alle 50 ms neu malen

@@ -1,5 +1,6 @@
 // Stadtmauer: Grundriss. Aus den gezogenen Punkten werden Mauerstücke, Türme und Tore, jedes ein eigenes kleines Ding,
 // damit beim Ziehen nur neu gebaut wird, was sich geändert hat. Rechnet nur, zeichnet nichts.
+import { seaAt } from './sea.js';
 import { rng, clamp, lerp, hyp, inside, FOOT, sample } from './util.js';
 export const STARK = { 1: 0.6, 2: 0.8, 3: 1.15 }; // halbe Mauerdicke
 const DICHT = { viel: 11, normal: 17, wenig: 27, ohne: 1e9 };
@@ -12,6 +13,24 @@ export function corners(pts) {
   for (const p of pts) if (!P.length || !near(P.at(-1), p, 1)) P.push(p);
   if (shut) while (P.length > 3 && near(P[0], P.at(-1), 1)) P.pop();
   return { P, shut: shut && P.length > 2 };
+}
+// Offene Enden im Meer: die Mauer hört mit den Füßen im Wasser auf, dort steht der Endturm
+function amUfer(P) {
+  const nass = (p) => seaAt(p[0], p[1]) > 1.6;
+  if (P.every(nass)) return;
+  for (let k = 0; k < 2; k++) {
+    while (P.length > 2 && nass(P[0]) && nass(P[1])) P.shift();
+    if (nass(P[0])) {
+      let a = 0, b = 1; // a nass, b trocken
+      const [p, q] = P,
+        at = (t) => [lerp(p[0], q[0], t), lerp(p[1], q[1], t)];
+      for (let i = 0; i < 12; i++) nass(at((a + b) / 2)) ? (a = (a + b) / 2) : (b = (a + b) / 2);
+      const e = at(b);
+      if (hyp(e[0] - q[0], e[1] - q[1]) > 3) P[0] = [...e, ...p.slice(2)];
+      else if (P.length > 2) P.shift();
+    }
+    P.reverse();
+  }
 }
 const area = (P) => P.reduce((s, p, i) => { const q = P[(i + 1) % P.length]; return s + p[0] * q[1] - q[0] * p[1]; }, 0) / 2;
 // Auf welcher Seite liegt draußen? 1 = links der Linie (Normale -dz, dx)
@@ -80,6 +99,7 @@ export function layout(it, paths, items, pre = '') {
   const { P, shut } = corners(it.pts),
     A = ARTEN[it.art] || {};
   if (P.length < 2) return [];
+  if (!shut) amUfer(P);
   it = { ...it, st: it.st || A.st };
   const n = P.length,
     si = side(it, P, shut),
