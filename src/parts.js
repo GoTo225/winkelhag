@@ -882,15 +882,32 @@ export function tiles(g, m, S, lim, kind, c, r, round = false) {
     weit = !round && S > 1.7 && n > 4,
     // geflickte Stellen: andere Ziegel, aus einem fremden Dach oder frisch gebrannt
     fl = weit && !st && zu.is(0.55) ? Array.from({ length: 1 + zu.i(2) }, () => [zu(), zu.r(0.12, 0.85) * n, zu.r(0.5, 1.15), zu.r(1.1, 2.6), mixc(c, zu.p(FLICK[kind]), zu.r(0.5, 0.85))]) : [];
+  let frei = 0,
+    nn = null; // Richtung nach außen, auf einer Dachfläche überall gleich
+  const hoch = (p, o) => [p[0] + nn[0] * o, p[1] + nn[1] * o, p[2] + nn[2] * o];
   for (let i = 0; i < n; i++) {
     const v0 = dv(i),
       v1 = dv(i + 1),
       [a0, b0] = lim(v0),
       [a1, b1] = lim(v1 - 0.001),
       L = b0 - a0,
-      z = round ? 14 : Math.max(1, Math.ceil(L / (g.krumm ? 1.5 : 4)));
+      z = round ? 14 : Math.max(1, Math.ceil(L / (g.krumm ? 1.8 : 4)));
     g.mk = 0;
-    for (let k = 0; k < z; k++) g.hq(m, lerp(a0, b0, k / z), lerp(a0, b0, (k + 1) / z), lerp(a1, b1, k / z), lerp(a1, b1, (k + 1) / z), v0, v1, st ? -0.2 : -0.12, st ? -0.06 : -0.02, deck);
+    // Unterlage: über dem Knick reicht ein Streifen für zwei Reihen, wenn die Ränder gerade weiterlaufen
+    if (i >= frei) {
+      let [vo, ao, bo] = [v1, a1, b1];
+      frei = i + 1;
+      if (!round && i + 1 < n && v0 > S * 0.42) {
+        const w = dv(i + 2),
+          [a2, b2] = lim(w - 0.001),
+          k = (v1 - v0) / (w - v0);
+        if (Math.abs(lerp(a0, a2, k) - a1) + Math.abs(lerp(b0, b2, k) - b1) < 0.02) {
+          [vo, ao, bo] = [w, a2, b2];
+          frei = i + 2;
+        }
+      }
+      for (let k = 0; k < z; k++) g.hq(m, lerp(a0, b0, k / z), lerp(a0, b0, (k + 1) / z), lerp(ao, bo, k / z), lerp(ao, bo, (k + 1) / z), v0, vo, st ? -0.2 : -0.13, st ? -0.06 : -0.03, deck);
+    }
     g.mk = st ? M.wood : form;
     const cnt = Math.max(round ? 5 : 1, Math.round(L / T[1])),
       off = i % 2 ? 0.5 : 0,
@@ -923,7 +940,18 @@ export function tiles(g, m, S, lim, kind, c, r, round = false) {
         const w = g.nah(m.at(um, (v0 + v1) / 2, 0));
         if (w) for (let j = 0; j < 3; j++) k[j] = w[j];
       }
-      g.hex8([m.at(x0, j0 + tl, -0.01), m.at(x1, j0 - tl, -0.01), m.at(y1, v1, -0.01), m.at(y0, v1, -0.01), m.at(x0, j0 + tl, l), m.at(x1, j0 - tl, l), m.at(y1, v1, 0.02), m.at(y0, v1, 0.02)], k, 0, 1);
+      const A = m.at(x0, j0 + tl, -0.01),
+        B = m.at(x1, j0 - tl, -0.01),
+        C = m.at(y1, v1, -0.01),
+        D = m.at(y0, v1, -0.01);
+      if (round) g.hex8([A, B, C, D, m.at(x0, j0 + tl, l), m.at(x1, j0 - tl, l), m.at(y1, v1, 0.02), m.at(y0, v1, 0.02)], k, 0, 1);
+      else {
+        if (!nn) {
+          const o = m.at(x0, j0 + tl, 0.99);
+          nn = [o[0] - A[0], o[1] - A[1], o[2] - A[2]];
+        }
+        g.hex8([A, B, C, D, hoch(A, l + 0.01), hoch(B, l + 0.01), hoch(C, 0.03), hoch(D, 0.03)], k, 0, 1);
+      }
     }
   }
   g.mk = mk;
