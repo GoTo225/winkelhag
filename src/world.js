@@ -49,6 +49,32 @@ const bb = (it) => {
   return [it.x - r, it.z - r, it.x + r, it.z + r];
 };
 const near = (a, b, m) => a[0] - m < b[2] && a[2] + m > b[0] && a[1] - m < b[3] && a[3] + m > b[1];
+// Neue Teile eines Umbaus ans Ende sortieren, damit nur sie aufploppen; alles andere bleibt stehen
+const pid = (a, i) => (Math.round(a[i] * 40) * 73856093) ^ (Math.round(a[i + 1] * 40) * 19349663) ^ (Math.round(a[i + 2] * 40) * 83492791);
+function fresh(old, geo, still) {
+  const A = old.attributes.aP?.array,
+    B = geo.attributes.aP?.array,
+    I = geo.index?.array;
+  if (!A || !B || !I) return null;
+  const S = new Set(),
+    F = new Set(),
+    a = [],
+    b = [];
+  for (let i = 0; i < A.length; i += 16) S.add(pid(A, i));
+  for (let i = 0; i < I.length; i += 6) {
+    const h = pid(B, I[i] * 4),
+      f = !S.has(h) || still?.has(h);
+    if (f) F.add(h);
+    for (let k = 0; k < 6; k++) (f ? b : a).push(I[i + k]);
+  }
+  if (b.length < 36 || b.length > I.length * 0.45) return null;
+  I.set(a);
+  I.set(b, a.length);
+  geo.clearGroups();
+  geo.addGroup(0, a.length, 0);
+  geo.addGroup(a.length, b.length, 1);
+  return F;
+}
 export class World {
   constructor(scene, terrain) {
     this.s = scene;
@@ -235,6 +261,10 @@ export class World {
     }
     if (o) {
       n.grow = o.grow;
+      if (mesh && o.mesh && (o.grow === null || o.new)) {
+        n.new = fresh(o.mesh.geometry, mesh.geometry, o.new);
+        n.grow = n.new ? (o.grow ?? this.now) : null;
+      }
       this.drop(o);
     } else n.grow = this.now;
     if (mesh && n.grow !== null) {
@@ -242,7 +272,7 @@ export class World {
         m = pieceMat({
           grow: { uGrow: { value: 0 }, uBase: { value: Math.max(b.min.y, b.max.y - 14) }, uHi: { value: Math.max(1, b.max.y - b.min.y) } },
         });
-      mesh.material = m;
+      mesh.material = n.new ? [this.mat, m] : m;
       n.gm = m;
     }
     this.M.set(it.id, n);
@@ -283,7 +313,7 @@ export class World {
           n.mesh.material = this.mat;
           n.gm.dispose();
           n.gm = null;
-          n.grow = null;
+          n.grow = n.new = null;
         }
       }
     }

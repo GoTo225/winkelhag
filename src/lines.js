@@ -217,9 +217,18 @@ function dock(it, ctx) {
   }
   return [pts, done];
 }
+// Ring: Naht dorthin drehen, wo kein Weg kreuzt
+function turn(pts, ctx) {
+  const P = pts.slice(0, -1),
+    d = P.map((p) => Math.min(6, ...ctx.paths.flatMap((w) => w.pts.map((q) => hyp(q.x - p[0], q.z - p[1])))));
+  if (!P.length || d[0] > 4.5) return pts;
+  const i = d.indexOf(Math.max(...d)),
+    o = [...P.slice(i), ...P.slice(0, i)];
+  return [...o, [...o[0]]];
+}
 export function wall(it0, ctx) {
   const shut = hyp(it0.pts[0][0] - it0.pts.at(-1)[0], it0.pts[0][1] - it0.pts.at(-1)[1]) < 0.1,
-    [dp, docked] = shut ? [it0.pts, [false, false]] : dock(it0, ctx),
+    [dp, docked] = shut ? [turn(it0.pts, ctx), [false, false]] : dock(it0, ctx),
     it = { ...it0, pts: dp },
     g = new G(it.seed),
     r = rng(it.seed, 1),
@@ -531,7 +540,17 @@ function stairs(g, m, it, ctx, { H, T, sc, lt, cut, blocked, closed }) {
         const x0 = Math.min(at(j), at(j + 1)),
           v = (j + 1) * rise;
         g.brick(m, x0 + 0.005, x0 + step - 0.005, v - rise * 1.02, v, ...(e > 0 ? [W0 - 0.1, W1 + 0.04] : [-W1 - 0.04, -W0 + 0.1]), vary(q, lt, 0.14));
-        for (let w = -1.2; w < v - rise; w += 0.36) g.brick(m, x0 + 0.004, x0 + step - 0.004, w, Math.min(v - rise, w + 0.35), e * (W0 - 0.1), e * (W1 - 0.02 + q() * 0.04), vary(q, sc, 0.18));
+        g.hx(m, x0 + 0.004, x0 + step - 0.004, v - rise - 0.34, v - rise, e * (W0 - 0.1), e * (W1 - 0.01), vary(q, sc, 0.1));
+      }
+      // Wange im Verband
+      for (let w = -1.2, row = 0; w < N * rise - 0.5; w += 0.31, row++) {
+        const j0 = clamp(Math.ceil((w + 0.31 + 0.3) / rise), 0, N);
+        for (let x = j0 * step - (row % 2 ? 0.28 : 0); x < len - 0.02; ) {
+          const y = Math.min(len, x + q.r(0.4, 0.7)),
+            xa = Math.max(x, j0 * step - 0.02);
+          if (y - xa > 0.04) g.brick(m, d > 0 ? u + xa + 0.006 : u + len - y + 0.006, d > 0 ? u + y - 0.006 : u + len - xa - 0.006, w, w + 0.3, e * (W0 - 0.1), e * (W1 + 0.01 + q() * 0.04), vary(q, sc, 0.18));
+          x = y;
+        }
       }
       // Handlauf
       for (let j = 1; j < N; j += 4) g.hx(m, at(j + 0.5) - 0.05, at(j + 0.5) + 0.05, (j + 1) * rise - 0.05, (j + 1) * rise + 0.85, e * W1 - 0.1, e * W1, PAL.timber[1]);
