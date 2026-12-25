@@ -1258,7 +1258,7 @@ function resize() {
 addEventListener('resize', resize);
 resize();
 life.fx.link(R, sky, ter);
-if (AUS.fx) life.fx.scan = () => {};
+
 W.on = (ev, it) => {
   if (ev === 'built') life.fx.built(it);
   if (ev === 'done') life.fx.done(it);

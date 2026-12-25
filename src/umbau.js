@@ -2,7 +2,6 @@
 import * as T from 'three';
 import { Fn, exp, renderGroup, texture, uniform, vec3, vec4 } from 'three/tsl';
 export const AUS = {
-  fx: 1, // Dachkarte (COMPUTE)
   bildchen: 1, // Vorschaubilder
 };
 // Alles mit altem GLSL ausblenden: ShaderMaterial, patch() und eigenes onBeforeCompile
