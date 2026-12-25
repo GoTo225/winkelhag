@@ -37,8 +37,9 @@ const ziegel = (m) => m >= M.tile && m <= M.pfanne,
 export const AFTER = 2.6; // so lange bleibt der Richtkranz nach dem letzten Handgriff
 // Eckdaten eines Baus. P = Bauplan aus join.js, sonst grob nach Höhe
 export function plan(it, P, c, top) {
-  if (it.pts) {
-    const l = sample(it.pts, 0.5),
+  if (it.pts || it.t === 'platz') {
+    // ein Platz wird im Kreis gepflastert
+    const l = sample(it.pts || [...Array(13)].map((_, i) => [it.x + Math.sin(i * 0.5236) * it.r * 0.6, it.z + Math.cos(i * 0.5236) * it.r * 0.6]), 0.5),
       L = l.at(-1).s;
     return { it, pts: l, L, T: Math.min(3.6, 0.8 + L * 0.09), y0: 0, f: new Frame(), hw: 1, hd: 1, top: 1 };
   }
@@ -786,9 +787,9 @@ const ZUG = 22; // so lang ist ein Abschnitt, alle Abschnitte wachsen gleichzeit
 // g.out.bau = {hw: halbe Dicke, H: Höhe, deck: Höhe des Belags über dem Wasser}, alles freiwillig
 export function strecke(S, o, top) {
   const { it, pts: l } = S,
-    low = it.t === 'path' || it.t === 'jetty' || it.kind === 'zaun' || it.kind === 'hecke',
+    low = it.t === 'path' || it.t === 'platz' || it.t === 'jetty' || it.kind === 'zaun' || it.kind === 'hecke',
     g = l.reduce((m, p) => Math.max(m, S.gy(p.x, p.z)), -9);
-  S.hw = o?.hw ?? (it.t === 'wall' ? 0.45 : (it.w || 0.8) / 2);
+  S.hw = o?.hw ?? (it.t === 'wall' ? 0.45 : it.t === 'platz' ? 0.6 : (it.w || 0.8) / 2);
   S.H = clamp(o?.H ?? (low ? 0.6 : it.h || top - g), 0.3, 12);
   S.deck = o?.deck ?? (it.t === 'jetty' ? WL + 0.75 : null);
   S.n = Math.max(1, Math.round(S.L / ZUG));
