@@ -135,7 +135,8 @@ export class Buendel {
     for (const e of this.drin.values()) {
       if (e.buf && frei === this.weg) continue;
       const b = e.att.map((a) => (B.has(a) ? B.get(a).buffer : undefined));
-      if (e.buf && b.some((x, i) => x !== e.buf[i])) {
+      // ohne gemerkten Stand ist nach einer Freigabe unklar, welche Puffer die Aufzeichnung hält
+      if (e.buf ? b.some((x, i) => x !== e.buf[i]) : frei !== this.weg) {
         S.add(e.f);
         e.buf = null;
       } else if (!b.includes(undefined)) e.buf = b;
