@@ -6,7 +6,7 @@ import { topOf } from './world.js';
 import { Frame } from './geo.js';
 import { clamp, hyp, FOOT, half, local, sample } from './util.js';
 import { LAND } from './land.js';
-import { GRIFFE } from './extra.js';
+import { GRIFFE, FREI } from './extra.js';
 import { stretch } from './snap.js';
 // Ding um dx, dz verschieben, s = Zustand vor dem Ziehen
 export const shift = (it, s, dx, dz) => {
@@ -96,8 +96,10 @@ export function makeHandles(c, S) {
       b.oncontextmenu = (e) => e.preventDefault();
       return h;
     };
-    const y = () => ter.h(it.x, it.z),
-      F = () => new Frame(it.x, 0, it.z, it.rot || 0),
+    // was sich frei bewegt, wird dort angefasst, wo es gerade ist
+    const at = () => FREI[it.t]?.ort(it) || it,
+      y = () => Math.max(ter.h(at().x, at().z), FREI[it.t] ? WL + 1 : -99),
+      F = () => new Frame(at().x, 0, at().z, at().rot || 0),
       gp = (p) => [p[0], Math.max(ter.h(p[0], p[2]), WL) + 0.4, p[2]];
     const mover = (pos) => {
       let st;
@@ -266,7 +268,7 @@ export function makeHandles(c, S) {
       }
       return;
     }
-    mover(() => [it.x, y() + 0.6, it.z]);
+    mover(() => [at().x, y() + 0.6, at().z]);
     if (FOOT[it.t] && it.t !== 'barn')
       add(
         '',
@@ -334,7 +336,7 @@ export function makeHandles(c, S) {
           if (p) it.r = clamp(hyp(p.x - it.x, p.z - it.z), ...({ flower: [1, 9], lake: [2.5, 24], platz: [2.5, 22], hill: [3, 30], fest: [6, 32], schloss: [7, 29] }[it.t] || [1.2, 4.5]));
         },
       );
-    if (it.w)
+    if (it.w && !FREI[it.t])
       for (const [a, b] of [
         [1, 1],
         [1, -1],

@@ -194,6 +194,10 @@ export class Sound {
         this.tone(R(150, 260), t + i * R(0.05, 0.09), 0.08, 0.03 * v * (1 - i * 0.25), 'triangle', 120, 0.25);
         this.puff(t + i * 0.07, 0.06, R(600, 1200), 2.5, 0.03 * v, 500, 0.2);
       }
+    else if (k === 7)
+      // Schiffsglocke, zwei Schläge
+      for (const i of [0, 0.42]) for (const [m, a] of [[1, 1], [2.76, 0.35], [5.4, 0.16]]) this.tone(690 * m, t + i, 1.5 / m, 0.03 * v * a, 'sine', undefined, 0.7);
+    else if (k === 8) this.tone(105 * q, t, 0.5, 0.012 * v, 'sawtooth', 150 * q, 0.3);
     else {
       const f = [392, 440, 349][(Math.random() * 3) | 0];
       [1, 1.25, 1.5, 2].forEach((m, i) => this.tone(f * m, t + i * 0.075, 0.9, 0.032 * v, 'triangle', undefined, 0.7));

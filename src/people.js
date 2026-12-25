@@ -181,6 +181,8 @@ export class People {
           fz = Math.cos(s.a);
         add(it.id + 's' + i, s.t ? 'tisch' : 'bank', s.x, s.z, s.a, { y: s.y, e: s.t ? [s.x - fx * 0.75, s.z - fz * 0.75] : [s.x + fx * 0.8, s.z + fz * 0.8] });
       });
+      // Arbeit am Hafen: Stände, Angler, Bootsbauer
+      (o?.platz || []).forEach((s, i) => add(it.id + 'p' + i, s.k, s.x, s.z, s.a, { e: s.e }));
       if (it.t === 'deco') {
         const P = (x, z) => {
           const p = f.p(x, 0, z);

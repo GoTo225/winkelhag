@@ -331,11 +331,11 @@ export class Crew {
   dust(fx, dt) {
     this.fx = fx;
     let n = 0;
-    for (const s of this.W.sites.values()) if (s.S && !s.done && s.t > 0) n++;
+    for (const s of this.W.sites.values()) if (s.S && !s.S.ex && !s.done && s.t > 0) n++;
     if (!n) return;
     for (const s of this.W.sites.values()) {
       const S = s.S;
-      if (!S || s.done || s.t < 0) continue;
+      if (!S || S.ex || s.done || s.t < 0) continue; // Schiffe haben ihre eigene Werft
       const p = s.t / s.T,
         it = S.it;
       s.acc = (s.acc || 0) + (dt * (S.pts ? 16 : p < 0.13 ? 16 : 9) * (s.calm ? 0.3 : 1)) / Math.sqrt(n);

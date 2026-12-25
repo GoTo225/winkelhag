@@ -4,6 +4,7 @@ import * as T from 'three';
 import { WL } from './shade.js';
 import { half, sample, TAU } from './util.js';
 import { Frame } from './geo.js';
+import { FREI } from './extra.js';
 const KINDS = ['over', 'gone', 'fill', 'ghost', 'high', 'sel', 'dock'];
 export class Overlay {
   constructor(svg, cam, ter) {
@@ -47,6 +48,12 @@ export class Overlay {
   }
   // Umriss eines Dings, Kanten folgen dem Gelände
   shape(kind, it, m = 0.12) {
+    const o = FREI[it.t]?.ort(it);
+    if (o) {
+      this.line(kind, o.umriss(m), true);
+      if (o.weg) this.line(kind === 'fill' ? 'ghost' : kind, o.weg);
+      return;
+    }
     if (it.pts) {
       if (it.pts.length < 2) return;
       const s = sample(it.t === 'fort' ? it.pts.map((p) => [p[0], p[1], 1]) : it.pts, 1),

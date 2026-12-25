@@ -14,10 +14,12 @@ import { Between } from './between.js';
 import { PAL } from './parts.js';
 import { plan, stages, quick, works, AFTER, strecke } from './site.js';
 import { Crew } from './crew.js';
-const WIND = 0.65;
+const WIND = 0.65,
+  NIX = new T.Vector3();
 import { LAND, verbaut } from './land.js';
 import { segD } from './fort-plan.js';
-import { BUILD, TEILE, MALEN } from './extra.js';
+import { BUILD, TEILE, MALEN, FREI } from './extra.js';
+import { tend, HAFEN } from './harbor-plan.js';
 import { male, aufPlatz } from './square.js';
 export const topOf = (b) =>
   b.t === 'ruin'
@@ -152,7 +154,7 @@ export class World {
   }
   clear(n) {
     if (n.ex) {
-      this.s.remove(n.ex);
+      n.ex.removeFromParent();
       n.ex.geometry.dispose();
       n.ex = null;
     }
@@ -234,6 +236,7 @@ export class World {
         const p = w.J?.get(b.id);
         return p ? solid(p, x, y, z, 0.05) : inside(b, x, z, 0.05) && y < T.h(b.x, b.z) + topOf(b);
       });
+    c.belegt = (x, z) => this.schiffe?.belegt(x, z);
     c.free = (x, z, m = 0.15, self) =>
       !bs.some((b) => inside(b, x, z, m + 0.15)) &&
       !w.pathNear(x, z, m, self) &&
@@ -286,6 +289,7 @@ export class World {
       J = lazy(JSON.stringify),
       B = lazy(bb);
     this.T.mold(this.items);
+    tend(this); // Häfen stellen Speicher und Anleger auf
     this.byId = new Map(this.items.map((i) => [i.id, i]));
     // Umkreis aller Änderungen seit dem letzten vollen Abgleich; nur dort Nachbarschaften vergleichen
     let zone = null;
@@ -350,8 +354,16 @@ export class World {
     const t0 = performance.now();
     for (const it of list) {
       if (it.pts && it.pts.length < 2) continue;
+      if (FREI[it.t]) {
+        const roh = this.draft.has(it.id),
+          key = FREI[it.t].form(it) + (roh ? 'roh' : ''),
+          job = { it, key, sig: key, hh: '', nb: [], act: it === act };
+        this.queue = this.queue.filter((q) => q.it.id !== it.id);
+        if (this.M.get(it.id)?.key !== key) roh || it === act ? this.make(job) : this.queue.push(job);
+        continue;
+      }
       const b = B.get(it.id),
-        nb = ext.filter((o) => o !== it && !(o.of && o.of === it.of) && near(b, B.get(o.id), o.t === 'path' ? 8 : 2.5));
+        nb = ext.filter((o) => o !== it && !FREI[o.t] && !(o.of && o.of === it.of) && near(b, B.get(o.id), o.t === 'path' ? 8 : 2.5));
       let hh = '';
       if (it.gm !== undefined);
       else if (it.pts) for (const p of sample(it.pts, 2)) hh += this.T.h(p.x, p.z).toFixed(1);
@@ -449,6 +461,8 @@ export class World {
       c.self = this.paths.find((p) => p.id === it.id)?.pts;
       if (!c.self) return;
     }
+    const fr = FREI[it.t];
+    if (fr) Object.assign(c, { roh: this.draft.has(it.id), bau: this.sites.has(it.id), W: this });
     let g;
     try {
       g = buildAny(it, c);
@@ -466,14 +480,20 @@ export class World {
       mesh.userData.id = it.id;
       this.s.add(mesh);
     }
-    const n = { key, sig, hh, jk: c.J?.key, mesh, out: g.out, anim: [], pj, lo: c.lo };
+    const n = { key, sig, hh, jk: c.J?.key, mesh, out: g.out, anim: [], pj, lo: c.lo, roh: c.roh };
+    if (mesh) fr?.setz(mesh, it, g, this);
     for (const a of g.out.anim) {
-      const m = a.k === 'wheel' ? new T.Mesh(this.wheelG, this.mat) : this.sails(a);
+      const m = a.k === 'wheel' ? new T.Mesh(this.wheelG, this.mat) : a.k === 'teil' ? new T.Mesh(a.g.isBufferGeometry ? a.g : a.g.geometry(), a.m || this.mat) : this.sails(a);
       m.position.set(...a.p);
       m.rotation.order = 'YXZ';
       m.rotation.y = a.r;
       m.castShadow = m.receiveShadow = true;
       if (a.k === 'wheel') m.scale.setScalar(a.R / 1.75);
+      if (a.k === 'teil') {
+        m.scale.setScalar(a.s || 1);
+        m.userData.f = a.f; // bewegt sich selbst: f(Mesh, Zeit, dt, Versatz)
+        if (a.m) m.raycast = () => {};
+      }
       m.userData.id = it.id;
       m.userData.p = m.position.clone();
       this.s.add(m);
@@ -486,7 +506,8 @@ export class World {
     }
     n.grow = null;
     n.h = it.h;
-    if (s && mesh) this.raise(n, s, it, c, g, bs, o);
+    if (c.roh) n.grow = o ? o.grow : this.now;
+    else if (s && mesh) this.raise(n, s, it, c, g, bs, o);
     else if (!o || o.roh) n.grow = this.now;
     else if (c.lo || o.lo) n.grow = c.lo ? o.grow : null;
     else if (o.grow !== null && !o.new) n.grow = o.grow;
@@ -503,19 +524,19 @@ export class World {
         n.gm = this.mats();
         n.gm.u.uPop.value.z = n.gm.u.uLit.value = 1;
         this.wear(mesh, n.gm);
-      }
+      } else if (fr && o.art !== it.k) n.grow = this.now;
     }
     if (n.grow !== null && mesh && !n.gm) this.pop(n);
     n.dur = 1.1;
     if (o) this.drop(o);
-    Object.assign(n, { x: it.x, z: it.z, shape: n0(it), t: performance.now(), cost: performance.now() - t0 });
+    Object.assign(n, { art: it.k, x: it.x, z: it.z, shape: n0(it), t: performance.now(), cost: performance.now() - t0 });
     this.M.set(it.id, n);
     this.dirty = true;
     this.on('built', it, n);
   }
   // Baustelle einrichten oder nach einer Änderung anpassen, die Uhr läuft weiter
   raise(n, s, it, c, g, bs, o) {
-    const S = plan(it, c.J, c, n.mesh.geometry.boundingBox.max.y);
+    const S = FREI[it.t]?.plan(it, g, n) || plan(it, c.J, c, n.mesh.geometry.boundingBox.max.y);
     S.gy = c.h;
     if (S.pts) strecke(S, g.out.bau, n.mesh.geometry.boundingBox.max.y);
     S.stein = S.pts ? !(it.kind === 'palisade' || it.kind === 'zaun' || it.kind === 'hecke' || it.t === 'jetty') : S.P ? S.P.s.mat === 'stein' : it.t !== 'market' && it.t !== 'inn';
@@ -529,18 +550,18 @@ export class World {
     // die Tür zählt erst, wenn das Haus steht
     n.door = n.out.door;
     n.out.door = null;
-    n.mesh.geometry.setAttribute('aS', stages(g, S));
+    n.mesh.geometry.setAttribute('aS', S.aS || stages(g, S));
     const m = (n.gm = this.mats()),
       u = m.u;
     u.uPop.value.set(0, 1, 1);
     u.uLit.value = 0;
     u.uBo.value.set(S.f.x, S.f.z, S.f.c, S.f.s);
-    u.uHf.value.set(S.round ? -1 : S.hw, S.hd, c.y0);
+    u.uHf.value.set(S.round ? -1 : S.hw, S.hd, S.aS ? 0 : c.y0);
     this.wear(n.mesh, m);
     n.mesh.frustumCulled = false;
     // Gerüst und Lager folgen im nächsten Bild, so lange bleibt der gezogene Rohbau stehen
     const roh = o?.roh || o?.lo;
-    if (roh && o.mesh) {
+    if (roh && o.mesh && !S.ex) {
       this.wear(o.mesh, null);
       n.ex = o.mesh;
       o.mesh = null;
@@ -555,9 +576,9 @@ export class World {
     f?.();
   }
   extras(n, s, S, m, env) {
-    const e = works(S, true, env).g;
+    const e = S.ex || works(S, true, env).g;
     if (n.ex) {
-      this.s.remove(n.ex);
+      n.ex.removeFromParent();
       n.ex.geometry.dispose();
       n.ex = null;
     }
@@ -570,7 +591,7 @@ export class World {
     n.ex.customDepthMaterial = m.d;
     n.ex.castShadow = n.ex.receiveShadow = true;
     n.ex.frustumCulled = false;
-    this.s.add(n.ex);
+    (S.ex ? n.mesh : this.s).add(n.ex);
   }
   // Uhr einer Baustelle stellen
   clock(n, now) {
@@ -604,7 +625,7 @@ export class World {
     this.clear(m);
     if (m.mesh) {
       this.s.remove(m.mesh);
-      m.mesh.geometry.dispose();
+      m.mesh.traverse((e) => e.geometry?.dispose());
       m.mesh.geometry.userData.gone = true;
     }
     for (const [a] of m.anim) {
@@ -641,7 +662,8 @@ export class World {
     let mv = false;
     for (const n of this.M.values()) {
       for (const [m, s] of n.anim) {
-        m.rotation.z += dt * s * (m.geometry === this.wheelG ? 1 : 0.5 + U.uWind.value * 0.6);
+        if (m.userData.f) m.userData.f(m, now, dt, n.mesh?.position || NIX);
+        else m.rotation.z += dt * s * (m.geometry === this.wheelG ? 1 : 0.5 + U.uWind.value * 0.6);
         mv = true;
       }
       if (n.bau) {
@@ -763,6 +785,7 @@ export class World {
         box(c1, b, 0.1, 'rgb(0,150,0)');
       } else if (b.t === 'field') box(c2, b, 0.25, 'rgb(0,255,0)');
       else if (b.t === 'wall' && b.pts.length > 1) line(c1, sample(b.pts, 1), b.kind === 'mauer' || !b.kind ? 1.1 : 0.5, 'rgb(0,110,0)');
+      else if (HAFEN[b.t]) HAFEN[b.t](b, { line, c1, c2 });
       else if (b.t === 'jetty' && b.pts.length > 1) line(c1, sample(b.pts, 1), b.w + 0.3, 'rgb(0,150,0)');
       else if (b.t === 'deco' && b.k !== 'boat') dot(c1, b.x, b.z, b.k === 'fountain' ? 3.4 : 1.5, '0,255,0');
       else if (b.t === 'flower') {
@@ -845,7 +868,7 @@ export class World {
     for (const n of this.M.values()) {
       if (n.mesh) {
         n.mesh.geometry.setDrawRange(0, Infinity);
-        l.push(n.mesh);
+        l.push(n.mesh, ...n.mesh.children);
       }
       for (const a of n.anim) l.push(a[0]);
     }
