@@ -5,22 +5,21 @@ import { Frame } from './geo.js';
 import { WL } from './shade.js';
 import { PLAY } from './terrain.js';
 import { PAL } from './parts.js';
-import { layout, corners, side, segD, isRing } from './fort-plan.js';
+import { ARTEN, layout, corners, side, segD, isRing } from './fort-plan.js';
 import { fortw, fortt, fortg } from './fort-bau.js';
 import { leben } from './fort-leben.js';
 const BAU = { fortw, fortt, fortg };
-// Varianten für die rechte Maustaste beim Ziehen
-const ART = [
-  ['Bruchstein', {}],
-  ['Backstein', { st: 'ziegel' }],
-  ['überdachter Wehrgang', { dk: 'dach' }],
-  ['Holzgänge', { dk: 'hurde', tk: 'kegel' }],
-  ['mit Wassergraben', { mo: 1 }],
-  ['mit Vormauer', { zw: 1 }],
-  ['Graben und Vormauer', { mo: 1, zw: 1, d: 3 }],
-  ['Bastionen', { tt: 'bastion', d: 3 }],
-  ['Palisade', { st: 'palisade' }],
-];
+// Mauerart fürs nächste Mal, der Mauerring nimmt die zuletzt benutzte
+const KEYS = Object.keys(ARTEN);
+let zuletzt = 'bunt';
+const setArt = (it, k, h) => {
+  delete it.dk;
+  delete it.tt;
+  delete it.tk;
+  if (k === 'bunt') delete it.art;
+  else it.art = k;
+  Object.assign(it, ARTEN[k].o, h ? { h } : null);
+};
 const len = (P) => P.reduce((s, p, i) => (i ? s + hyp(p[0] - P[i - 1][0], p[1] - P[i - 1][1]) : 0), 0),
   bauten = (W) => W.items.filter((i) => FOOT[i.t]),
   ecken = (b) => {
@@ -245,19 +244,18 @@ const kinds = (S, c, h) => {
       W.sync(a.it, full);
       S.dim(text(a), e);
     },
-    text = (a) => MASS(a.it) + (a.v ? ' · ' + ART[a.v][0] : ''),
+    text = (a) => ARTEN[a.it.art || 'bunt'].n + ', ' + MASS(a.it),
     base = {
       wheel(d, a, e) {
-        a.it.h = hoehe(a.it.h + d * 0.5);
+        a.h = a.it.h = hoehe(a.it.h + d * 0.5);
         if (a.on) show(a, e, false);
         else S.dim(String(a.it.h).replace('.', ',') + ' m hoch', e);
       },
       right(a, e) {
-        a.v = ((a.v || 0) + 1) % ART.length;
-        for (const k of ['st', 'dk', 'mo', 'zw', 'tt', 'tk', 'd']) delete a.it[k];
-        Object.assign(a.it, { d: a.t.o.d, ...ART[a.v][1] });
+        zuletzt = KEYS[(KEYS.indexOf(a.it.art || 'bunt') + 1) % KEYS.length];
+        setArt(a.it, zuletzt, a.h);
         if (a.on) show(a, e, false);
-        else S.dim(ART[a.v][0], e);
+        else S.dim(ARTEN[zuletzt].n, e);
       },
     },
     fertig = (a) => {
@@ -281,7 +279,8 @@ const kinds = (S, c, h) => {
       start(p, t) {
         const s = fang(p),
           it = { ...grund(t), pts: [[s.x, s.z, 1]] };
-        return { it, on: false, raw: [[s.x, s.z]], v: ART.findIndex((v) => v[1].st && v[1].st === it.st) + 1 ? 8 : 0 };
+        zuletzt = t.art || 'bunt';
+        return { it, on: false, raw: [[s.x, s.z]] };
       },
       drag(e, p, a) {
         const f = a.raw[0];
@@ -342,7 +341,11 @@ const kinds = (S, c, h) => {
         const n = bauten(W).filter((b) => hyp(b.x - p.x, b.z - p.z) < 14);
         for (const b of n) ov.shape('dock', b, 0.3);
       },
-      start: (p, t) => ({ it: { ...grund(t), pts: [] }, on: false, p0: p, v: 0 }),
+      start(p, t) {
+        const it = { ...grund(t), pts: [] };
+        setArt(it, zuletzt);
+        return { it, on: false, p0: p };
+      },
       drag(e, p, a) {
         a.e = e;
         const D = hyp(p.x - a.p0.x, p.z - a.p0.z);
@@ -385,7 +388,7 @@ const kinds = (S, c, h) => {
     },
   };
   function pad(it) {
-    return 3.3 + (it.d === 3 ? 0.5 : 0);
+    return 3.3 + (it.d === 3 ? 0.7 : 0) + (it.art === 'haus' ? 2.2 : 0);
   }
   // je Bild ein Stück zum Ziel, so legt sich der Ring weich um die Häuser
   function schritt(a) {
@@ -404,7 +407,7 @@ const kinds = (S, c, h) => {
 };
 const m1 = (v) => (Math.round(v * 10) / 10).toLocaleString('de-DE'),
   MASS = (it, was) => (was === 'h' ? '' : Math.round(len(it.pts)) + ' m lang, ') + m1(it.h) + ' m hoch';
-const TURM = { rund: 'Rund', eck: 'Eckig', halb: 'Schale', acht: 'Achteck', warte: 'Warte', bastion: 'Bastion' };
+const TURM = { rund: 'Rund', eck: 'Eckig', halb: 'Schale', acht: 'Achteck', warte: 'Warte', bastion: 'Bastion', rondell: 'Rondell' };
 // Angeklickter Turm: aus einem Zwischenturm wird beim Ändern ein fester Punkt
 function turmPunkt(it, t) {
   if (t.s0 !== undefined && it.pts[t.s0]) return t.s0;
@@ -417,6 +420,7 @@ function turmPunkt(it, t) {
   it.pts.splice(n + 1, 0, [t.x, t.z, 1, t.ty]);
   return (t.s0 = n + 1);
 }
+let zug = null; // laufender Griff an einem Turm
 const setz = (it, i, k, v) => {
   const p = it.pts[i],
     ring = isRing(it.pts);
@@ -424,29 +428,25 @@ const setz = (it, i, k, v) => {
   p[k] = v;
   if (ring && !i) it.pts[it.pts.length - 1] = [...p];
 };
-// kleine Festung fürs Werkzeugbild
+// Bilder für die Werkzeuge
 const bild = (o) => (ctx) => {
-  const it = { id: 0, seed: 14, h: 4, d: 2, ...o };
+  const it = { t: 'fort', id: 0, seed: 14, ...o };
   let g = null;
-  for (const p of layout(it, [], [])) {
+  for (const p of layout(it, o.weg ? [{ w: 3, pts: o.weg }] : [], [])) {
     const q = BAU[p.t]({ ...p, tr: 0 }, ctx);
     g = g ? g.add(q) : q;
   }
   return g;
 };
-const LINIE = [[-9, 4, 1, 'rund'], [1, 5, 1, 'eck'], [9, -3, 1, 'halb']],
-  RING = [[-9, 6, 1, 'rund'], [8, 6, 1, 'eck'], [9, -7, 1, 'rund'], [-8, -7, 1, 'halb'], [-9, 6, 1, 'rund']];
-const RUND = 'M0 0C30 10 60 20 90 26';
+const RING = [[-10, 6, 1, 'rund'], [9, 7, 1, 'eck'], [10, -8, 1, 'rund'], [-9, -8, 1, 'halb'], [-10, 6, 1, 'rund']],
+  STUECK = [[-6, 2.5, 1], [6, -1.5, 1]];
 export const FORT = {
   build: BAU,
   names: { fort: 'Stadtmauer' },
   menu: {
-    burg: [
-      { name: 'Stadtmauer', kind: 'mauerzug', o: { t: 'fort', h: 4.5, d: 2 }, bild: bild({ pts: LINIE, td: 'ohne' }) },
-      { name: 'Mauerring', kind: 'mauerring', o: { t: 'fort', h: 4.5, d: 2 }, bild: bild({ pts: RING, td: 'ohne' }), demo: RUND },
-      { name: 'Festungsring', kind: 'mauerring', o: { t: 'fort', h: 6, d: 3, mo: 1, zw: 1 }, bild: bild({ pts: RING, h: 6, d: 3, td: 'ohne', zw: 1, seed: 5 }), demo: RUND },
-      { name: 'Holzpalisade', kind: 'mauerzug', o: { t: 'fort', h: 3.25, d: 1, st: 'palisade' }, bild: bild({ pts: LINIE, h: 3.2, st: 'palisade', td: 'ohne' }) },
-      { name: 'Palisadenring', kind: 'mauerring', o: { t: 'fort', h: 3.25, d: 1, st: 'palisade' }, bild: bild({ pts: RING, h: 3.2, st: 'palisade', td: 'ohne' }), demo: RUND },
+    stadt: [
+      { name: 'Mauerring', kind: 'mauerring', o: { t: 'fort', h: 4.5, d: 2 }, bild: bild({ pts: RING, h: 4.5, d: 2, td: 'ohne', weg: [{ x: 0, z: 0, y: 0 }, { x: 0.5, z: 20, y: 0 }] }), demo: 'M0 0C30 10 60 20 90 26' },
+      ...KEYS.map((k) => ({ name: ARTEN[k].n, kind: 'mauerzug', art: k, o: { t: 'fort', ...(k === 'bunt' ? null : { art: k }), ...ARTEN[k].o }, bild: bild({ ...ARTEN[k].o, art: k === 'bunt' ? undefined : k, pts: STUECK, td: 'ohne', seed: k.charCodeAt(0) * 7 + k.length }) })),
     ],
   },
   kinds,
@@ -454,8 +454,8 @@ export const FORT = {
   measure: { fort: MASS },
   panel: {
     fort: (it, { chips, sw }) => {
-      const holz = it.st === 'palisade';
-      chips('st', [[null, 'Bruchstein'], ['ziegel', 'Backstein'], ['palisade', 'Holz']], 'Bauart');
+      const holz = (it.st || ARTEN[it.art]?.st) === 'palisade';
+      chips('art', KEYS.map((k) => [k === 'bunt' ? null : k, k === 'bunt' ? 'Bunt gemischt' : ARTEN[k].n]), 'Mauerart');
       if (!holz) {
         chips('d', [[1, 'Schlank'], [2, 'Fest'], [3, 'Mächtig']], 'Dicke');
         chips('tt', [[null, 'Bunt'], ...Object.entries(TURM), ['ohne', 'Keine']], 'Türme');
@@ -463,12 +463,13 @@ export const FORT = {
       chips('td', [['viel', 'Dicht'], [null, 'Normal'], ['wenig', 'Weit'], ['ohne', 'Nur Ecken']], 'Abstand');
       if (!holz) {
         chips('tk', [[null, 'Bunt'], ['kegel', 'Dächer'], ['zinnen', 'Zinnen']], 'Turmspitzen');
-        chips('dk', [[null, 'Bunt'], ['offen', 'Offen'], ['dach', 'Überdacht'], ['hurde', 'Holzgang']], 'Wehrgang');
+        chips('dk', [[null, 'Bunt'], ['offen', 'Offen'], ['dach', 'Satteldach'], ['pult', 'Pultdach'], ['fach', 'Fachwerk'], ['hurde', 'Holzgang']], 'Wehrgang');
         chips('zf', [[null, 'Zufall'], [1, 'Gerade'], [2, 'Dächlein'], [3, 'Schwalbe'], [4, 'Rund']], 'Zinnen');
       }
       chips('mo', [[null, 'Ohne'], [1, 'Wasser']], 'Graben');
       if (!holz) {
-        chips('zw', [[null, 'Ohne'], [1, 'Vormauer']], 'Davor');
+        if (it.art !== 'zwei') chips('zw', [[null, 'Ohne'], [1, 'Vormauer']], 'Davor');
+        if (it.art !== 'back') chips('st', [[null, 'Stein'], ['ziegel', 'Backstein']], 'Baustoff');
         chips('rk', [[null, 'Zufall'], ['ziegel', 'Ziegel'], ['schiefer', 'Schiefer'], ['schindel', 'Schindel']], 'Dächer');
         if (it.rk) sw('rc', PAL[it.rk], 'Dachfarbe');
         sw('sc', PAL.stone, 'Steinfarbe');
@@ -494,8 +495,12 @@ export const FORT = {
       add('', 'dice', 'Turm wechseln: klicken. Höhe des Turms: ziehen', () => t() && oben(t(), 4), (e, { s, dy }) => {
         const q = t();
         if (!q) return;
-        const i = turmPunkt(it, q);
-        setz(it, i, 4, clamp(Math.round(((s.pts[i]?.[4] || 0) + dy / 34) * 4) / 4, -1.5, 7));
+        if (zug?.s !== s) {
+          const i = turmPunkt(it, q);
+          zug = { s, i, h: it.pts[i][4] || 0 };
+        }
+        const i = zug.i;
+        setz(it, i, 4, clamp(Math.round((zug.h + dy / 34) * 4) / 4, -1.5, 7));
         W.teil = [...W.virt.values()].find((v) => v.of === it.id && v.t === 'fortt' && hyp(v.x - it.pts[i][0], v.z - it.pts[i][1]) < 0.3) || q;
         W.teil.s0 = i;
       }, {
