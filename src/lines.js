@@ -1,5 +1,6 @@
 // Linien: Wege (mit Brücken, Stufen, Laternen) und Mauern, Palisaden, Zäune, Hecken (mit Toren, wo Wege kreuzen)
-import { imGraben } from './land.js';
+import { imGraben, klettern } from './land.js';
+import { wegbau } from './castle-bau.js';
 import { G, Frame, K, roundMap, boxMap, wallMap } from './geo.js';
 import { hex, vary, rng, lerp, clamp, TAU, mixc, hyp, sample, smooth, inside } from './util.js';
 import * as P from './parts.js';
@@ -60,6 +61,11 @@ export function pathHeights(it, h) {
       ys[k] = lerp(ya, yb, t) + Math.sin(Math.PI * t) * ar;
     }
   }
+  // Rampen, Treppen und Zugbrücken gehen vor
+  const st = klettern(it, p, gy, ys);
+  for (let k = br.length - 1; k >= 0 && st.length; k--) if (st.some((q) => q[0] < br[k][1] && q[1] > br[k][0])) br.splice(k, 1);
+  br.push(...st);
+  br.sort((a, b) => a[0] - b[0]);
   p.forEach((q, k) => (q.y = ys[k]));
   p.br = br;
   p.gy = gy;
@@ -79,7 +85,11 @@ export function path(it, ctx) {
     lt = mixc(sc, PAL.plaster[3], 0.2),
     wood = W < 1.7,
     tc = PAL.timber[r.i(5)];
-  for (const { 0: a, 1: b, zug } of p.br) {
+  for (const { 0: a, 1: b, zug, art } of p.br) {
+    if (art) {
+      wegbau(g, m, p, a, b, art, it, ctx);
+      continue;
+    }
     const s0 = p[a].s,
       s1 = p[b].s,
       L = s1 - s0,

@@ -2,6 +2,7 @@
 import { rng, clamp, lerp, smooth, hyp, noise, sample, TAU } from './util.js';
 import { WL } from './shade.js';
 import { moat, damm } from './fort-plan.js';
+import { FORM, formBox, fuss, form, formen, steigen, imBau, sd } from './castle-plan.js';
 import { sea, field, shore, seaAt } from './sea.js';
 export const LAND = { river: 1, lake: 1, hill: 1, sea: 1 };
 const REACH = 9; // so weit wirkt das Ufer in die Wiese
@@ -25,6 +26,7 @@ const rim = (seed, amp) => {
 };
 const box = (it) => {
   if (it.t === 'sea') return [-99, -99, 99, 99];
+  if (FORM[it.t]) return formBox(it);
   if (it.pts) {
     const m = it.w * 0.65 + REACH,
       x = it.pts.map((p) => p[0]),
@@ -68,7 +70,7 @@ export function changed(items, old) {
   werk = gr.map((g) => ({ r: g.auf ? g.w + 1.2 : g.w / 2 + 1.8, b: box(g), l: sample(g.pts, 1) }));
   graben = gr.filter((g) => !g.auf).map((g) => ({ w: g.w, b: box(g), l: sample(g.pts, 0.5) }));
   for (const it of [...items, ...gr]) {
-    if ((!LAND[it.t] && it.t !== 'graben') || (it.pts && it.pts.length < 2)) continue;
+    if ((!LAND[it.t] && !FORM[it.t] && it.t !== 'graben') || (it.pts && it.pts.length < 2)) continue;
     const k = JSON.stringify(it),
       o = old.get(it.id);
     if (o?.k === k) {
@@ -78,13 +80,21 @@ export function changed(items, old) {
     const b = box(it);
     m ||= it.t === 'sea';
     now.set(it.id, { k, b, it: JSON.parse(k) });
-    d = join(d, (it.pts && part(o?.it, it)) || join(b, o?.b));
+    d = join(d, (it.pts && !FORM[it.t] && part(o?.it, it)) || join(b, o?.b));
   }
   for (const [id, o] of old) if (!now.has(id)) {
       d = join(d, o.b);
       m ||= o.it.t === 'sea';
     }
   if (m) field([...now.values()].map((o) => o.it).filter((i) => i.t === 'sea'));
+  // Festungen, Terrassen und Gräben immer im Ganzen, ihre Höhe hängt am Boden ringsum
+  if (d)
+    for (let i = 0, l = [...now.values()].filter((o) => FORM[o.it.t]); i < l.length; i++) {
+      const [o] = l.slice(i).filter((o) => hit(o.b, d) && (o.b[0] < d[0] || o.b[1] < d[1] || o.b[2] > d[2] || o.b[3] > d[3]));
+      if (!o) break;
+      d = join(d, o.b);
+      i = -1;
+    }
   return [d, now];
 }
 // Höhen T im Bereich z = [i0, j0, i1, j1] aus der Wiese G und allen Dingen neu bestimmen
@@ -148,7 +158,30 @@ export function shape(G, T, feats, z, { N, S, SIZE }) {
       if (f > 0) T[a] = lerp(T[a], bank(B[k], HW[k], T[a]), f);
     }
   aushub(T, l, each);
+  // Festungen, Terrassen und freie Gräben, spätere auf früheren
+  const at = (x, z) => {
+    const u = clamp((x + SIZE / 2) / S, 0, N - 1.001),
+      v = clamp((z + SIZE / 2) / S, 0, N - 1.001),
+      a = (v | 0) * N + (u | 0),
+      f = u % 1;
+    return lerp(lerp(T[a], T[a + 1], f), lerp(T[a + N], T[a + N + 1], f), v % 1);
+  };
+  for (const o of l)
+    if (FORM[o.it.t]) {
+      // nur neu messen, wenn die ganze Form im Bereich liegt
+      if (!o.F || (o.b[0] >= area[0] && o.b[1] >= area[1] && o.b[2] <= area[2] && o.b[3] <= area[3])) o.F = form(o.it, fuss(o.it, at));
+      formen(o.F, T, each);
+    }
+  forms = [...feats.values()].map((f) => f.F).filter(Boolean);
 }
+let forms = [];
+export const formOf = (id) => forms.find((F) => F.it.id === id);
+// Wasser, das höher steht als der See: nichts für Boote
+export const gestaut = (x, z) => forms.some((F) => F.G?.yw > WL + 0.01 && x > F.b[0] && x < F.b[2] && z > F.b[1] && z < F.b[3] && F.G.d(x, z, F.G.w) < F.G.w / 2 + 0.5);
+export const alleFormen = () => forms;
+// Weg steigt auf eine Terrasse oder quert einen Graben
+export const klettern = (it, p, gy, ys) => (forms.length ? steigen(it, p, gy, ys, forms) : []);
+export const verbaut = (x, z, m) => forms.some((F) => imBau(F, x, z, m));
 // Burggraben: steile Ufer, im Tal voll Wasser, oben am Hang trocken
 function aushub(T, l, each) {
   for (const { it } of l) {
@@ -185,6 +218,11 @@ export function landAt(items, p, h, hills = true) {
   let b = null;
   for (const it of items) {
     let d = 9;
+    if (FORM[it.t]) {
+      const F = formOf(it.id);
+      if (F && (F.G?.d(p.x, p.z, 9) < F.G?.w / 2 || (F.E[0] && sd(F.E[0].P, p.x, p.z) < 0))) b = { d: 0.9, it };
+      continue;
+    }
     if (it.t === 'river' && it.pts.length > 1 && h < WL + 0.08) for (const q of sample(it.pts, 0.8)) d = Math.min(d, hyp(q.x - p.x, q.z - p.z) / (it.w * 0.75));
     else if (it.t === 'sea' && h < WL + 0.08 && seaAt(p.x, p.z) > 0) d = 0.95;
     else if (it.t === 'lake' && h < WL + 0.08) d = hyp(it.x - p.x, it.z - p.z) / (it.r * 1.25);

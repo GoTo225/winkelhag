@@ -333,7 +333,7 @@ export function makeHandles(c, S) {
         'Größe ändern',
         () => gp([it.x + it.r, 0, it.z]),
         (e, { p }) => {
-          if (p) it.r = clamp(hyp(p.x - it.x, p.z - it.z), ...({ flower: [1, 9], lake: [2.5, 24], platz: [2.5, 22], hill: [3, 30] }[it.t] || [1.2, 4.5]));
+          if (p) it.r = clamp(hyp(p.x - it.x, p.z - it.z), ...({ flower: [1, 9], lake: [2.5, 24], platz: [2.5, 22], hill: [3, 30], fest: [6, 32], schloss: [7, 29] }[it.t] || [1.2, 4.5]));
         },
       );
     if (it.w && !FREI[it.t])

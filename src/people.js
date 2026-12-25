@@ -134,7 +134,7 @@ export class People {
       return s;
     };
     this.doors = [];
-    for (const it of W.items) {
+    for (const it of W.all) {
       const m = W.M.get(it.id);
       if (!m) continue;
       const f = new Frame(it.x, 0, it.z, it.rot || 0),

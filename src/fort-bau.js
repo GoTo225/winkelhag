@@ -19,6 +19,11 @@ function kit(it, ctx) {
     pn = s.i(7),
     own = r.is(0.16) && !it.rk, // hier und da deckt einer anders
     k = own ? r.p(['ziegel', 'schindel', 'schiefer']) : rk;
+  // Teil einer Festung: steht auf einer Terrasse, das Fundament reicht tiefer
+  if (it.gm !== undefined) {
+    ctx.h0 = ctx.h;
+    ctx.h = () => it.gm;
+  }
   g.fm = { rs: s.i(5), rp: 0, sd: it.sd };
   return {
     it,
@@ -38,7 +43,7 @@ function kit(it, ctx) {
     rc: PAL[k][it.rc && !own ? it.rc - 1 : (rn + (own ? 1 : 0)) % 5],
     tc: PAL.timber[s.i(5)],
     pc: PAL.plaster[r.i(8)],
-    pt: PAL.paint[pn],
+    pt: PAL.paint[it.fa ? it.fa - 1 : pn],
     pt2: PAL.paint[(pn + 3) % 7],
     R: (...a) => rng(it.seed, ...a),
   };
@@ -364,7 +369,7 @@ export function fortw(it, ctx) {
           }
       }
       // Sockel mit schräger Kante
-      else if (!ops.length)
+      else if (!ops.length && it.gm === undefined)
         for (let u = 0; u < l - 0.02; ) {
           const e = u + (lo ? 4 : r.r(0.7, 1.3)),
             x = l - e < 0.4 ? l : e;
@@ -929,7 +934,7 @@ export function fortt(it, ctx) {
     f = new Frame(it.x, 0, it.z, it.rot),
     y = Math.round((gm + it.h) * 5) / 5, // Wehrgang
     H = y + it.up,
-    v0 = Math.min(...l, gm) - 0.9,
+    v0 = Math.min(...l, gm, it.fu ?? 99) - 0.9,
     U = [gm + 1.2, { row: 0.36, len: 0.7, brick: false }];
   g.out.obst = [[it.x, it.z, R + 0.3]];
   g.out.top = H + 3;
@@ -954,6 +959,10 @@ export function fortt(it, ctx) {
   if (it.ty === 'knick') {
     const S = rectSides(f, R, R, 0);
     S.forEach((s, i) => mw(Q, s, s.L, v0, y, [], Q.R(i, 2), { row: 0.36, len: 0.8 }));
+    if (it.gm !== undefined) {
+      eckwarte(Q, f, y, R, r);
+      return g;
+    }
     als(g, M.stone, () => {
       g.box(f, 0, y - 0.15, 0, 2 * R + 0.2, 0.2, 2 * R + 0.2, vary(r, Q.lt, 0.1));
       g.box(f, 0, y + 0.05, R * 0.55, 2 * R + 0.12, 1.45, R * 0.9 + 0.1, P.stoneC(r, Q.sc));
@@ -1044,6 +1053,25 @@ export function fortt(it, ctx) {
     if (!lo && !bas && r.is(0.25)) P.ivy(g, { at: (u, v, o) => m.at(u, gm + v, o) }, m.L, it.h * 0.8, r);
   }
   return g;
+}
+// Scharwachtturm: rundes Türmchen, das an der Mauerecke auskragt
+function eckwarte(Q, f, y, R, r) {
+  const { g, lo } = Q,
+    c = f.sub(0, 0, R * 0.75),
+    w = 0.86,
+    a = y - 0.7,
+    H = y + r.r(2.1, 2.9),
+    m = roundMap(c, w, w, 1, 0);
+  als(g, M.stone, () => {
+    g.box(f, 0, y - 0.15, 0, 2 * R + 0.1, 0.17, 2 * R + 0.1, vary(r, Q.lt, 0.1));
+    for (let i = 0; i < 5; i++) g.cyl(c, 0, a - 1.2 + i * 0.25, 0, 0.16 + i * 0.13, 0.3 + i * 0.13, 0.26, lo ? 7 : 11, vary(r, i % 2 ? Q.lt : Q.sc, 0.1), 0, false);
+  });
+  mw(Q, m, m.L, a, H, [], r, { row: 0.26, len: 0.42 });
+  if (!lo) {
+    sims(Q, m, y + 0.62, r);
+    for (const u of [-1.05, 0, 1.05]) P.win(g, m, u * w, H - 1.15, 0.34, 0.75, r, { kind: 'slit', frame: Q.lt });
+  }
+  kegel(Q, c, H - 0.05, w + 0.32, r.r(1.9, 2.7), r, { fl: 0.2, flag: r.is(0.35) ? Q.pt : null });
 }
 // Oberer Abschluss eines Turms: Kegel, Zeltdach, Giebel, Fachwerkstube oder Zinnen
 function krone(Q, it, f, H, w, poly, eck, r) {
@@ -1153,7 +1181,7 @@ export function fortg(it, ctx) {
     gm = Math.max(WL + 0.35, hs.reduce((a, b) => a + b) / hs.length),
     yb = Math.max(it.y < -8 ? gm : it.y, WL + 0.35), // Straße im Tor
     y = Math.round((gm + it.h) * 5) / 5,
-    v0 = Math.min(...hs, yb) - 0.9,
+    v0 = Math.min(...hs, yb, it.fu ?? 99) - 0.9,
     w = it.gw,
     fo = it.fo,
     klein = fo === 'klein' || fo === 'vor';
@@ -1371,7 +1399,7 @@ function torstube(Q, it, f, y, hw, dz, r, over = 0.3, hip = null) {
   P.banner(Q.g, f, (r.is(0.5) ? 1 : -1) * a * 0.55, y + h + b * 0.9, 0, Q.pt, 2.6, 1.3);
 }
 // Stadtwappen: geteilter Schild mit goldenem Rand
-function wappen(Q, m, u, v, s, r, o) {
+export function wappen(Q, m, u, v, s, r, o) {
   const { g } = Q,
     A = Q.pt,
     B = r.is(0.5) ? HELL : Q.pt2,

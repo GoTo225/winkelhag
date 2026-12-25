@@ -9,6 +9,7 @@
 //   handles {art: (add, it, {W, ter, gp, clamp, cam}) => {}} zusätzliche Griffe
 //   measure {art: (it, was) => 'Text'}     Maß neben der Maus
 //   parts   {art: (it, W) => [Ding]}       zerlegt ein Ding in Teile mit eigenem Modell. Jedes Teil hat id und of (id des Ganzen)
+//   paint   {art: (it, {c1, c2, line, poly, dot}) => {}} Bodenmasken: Pflaster, Erde
 //   frei    {art: {form(it) => Kennung, setz(mesh, it, g, W), plan(it, g, n) => S, ort(it) => {x, z, rot, w, d}}}
 //           Dinge, die sich frei bewegen: der Bauplan steht um den Ursprung, setz stellt das Modell an seinen Ort.
 //           Neu gebaut wird nur, wenn sich form ändert. plan: Baustelle mit eigenem Zeitplan S.aS und Werkzeug S.ex
@@ -26,6 +27,7 @@ export const BUILD = all('build'),
   GRIFFE = all('handles'),
   MASS = all('measure'),
   TEILE = all('parts'),
+  MALEN = all('paint'),
   FREI = all('frei'),
   menu = (g) => EXTRA.flatMap((e) => e.menu?.[g] || []),
   kinds = (S, c, h) => Object.assign({}, ...EXTRA.map((e) => e.kinds?.(S, c, h))),
