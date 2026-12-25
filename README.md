@@ -4,6 +4,7 @@ Ein ruhiges Bauspiel für mittelalterliche Dörfer, inspiriert von Tiny Glade. K
 
 **Starten:** Doppelklick auf `Winkelhag.cmd` (braucht Node und Chrome oder Edge). Ohne Internet spielbar.
 
+- `src/land.js` Flüsse, Seen und Hügel als Dinge, die das Gelände formen. `src/terrain.js` lässt die Höhen weich in die neue Form gleiten
 - `src/house.js` Gebäude, `src/lines.js` Wege, Brücken, Mauern, Tore, `src/props.js` Deko und Felder, `src/nature.js` Bäume, `src/plants.js` Blumen, Schilf, Felsen, `src/fx.js` Rauch und Partikel, `src/birds.js` Vögel, `src/sky.js` und `src/post.js` Licht und Bildwirkung
 - `src/world.js` erkennt, was sich in der Nachbarschaft ändert, und baut nur das neu
 - `src/gen.js` Zufallsdorf, `src/life.js` Wetter, Rauch und der Takt fürs Leben im Dorf, `src/shade.js` und `src/post.js` Aussehen

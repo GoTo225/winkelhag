@@ -1,5 +1,6 @@
 // Was zwischen den Häusern entsteht: Gartenmauern, Hoftore, Überbauten, Schuppen, Beete, Leinen, dazu Trampelpfade zur Straße.
 // Nichts davon steht in der Liste der Dinge. Es folgt allein aus der Nachbarschaft und verschwindet mit ihr.
+import { LAND } from './land.js';
 import * as T from 'three';
 import { G, Frame, wallMap } from './geo.js';
 import { hex, vary, rng, lerp, clamp, hyp, inside, local, FOOT, half, TAU } from './util.js';
@@ -107,7 +108,7 @@ export class Between {
     const W = this.W,
       I = W.items,
       bs = I.filter((i) => YES[i.t]),
-      all = I.filter((i) => i.t !== 'flower' && !(i.pts && i.pts.length < 2)),
+      all = I.filter((i) => i.t !== 'flower' && !LAND[i.t] && !(i.pts && i.pts.length < 2)),
       want = new Map();
     this.ways = [];
     this.yards = [];

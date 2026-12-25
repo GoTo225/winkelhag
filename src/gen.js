@@ -46,12 +46,14 @@ export function village(W, seed) {
       q.push([n[0] * w + t[0] * u, n[1] * w + t[1] * u]);
     }
     riv = sample(q, 1);
-    for (const p of riv) if (hyp(p.x, p.z) < 66) T.brush(p.x, p.z, 3.7 + Math.sin(p.s * 0.09) * 0.9, 'dig', 1);
+    const fl = put({ t: 'river', w: r.r(4.8, 6.4), pts: q.filter((_, i) => i % 2 === 0) });
+    riv = sample(fl.pts, 1);
     if (r.is(0.7)) {
       const p = riv[(riv.length * 0.36) | 0];
-      for (let i = 0; i < 3; i++) T.brush(p.x + r.r(-2, 2), p.z + r.r(-2, 2), 7.5, 'dig', 1);
+      put({ t: 'lake', x: p.x + r.r(-2, 2), z: p.z + r.r(-2, 2), r: r.r(5, 6.5) });
     }
   }
+  T.mold(W.items, true);
   T.brush(0, 0, 26, 'flat', 0.35, T.h(0, 0));
   T.brush(0, 0, 15, 'flat', 0.4, T.h(0, 0));
   // Straßen

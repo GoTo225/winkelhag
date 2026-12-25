@@ -9,6 +9,7 @@ import { align, dock, stretch, corner, wallEnd } from './snap.js';
 import { makeHandles, shift } from './handles.js';
 import { Overlay } from './overlay.js';
 import * as R from './row.js';
+import { LAND, landAt } from './land.js';
 const m1 = (v) => (Math.round(v * 10) / 10).toLocaleString('de-DE');
 const seed = () => (Math.random() * 1e6) | 0;
 export function input(c) {
@@ -71,6 +72,11 @@ export function input(c) {
     aim(e);
     return W.pick(rc)?.it || (soft ? flowerAt(e) : null) || null;
   };
+  // Fluss, See oder Hügel unter der Maus
+  const pickLand = (e, hills) => {
+    const p = ground(e);
+    return p && landAt(W.items, p, ter.h(p.x, p.z), hills);
+  };
   // ---------- Maße ----------
   S.dim = (s, e) => {
     dimEl.hidden = !s;
@@ -85,6 +91,9 @@ export function input(c) {
   S.measure = (it, what) => {
     if (c.group.length > 1) return '';
     if (what === 'rot') return Math.round((((it.rot * 180) / Math.PI) % 360) + 360) % 360 + ' Grad';
+    if (it.t === 'hill') return m1(Math.abs(it.h)) + (it.h < 0 ? ' m tief' : ' m hoch') + ', ' + m1(it.r * 2) + ' m breit';
+    if (it.t === 'path' && what === 'arch') return 'Brücke ' + m1(Math.max(...W.paths.find((p) => p.id === it.id).pts.map((q) => q.y)) - WL) + ' m über dem Wasser';
+    if (it.t === 'river' && what === 'w') return m1(it.w) + ' m breit';
     if (it.pts) return what === 'h' ? m1(it.h) + ' m hoch' : m1(sample(it.pts, 0.5).at(-1)?.s || 0) + ' m lang';
     if (what === 'h') return floors(it);
     const f = floors(it);
@@ -150,14 +159,15 @@ export function input(c) {
     } else if (t.kind === 'spot') it.rot = t.o.k === 'boat' ? n.rot : lookPath(p);
     return it;
   };
-  const snapEnd = (p, t) => {
+  const snapEnd = (p, t, self = S.act?.it) => {
     if (!S.snapping()) return p;
     let b = null;
+    const far = t === 'river' ? 4 : 1.5;
     for (const q of W.items)
-      if (q.t === t && q.pts && q !== S.act?.it)
-        for (const s of t === 'path' ? W.paths.find((k) => k.id === q.id)?.pts || [] : [q.pts[0], q.pts.at(-1)].map((a) => ({ x: a[0], z: a[1] }))) {
+      if (q.t === t && q.pts && q !== self)
+        for (const s of t === 'river' ? sample(q.pts, 0.8) : t === 'path' ? W.paths.find((k) => k.id === q.id)?.pts || [] : [q.pts[0], q.pts.at(-1)].map((a) => ({ x: a[0], z: a[1] }))) {
           const d = hyp(s.x - p.x, s.z - p.z);
-          if (d < 1.5 && (!b || d < b.d)) b = { d, x: s.x, z: s.z };
+          if (d < far && (!b || d < b.d)) b = { d, x: s.x, z: s.z };
         }
     return b || (t === 'wall' && wallEnd(W, p)) || p;
   };
@@ -295,6 +305,84 @@ export function input(c) {
     const n = a.my.size;
     S.dim(n ? (n === 1 ? '1 Haus' : n + ' Häuser') : '', e);
   }
+  // ---------- Flüsse, Seen, Hügel, Brücken ----------
+  const LANDS = ['river', 'lake', 'hill', 'bridge'];
+  function landDrag(e, p) {
+    const a = S.act,
+      it = a.it;
+    if (a.kind === 'river') {
+      const n = a.raw.length;
+      // zurückgezogen: der Fluss wird wieder kürzer
+      for (let i = 0; i < n - 3; i++)
+        if (hyp(p.x - a.raw[i][0], p.z - a.raw[i][1]) < 1.6) {
+          a.raw.length = i + 1;
+          break;
+        }
+      const l = a.raw.at(-1);
+      if (hyp(p.x - l[0], p.z - l[1]) >= 1.2) a.raw.push([p.x, p.z]);
+      else if (a.raw.length === n) return;
+      if (a.raw.length < 3) return;
+      it.pts = smoothLine(a.raw);
+    } else if (a.kind === 'bridge') {
+      const s = snapEnd(p, 'path');
+      if (hyp(s.x - a.raw[0][0], s.z - a.raw[0][1]) < 3.4) return;
+      it.pts = [a.raw[0], [s.x, s.z]];
+    } else if (a.kind === 'lake') it.r = clamp(hyp(p.x - a.p0.x, p.z - a.p0.z), 2.5, 24);
+    else {
+      const dy = a.y - e.clientY,
+        dx = Math.abs(e.clientX - a.x);
+      if (!a.on && Math.abs(dy) < 6) return;
+      it.h = clamp((dy * view.d) / 1500, -5, 12);
+      it.r = clamp(a.r + Math.max(0, dx - 25) * view.d * 0.0008, 3, 30);
+    }
+    if (!a.on) {
+      a.on = true;
+      W.add(it);
+    }
+    landShow(e);
+  }
+  function landShow(e) {
+    const a = S.act,
+      now = performance.now(),
+      full = now - lastSync > 150;
+    if (full) lastSync = now;
+    if (a.kind === 'bridge') W.sync(a.it, full);
+    else ter.mold(W.items); // Häuser und Wege ziehen nach, während das Gelände gleitet
+    S.dim(S.measure(a.it, a.kind === 'river' ? '' : a.kind === 'bridge' ? '' : 'h') || m1(a.it.r * 2) + ' m breit', e);
+  }
+  const landWheel = (e) => {
+    const a = S.act,
+      d = -Math.sign(e.deltaY);
+    if (a.kind === 'river') a.it.w = clamp(a.it.w + d * 0.7, 1.8, 16);
+    else if (a.kind === 'bridge') a.it.arch = Math.round(clamp((a.it.arch ?? 1) + d * 0.2, 0, 5) * 10) / 10;
+    else if (a.kind === 'hill') a.it.r = a.r = clamp(a.r + d, 3, 30);
+    else return;
+    if (a.on) landShow(e);
+    if (a.kind === 'river') S.dim(m1(a.it.w) + ' m breit', e);
+  };
+  function landEnd(a) {
+    const it = a.it;
+    if (!a.on) {
+      if (a.kind === 'river' || a.kind === 'bridge') {
+        c.revert();
+        hint(a.kind === 'river' ? 'Halte die Maustaste gedrückt und zieh den Lauf des Flusses.' : 'Zieh die Brücke von einem Ufer zum anderen.');
+        return;
+      }
+      // einfacher Klick
+      if (a.kind === 'hill') it.h = 3;
+      else it.r = 5;
+      W.add(it);
+    } else if (a.kind === 'river') {
+      const l = it.pts.at(-1),
+        n = snapEnd({ x: l[0], z: l[1] }, 'river', it);
+      a.raw[a.raw.length - 1] = [n.x, n.z];
+      it.pts = smoothLine(a.raw);
+    }
+    W.sync(a.kind === 'bridge' ? it : null);
+    snd.clack(5);
+    c.save();
+    c.select(it);
+  }
   function rowEnd(a) {
     if (!a.my.size) {
       c.revert();
@@ -323,7 +411,7 @@ export function input(c) {
     ghost = null;
     if (rest && S.ptr && hyp(S.ptr.clientX - rest[0], S.ptr.clientY - rest[1]) > 24) rest = null;
     if (!a && !S.hd && !rest && isMouse() && !c.photo.on) {
-      if (t && ['box', 'round', 'spot', 'line', 'row'].includes(t.kind)) {
+      if (t && ['box', 'round', 'spot', 'line', 'row', 'river', 'lake', 'hill', 'bridge'].includes(t.kind)) {
         const p = ground(S.ptr);
         if (p && !p.out) {
           if (t.kind === 'row') {
@@ -335,7 +423,11 @@ export function input(c) {
                 i = R.nearest(l, s);
               ov.line('dock', l.slice(Math.max(0, i - 14), i + 15).map((v) => [v.x, v.z]));
             }
-          } else if (t.kind === 'line') {
+          } else if (t.kind === 'river' || t.kind === 'bridge') {
+            const s = snapEnd(p, t.o.t);
+            ov.ring(s === p ? 'ghost' : 'dock', s.x, s.z, t.o.w / 2);
+          } else if (t.kind === 'lake' || t.kind === 'hill') ov.ring('ghost', p.x, p.z, t.kind === 'hill' ? size.land * 1.5 : 4);
+          else if (t.kind === 'line') {
             const s = snapEnd(p, t.o.t);
             ov.ring(s === p ? 'ghost' : 'dock', s.x, s.z, Math.max(0.5, (t.o.w || 0.8) / 2));
           } else {
@@ -348,7 +440,7 @@ export function input(c) {
         if (S.ptr !== hoverP && n - hoverT > 90) {
           hoverT = n;
           hoverP = S.ptr;
-          hover = pick(S.ptr, c.tool.id === 'weg-damit');
+          hover = pick(S.ptr, c.tool.id === 'weg-damit') || pickLand(S.ptr, false);
         }
         if (hover && W.get(hover.id) && !c.group.includes(hover)) ov.shape(c.tool.id === 'sel' ? 'over' : 'gone', hover);
       }
@@ -362,7 +454,7 @@ export function input(c) {
     cv.style.cursor = a?.cam ? 'grabbing' : c.tool.id === 'sel' || c.photo.on ? (hover && isMouse() ? 'pointer' : 'default') : 'crosshair';
   };
   // Pinselkreis: Punkt auf dem Boden oder null
-  S.brush = () => (c.tool.size && S.ptr && !S.act?.cam && !c.photo.on ? ground(S.ptr) : null);
+  S.brush = () => (c.tool.size && ['land', 'spray'].includes(c.cur()?.kind) && S.ptr && !S.act?.cam && !c.photo.on ? ground(S.ptr) : null);
   // ---------- Zeiger ----------
   const two = () => {
     const [a, b] = [...pts.values()];
@@ -429,6 +521,8 @@ export function input(c) {
         }
       }
       S.act = { cam: 'orb', x: e.clientX, y: e.clientY, click: it, m: 0, dead: touch ? 12 : 4, add: e.shiftKey };
+      // Wasser und Hügel wählt nur ein Klick, Ziehen dreht weiter die Ansicht
+      if (!it) S.act.click = pickLand(e, !c.sel);
       if (touch && it) hold(e, it);
       return;
     }
@@ -460,7 +554,14 @@ export function input(c) {
     if (c.tool.id === 'weg-damit') {
       c.mark();
       S.act = { kind: 'del' };
-      erase(e);
+      if (!erase(e)) {
+        const l = pickLand(e, true);
+        if (l) {
+          W.del(l);
+          W.sync();
+          snd.clack(3, 0.5);
+        }
+      }
       return;
     }
     c.select(null);
@@ -476,7 +577,12 @@ export function input(c) {
     else if (t.kind === 'line') {
       const s = snapEnd(p, t.o.t);
       S.act = { kind: 'line', it: { ...t.o, pts: [[s.x, s.z]], seed: seed() }, raw: [[s.x, s.z]] };
-    } else if (t.kind === 'land') S.act = { kind: 'land', m: t.m, ref: ter.h(p.x, p.z), p };
+    } else if (t.kind === 'river' || t.kind === 'bridge') {
+      const s = snapEnd(p, t.o.t);
+      S.act = { kind: t.kind, it: { ...t.o, pts: [[s.x, s.z]], seed: seed() }, raw: [[s.x, s.z]], w: t.o.w };
+    } else if (t.kind === 'lake' || t.kind === 'hill')
+      S.act = { kind: t.kind, it: { ...t.o, x: p.x, z: p.z, r: t.kind === 'hill' ? size.land * 1.5 : 4, h: 0, seed: seed() }, p0: p, x: e.clientX, y: e.clientY, r: size.land * 1.5 };
+    else if (t.kind === 'land') S.act = { kind: 'land', m: t.m, ref: ter.h(p.x, p.z), p };
     else if (t.kind === 'spray') {
       S.act = { kind: 'spray', t };
       spray(p, true);
@@ -490,10 +596,11 @@ export function input(c) {
   }
   const erase = (e) => {
     const it = pick(e, true);
-    if (!it) return;
+    if (!it) return false;
     W.del(it);
     W.sync();
     snd.clack(3, 0.5);
+    return true;
   };
   function spray(p, first) {
     const k = S.act.t.k,
@@ -646,6 +753,7 @@ export function input(c) {
     const p = ground(e);
     if (!p) return;
     if (a.kind === 'row') return rowDrag(e, p);
+    if (LANDS.includes(a.kind)) return landDrag(e, p);
     const it = a.it,
       now = performance.now();
     if (a.kind === 'box') {
@@ -789,7 +897,7 @@ export function input(c) {
       if (a.right) {
         if (a.m <= 5 && !c.photo.on) {
           // Rechtsklick: das Ding unter der Maus wählen, daneben zurück zum Auswählen
-          const it = pick(e, true);
+          const it = pick(e, true) || pickLand(e, true);
           if (c.tool.id !== 'sel') c.setTool(c.TOOLS[0]);
           c.select(it);
         }
@@ -810,6 +918,7 @@ export function input(c) {
     }
     rest = [e.clientX, e.clientY];
     if (a.kind === 'row') return rowEnd(a);
+    if (LANDS.includes(a.kind)) return landEnd(a);
     let it = a.it;
     if (a.kind === 'box' && !a.on) {
       it = placed(a.p0, a.t);
@@ -830,7 +939,7 @@ export function input(c) {
       }
       const l = a.raw.at(-1),
         f = a.raw[0],
-        n = snapEnd({ x: l[0], z: l[1] }, it.t);
+        n = snapEnd({ x: l[0], z: l[1] }, it.t, it);
       if (a.raw.length > 5 && hyp(l[0] - f[0], l[1] - f[1]) < 2.6) a.raw[a.raw.length - 1] = [f[0], f[1]];
       else if (!a.sq) a.raw[a.raw.length - 1] = [n.x, n.z];
       it.pts = smoothLine(a.raw);
@@ -857,6 +966,11 @@ export function input(c) {
     'wheel',
     (e) => {
       e.preventDefault();
+      if (LANDS.includes(S.act?.kind)) return landWheel(e);
+      if (S.act?.kind === 'land') {
+        size.land = clamp(size.land - Math.sign(e.deltaY), 2, 16);
+        return;
+      }
       if (S.act?.kind === 'row') {
         S.act.h = clamp(S.act.h - Math.sign(e.deltaY), 1, 5);
         rowBuild(e);

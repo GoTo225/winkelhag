@@ -71,7 +71,7 @@ export class Life {
   crowd(t, dt, env) {
     dt = Math.max(dt, 1e-3);
     const now = performance.now(),
-      sig = this.W.items.length + this.W.tv * 1e4;
+      sig = this.W.items.length + (this.W.tv + this.W.lv) * 1e4;
     // auch reines Löschen und Graben ändert, wo man gehen kann
     if (sig !== this.sig) {
       this.sig = sig;
