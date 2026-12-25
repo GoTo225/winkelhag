@@ -378,7 +378,7 @@ export function house(it, ctx) {
   if (door && !barn) {
     const m = S0[door.s],
       q = R(14),
-      pz = q.is(jet || n > 1 ? 0.45 : 0.6) ? R(68).p([1, 2, 3]) : 0;
+      pz = q.is(jet || n > 1 ? 0.45 : 0.6) && !(n === 1 && rk === 'stroh') ? R(68).p([1, 2, 3]) : 0;
     P.door(g, m, door.u, q, {
       paint: R(15).is(0.5) ? pt : wc,
       frame: tc,
@@ -416,7 +416,6 @@ export function house(it, ctx) {
   // Dach
   const q = PL.s.q,
     hip = Math.max(...PL.hips),
-    sag = PL.s.sag * Math.min(1, L / 8),
     gab = PL.s.gab;
   g.part = 'roof';
   const RF = P.gableRoof(g, f, {
@@ -430,7 +429,7 @@ export function house(it, ctx) {
     kind: rk,
     col: rc,
     hip: PL.hips,
-    sag,
+    F: PL.form(),
     mat: mat,
     pc: matC(mat),
     tc,
@@ -444,6 +443,18 @@ export function house(it, ctx) {
   });
   aprons(g, PL, R);
   g.part = '';
+  // Fußpfette schließt die Luft unter dem Aufschiebling
+  if (RF.F.kick > 0.1 || RF.F.A > 0.05)
+    for (const s of [1, -1]) {
+      if (PL.gz[s > 0 ? 0 : 1]) continue;
+      const m = wallMap(f, -s * hw, s * hd, s * hw, s * hd, y),
+        N = Math.ceil(hw);
+      for (let i = 0; i < N; i++) {
+        const [a, b] = [(2 * hw * i) / N, (2 * hw * (i + 1)) / N],
+          h = (u) => RF.at(s * (u - hw) * 0.98, s * hd) - y - 0.13;
+        if (Math.min(h(a), h(b)) > 0.02) g.hex8([m.at(a, -0.04, -0.2), m.at(b, -0.04, -0.2), m.at(b, h(b), -0.2), m.at(a, h(a), -0.2), m.at(a, -0.04, 0.03), m.at(b, -0.04, 0.03), m.at(b, h(b), 0.03), m.at(a, h(a), 0.03)], tc);
+      }
+    }
   g.cut = null;
   // Punkt auf dem Dach frei von Nachbarn?
   const roofFree = (x, z, y0, m = 0.1) => {
@@ -492,13 +503,15 @@ export function house(it, ctx) {
       for (let i = 0; i < nd; i++) {
         const t = R(41, i, sg + 1);
         if (!t.is(dk === 1 ? 0.8 : 0.4)) continue;
-        const x = ((i + 0.5) / nd - 0.5) * (2 * hw - 1.6),
+        const v = R(41, i, sg + 1, 2),
+          gr = v.p([0.86, 1, 1, 1.18]), // jede Gaube etwas anders groß, hoch und versetzt
+          x = ((i + 0.5) / nd - 0.5) * (2 * hw - 1.6) + v.r(-1, 1) * (dt === 2 ? 0.1 : 0.42) * Math.min(1, (hw - 1) / 2),
           ff = f.sub(0, 0, 0, sg > 0 ? 0 : Math.PI);
-        const z = hd * 0.72,
+        const z = hd * v.r(0.6, 0.78),
           yb = RF.at(x * sg, z) - 0.05,
           shed = dt === 1 || dt === 2 || (rk === 'stroh' && dt !== 0),
-          hh = shed ? 0.86 : 1.0,
-          w = dt === 2 ? 0.95 : 0.62;
+          hh = (shed ? 0.86 : 1.0) * (gr > 1 ? 1.08 : 1),
+          w = (dt === 2 ? 0.95 : 0.62) * gr;
         if (ctx.hit(...ff.p(x, yb + 1, z + 0.4)) || [-1, 0, 1].some((a) => [z - 0.6, z + 0.5].some((b) => !roofFree((x + a * 0.85) * sg, b * sg, yb - 0.1)))) continue;
         const m = wallMap(ff, x - w, z, x + w, z, yb);
         P.plaster(g, m, 2 * w, -0.3, hh, [], dm, t, 9, 0.9);
@@ -532,14 +545,15 @@ export function house(it, ctx) {
             ox: 0.22,
             hip: dt === 3 ? [0.5, 0] : 0,
             seed: S + i,
+            wob: 0.12,
             winr: 0,
             ends: [0, 1],
           });
       }
   // Wetterfahne oder Fahne auf dem First
   const rt = R(46);
-  if (!barn && n > 1 && rt.is(0.22) && !gs[1] && !PL.ext[0] && !PL.hips[0] && gab !== 1 && gab !== 6 && gab !== 5) P.vane(g, f, hw * 0.92, RF.ridge + 0.1, 0, rt);
-  else if (!barn && n > 2 && rt.is(0.3) && !gs[3] && !PL.ext[1]) P.banner(g, f, -hw * (PL.hips[1] ? 0.3 : 0.85), RF.ridge - 0.1, 0, pt, 1.9, 1.1);
+  if (!barn && n > 1 && rt.is(0.22) && !gs[1] && !PL.ext[0] && !PL.hips[0] && gab !== 1 && gab !== 6 && gab !== 5) P.vane(g, f, hw * 0.92, RF.top(hw * 0.92) + 0.1, RF.F.dz, rt);
+  else if (!barn && n > 2 && rt.is(0.3) && !gs[3] && !PL.ext[1]) P.banner(g, f, -hw * (PL.hips[1] ? 0.3 : 0.85), RF.top(-hw * (PL.hips[1] ? 0.3 : 0.85)) - 0.1, RF.F.dz, pt, 1.9, 1.1);
   // Eckturm an reichen Häusern
   const tc4 = R(43),
     cx = tc4.is(0.5) ? 1 : -1,
@@ -565,7 +579,7 @@ export function house(it, ctx) {
     P.coneRoof(g, ff, h0 + H, 1.3, 2.7, rk === 'stroh' ? 'schindel' : rk, rk === 'stroh' ? PAL.schindel[1] : rc, t, { flag: t.is(0.5) ? pt : null });
   }
   // Anbau
-  if (!barn && R(44).is(0.38) && L > 4) {
+  if (!barn && R(44).is(n === 1 ? 0.55 : 0.38) && L > 4) {
     const t = R(45),
       s = [2, 0, 1, 3].find((s) => s !== door?.s && !(reihe && s === fs) && s !== wheel && [0.15, 0.5, 0.85].every((t) => frei(s, S0[s].L * t, 1, 0, 2)) && [0.15, 0.85].every((t) => {
         const p = S0[s].at(S0[s].L * t, 0, 1.5);
@@ -573,12 +587,14 @@ export function house(it, ctx) {
       }) && !acc.pass.some((a) => a.s === s) && !ctx.near(S0[s].at(S0[s].L / 2, 0, 1.4)));
     if (s !== undefined) {
       const m = S0[s],
-        w = Math.min(m.L - 0.6, t.r(2.2, 3.6)),
+        // niedrige Häuser: das Hauptdach läuft über dem Anbau einfach weiter hinab
+        lang = n === 1 && s % 2 === 0,
+        w = Math.min(m.L - 0.6, t.r(2.2, 3.6) * (lang ? 1.35 : 1)),
         dp = 1.5,
         u0 = t.r(0.3, m.L - w - 0.3),
         a = u0,
         b = u0 + w,
-        h = 1.75;
+        h = lang ? 1.5 : 1.75;
       const c = m.at(a, 0, dp),
         d0 = m.at(b, 0, dp),
         ff = new Frame();
@@ -595,9 +611,13 @@ export function house(it, ctx) {
       );
       P.win(g, W[0], W[0].L * 0.5, 0.75, 0.6, 0.6, t, { frame: tc });
       const run = dp + 0.45,
-        rise = 1.05,
-        sl = hyp(run, rise),
-        M = { at: (u, v, o) => m.at(a - 0.25 + u, h - 0.2 + ((rise * v) / sl) * 1.1 + (o * run) / sl, run - (run * v) / sl + (o * rise) / sl) };
+        rise = lang ? (RF.at(0, (s ? -1 : 1) * (hd + 0.12)) - h + 0.2 + 0.05) / 1.1 : 1.05,
+        in0 = lang ? 0.12 : 0,
+        sl = hyp(run - in0, rise),
+        M = {
+          at: (u, v, o) =>
+            m.at(a - 0.25 + u, h - 0.2 + ((rise * v) / sl) * 1.1 + (o * run) / sl + (lang ? RF.F.dy((s ? -1 : 1) * (a - 0.25 + u - m.L / 2), 0.1, s ? -1 : 1) * (v / sl) : 0), run - ((run - in0) * v) / sl + (o * rise) / sl),
+        };
       P.tiles(g, M, sl, () => [0, w + 0.5], rk, rc, t);
       for (const x of W.slice(1))
         for (let i = 0; i < 4; i++) {
@@ -768,6 +788,7 @@ function joinWalls(g, PL, ctx, S0, c, R) {
 }
 // Schleppdächer über den zugewachsenen Traufseiten
 function aprons(g, PL, R) {
+  const F = PL.form();
   for (const i of [0, 1]) {
     const Z = J.endZ(PL, i),
       q0 = -0.2,
@@ -784,7 +805,8 @@ function aprons(g, PL, R) {
       {
         at: (u, v, o) => {
           const d = q1 - v / sl;
-          return PL.f.p(s > 0 ? x0 + u : x1 - u, PL.eave + 0.05 - d * J.APR + o / sl, s * (PL.hd + d + (o * J.APR) / sl));
+          const x = s > 0 ? x0 + u : x1 - u;
+          return PL.f.p(x, PL.eave + 0.05 - d * J.APR + o / sl + F.dy(x, PL.ov / PL.W, s), s * (PL.hd + d + (o * J.APR) / sl));
         },
       },
       S,
