@@ -8,13 +8,17 @@ export class Post {
   constructor(r) {
     this.r = r;
     const o = { type: T.HalfFloatType, depthBuffer: false };
-    this.main = new T.RenderTarget(4, 4, { type: T.HalfFloatType, samples: 4, storeMultisampledColorBuffer: false });
+    // Auf WebGPU fasst mische() die vier Proben selbst zusammen, sonst macht es der Treiber
+    const roh = (this.roh = r.backend.isWebGPUBackend === true);
+    this.main = new T.RenderTarget(4, 4, { type: T.HalfFloatType, samples: 4, storeMultisampledColorBuffer: roh, resolveColorBuffer: !roh });
     this.main.depthTexture = new T.DepthTexture(4, 4, T.UnsignedIntType);
     // Abstand zur Kamera in Metern: einmal aus der vierfachen Tiefe gelesen, danach billig
     this.z = new T.RenderTarget(4, 4, { type: T.FloatType, format: T.RedFormat, depthBuffer: false, minFilter: T.NearestFilter, magFilter: T.NearestFilter });
     this.z2 = this.z.clone(); // halb so fein, für die weit gestreuten Proben
     this.ao = new T.RenderTarget(4, 4, { format: T.RedFormat, depthBuffer: false });
     this.ray = this.ao.clone();
+    this.sk = this.z.clone(); // Schattenkarte grob, für die Strahlen fein genug und viel schneller zu lesen
+    this.sk.setSize(1024, 1024);
     this.ao2 = new T.RenderTarget(4, 4, { format: T.RGFormat, depthBuffer: false });
     this.b = [0, 1, 2, 3, 4].map(() => new T.RenderTarget(4, 4, o));
     this.q = new T.QuadMesh();
@@ -99,22 +103,25 @@ export class Post {
     this.mFi = M('bild', () => {
       const v = screenUV,
         d = zAt(v).toConst(),
-        c = tm.sample(v).level(0).rgb.toVar(),
+        cA = tm.sample(v).level(0).toConst(),
+        c = cA.rgb.toVar(),
         A = vec2(1, 0).toVar();
       If(u.ao.greaterThan(0), () => {
         A.assign(t2.sample(v).level(0).rg);
       });
-      const co = clamp(abs(d.sub(u.foc)).sub(u.foc.mul(0.26)).div(u.foc.mul(0.95)), 0, 1).mul(u.dof).mul(d.greaterThan(1200).select(0.5, 1)).toConst();
+      const co = roh ? cA.a : clamp(abs(d.sub(u.foc)).sub(u.foc.mul(0.26)).div(u.foc.mul(0.95)), 0, 1).mul(u.dof).mul(d.greaterThan(1200).select(0.5, 1));
       If(co.greaterThan(0.01), () => {
         const s = c.toVar(),
           w = float(1).toVar(),
-          far = d.sub(u.foc.mul(0.2)).toConst();
+          far = (roh ? co.sub(0.21) : d.sub(u.foc.mul(0.2))).toConst();
         const r = vec2(co.mul(0.0085).div(u.asp), co.mul(0.0085)).toConst();
         for (let i = 0; i < 20; i++) {
           const k = Math.sqrt((i + 0.5) / 20),
             q = v.add(vec2(Math.cos(i * GA) * k, Math.sin(i * GA) * k).mul(r)).toConst(),
-            ww = zAt(q).lessThan(far).select(0.25, 1).toConst();
-          s.addAssign(min(tm.sample(q).level(0).rgb, vec3(10)).mul(ww));
+            x = tm.sample(q).level(0).toConst(),
+            // Vorderes blutet nicht in den weichen Grund. Auf WebGPU steht die Unschärfe im Alpha, das spart das Lesen der Tiefe
+            ww = (roh ? x.a.lessThan(far) : zAt(q).lessThan(far)).select(0.25, 1).toConst();
+          s.addAssign(min(x.rgb, vec3(10)).mul(ww));
           w.addAssign(ww);
         }
         c.assign(s.div(w));
@@ -136,6 +143,42 @@ export class Post {
       const g = fract(sin(dot(screenCoordinate.xy.add(u.tm), vec2(12.9898, 78.233))).mul(43758.5453)).sub(0.5);
       return vec4(c.add(g.mul(0.014)), 1);
     });
+  }
+  // Vier Proben je Bildpunkt zusammenfassen, helle gedämpft: so bleiben Kanten vor hellem Himmel und Lampen fein gestuft.
+  // Gibt zugleich den Abstand in Metern aus. Roh in WGSL, weil TSL Farbtexturen mit mehreren Proben nicht lesen kann
+  mische(cam) {
+    const B = this.r.backend,
+      d = B.device,
+      f = B.get(this.main.texture),
+      G = (this.G ??= (() => {
+        const module = d.createShaderModule({
+          code: `@group(0)@binding(0) var c:texture_multisampled_2d<f32>;@group(0)@binding(1) var t:texture_depth_multisampled_2d;@group(0)@binding(2) var<uniform> n:array<vec4f,2>;
+struct A{@location(0) c:vec4f,@location(1) z:f32}
+@vertex fn v(@builtin(vertex_index) i:u32)->@builtin(position) vec4f{return vec4f(f32(i&1u)*4.-1.,f32(i>>1u)*4.-1.,0.,1.);}
+// Unschärfe (Alpha) je Probe: an scharfen Kanten vor weichem Grund stuft sie fein ab statt hart umzuschalten
+@fragment fn f(@builtin(position) p:vec4f)->A{let q=vec2i(p.xy);var s=vec4f(0.);var co=0.;var z0=0.;
+for(var i=0;i<4;i++){let x=textureLoad(c,q,i).rgb;let w=1./(1.+max(x.r,max(x.g,x.b)));s+=vec4f(x*w,w);
+let z=n[0].x*n[0].y/(n[0].y-textureLoad(t,q,i)*(n[0].y-n[0].x));if(i==0){z0=z;}co+=clamp((abs(z-n[1].x)-n[1].x*.26)/(n[1].x*.95),0.,1.)*select(1.,.5,z>1200.);}
+return A(vec4f(s.rgb/s.w,co*.25*n[1].y),z0);}`,
+        });
+        return {
+          p: d.createRenderPipeline({ layout: 'auto', vertex: { module }, fragment: { module, targets: [{ format: 'rgba16float' }, { format: 'r32float' }] } }),
+          b: d.createBuffer({ size: 32, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST }),
+        };
+      })());
+    if (G.t !== f.msaaTexture) {
+      G.t = f.msaaTexture;
+      G.g = d.createBindGroup({ layout: G.p.getBindGroupLayout(0), entries: [f.msaaTexture, B.get(this.main.depthTexture).texture].map((x, binding) => ({ binding, resource: x.createView() })).concat({ binding: 2, resource: { buffer: G.b } }) });
+      G.a = [f.texture, B.get(this.z.texture).texture].map((x) => ({ view: x.createView(), loadOp: 'clear', storeOp: 'store' }));
+    }
+    d.queue.writeBuffer(G.b, 0, new Float32Array([cam.near, cam.far, 0, 0, this.u.foc.value, this.u.dof.value, 0, 0]));
+    const e = d.createCommandEncoder(),
+      p = e.beginRenderPass({ label: 'mischen', colorAttachments: G.a });
+    p.setPipeline(G.p);
+    p.setBindGroup(0, G.g);
+    p.draw(3);
+    p.end();
+    d.queue.submit([e.finish()]);
   }
   // Sonnenstrahlen: zehn Schritte vom Auge bis zum Bildpunkt, tS = Schattenkarte
   rayF(tS) {
@@ -226,9 +269,14 @@ export class Post {
     r.setRenderTarget(this.main);
     r.render(sc, cam);
     u.nf.value.set(cam.near, cam.far);
+    u.foc.value = foc;
+    u.dof.value = dof;
     u.iP.value.set(e[0], e[5]);
     u.P.value = cam.projectionMatrix.elements[5];
-    this.pass(this.mZ, this.z);
+    if (this.roh) {
+      this.r.initRenderTarget(this.z);
+      this.mische(cam);
+    } else this.pass(this.mZ, this.z);
     const S = sky?.l.shadow,
       D = S?.map?.depthTexture,
       k = ao && rays && D && r.backend.isWebGPUBackend ? rays : 0; // WebGL kann die Schattenkarte nicht roh lesen
@@ -240,7 +288,8 @@ export class Post {
         this.tS.value = D;
         u.SM.value.copy(S.matrix);
         u.iV.value.copy(cam.matrixWorld);
-        this.pass((this.mRay ??= this.M('strahlen', () => this.rayF(this.tS))), this.ray);
+        this.pass((this.mSk ??= this.M('strahlen karte', () => vec4(this.tS.load(ivec2(floor(screenUV.mul(vec2(this.tS.size(int(0))))))).r, 0, 0, 1))), this.sk);
+        this.pass((this.mRay ??= this.M('strahlen', () => this.rayF(texture(this.sk.texture)))), this.ray);
       }
       this.pass(this.mZ2, this.z2);
       this.pass((this.mAO[aoN] ??= this.M('schatten', () => this.aoF(aoN))), this.ao);
@@ -252,8 +301,6 @@ export class Post {
       u.hi.value.copy(sky.hi);
       u.rc.value.copy(sky.lc).multiplyScalar(0.2 * (1 - night * 0.6));
     }
-    u.foc.value = foc;
-    u.dof.value = dof;
     u.night.value = night;
     u.asp.value = this.w / this.h;
     u.tm.value = t % 7;
