@@ -420,6 +420,7 @@ function turmPunkt(it, t) {
   it.pts.splice(n + 1, 0, [t.x, t.z, 1, t.ty]);
   return (t.s0 = n + 1);
 }
+let zug = null; // laufender Griff an einem Turm
 const setz = (it, i, k, v) => {
   const p = it.pts[i],
     ring = isRing(it.pts);
@@ -494,8 +495,12 @@ export const FORT = {
       add('', 'dice', 'Turm wechseln: klicken. Höhe des Turms: ziehen', () => t() && oben(t(), 4), (e, { s, dy }) => {
         const q = t();
         if (!q) return;
-        const i = turmPunkt(it, q);
-        setz(it, i, 4, clamp(Math.round(((s.pts[i]?.[4] || 0) + dy / 34) * 4) / 4, -1.5, 7));
+        if (zug?.s !== s) {
+          const i = turmPunkt(it, q);
+          zug = { s, i, h: it.pts[i][4] || 0 };
+        }
+        const i = zug.i;
+        setz(it, i, 4, clamp(Math.round((zug.h + dy / 34) * 4) / 4, -1.5, 7));
         W.teil = [...W.virt.values()].find((v) => v.of === it.id && v.t === 'fortt' && hyp(v.x - it.pts[i][0], v.z - it.pts[i][1]) < 0.3) || q;
         W.teil.s0 = i;
       }, {

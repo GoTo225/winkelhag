@@ -1159,7 +1159,10 @@ export function fortg(it, ctx) {
     klein = fo === 'klein' || fo === 'vor';
   g.out.obst = [];
   g.out.lauf = [f.p(-w / 2 - 0.4, y, 0), f.p(w / 2 + 0.4, y, 0)];
-  if (fo === 'holz' || fo === 'holzklein') return holztor(Q, it, f, yb, y, v0);
+  if (fo === 'holz' || fo === 'holzklein') {
+    bohlen(Q, it, f, yb, 1.05, ctx);
+    return holztor(Q, it, f, yb, y, v0);
+  }
   const oh = clamp(w * 0.5 + 1.75, 2.5, 3.7), // Höhe des Durchgangs
     R = w / 2,
     sp = yb + oh - R,
@@ -1286,8 +1289,9 @@ export function fortg(it, ctx) {
       kegel(Q, c, H - 0.05, R1 + 0.3, 2.1, rng(it.seed, 78), { flag: s > 0 ? Q.pt : null });
     }
   }
+  bohlen(Q, it, f, yb, dz, ctx);
   // Zugketten über dem Graben
-  if (it.mo && !it.low && it.kette !== 0)
+  if (it.mo && !it.low && !it.zw && it.kette !== 0)
     for (const s of [-1, 1]) {
       const a = f.p(s * (R + 0.15), yb + oh + 0.25, dz + 0.1),
         b = f.p(s * (it.pw / 2 + 0.05), yb + 0.45, dz + 4.3),
@@ -1296,6 +1300,31 @@ export function fortg(it, ctx) {
       for (let i = 0; i < n; i++) g.tube(q(i / n), q((i + 0.8) / n), i % 2 ? 0.045 : 0.03, IRON, 4);
     }
   return g;
+}
+// Tor ohne Straße am Graben: eine Bohlenbrücke bis ans andere Ufer
+function bohlen(Q, it, f, yb, dz, ctx) {
+  if (!it.mo || it.y > -8 || (it.zw && !it.low)) return;
+  const { g, lo } = Q,
+    r = Q.R(91),
+    m = boxMap(f),
+    w = it.pw / 2 + 0.25,
+    z1 = it.th + 7.8 + (it.art === 'bast' ? 1 : it.art === 'erd' ? 2.6 : 0),
+    p = f.p(0, 0, z1),
+    y1 = Math.max(ctx.h(p[0], p[2]) + 0.06, WL + 0.3),
+    y = (z) => lerp(yb + 0.03, y1, clamp((z - dz) / (z1 - dz), 0, 1)),
+    t = () => vary(r, PAL.timber[1], 0.14);
+  als(g, M.wood, () => {
+    for (let z = dz; z < z1; z += lo ? 1 : 0.27) g.hx(m, -w - r() * 0.08, w + r() * 0.08, y(z) - 0.1, y(z) + r() * 0.02, z, z + (lo ? 0.99 : 0.25), vary(r, PAL.wood[r.i(3)], 0.16));
+    for (const s of [-1, 1]) {
+      g.tube(f.p(s * w * 0.8, y(dz) - 0.2, dz), f.p(s * w * 0.8, y1 - 0.2, z1), 0.13, t(), 5);
+      for (let z = dz + 0.7, a = null; z < z1; z += 1.7) {
+        const u = s * (w + 0.02);
+        g.hx(m, u - 0.06, u + 0.06, y(z) - 2.6, y(z) + 0.95, z - 0.06, z + 0.06, t());
+        if (a !== null) for (const v of [0.5, 0.88]) g.tube(f.p(u, y(a) + v, a), f.p(u, y(z) + v, z), 0.045, t(), 4);
+        a = z;
+      }
+    }
+  });
 }
 // Festungstor: Halbsäulen, Gebälk, Giebel mit Wappen, Kugeln
 function portal(Q, S, m, f, R, hw, dz, yb, bo, top, r) {

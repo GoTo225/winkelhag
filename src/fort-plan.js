@@ -70,7 +70,7 @@ export const ARTEN = {
   zwei: { n: 'Doppelmauer', o: { h: 5.5, d: 2 }, zw: 1 },
   bast: { n: 'Bastionsmauer', o: { h: 3.75, d: 3 }, dk: ['offen'], inn: ['glatt'], str: 0, tt: ['bastion', 'rondell', 'bastion'], kr: {}, fo: ['portal'] },
   alt: { n: 'Alte Mauer', o: { h: 4, d: 2 }, dk: ['offen'], inn: ['glatt'], tt: ['rund', 'halb', 'eck'], kr: { rund: ['zinnen'], halb: ['zinnen'], eck: ['zinnen', 'zelt'] }, fo: ['turm', 'haus'] },
-  erd: { n: 'Erdwall', o: { h: 2.75, d: 1 }, st: 'palisade' },
+  erd: { n: 'Erdwall', o: { h: 2.25, d: 1 }, st: 'palisade' },
   palisade: { n: 'Palisade', o: { h: 3.25, d: 1 }, st: 'palisade' },
 };
 const TYPEN = ['rund', 'rund', 'eck', 'halb', 'halb', 'acht', 'eck', 'warte'],
@@ -206,7 +206,7 @@ export function layout(it, paths, items, pre = '') {
       seed: (R(id, 19)() * 1e6) | 0,
       x: +x.toFixed(2), z: +z.toFixed(2), w: +(2 * a + 0.6).toFixed(2), d: 3.4,
       rot: Math.atan2(nx, nz),
-      fo, gw: +g.w.toFixed(2), y: +g.y.toFixed(1), mo: it.mo || undefined, pw: g.pw,
+      fo, gw: +g.w.toFixed(2), y: +g.y.toFixed(1), mo: it.mo || undefined, zw: it.zw || A.zw ? 1 : undefined, pw: g.pw,
     }, s);
     return a;
   };
@@ -297,7 +297,7 @@ export function moat(it) {
   if (P.length < 2) return null;
   const si = side(it, P, shut),
     w = 4.6,
-    Q = offset(P, shut, si, (STARK[it.d] || 0.8) + (it.zw || ARTEN[it.art]?.zw ? 5.6 : 0) + (it.art === 'bast' ? 1 : 0) + 2.1 + w / 2);
+    Q = offset(P, shut, si, (STARK[it.d] || 0.8) + (it.zw || ARTEN[it.art]?.zw ? 5.6 : 0) + (it.art === 'bast' ? 1 : it.art === 'erd' ? 2.6 : 0) + 2.1 + w / 2);
   if (shut) Q.push([...Q[0]]);
   return { pts: Q.map((p) => [p[0], p[1], 1]), w, seed: 0 };
 }
@@ -311,5 +311,8 @@ export function damm(it, items) {
     if (w.t !== 'path') continue;
     for (const p of sample(w.pts, 1)) if (Q.some((q, i) => i && segD(Q[i - 1], q, p.x, p.z) < 6)) weg.push([+p.x.toFixed(1), +p.z.toFixed(1), w.w / 2 + 0.6]);
   }
-  return { pts: Q, w: 4.6, seed: 0, auf: 1.7, weg };
+  // Rücken und davor ein trockener Graben
+  const F = offset(P, shut, side(it, P, shut), 5);
+  if (shut) F.push([...F[0]]);
+  return [{ pts: Q, w: 4, seed: 0, auf: 2.5, weg }, ...(it.mo ? [] : [{ pts: F.map((p) => [p[0], p[1], 1]), w: 2.4, seed: 0, auf: -1.5, weg }])];
 }
