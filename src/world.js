@@ -6,14 +6,20 @@ import { hyp, inside, half, FOOT, sample, rng, clamp, TAU, hex, local } from './
 import { house, tower, keep, church, mill } from './house.js';
 import { path, wall, pathHeights } from './lines.js';
 import { DECO, field } from './props.js';
+import { abbey, inn, smithy, ruin, market, jetty } from './build2.js';
 import { Nature } from './nature.js';
+import { Between } from './between.js';
 import { PAL } from './parts.js';
 const WIND = 0.65;
 export const topOf = (b) =>
-  b.t === 'house' ? b.h * 2.6 + Math.min(b.w, b.d) * 0.55 : b.t === 'barn' ? 3.4 + Math.min(b.w, b.d) * 0.5 : b.h * 2.7 + 2;
+  b.t === 'ruin'
+    ? 0.5
+    : b.t === 'market' || b.t === 'smithy' || b.t === 'inn' || b.t === 'abbey'
+      ? b.h * 2.6 + 2.5
+      : b.t === 'house' ? b.h * 2.6 + Math.min(b.w, b.d) * 0.55 : b.t === 'barn' ? 3.4 + Math.min(b.w, b.d) * 0.5 : b.h * 2.7 + 2;
 export const buildAny = (it, c) =>
   (
-    ({ house, barn: house, tower, keep, church, mill, path, wall, field })[it.t] ||
+    ({ house, barn: house, tower, keep, church, mill, path, wall, field, abbey, inn, smithy, ruin, market, jetty })[it.t] ||
     ((it, c) => {
       const g = new G(it.seed),
         y = it.k === 'boat' ? Math.max(c.y0, WL + 0.02) : c.y0;
@@ -64,6 +70,7 @@ export class World {
     this.on = () => {};
     this.wheelG = this.mkWheel();
     this.wind = WIND;
+    this.btw = new Between(this);
   }
   add(it) {
     it.id ??= this.id++;
@@ -157,6 +164,7 @@ export class World {
       if (!alive.has(id)) {
         this.drop(m);
         this.M.delete(id);
+        this.dirty = true;
       }
     const list = full ? solid : solid.filter((i) => i === act);
     for (const it of list) {
@@ -252,6 +260,7 @@ export class World {
     while (this.queue.length && performance.now() - t0 < budget) this.make(this.queue.shift());
     if (this.dirty && !this.queue.length) {
       this.dirty = false;
+      this.btw.sync();
       this.masks();
       this.on('settled');
     }
@@ -323,18 +332,27 @@ export class World {
       c.fillRect(q(x - r), q(z - r), 2 * r * k, 2 * r * k);
     };
     for (const b of this.items) {
-      if (FOOT[b.t]) {
+      if (b.t === 'ruin') box(c1, b, 0.3, 'rgb(0,48,0)');
+      else if (FOOT[b.t]) {
         box(c1, b, 0.9, 'rgb(0,50,0)');
         box(c1, b, 0.5, 'rgb(0,60,0)');
         box(c1, b, 0.1, 'rgb(0,150,0)');
       } else if (b.t === 'field') box(c2, b, 0.25, 'rgb(0,255,0)');
       else if (b.t === 'wall' && b.pts.length > 1) line(c1, sample(b.pts, 1), b.kind === 'mauer' || !b.kind ? 1.1 : 0.5, 'rgb(0,110,0)');
+      else if (b.t === 'jetty' && b.pts.length > 1) line(c1, sample(b.pts, 1), b.w + 0.3, 'rgb(0,150,0)');
       else if (b.t === 'deco' && b.k !== 'boat') dot(c1, b.x, b.z, b.k === 'fountain' ? 3.4 : 1.5, '0,255,0');
       else if (b.t === 'flower') {
         dot(c2, b.x, b.z, b.r, '0,0,255');
         dot(c2, b.x, b.z, b.r, '0,0,160');
       }
     }
+    const poly = (c, p, col) => {
+      c.fillStyle = col;
+      c.beginPath();
+      p.forEach((a, i) => c[i ? 'lineTo' : 'moveTo'](q(a.x), q(a.z)));
+      c.fill();
+    };
+    this.btw.paint(c1, c2, line, poly, dot);
     for (const n of this.M.values()) for (const [x, z, r] of n.out.lamps) dot(c1, x, z, r, '0,0,255');
     t1.needsUpdate = t2.needsUpdate = true;
   }

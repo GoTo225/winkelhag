@@ -207,15 +207,21 @@ const TOOLS = [
       { name: 'Spitzturm', kind: 'round', o: { t: 'tower', top: 'kegel' }, r: 1.7 },
       { name: 'Turmstube', kind: 'round', o: { t: 'tower', top: 'stube' }, r: 1.7 },
       { name: 'Burgmauer', kind: 'line', o: { t: 'wall', kind: 'mauer', h: 3.8 } },
+      { name: 'Ruine', kind: 'box', o: { t: 'ruin', h: 2 }, w: 9, d: 6.5 },
+      { name: 'Turmruine', kind: 'round', o: { t: 'ruin', h: 3 }, r: 2.4 },
     ],
     hint: 'Zieh Türme und Bergfried auf. Burgmauern ziehst du als Linie, wo ein Weg kreuzt, entsteht ein Torhaus.',
   },
   {
     id: 'bes',
-    name: 'Kirche, Mühle',
+    name: 'Besonderes',
     list: [
       { name: 'Kirche', kind: 'box', o: { t: 'church', h: 2 }, w: 12, d: 5.6 },
       { name: 'Windmühle', kind: 'round', o: { t: 'mill', h: 3 }, r: 2.2 },
+      { name: 'Kloster', kind: 'box', o: { t: 'abbey', h: 2 }, w: 16, d: 14.5 },
+      { name: 'Gasthof', kind: 'box', o: { t: 'inn', h: 2 }, w: 13, d: 11 },
+      { name: 'Schmiede', kind: 'box', o: { t: 'smithy', h: 1 }, w: 7, d: 5.4 },
+      { name: 'Markthalle', kind: 'box', o: { t: 'market' }, w: 10, d: 6 },
     ],
     hint: 'Zieh den Grundriss auf. Häuser direkt am Wasser bekommen von selbst ein Mühlrad.',
   },
@@ -238,6 +244,7 @@ const TOOLS = [
       { name: 'Gasse', kind: 'line', o: { t: 'path', w: 2, cob: 1 } },
       { name: 'Feldweg', kind: 'line', o: { t: 'path', w: 2, cob: 0 } },
       { name: 'Trampelpfad', kind: 'line', o: { t: 'path', w: 1.2, cob: 0 } },
+      { name: 'Steg', kind: 'line', o: { t: 'jetty', w: 2 } },
     ],
     hint: 'Zieh Wege durch Häuser (Durchfahrt), Mauern (Tor) oder Wasser (Brücke).',
   },
@@ -370,7 +377,7 @@ function thumbs() {
       }
       if (e.kind === 'round') it.r = e.r;
       if (e.kind === 'line') {
-        const L = e.o.t === 'path' ? 2.2 : it.h > 3 ? 4 : 1.8;
+        const L = e.o.t === 'path' ? 2.2 : e.o.t === 'jetty' ? 5 : it.h > 3 ? 4 : 1.8;
         it.pts = [
           [-L, L * 0.35],
           [0, -0.1 * L],
@@ -384,7 +391,7 @@ function thumbs() {
         }
       }
       try {
-        e.img = shot(buildAny(it, f));
+        e.img = shot(buildAny(it, e.o.t === 'jetty' ? { ...f, h: () => -1.6 } : f));
       } catch (err) {
         console.error('Bildchen', e.name, err);
       }
@@ -640,6 +647,12 @@ const NAME = {
   wall: 'Mauer',
   field: 'Feld',
   flower: 'Blumen',
+  abbey: 'Kloster',
+  inn: 'Gasthof',
+  smithy: 'Schmiede',
+  ruin: 'Ruine',
+  market: 'Markthalle',
+  jetty: 'Steg',
 };
 const css = (c) => `rgb(${c.map((v) => Math.round(255 * Math.pow(clamp(v), 1 / 2.2))).join()})`;
 // add: dazunehmen oder wieder abwählen
@@ -724,7 +737,49 @@ function selHTML() {
       ],
       'Turmdach',
     );
-  if (FOOT[b]) {
+  if (b === 'inn' || b === 'abbey' || b === 'smithy')
+    chips(
+      'mat',
+      [
+        [null, 'Zufall'],
+        ['stein', 'Stein'],
+        b === 'abbey' ? ['putz', 'Putz'] : ['fach', 'Fachwerk'],
+      ],
+      'Wände',
+    );
+  if (b === 'market')
+    chips(
+      'mat',
+      [
+        [null, 'Zufall'],
+        ['holz', 'Holz'],
+        ['stein', 'Stein'],
+      ],
+      'Stützen',
+    );
+  if (b === 'jetty') {
+    chips(
+      'end',
+      [
+        [null, 'Zufall'],
+        ['kran', 'Kran'],
+        ['huette', 'Hütte'],
+        ['netze', 'Netze'],
+        ['leer', 'Frei'],
+      ],
+      'Am Ende',
+    );
+    chips(
+      'w',
+      [
+        [1.4, 'Schmal'],
+        [2, 'Mittel'],
+        [3, 'Breit'],
+      ],
+      'Breite',
+    );
+  }
+  if (FOOT[b] && b !== 'ruin') {
     const rs = b === 'keep' ? ['ziegel', 'schiefer'] : b === 'mill' ? ['schindel', 'stroh', 'ziegel'] : ['ziegel', 'schiefer', 'schindel', 'stroh'];
     chips(
       'roof',
@@ -881,7 +936,7 @@ const reroll = () => {
     snd.clack();
     save();
   };
-const MIN = { house: 2.8, barn: 3.5, keep: 4, church: 4, field: 2.5 };
+const MIN = { house: 2.8, barn: 3.5, keep: 4, church: 4, field: 2.5, abbey: 10, inn: 8, smithy: 4, ruin: 3, market: 4 };
 const cursor = new T.Mesh(
   new T.RingGeometry(0.94, 1, 64).rotateX(-Math.PI / 2),
   new T.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.75, depthTest: false }),

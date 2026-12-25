@@ -1,5 +1,5 @@
 // Zufallsdorf: Fluss, Straßen, Häuserzeilen, Kirche, Burg auf dem Hügel, Mühle, Höfe, Felder, Wald
-import { rng, hyp, sample, inside, half, TAU, FOOT, clamp, fbm } from './util.js';
+import { rng, hyp, sample, inside, half, TAU, FOOT, clamp, fbm, lerp } from './util.js';
 import { WL } from './shade.js';
 import { Frame } from './geo.js';
 import { TREES } from './nature.js';
@@ -53,8 +53,8 @@ export function village(W, seed) {
       for (let i = 0; i < 3; i++) T.brush(p.x + r.r(-2, 2), p.z + r.r(-2, 2), 7.5, 'dig', 1);
     }
   }
-  T.brush(0, 0, 16, 'flat', 0.3, T.h(0, 0));
-  T.brush(0, 0, 12, 'flat', 0.4, T.h(0, 0));
+  T.brush(0, 0, 26, 'flat', 0.35, T.h(0, 0));
+  T.brush(0, 0, 15, 'flat', 0.4, T.h(0, 0));
   // Straßen
   const wob = (a, b, k, n = 5) => {
     const o = [];
@@ -80,15 +80,26 @@ export function village(W, seed) {
   road(wob(P(ma, 5), P(ma, 33.5), 4), 1.9, 0);
   road([P(ca + 0.12, 13), P(ca + 0.75, 17), P(ma - 1.2, 18), P(ma - 0.4, 17.5), P(ma + 0.02, 18)], 2);
   // Marktplatz
-  const sq = [];
+  const sq = [],
+    sqz = r.r(0.85, 1.1);
   for (let i = 0; i <= 10; i++) {
     const a = (i / 10) * TAU;
-    sq.push([Math.cos(a) * 3.2, Math.sin(a) * 3.2]);
+    sq.push([Math.cos(a) * 4.3, Math.sin(a) * 4.3 * sqz]);
   }
-  put({ t: 'path', pts: sq, w: 4.6, cob: 1 });
+  put({ t: 'path', pts: sq, w: 6.4, cob: 1 });
   put({ t: 'deco', k: r.p(['fountain', 'well', 'fountain']), x: 0, z: 0, rot: r() * 6 });
   const RS = I.filter((i) => i.t === 'path').map((p) => ({ p, s: sample(p.pts, 0.8) }));
-  const clear = (b, m = 0.3) => {
+  // Nächster Wegpunkt und Ausrichtung mit der Vorderseite dorthin
+  const face = (x, z) => {
+      let b = { d: 1e9 };
+      for (const R of RS) for (const s of R.s) {
+        const d = hyp(s.x - x, s.z - z) - R.p.w / 2;
+        if (d < b.d) b = { d, s, R };
+      }
+      return b;
+    },
+    walls = [];
+  const clear = (b, m = 0.3, rm = 0.45) => {
     const [a, c] = half(b),
       f = new Frame(b.x, 0, b.z, b.rot || 0);
     if (hyp(b.x, b.z) > 56) return false;
@@ -97,8 +108,9 @@ export function village(W, seed) {
         const q = f.p((i / 2 - 1) * a, 0, (j / 2 - 1) * c);
         const h = T.h(q[0], q[2]);
         if (h < WL + 0.12) return false;
+        for (const w of walls) for (const p of w) if (hyp(p.x - q[0], p.z - q[2]) < 1.15) return false;
         for (const o of I) if ((FOOT[o.t] || o.t === 'field') && inside(o, q[0], q[2], m)) return false;
-        for (const R of RS) for (const s of R.s) if (hyp(s.x - q[0], s.z - q[2]) < R.p.w / 2 + 0.45) return false;
+        for (const R of RS) for (const s of R.s) if (hyp(s.x - q[0], s.z - q[2]) < R.p.w / 2 + rm) return false;
       }
     for (const o of I)
       if (FOOT[o.t] || o.t === 'field') {
@@ -152,55 +164,135 @@ export function village(W, seed) {
   }
   put({ t: 'mill', x: mp[0], z: mp[1], r: 2.3, h: 3, rot: 0 });
   // Kirche am Markt
-  for (let i = 0; i < 60; i++) {
+  for (let i = 0; i < 240; i++) {
     const a = r() * TAU,
-      R = r.r(11, 19),
+      R = r.r(11.5, 18 + i / 12),
       b = { t: 'church', x: Math.cos(a) * R, z: Math.sin(a) * R, w: r.r(11, 13.5), d: r.r(5, 6), rot: r() * TAU, h: 2 + r.i(2) };
-    const e = RS.flatMap((q) => q.s).reduce(
-      (m, s) => {
-        const d = hyp(s.x - b.x, s.z - b.z);
-        return d < m.d ? { d, s } : m;
-      },
-      { d: 99 },
-    );
+    const e = face(b.x, b.z);
     b.rot = -Math.atan2(e.s.z - b.z, e.s.x - b.x);
-    if (clear(b, 1)) {
+    if (clear(b, 0.8)) {
       put(b);
       break;
     }
   }
-  // Häuserzeilen
-  for (const R of RS.slice(0, 5))
-    for (const sd of [-1, 1]) {
-      let s = 6 + r() * 2;
-      const L = R.s.at(-1).s;
-      while (s < L - 3) {
-        const w = r.r(4, 7.4),
-          q = R.s.find((p) => p.s >= s + w / 2);
-        if (!q) break;
-        const D = hyp(q.x, q.z),
-          cen = clamp(1.25 - D / 38),
-          d = r.r(4, 5.6),
-          off = R.p.w / 2 + d / 2 + r.r(0.55, 1.1 + (1 - cen) * 1.5),
-          nx = -q.tz * sd,
-          nz = q.tx * sd,
-          b = { t: 'house', x: q.x + nx * off, z: q.z + nz * off, w, d, rot: Math.atan2(-nx, -nz), h: clamp((1 + r.i(1.4 + cen * 2.6)) | 0, 1, 4) };
-        if (castle && hyp(b.x - cs[0], b.z - cs[1]) < 16) {
-          s += 3;
-          continue;
-        }
-        if (r.is(0.05 + 0.6 * cen + 0.12) && clear(b, 0.12)) {
-          put(b);
-          s += w + r.r(0.15, 1.2 + (1 - cen) * 5);
-        } else s += 1.6;
+  // Besondere Bauten: suchen sich einen Platz mit der Front zur Straße
+  const special = (o, R0, R1, gap, m = 0.5, n = 90) => {
+    for (let i = 0; i < n; i++) {
+      const R = r.p(RS.slice(0, 5)),
+        s = r.p(R.s),
+        D = hyp(s.x, s.z),
+        sd = r.p([-1, 1]),
+        off = R.p.w / 2 + o.d / 2 + gap,
+        nx = -s.tz * sd,
+        nz = s.tx * sd;
+      if (D < R0 || D > R1) continue;
+      const b = { ...o, x: s.x + nx * off, z: s.z + nz * off, rot: Math.atan2(-nx, -nz) };
+      if (castle && hyp(b.x - cs[0], b.z - cs[1]) < 13 + hyp(o.w, o.d) / 2) continue;
+      if (clear(b, m)) return put(b);
+    }
+  };
+  if (r.is(0.7))
+    for (let i = 0; i < 60; i++) {
+      const a = r() * TAU,
+        w = r.r(7.5, 10),
+        d = r.r(4.8, 6),
+        R = 7.9 + d / 2,
+        b = { t: 'market', x: Math.cos(a) * R, z: Math.sin(a) * R, w, d, rot: Math.atan2(-Math.cos(a), -Math.sin(a)), h: r.p([1, 1, 2, 2, 3]) };
+      if (clear(b, 0.4)) {
+        put(b);
+        break;
       }
     }
+  special({ t: 'inn', w: r.r(10, 13), d: r.r(9, 11), h: 2 + r.i(2) }, 11, 27, 0.5);
+  special({ t: 'smithy', w: r.r(5.6, 8), d: r.r(4.8, 6), h: r.p([1, 1, 2]) }, 13, 32, 0.9);
+  if (r.is(0.4)) special({ t: 'abbey', w: r.r(14, 17), d: r.r(13, 15.5), h: 1 + r.i(3) }, 27, 47, 1.6, 1);
+  // Stadtmauer: zwei Arme von der Burg aus, Wege bekommen von selbst ein Tor
+  const townWall = castle && r.is(0.6),
+    wallH = r.r(2.6, 3.4);
+  if (townWall)
+    for (const sd of [-1, 1]) {
+      const pts = [],
+        span = r.r(0.75, 1.35),
+        R0 = 30.5;
+      for (let t = 0; t <= 1.001; t += 0.1) {
+        const a = ca + sd * (0.36 + t * span),
+          p = P(a, lerp(R0 - 2, R0 - 1 - t * 1.5, t) + Math.sin(t * 7 + seed) * 0.7);
+        if (T.h(...p) < WL + 0.4 || I.some((o) => FOOT[o.t] && inside(o, p[0], p[1], 1.6)) || hyp(p[0] - mp[0], p[1] - mp[1]) < 6) break;
+        pts.push(p);
+      }
+      if (pts.length < 4) continue;
+      put({ t: 'wall', kind: 'mauer', pts, h: wallH });
+      walls.push(sample(pts, 0.7));
+      const e = pts.at(-1),
+        b = { t: 'tower', x: e[0], z: e[1], r: r.r(1.6, 2), h: 2 + r.i(2) };
+      if (!RS.some((R) => R.s.some((s) => hyp(s.x - b.x, s.z - b.z) < b.r + R.p.w / 2 + 0.6))) put(b);
+    }
+  // Häuserzeilen: im Kern Wand an Wand mit gemeinsamer Flucht, zum Rand hin lockerer
+  let nh = 0;
+  const TOWN = 21,
+    rows = [];
+  for (const R of RS.slice(0, 5)) for (const sd of [-1, 1]) for (const back of [0, 1]) rows.push([R, sd, back]);
+  // Marktplatz zuerst: Häuser rundherum mit Blick zum Brunnen
+  for (let i = 0, a = r() * TAU; i < 90 && nh < 15; i++) {
+    const w = r.r(3.9, 6.2),
+      d = r.r(4.2, 5.6),
+      R = 8.05 + d / 2,
+      b = { t: 'house', x: Math.cos(a) * R, z: Math.sin(a) * R, w, d, rot: Math.atan2(-Math.cos(a), -Math.sin(a)), h: 2 + r.i(3) };
+    if (clear(b, 0.04, 0.1)) {
+      put(b);
+      nh++;
+      a += (w + 0.3) / R;
+    } else a += 0.09;
+  }
+  for (const [R, sd, back] of rows) {
+    // back: von der Mitte aus in beide Richtungen der Straße
+    const L = R.s.at(-1).s,
+      mid = R.s.reduce((m, p) => (hyp(p.x, p.z) < hyp(m.x, m.z) ? p : m)),
+      dir = back ? -1 : 1,
+      front = r.r(0.5, 0.85);
+    let s = clamp(mid.s, 0.01, L - 0.01);
+    while (s > 0 && s < L && nh < 52) {
+      const w = r.r(4, 6.8),
+        c = s + (dir * w) / 2,
+        q = R.s.find((p) => p.s >= c);
+      if (!q || c < 0) break;
+      const D = hyp(q.x, q.z),
+        town = D < TOWN,
+        cen = clamp(1.3 - D / 30),
+        d = r.r(4.1, 5.6),
+        off = R.p.w / 2 + d / 2 + (town ? front : r.r(0.8, 2.4)),
+        nx = -q.tz * sd,
+        nz = q.tx * sd,
+        b = { t: 'house', x: q.x + nx * off, z: q.z + nz * off, w, d, rot: Math.atan2(-nx, -nz), h: clamp((1 + r.i(1.6 + cen * 2.4)) | 0, 1, 4) };
+      if ((castle && hyp(b.x - cs[0], b.z - cs[1]) < 16) || D > 44) {
+        s += dir * 2;
+        continue;
+      }
+      if (r.is(town ? 0.97 : D < 30 ? 0.62 : 0.13) && clear(b, town ? 0.04 : 0.15, 0.12)) {
+        put(b);
+        nh++;
+        // Hinterhaus im rechten Winkel: zusammen bilden sie einen Hof
+        if (town && D > 9 && r.is(0.34)) {
+          const e = r.p([-1, 1]),
+            w2 = r.r(3.6, 5),
+            d2 = r.r(3.2, 3.9),
+            f = new Frame(b.x, 0, b.z, b.rot).p(e * (w / 2 - d2 / 2), 0, -d / 2 - w2 / 2 - 0.05),
+            b2 = { t: 'house', x: f[0], z: f[2], w: w2, d: d2, rot: b.rot + (e * Math.PI) / 2, h: Math.max(1, b.h - 1) };
+          if (clear(b2, 0.03, 0.3)) {
+            put(b2);
+            nh++;
+          }
+        }
+        s += dir * (w + (town ? r.p([0.12, 0.15, 0.2, 0.2, r.r(1.5, 3.4)]) : r.r(0.3, 6)));
+      } else s += dir * (town ? 0.4 : 1.6);
+    }
+  }
   // Höfe und Felder
   let nf = 0;
   const crops = ['weizen', 'kohl', 'wein', 'kuerbis', 'lavendel', 'sonne'].sort(() => r() - 0.5);
   for (let i = 0; i < 160 && nf < 6; i++) {
     const a = r() * TAU,
-      R = r.r(26, 48),
+      R = r.r(31, 49),
       b = { t: 'field', x: Math.cos(a) * R, z: Math.sin(a) * R, w: r.r(7, 12), d: r.r(5.5, 9), rot: r() * TAU, crop: crops[nf % 6] };
     const e = RS.flatMap((q) => q.s).reduce(
       (m, s) => {
@@ -226,7 +318,39 @@ export function village(W, seed) {
       } else if (r.is(0.5)) put({ t: 'deco', k: 'scare', x: b.x, z: b.z, rot: r() * 6 });
     }
   }
-  for (let i = 0; i < 50; i++) {
+  if (r.is(0.45)) {
+    const round = r.is(0.4);
+    for (let i = 0; i < 60; i++) {
+      const a = r() * TAU,
+        R = r.r(34, 50),
+        b = { t: 'ruin', x: Math.cos(a) * R, z: Math.sin(a) * R, rot: r() * TAU, h: 2 + r.i(3), ...(round ? { r: r.r(2.2, 3.2) } : { w: r.r(8, 11.5), d: r.r(5.5, 7.5) }) };
+      if (clear(b, 1.5)) {
+        put(b);
+        break;
+      }
+    }
+  }
+  // Steg am Fluss
+  if (riv)
+    for (let i = 0, n = 0; i < 60 && n < 1; i++) {
+      const p = r.p(riv),
+        sd = r.p([-1, 1]),
+        nx = -p.tz * sd,
+        nz = p.tx * sd;
+      if (hyp(p.x, p.z) > 40 || hyp(p.x, p.z) < 11) continue;
+      let e = 0;
+      while (e < 9 && T.h(p.x + nx * e, p.z + nz * e) < WL + 0.3) e += 0.4;
+      if (e > 8) continue;
+      const pts = [
+        [p.x + nx * (e + 1.1), p.z + nz * (e + 1.1)],
+        [p.x + nx * e * 0.5 + p.tx * 0.6, p.z + nz * e * 0.5 + p.tz * 0.6],
+        [p.x - nx * 0.9 + p.tx * 1.4, p.z - nz * 0.9 + p.tz * 1.4],
+      ];
+      if (pts.some((q) => RS.some((R) => R.s.some((s) => hyp(s.x - q[0], s.z - q[1]) < R.p.w / 2 + 3)) || I.some((o) => (FOOT[o.t] || o.t === 'field') && inside(o, q[0], q[1], 1.5)))) continue;
+      put({ t: 'jetty', pts, w: r.p([1.4, 2, 2]) });
+      n++;
+    }
+  for (let i = 0; i < 50 && !townWall; i++) {
     const a = r() * TAU,
       b = { t: 'tower', x: Math.cos(a) * r.r(14, 40), z: Math.sin(a) * r.r(14, 40), r: r.r(1.7, 2.3), h: 2 + r.i(3) };
     if (clear(b, 0.8)) {
@@ -238,15 +362,17 @@ export function village(W, seed) {
   const freeP = (x, z, m) =>
     T.h(x, z) > WL + 0.2 &&
     !I.some(
-      (o) => ((FOOT[o.t] || o.t === 'field') && inside(o, x, z, m)) || ((o.t === 'deco' || o.t === 'tree') && hyp(o.x - x, o.z - z) < m + 0.6),
+      (o) => ((FOOT[o.t] || o.t === 'field') && inside(o, x, z, m)) || ((o.t === 'deco' || o.t === 'tree') && hyp(o.x - x, o.z - z) < m + 0.6) ||
+        (o.t === 'jetty' && o.pts.some((p) => hyp(p[0] - x, p[1] - z) < 3)),
     ) &&
+    !walls.some((w) => w.some((p) => hyp(p.x - x, p.z - z) < 1 + m)) &&
     !RS.some((R) => R.s.some((s) => hyp(s.x - x, s.z - z) < R.p.w / 2 + m));
   for (let i = 0, n = 0; i < 90 && n < 5; i++) {
     const a = r() * TAU,
-      R = r.r(5.4, 8.2),
+      R = r.r(4.9, 6.1),
       x = Math.cos(a) * R,
       z = Math.sin(a) * R;
-    if (!I.some((o) => (FOOT[o.t] && inside(o, x, z, 1.7)) || (o.t === 'deco' && hyp(o.x - x, o.z - z) < 3.6))) {
+    if (!I.some((o) => (FOOT[o.t] && inside(o, x, z, 1.5)) || (o.t === 'deco' && hyp(o.x - x, o.z - z) < 3.6))) {
       put({ t: 'deco', k: r.p(['stall', 'stall', 'stall', 'cart']), x, z, rot: Math.atan2(-x, -z) });
       n++;
     }
