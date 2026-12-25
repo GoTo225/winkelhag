@@ -117,6 +117,8 @@ export class Crew {
       S = s.S,
       f = S.f,
       h = (x, z) => this.W.T.h(x, z) + s.dy;
+    // neu gewürfelt, und der Kran ist weg: dann packt der Mann woanders mit an
+    if (w.job === 'kran' && !S.kran) Object.assign(w, { job: S.pts ? 'linie' : 'traegt', i: w.i ?? 0, k: w.k ?? 0, e: w.e ?? 1, off: w.off ?? 0 });
     let L, a;
     if (w.job === 'kran') {
       const k = S.kran;
