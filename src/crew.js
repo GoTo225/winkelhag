@@ -130,7 +130,7 @@ export class Crew {
         P = S.pts,
         q = P[clamp(Math.round((c / Math.max(S.L, 0.1)) * (P.length - 1)), 0, P.length - 1)],
         nb = (o) => [q.x - q.tz * w.e * o, q.z + q.tx * w.e * o];
-      if (w.job === 'traegt') {
+      if (w.job === 'traegt' && S.lagers.length) {
         const b = S.lagers.find((l) => l.k === w.k) || S.lagers[w.i % S.lagers.length],
           m = nb(S.hw + 0.7),
           p = w.n % 2 ? m : [b.p[0] * 0.85 + m[0] * 0.15, b.p[2] * 0.85 + m[1] * 0.15],
@@ -331,11 +331,11 @@ export class Crew {
   dust(fx, dt) {
     this.fx = fx;
     let n = 0;
-    for (const s of this.W.sites.values()) if (s.S && !s.done && s.t > 0) n++;
+    for (const s of this.W.sites.values()) if (s.S && !s.S.ex && !s.done && s.t > 0) n++;
     if (!n) return;
     for (const s of this.W.sites.values()) {
       const S = s.S;
-      if (!S || s.done || s.t < 0) continue;
+      if (!S || S.ex || s.done || s.t < 0) continue; // Schiffe haben ihre eigene Werft
       const p = s.t / s.T,
         it = S.it;
       s.acc = (s.acc || 0) + (dt * (S.pts ? 16 : p < 0.13 ? 16 : 9) * (s.calm ? 0.3 : 1)) / Math.sqrt(n);

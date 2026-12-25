@@ -99,8 +99,9 @@ export class Nav {
     this.wd.set(this.w0);
     // Wege, auf Brücken mit eigener Höhe
     // eigene Kopie: bis zum nächsten Bau gelten die alten Wege
-    this.lines = W.paths.map((p) => p.pts);
-    W.paths.forEach((p, q) => {
+    const ways = [...W.paths, ...(W.stege || [])]; // Stege im Hafen zählen wie Brücken
+    this.lines = ways.map((p) => p.pts);
+    ways.forEach((p, q) => {
       const w = p.w / 2;
       p.pts.forEach((s, k) =>
         box(s.x - w, s.z - w, s.x + w, s.z + w, (e, x, z) => {
@@ -113,18 +114,18 @@ export class Nav {
         }),
       );
     });
-    this.brk = W.paths.map((p) => {
+    this.brk = ways.map((p) => {
       const b = new Uint8Array(p.pts.length);
       for (const [a, e] of p.pts.br || []) b.fill(1, a, e + 1);
       return b;
     });
     for (let k = 0; k < n; k++)
       if (pi[k] >= 0) {
-        const p = W.paths[pi[k]],
+        const p = ways[pi[k]],
           b = this.brk[pi[k]][pk[k]];
         if (hyp(cc(k % NN), cc((k / NN) | 0)) < 66) c[k] = b && pd[k] > p.w / 2 - 0.3 ? 0 : 10;
       }
-    const core = (k, m) => pi[k] >= 0 && pd[k] < W.paths[pi[k]].w / 2 - m;
+    const core = (k, m) => pi[k] >= 0 && pd[k] < ways[pi[k]].w / 2 - m;
     // Gebäude, Mauern, Felder, Einzelstücke, Bäume
     this.fields = [];
     for (const it of W.items) {

@@ -4,6 +4,7 @@ import { G, Frame, K, M as WS, SOFT } from './geo.js';
 import { pieceMat, leafDepth, leafKeep, U, WL } from './shade.js';
 import { hex, vary, rng, lerp, TAU, clamp, smooth, hyp, inside, FOOT, fbm, noise, mixc } from './util.js';
 import { base } from './terrain.js';
+import { deckt } from './harbor-plan.js';
 import { FLOWERS } from './parts.js';
 export const TREES = {
   eiche: 'Eiche',
@@ -545,7 +546,8 @@ export class Nature {
         y < WL - (t.k === 'fels' ? 1.2 : 0.05) ||
         w.mauer(t.x, t.z) ||
         (t.k !== 'fels' && w.items.some((b) => FOOT[b.t] && inside(b, t.x, t.z, 0.45))) ||
-        w.pathNear(t.x, t.z, 0.25)
+        w.pathNear(t.x, t.z, 0.25) ||
+        deckt(t.x, t.z)
       )
         continue;
       if (!this.born.has(t.id)) this.born.set(t.id, now);

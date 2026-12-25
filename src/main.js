@@ -282,7 +282,7 @@ const TOOLS = [
     id: 'hafen',
     name: 'Hafen',
     list: menu('hafen'),
-    hint: 'Zieh am Ufer entlang einen Kai. Schiffe setzt du aufs Wasser.',
+    hint: 'Zieh am Ufer entlang einen Hafen. Schiffe ziehst du auf dem Wasser auf.',
   },
   {
     id: 'land',
