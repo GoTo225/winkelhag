@@ -26,9 +26,10 @@ export const base = (x, z) => {
   );
 };
 // Gitter in Kacheln zerlegen, je Kachel Index in mehreren Feinheiten. Der Rand bleibt immer fein, darum gibt es keine Risse.
-// Gezeichnet wird über geometry.groups: nur sichtbare Kacheln, ferne gröber.
+// Gezeichnet wird über geometry.groups: nur sichtbare Kacheln, ferne gröber. Der Index liegt erst nach Feinheit, dann nach Kachel,
+// so werden Nachbarn gleicher Feinheit zu einem Aufruf.
 function tiles(g, V, n, levels, skip = () => false) {
-  const ix = [],
+  const IX = levels.map(() => []),
     T_ = [],
     c = (V - 1) / n,
     P = g.attributes.position.array;
@@ -36,8 +37,9 @@ function tiles(g, V, n, levels, skip = () => false) {
     for (let I = 0; I < n; I++) {
       const at = (i, j) => (J * c + j) * V + I * c + i,
         lv = [];
-      for (const s of levels) {
-        const start = ix.length,
+      for (const [k, s] of levels.entries()) {
+        const ix = IX[k],
+          start = ix.length,
           m = s === 1 ? 0 : s,
           quad = (a, b, d, e) => !skip(a, b, d, e) && ix.push(a, d, b, b, d, e);
         for (let j = m; j < c - m; j += s) for (let i = m; i < c - m; i += s) quad(at(i, j), at(i + s, j), at(i, j + s), at(i + s, j + s));
@@ -59,7 +61,12 @@ function tiles(g, V, n, levels, skip = () => false) {
         b = at(c, c) * 3;
       T_.push({ lv, box: new T.Box3(new T.Vector3(P[a], -4, P[a + 2]), new T.Vector3(P[b], 16, P[b + 2])), at });
     }
-  g.setIndex(ix);
+  let vor = 0;
+  IX.forEach((l, k) => {
+    for (const t of T_) t.lv[k][0] += vor;
+    vor += l.length;
+  });
+  g.setIndex(IX.flat());
   const fit = (t) => {
     let lo = 1e9,
       hi = -1e9;
@@ -348,6 +355,7 @@ export class Terrain {
     ]) {
       const g = m.geometry;
       g.clearGroups();
+      const lauf = []; // je Feinheit die letzte Gruppe
       for (const t of l) {
         if (FR.intersectsBox(t.box)) this.lake ||= t.box.min.y < WL;
         else {
@@ -359,7 +367,15 @@ export class Terrain {
         }
         // Ufer bleiben länger fein, sonst franst die Wasserlinie aus
         const d = t.box.distanceToPoint(cam.position) / (t.box.min.y < WL + 0.1 ? 2.5 : 1);
-        g.addGroup(...(t.lv[d < near ? 0 : d < near * 1.8 ? 1 : 2] || t.lv[0]), 0);
+        const w = d < near ? 0 : d < near * 1.8 ? 1 : 2,
+          k = t.lv[w] ? w : 0,
+          [a, n] = t.lv[k],
+          v = lauf[k];
+        if (v && v.start + v.count === a) v.count += n;
+        else {
+          g.addGroup(a, n, 0);
+          lauf[k] = g.groups.at(-1);
+        }
       }
     }
     const wt = U.uWald.value?.nr,
