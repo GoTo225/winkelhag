@@ -64,6 +64,7 @@ export class G {
     // je Viereck 34 Zahlen: 4 Ecken, 4 mal Angelpunkt mit Art + Zufall, Normale, Farbe; S = 1 für leicht flatternden Stoff
     this.D = [new Float32Array(12 * 512), new Float32Array(16 * 512), new Float32Array(6 * 512), new Uint8Array(512), new Uint16Array(512)];
     this.n = 0;
+    this.sd = seed;
     this.soft = 0;
     this.mk = M.box; // Werkstoff der Körper
     this.qk = 0; // Werkstoff loser Vierecke
@@ -260,14 +261,20 @@ export class G {
     this.hq(m, u0, u1, u0, u1, v0, v1, o0, o1, col, k);
   }
   brick(m, u0, u1, v0, v1, o0, o1, col) {
+    const k = this.mk;
+    this.mk = M.stone;
     this.hq(m, u0, u1, u0, u1, v0, v1, o0, o1, col, 0, o1, Math.min(0.03, (v1 - v0) * 0.16), 1);
+    this.mk = k;
   }
   beam(m, ua, va, ub, vb, w, o0, o1, col) {
     const l = hyp(ub - ua, vb - va) || 1,
       x = ((-(vb - va) / l) * w) / 2,
       y = (((ub - ua) / l) * w) / 2;
     const q = (o) => [m.at(ua - x, va - y, o), m.at(ub - x, vb - y, o), m.at(ub + x, vb + y, o), m.at(ua + x, va + y, o)];
+    const k = this.mk;
+    if (k === M.box) this.mk = M.wood;
     this.hex8([...q(o0), ...q(o1)], col);
+    this.mk = k;
   }
   arc(m, uc, vc, r0, r1, a0, a1, n, o0, o1, col, k = 0) {
     for (let i = 0; i < n; i++) {

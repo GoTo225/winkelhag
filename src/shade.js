@@ -154,7 +154,8 @@ const grow = `float kw=aP.w*8.,kd=floor(kw),rd=fract(kw)/.98;vec3 wn=normal;vec3
  int vi=gl_VertexID&3;vQ=vec2(vi==1||vi==2?1.:0.,vi>1?1.:0.);if(color.a<0.)vQ=vQ.yx;vM=abs(color.a)-1.;
  #else
  vQ=vec2(.5);vM=0.;
- #endif`;
+ #endif
+ `;
 // Laub in der Ferne: weniger, dafür größere Blätter. Anteil k fällt stetig mit dem Abstand, darum springt nichts.
 export const leafKeep = (d, [near, min]) => Math.max(min, Math.min(1, Math.pow(near / d, 1.35)));
 const leafV = (k) => ` if(kd>2.5&&kd<3.5||soft){float lk=${k};transformed=piv+(transformed-piv)*pow(lk,-.44)*clamp((lk-rd*.999)*12.+step(.999,lk),0.,1.);}`;

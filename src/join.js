@@ -13,7 +13,7 @@ export function look(it) {
     n = barn ? 1 : it.h,
     R = (...a) => rng(it.seed, ...a),
     r = R(1);
-  const mat = it.mat || (barn ? r.p(['holz', 'holz', 'stein']) : r.p(['fach', 'fach', 'fach', 'fach', 'stein', 'stein', 'putz', 'putz', 'holz']));
+  const mat = it.mat || (barn ? r.p(['holz', 'holz', 'stein']) : r.p(['fach', 'fach', 'fach', 'fach', 'stein', 'stein', 'putz', 'putz', 'putz', 'holz']));
   r();
   const gm = barn
     ? mat
@@ -28,14 +28,14 @@ export function look(it) {
     it.roof ||
     (barn
       ? r.p(['stroh', 'ziegel', 'schindel'])
-      : r.p(n > 2 ? ['ziegel', 'ziegel', 'schiefer', 'schindel'] : ['ziegel', 'ziegel', 'stroh', 'schindel', 'schiefer', 'stroh']));
+      : r.p(n > 2 ? ['ziegel', 'ziegel', 'schiefer', 'schindel', 'schindel'] : ['ziegel', 'ziegel', 'schiefer', 'stroh', 'stroh', 'schindel', 'schindel']));
   const q = R(40),
     s = {
       mat,
       gm,
       rk,
-      pc: pick(it, 'wc', PAL.plaster, R(2)),
-      rc: pick(it, 'rc', PAL[rk], R(3)),
+      pc: it.wc ? pick(it, 'wc', PAL.plaster, R(2)) : PAL.plaster[R(2).p([0, 0, 0, 3, 3, 1, 1, 7, 7, 4, 4, 5, 2, 6])], // meist ruhig, ein paar mutige
+      rc: it.rc ? pick(it, 'rc', PAL[rk], R(3)) : PAL[rk][R(3).p(rk === 'schiefer' ? [0, 0, 1, 2, 2, 3, 4] : [0, 1, 2, 3, 4])],
       tc: PAL.timber[R(4).i(5)],
       sc: PAL.stone[R(5).i(5)],
       wc: PAL.wood[R(6).i(4)],
@@ -74,10 +74,12 @@ function inherit(it, s, o, po, part) {
   s.tc = o.tc;
   s.sc = o.sc;
   const r = rng(it.seed, 60);
-  if (!it.roof && it.t === po.t && !(o.rk === 'stroh' && it.h > 2) && r.is(0.55)) {
+  if (!it.roof && it.t === po.t && !(o.rk === 'stroh' && it.h > 2) && r.is(0.4)) {
     if (s.rk === 'stroh' || o.rk === 'stroh') s.p = o.p;
     s.rk = o.rk;
-    if (!it.rc) s.rc = vary(r, mixc(o.rc, r.p(PAL[o.rk]), 0.8), 0.14);
+    // gleiche Deckung, aber deutlich anderer Ton als nebenan
+    const far = PAL[o.rk].filter((c) => hyp(c[0] - o.rc[0], c[1] - o.rc[1], c[2] - o.rc[2]) > 0.05);
+    if (!it.rc) s.rc = vary(r, mixc(o.rc, r.p(far), 0.88), 0.08);
   }
 }
 // Maße: Stockwerke, Traufe, First
