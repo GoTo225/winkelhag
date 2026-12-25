@@ -3,6 +3,7 @@ import { G, Frame, wallMap, roundMap, rectSides, boxMap, K } from './geo.js';
 import { hex, vary, rng, lerp, clamp, TAU, mixc, hyp, local } from './util.js';
 import * as P from './parts.js';
 import { mini } from './props.js';
+import * as J from './join.js';
 const { PAL, IRON, GOLD } = P;
 const pick = (it, k, l, r) => (it[k] ? l[(it[k] - 1) % l.length] : r.p(l));
 const w2 = (m, u, v, o) => m.at(u, v, o);
@@ -66,75 +67,59 @@ function around(g, it, ctx, sides, r, avoid, y0) {
     }
   });
 }
-function foundation(g, sides, ymin, y0, c, r) {
+function foundation(g, sides, ymin, y0, c, r, skip = []) {
   const d = y0 - ymin + 0.5;
-  for (const m of sides)
-    P.stone(g, { ...m, at: (u, v, o) => m.at(u, v, o + 0.1) }, m.L + 0, -d, 0.22, [], c, r, { t: 0.4, row: 0.34, len: 0.62, seg: m.round ? 0.9 : 9 });
+  for (const [s, m] of sides.entries())
+    if (!skip[s])
+      P.stone(g, { ...m, at: (u, v, o) => m.at(u, v, o + 0.1) }, m.L + 0, -d, 0.22, [], c, r, { t: 0.4, row: 0.34, len: 0.62, seg: m.round ? 0.9 : 9 });
 }
 export function house(it, ctx) {
   const g = new G(it.seed),
     S = it.seed,
     R = (...a) => rng(S, ...a),
     r = R(1),
-    swap = it.d > it.w,
-    L = swap ? it.d : it.w,
-    D = swap ? it.w : it.d,
+    PL = ctx.J || J.single(it, ctx.y0),
+    { L, D } = PL,
     barn = it.t === 'barn',
-    f = new Frame(it.x, ctx.y0, it.z, it.rot + (swap ? Math.PI / 2 : 0)),
+    f = PL.f,
     n = barn ? 1 : it.h;
   const acc = access(ctx, f, L, D);
-  let mat = it.mat || (barn ? r.p(['holz', 'holz', 'stein']) : r.p(['fach', 'fach', 'fach', 'fach', 'stein', 'stein', 'putz', 'putz', 'holz']));
-  r();
-  let gm = barn
-    ? mat
-    : mat === 'stein'
-      ? 'stein'
-      : mat === 'fach'
-        ? r.p(['stein', 'stein', 'fach', 'putz'])
-        : mat === 'putz'
-          ? r.p(['stein', 'putz', 'putz'])
-          : r.p(['stein', 'holz']);
-  if (acc.pass.length && gm !== 'stein') {
-    gm = 'stein';
-  }
-  const rk =
-    it.roof ||
-    (barn
-      ? r.p(['stroh', 'ziegel', 'schindel'])
-      : r.p(n > 2 ? ['ziegel', 'ziegel', 'schiefer', 'schindel'] : ['ziegel', 'ziegel', 'stroh', 'schindel', 'schiefer', 'stroh']));
-  const pc = pick(it, 'wc', PAL.plaster, R(2)),
-    rc = pick(it, 'rc', PAL[rk], R(3)),
-    tc = PAL.timber[R(4).i(5)],
-    sc = PAL.stone[R(5).i(5)],
-    wc = PAL.wood[R(6).i(4)],
-    pt = PAL.paint[R(7).i(7)],
-    bs = R(8).i(4),
-    jet = mat === 'fach' || mat === 'putz' ? R(9).p([0, 0.16, 0.28, 0.34]) : 0,
-    shut = R(10).is(0.55),
-    box = R(11).is(0.5);
+  let { mat, gm, rk, pc, rc, tc, sc, wc, pt, bs, jet, shut, box } = PL.s;
+  if (acc.pass.length && gm !== 'stein') gm = 'stein';
   const matC = (m) => (m === 'stein' ? sc : m === 'holz' ? wc : pc),
-    fh = barn ? 3.4 : 2.55;
+    fh = barn ? 3.4 : 2.55,
+    // zugewachsene Seiten: 0 vorn, 1 rechts, 2 hinten, 3 links
+    gs = [PL.gz[0], PL.gx[0], PL.gz[1], PL.gx[1]],
+    side = (m) => {
+      const a = m.at(1, 0, 0),
+        b = m.at(1, 0, 1);
+      return [b[0] - a[0], b[2] - a[2]];
+    },
+    frei = (s, u, w = 1.3, v = 0, hh = 2.1) => !gs[s] && J.clearAt(PL, S0[s], u, v, w, hh);
+  g.cut = J.cutter(PL, g);
   let y = 0,
     hw = L / 2,
     hd = D / 2;
   const S0 = rectSides(f, hw, hd, 0);
-  foundation(g, S0, ctx.ymin, ctx.y0, sc, R(12));
+  joinWalls(g, PL, ctx, S0, { gm, mat, pc, sc, tc, wc, pt, rk, rc }, R);
+  foundation(g, S0, ctx.ymin, ctx.y0, sc, R(12), gs);
   let door = acc.pass.length ? null : acc.door,
     dr = R(13);
   if (!acc.pass.length && !door) door = { s: 0, u: L * dr.r(0.3, 0.7) };
   if (door) {
     const l = S0[door.s].L;
     door = { ...door, u: clamp(door.u, 0.95, l - 0.95) };
-    const p = S0[door.s].at(door.u, 1, 0.7);
-    if (ctx.hit(p[0], p[1], p[2])) {
-      for (let k = 0; k < 4; k++) {
-        const q = S0[k],
-          e = q.at(q.L * 0.5, 1, 0.7);
-        if (!ctx.hit(...e)) {
-          door = { s: k, u: q.L * 0.5 };
-          break;
+    const good = (s, u) => frei(s, u) && !ctx.hit(...S0[s].at(u, 1, 0.7));
+    if (!good(door.s, door.u)) {
+      let b = null;
+      for (let k = 0; k < 4; k++)
+        for (const t of [0.5, 0.25, 0.75, 0.12, 0.88]) {
+          const s = (door.s + k) % 4,
+            u = clamp(S0[s].L * t, 0.95, S0[s].L - 0.95),
+            c = k * 3 + (k ? Math.abs(t - 0.5) : Math.abs(u - door.u) / 5);
+          if ((!b || c < b.c) && good(s, u)) b = { c, s, u };
         }
-      }
+      door = b && { s: b.s, u: b.u };
     }
   }
   // Türen gehen nie ins Wasser: dann auf die trockene Seite
@@ -145,18 +130,19 @@ export function house(it, ctx) {
     },
     open = (k) => {
       const q = S0[k];
-      return dry(k) && !ctx.hit(...q.at(q.L / 2, 1, 0.7));
+      return frei(k, q.L / 2) && dry(k) && !ctx.hit(...q.at(q.L / 2, 1, 0.7));
     };
   if (door && !dry(door.s)) {
     const k = [1, 3, 2].map((i) => (door.s + i) % 4).find(open);
     if (k !== undefined) door = { s: k, u: S0[k].L * 0.5 };
   }
   const avoid = [...acc.pass];
+  gs.forEach((v, s) => v && avoid.push({ s, u: S0[s].L / 2, w: 99 }));
   if (door) avoid.push({ s: door.s, u: door.u, w: barn ? 2.8 : 1.3 });
   const wheel =
     ctx.wet && !barn
       ? S0.findIndex((m, s) => {
-          if (door && door.s === s) return false;
+          if (gs[s] || (door && door.s === s)) return false;
           const p = m.at(m.L / 2, 0, 1.3);
           return ctx.h(p[0], p[2]) < -0.65;
         })
@@ -171,6 +157,8 @@ export function house(it, ctx) {
         for (let u = 0.25; u < m.L; u += 0.62) g.hx(m, u - 0.07, u + 0.07, -0.2, 0.0, -0.4, 0.02, vary(R(k, (u * 9) | 0), tc, 0.12));
       }
     sd.forEach((m, s) => {
+      if (gs[s] && [L, D][1 - (s % 2)] / 2 + gs[s] > (s % 2 ? hw : hd) + 0.05) return;
+      g.nrm = side(m);
       const q = R(20, k, s),
         op = k
           ? []
@@ -192,11 +180,12 @@ export function house(it, ctx) {
           u = (i + 0.5) * w,
           c = m.at(u, 1.2, 0.7);
         let blank =
-          !b.is(k ? 0.72 : 0.55) || ctx.hit(c[0], c[1], c[2]) || (!k && avoid.some((a) => a.s === s && Math.abs(a.u - u) < a.w / 2 + 0.75)) || barn;
+          !b.is(k ? 0.72 : 0.55) || ctx.hit(c[0], c[1], c[2]) || !J.clearAt(PL, m, u, 0.8, 0.95, 1.2) || (!k && avoid.some((a) => a.s === s && Math.abs(a.u - u) < a.w / 2 + 0.75)) || barn;
         if (k === 0 && s === wheel) blank = true;
         bays.push({ w, u, blank, sill: 0.92, r: bk });
       }
-      if (m0 === 'stein') P.stone(g, m, m.L, 0, h, op, sc, q, {});
+      const seg = PL.rel.length ? 0.9 : 9;
+      if (m0 === 'stein') P.stone(g, m, m.L, 0, h, op, sc, q, { seg });
       else if (m0 === 'holz') P.boards(g, m, m.L, 0, h, [], wc, q);
       else P.plaster(g, m, m.L, 0, h, [], m0 === 'fach' || k === 0 ? pc : pc, q);
       if (m0 === 'stein')
@@ -245,7 +234,7 @@ export function house(it, ctx) {
           kd = m0 === 'stein' ? (t.is(0.6) ? 'arch' : 'rect') : 'rect';
         // Erker, Balkon
         if (k && k === n - 1 && n > 1 && t.is(0.1) && b.w > 1.3 && m.L > 3) {
-          oriel(g, m, b.u, 1.3, h, sl, t, { pc, tc, rk, rc, sc });
+          oriel(g, m, b.u, 1.3, h - 0.42, sl, t, { pc, tc, rk, rc, sc });
           occ[s].push({ u: b.u, v: y, w: 1.8, h });
           continue;
         }
@@ -270,11 +259,9 @@ export function house(it, ctx) {
       g.box(f, 0, h - 0.05, 0, L - 0.3, 0.06, D - 0.3, wc);
     }
     y += h;
-    if (k < n - 1 && jet && (k === 0 || R(25).is(0.4))) {
-      hw += jet;
-      hd += jet;
-    }
+    if (PL.lv[k + 1]) ({ hw, hd } = PL.lv[k + 1]);
   }
+  g.nrm = null;
   if (door && !barn) {
     const m = S0[door.s],
       q = R(14);
@@ -292,7 +279,7 @@ export function house(it, ctx) {
     occ[door.s].push({ u: door.u, v: 0, w: 1.7, h: 2.6 });
     if (ctx.street(...[m.at(door.u, 0, 1)].flatMap((a) => [a[0], a[2]])) && n > 1) trade(g, m, door.u, sd, R(16), { tc, wc, pt }, ctx);
   }
-  if (barn) {
+  if (barn && door) {
     const s = door ? door.s : 0,
       m = S0[s],
       u = clamp(door.u, 1.6, m.L - 1.6);
@@ -309,35 +296,49 @@ export function house(it, ctx) {
     if (ctx.free(q[0], q[2])) mini.hay(g, new Frame(q[0], ctx.h(q[0], q[2]), q[2]), R(31));
   }
   // Dach
-  const q = R(40),
-    pitch = it.pitch ? it.pitch : barn ? q.r(0.85, 1.05) : rk === 'stroh' ? q.r(1.1, 1.4) : q.r(0.95, 1.5),
-    hip = it.hip != null ? it.hip : q.p([0, 0, 0, 0.5, 0.5, 1]),
-    sag = q.is(0.6) ? q.r(0.05, 0.22) * Math.min(1, L / 8) : 0;
+  const q = PL.s.q,
+    hip = Math.max(...PL.hips),
+    sag = PL.s.sag * Math.min(1, L / 8),
+    gab = PL.s.gab;
+  g.part = 'roof';
   const RF = P.gableRoof(g, f, {
     L: 2 * hw,
     D: hd,
     y,
-    p: pitch,
-    ov: rk === 'stroh' ? 0.6 : 0.45,
-    ox: rk === 'stroh' ? 0.45 : 0.38,
+    p: PL.p,
+    ov: PL.ov,
+    ox: PL.ox,
     kind: rk,
     col: rc,
-    hip,
+    hip: PL.hips,
     sag,
     mat: mat,
     pc: matC(mat),
     tc,
     seed: S,
     style: bs,
+    gable: gab,
+    add: [0, 1].map((i) => J.endX(PL, i) - hw),
+    ext: PL.ext,
+    clear: (m, u, v, w, h) => J.clearAt(PL, m, u, v, w, h),
   });
+  aprons(g, PL, R);
+  g.part = '';
+  g.cut = null;
+  // Punkt auf dem Dach frei von Nachbarn?
+  const roofFree = (x, z, y0, m = 0.1) => {
+    const p = f.p(x, 0, z);
+    return ![...PL.rel, ...PL.close].some(({ O }) => J.solid(O, p[0], ctx.y0 + y0, p[2], m, 0));
+  };
   const onRoof = (x, z) => y && f.p(x, RF.at(x, z), z);
   if (!barn) {
     const nc = L > 7 && q.is(0.5) ? 2 : 1;
     for (let i = 0; i < nc; i++) {
       const x = (i ? -1 : 1) * hw * q.r(0.35, 0.72),
         z = q.r(-0.3, 0.3) * hd,
-        yb = RF.at(x, z) - 0.5;
-      P.chimney(g, f, x, yb, z, RF.ridge - yb + q.r(0.35, 0.85), q, q.is(0.5) ? PAL.ziegel[q.i(5)] : sc);
+        yb = RF.at(x, z) - 0.5,
+        cs = [q.r(0.35, 0.85), q.is(0.5) ? PAL.ziegel[q.i(5)] : sc];
+      if (roofFree(x, z, yb, 0.4)) P.chimney(g, f, x, yb, z, RF.ridge - yb + cs[0], R(48, i), cs[1]);
     }
   }
   // Gauben
@@ -354,7 +355,7 @@ export function house(it, ctx) {
           yb = RF.at(x * sg, z) - 0.05,
           hh = 1.0,
           w = 0.62;
-        if (ctx.hit(...ff.p(x, yb + 1, z + 0.4))) continue;
+        if (ctx.hit(...ff.p(x, yb + 1, z + 0.4)) || [-1, 0, 1].some((a) => [z - 0.6, z + 0.5].some((b) => !roofFree((x + a * 0.85) * sg, b * sg, yb - 0.1)))) continue;
         const m = wallMap(ff, x - w, z, x + w, z, yb);
         P.plaster(g, m, 2 * w, -0.3, hh, [], mat === 'stein' ? pc : matC(mat), t, 9, 0.9);
         P.win(g, m, w, 0.2, 0.7, 0.62, t, { frame: tc });
@@ -378,10 +379,11 @@ export function house(it, ctx) {
         });
       }
   // Eckturm an reichen Häusern
-  if (n >= 3 && R(42).is(0.45)) {
-    const t = R(43),
-      cx = t.is(0.5) ? 1 : -1,
-      cz = t.is(0.5) ? 1 : -1,
+  const tc4 = R(43),
+    cx = tc4.is(0.5) ? 1 : -1,
+    cz = tc4.is(0.5) ? 1 : -1;
+  if (n >= 3 && R(42).is(0.45) && !gs[cx > 0 ? 1 : 3] && !gs[cz > 0 ? 0 : 2] && roofFree(cx * hw, cz * hd, fh * (n - 1) - 1, 1.1)) {
+    const t = tc4,
       ff = f.sub(cx * hw, 0, cz * hd),
       h0 = fh * (n - 1) - 0.3,
       H = fh * 1.75,
@@ -403,7 +405,7 @@ export function house(it, ctx) {
   // Anbau
   if (!barn && R(44).is(0.38) && L > 4) {
     const t = R(45),
-      s = [2, 0, 1, 3].find((s) => s !== door?.s && s !== wheel && !acc.pass.some((a) => a.s === s) && !ctx.near(S0[s].at(S0[s].L / 2, 0, 1.4)));
+      s = [2, 0, 1, 3].find((s) => s !== door?.s && s !== wheel && [0.15, 0.5, 0.85].every((t) => frei(s, S0[s].L * t, 1, 0, 2)) && !acc.pass.some((a) => a.s === s) && !ctx.near(S0[s].at(S0[s].L / 2, 0, 1.4)));
     if (s !== undefined) {
       const m = S0[s],
         w = Math.min(m.L - 0.6, t.r(2.2, 3.6)),
@@ -450,9 +452,9 @@ export function house(it, ctx) {
   }
   for (let s = 0; s < 4; s++) {
     const q = R(50, s);
-    if (!q.is(gm === 'stein' ? 0.34 : 0.2) || (barn && q.is(0.6))) continue;
+    if (!q.is(gm === 'stein' ? 0.34 : 0.2) || (barn && q.is(0.6)) || gs[s]) continue;
     const p = S0[s].at(S0[s].L / 2, 1, 0.6);
-    if (ctx.hit(...p)) continue;
+    if (ctx.hit(...p) || !frei(s, S0[s].L * 0.15) || !frei(s, S0[s].L * 0.85)) continue;
     P.ivy(
       g,
       { ...S0[s], at: (u, v, o) => S0[s].at(u, v, o + (v > fh + 0.1 ? hw - L / 2 : 0)) },
@@ -467,6 +469,98 @@ export function house(it, ctx) {
   g.out.door = door && S0[door.s].at(door.u, 0, 1);
   g.out.top = ctx.y0 + RF.ridge;
   return g;
+}
+// Wände des Zwischenstücks zum Nachbarn: Durchgang, Pforte oder schmale Front, oben Fachwerk oder Stein wie das Haus
+function joinWalls(g, PL, ctx, S0, c, R) {
+  const f = PL.f,
+    { gx, gz, lv } = PL,
+    low = ctx.y0 - ctx.ymin + 0.5;
+  const face = (m, l, k, i, front, top, hi = -1) => {
+    if (m.L < 0.03) return;
+    const a = m.at(0, 0, 0),
+      b = m.at(0, 0, 1),
+      q = R(61, k, i, front),
+      t = R(63, i),
+      mt = k ? c.mat : c.gm,
+      w = m.L - 0.12,
+      h = Math.min(l.h, top - l.y),
+      hs = Math.min(l.h, top + m.L * J.APR - l.y);
+    g.nrm = [b[0] - a[0], b[2] - a[2]];
+    const kind = front < 2 && !k && m.L > 0.82 ? t.p(['bogen', 'bogen', 'pforte', '']) : '',
+      op = kind === 'bogen' ? [{ u: m.L / 2, v: -3, w: w - 0.16, h: Math.min(2.25, h - 0.3) + 3, arch: true }] : [];
+    if (!k) {
+      const F = { ...m, at: (u, v, o) => m.at(u, v, o + 0.1) };
+      P.stone(g, F, m.L, -low, 0.22, op, c.sc, q, { t: 0.4, row: 0.34, len: 0.62, seg: 0.9 });
+    }
+    if (h > 0.1) {
+      if (mt === 'stein' || kind === 'bogen') P.stone(g, m, m.L, 0, h, op, c.sc, q, { seg: 0.9 });
+      else if (mt === 'holz') P.boards(g, m, m.L, 0, h, [], c.wc, q);
+      else P.plaster(g, m, m.L, 0, h, [], c.pc, R(64), 0.9);
+      if (mt === 'fach' && kind !== 'bogen') {
+        const n = Math.max(1, Math.round(m.L / 1.5));
+        P.timber(g, m, m.L, h, [...Array(n)].map(() => ({ w: m.L / n, blank: true })), c.tc, q, m.L < 0.7 ? 2 : PL.s.bs);
+      }
+    }
+    // schräger Abschluss unter dem Schleppdach
+    if (hi >= 0 && hs > h + 0.02) g.hq(m, 0, m.L, hi ? m.L - 0.02 : 0, hi ? m.L : 0.02, h, hs, -0.2, 0, mt === 'stein' ? c.sc : mt === 'holz' ? c.wc : c.pc);
+    if (kind === 'bogen') {
+      const r0 = (w - 0.16) / 2,
+        sp = Math.min(2.25, h - 0.3) - r0;
+      g.arc(m, m.L / 2, sp, r0, r0 + 0.2, 0, Math.PI, 7, -0.3, 0.12, () => vary(q, mixc(c.sc, PAL.plaster[3], 0.3), 0.15));
+    } else if (kind === 'pforte')
+      P.door(g, m, m.L / 2, q, { w: 0.66, h: Math.min(1.85, h - 0.25), paint: c.pt, frame: c.tc, stoneC: mixc(c.sc, PAL.plaster[3], 0.25), arch: true });
+    else if (m.L > 0.75 && front < 2 && h > 1.9 && q.is(0.7)) P.win(g, m, m.L / 2, 1.05, 0.36, 0.7, q, { kind: mt === 'stein' ? 'slit' : 'rect', frame: c.tc });
+    g.nrm = null;
+  };
+  lv.forEach((l, k) => {
+    for (const i of [0, 1]) {
+      const X = PL.L / 2 + gx[i];
+      if (gx[i] && X > l.hw + 0.02) {
+        face(i ? wallMap(f, -X, l.hd, -l.hw, l.hd, l.y) : wallMap(f, l.hw, l.hd, X, l.hd, l.y), l, k, i, 0, 99);
+        face(i ? wallMap(f, -l.hw, -l.hd, -X, -l.hd, l.y) : wallMap(f, X, -l.hd, l.hw, -l.hd, l.y), l, k, i, 1, 99);
+        face(i ? wallMap(f, -X, -l.hd, -X, l.hd, l.y) : wallMap(f, X, l.hd, X, -l.hd, l.y), l, k, i, 2, 99);
+      }
+      const Z = PL.D / 2 + gz[i];
+      if (gz[i] && Z > l.hd + 0.02) {
+        const x0 = -Math.max(l.hw, gx[1] && PL.L / 2 + gx[1]),
+          x1 = Math.max(l.hw, gx[0] && PL.L / 2 + gx[0]),
+          top = PL.eave - Math.max(0, Z - PL.hd) * J.APR;
+        face(i ? wallMap(f, x1, -l.hd, x1, -Z, l.y) : wallMap(f, x1, Z, x1, l.hd, l.y), l, k, i + 2, i ? 0 : 1, top, i ? 0 : 1);
+        face(i ? wallMap(f, x0, -Z, x0, -l.hd, l.y) : wallMap(f, x0, l.hd, x0, Z, l.y), l, k, i + 2, i ? 1 : 0, top, i ? 1 : 0);
+        face(i ? wallMap(f, x1, -Z, x0, -Z, l.y) : wallMap(f, x0, Z, x1, Z, l.y), l, k, i + 2, 2, top + 0.02);
+      }
+    }
+  });
+}
+// Schleppdächer über den zugewachsenen Traufseiten
+function aprons(g, PL, R) {
+  for (const i of [0, 1]) {
+    const Z = J.endZ(PL, i),
+      q0 = -0.2,
+      q1 = Z - PL.hd + 0.32;
+    if (!PL.gz[i] || Z < PL.hd + 0.05) continue;
+    const s = i ? -1 : 1,
+      x0 = -J.endX(PL, 1) - PL.ox,
+      x1 = J.endX(PL, 0) + PL.ox,
+      sl = hyp(1, J.APR),
+      S = (q1 - q0) * sl;
+    g.part = 'apr';
+    P.tiles(
+      g,
+      {
+        at: (u, v, o) => {
+          const d = q1 - v / sl;
+          return PL.f.p(s > 0 ? x0 + u : x1 - u, PL.eave + 0.05 - d * J.APR + o / sl, s * (PL.hd + d + (o * J.APR) / sl));
+        },
+      },
+      S,
+      () => [0, x1 - x0],
+      PL.s.rk,
+      PL.s.rc,
+      R(65, i),
+    );
+    g.part = 'roof';
+  }
 }
 function oriel(g, m, u, w, h, sl, r, { pc, tc, rk, rc, sc }) {
   const d = 0.55,

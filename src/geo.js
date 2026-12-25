@@ -61,9 +61,20 @@ export class G {
     this.A = [];
     this.I = [];
     this.r = rng(seed, 77);
+    // Schnittregel verbundener Häuser, siehe join.js
+    this.cut = null;
+    this.part = '';
+    this.nrm = null;
     this.out = { smoke: [], lamps: [], anim: [], fire: [] };
   }
   quad(a, b, c, d, col, k = 0, cen = null, w = null, nrm = null) {
+    if (this.cut && !this.in) {
+      const y = (a[1] + b[1] + c[1] + d[1]) / 4;
+      if (this.cut((a[0] + b[0] + c[0] + d[0]) / 4, y, (a[2] + b[2] + c[2] + d[2]) / 4, y)) {
+        if (w === null) this.r();
+        return;
+      }
+    }
     let x = (b[1] - a[1]) * (d[2] - a[2]) - (b[2] - a[2]) * (d[1] - a[1]),
       y = (b[2] - a[2]) * (d[0] - a[0]) - (b[0] - a[0]) * (d[2] - a[2]),
       z = (b[0] - a[0]) * (d[1] - a[1]) - (b[1] - a[1]) * (d[0] - a[0]);
@@ -100,14 +111,42 @@ export class G {
     }
     flip ? this.I.push(n, n + 2, n + 1, n, n + 3, n + 2) : this.I.push(n, n + 1, n + 2, n, n + 2, n + 3);
   }
-  hex8(p, col, k = 0, from = 0) {
+  // Lange Teile genau abschneiden, kurze ganz oder gar nicht
+  trim(p, col, k, from) {
+    const l = hyp(p[1][0] - p[0][0], p[1][1] - p[0][1], p[1][2] - p[0][2]),
+      n = l > 0.75 ? Math.ceil(l / 0.2) : 1,
+      yt = Math.max(p[0][1], p[2][1], p[3][1], p[7][1]),
+      yu = Math.max(p[1][1], p[2][1], p[6][1]);
+    let a = -1;
+    const w = this.r() * 0.98;
+    this.in = 1;
+    const mix = (i, j, t) => [lerp(p[i][0], p[j][0], t), lerp(p[i][1], p[j][1], t), lerp(p[i][2], p[j][2], t)];
+    for (let i = 0; i <= n; i++) {
+      let off = i === n;
+      if (!off) {
+        const t = (i + 0.5) / n,
+          m = [0, 1, 2].map((j) => ((p[0][j] + p[3][j] + p[4][j] + p[7][j]) * (1 - t) + (p[1][j] + p[2][j] + p[5][j] + p[6][j]) * t) / 4);
+        off = this.cut(m[0], m[1], m[2], lerp(yt, yu, t));
+      }
+      if (!off && a < 0) a = i;
+      if (off && a >= 0) {
+        const s = a / n,
+          e = i / n;
+        this.hex8(s === 0 && e === 1 ? p : [mix(0, 1, s), mix(0, 1, e), mix(3, 2, e), mix(3, 2, s), mix(4, 5, s), mix(4, 5, e), mix(7, 6, e), mix(7, 6, s)], col, k, s > 0 || e < 1 ? 0 : from, w);
+        a = -1;
+      }
+    }
+    this.in = 0;
+  }
+  hex8(p, col, k = 0, from = 0, w = null) {
+    if (this.cut && !this.in) return this.trim(p, col, k, from);
     const c = [0, 0, 0];
     for (const q of p) {
       c[0] += q[0] / 8;
       c[1] += q[1] / 8;
       c[2] += q[2] / 8;
     }
-    const w = this.r() * 0.98;
+    w ??= this.r() * 0.98;
     for (let i = from; i < 6; i++) {
       const f = F[i];
       this.quad(p[f[0]], p[f[1]], p[f[2]], p[f[3]], col, k, c, w);

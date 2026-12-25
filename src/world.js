@@ -3,6 +3,7 @@ import * as T from 'three';
 import { G, Frame } from './geo.js';
 import { pieceMat, SIZE, WL, U } from './shade.js';
 import { hyp, inside, half, FOOT, sample, rng, clamp, TAU, hex, local } from './util.js';
+import { joins, solid } from './join.js';
 import { house, tower, keep, church, mill } from './house.js';
 import { path, wall, pathHeights } from './lines.js';
 import { DECO, field } from './props.js';
@@ -112,7 +113,13 @@ export class World {
         av = l.reduce((a, b) => a + b) / l.length;
       c.y0 = FOOT[it.t] ? Math.max(av * 0.45 + mx * 0.55, WL + 0.45) : l[0];
     }
-    c.hit = (x, y, z) => bs.some((b) => inside(b, x, z, 0.05) && y < T.h(b.x, b.z) + topOf(b));
+    c.J = this.J?.get(it.id);
+    if (c.J) c.y0 = c.J.y0;
+    c.hit = (x, y, z) =>
+      bs.some((b) => {
+        const p = w.J?.get(b.id);
+        return p ? solid(p, x, y, z, 0.05) : inside(b, x, z, 0.05) && y < T.h(b.x, b.z) + topOf(b);
+      });
     c.free = (x, z, m = 0.15, self) =>
       !bs.some((b) => inside(b, x, z, m + 0.15)) &&
       !w.pathNear(x, z, m, self) &&
@@ -133,6 +140,9 @@ export class World {
       return q && q.d < q.p.w / 2 + 2.6;
     };
     return c;
+  }
+  base(it) {
+    return this.ctx({ ...it, id: null }, [], [], []).y0;
   }
   // Umgebung prüfen und Neubau einreihen; act = Ding, das gerade gezogen wird (sofort)
   sync(act = null, full = true) {
@@ -158,7 +168,9 @@ export class World {
         this.drop(m);
         this.M.delete(id);
       }
-    const list = full ? solid : solid.filter((i) => i === act);
+    this.J = joins(this.items, (i) => this.base(i));
+    // beim Ziehen sofort: das Ding selbst und Häuser, deren Anschluss sich gerade ändert
+    const list = full ? solid : solid.filter((i) => i === act || (this.M.get(i.id)?.jk ?? '') !== (this.J.get(i.id)?.key ?? ''));
     for (const it of list) {
       if (it.pts && it.pts.length < 2) continue;
       const b = B.get(it.id),
@@ -168,7 +180,7 @@ export class World {
       else
         for (let i = 0; i <= 4; i++)
           for (let j = 0; j <= 4; j++) hh += this.T.h(b[0] + ((b[2] - b[0]) * i) / 4, b[1] + ((b[3] - b[1]) * j) / 4).toFixed(1);
-      const key = J.get(it.id) + nb.map((o) => J.get(o.id)).join() + hh,
+      const key = J.get(it.id) + nb.map((o) => J.get(o.id)).join() + hh + (this.J.get(it.id)?.key ?? ''),
         m = this.M.get(it.id);
       if (m && m.key === key) continue;
       const job = { it, key, nb };
@@ -207,7 +219,7 @@ export class World {
       mesh.userData.id = it.id;
       this.s.add(mesh);
     }
-    const n = { key, mesh, out: g.out, anim: [] };
+    const n = { key, jk: c.J?.key, mesh, out: g.out, anim: [] };
     for (const a of g.out.anim) {
       const m = a.k === 'wheel' ? new T.Mesh(this.wheelG, this.mat) : this.sails(a);
       m.position.set(...a.p);
