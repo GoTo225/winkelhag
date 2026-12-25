@@ -1,6 +1,7 @@
 // Flotte: Lage und Fahrt der Schiffe, Segel, Mannschaft, Kielwasser, Leinen und Laternen.
 import * as T from 'three';
-import { U, GL, WL } from './shade.js';
+import { Discard, Fn, If, attribute, cameraProjectionMatrix, cameraViewMatrix, clamp as cl, distance, mix, positionGeometry, smoothstep, varyingProperty, vec2, vec3, vec4 } from 'three/tsl';
+import { U, WL, vn } from './shade.js';
 import { hex, clamp, lerp, smooth, hyp, TAU, rng } from './util.js';
 import { Frame } from './geo.js';
 import { Rig, Cast } from './rig.js';
@@ -999,20 +1000,36 @@ export class Flotte {
       g.setAttribute(a, b);
     }
     g.setIndex(new T.BufferAttribute(ix, 1));
-    this.kiel = new T.Mesh(
-      g,
-      new T.ShaderMaterial({
-        transparent: true,
-        depthWrite: false,
-        side: T.DoubleSide,
-        polygonOffset: true,
-        polygonOffsetFactor: -2,
-        polygonOffsetUnits: -2,
-        uniforms: { ...U },
-        vertexShader: `${GL}attribute vec2 aA;varying vec2 q,a;void main(){q=position.xy;a=aA;gl_Position=projectionMatrix*viewMatrix*vec4(q.x,${(WL + 0.025).toFixed(3)},q.y,1.);}`,
-        fragmentShader: `${GL}uniform vec3 uEye;varying vec2 q,a;void main(){float n=vn(q*3.4+vec2(uTime*.3,-uTime*.2))*.6+vn(q*8.-uTime*.4)*.4,e=1.-a.y*a.y,d=distance(uEye.xz,q);float k=(smoothstep(.66-.5*a.x*e,.98-.42*a.x*e,n)*.8+.3*a.x*e)*smoothstep(0.,.3,e)*clamp(a.x*2.,0.,1.);k*=mix(1.,.75,smoothstep(20.,70.,d));if(k<.01)discard;gl_FragColor=vec4(vec3(.74,.81,.80)*(1.-.86*uNight)*.78,k*.85);}`,
-      }),
-    );
+    const { uTime, uNight, uEye } = U,
+      q = varyingProperty('vec2', 'vq'),
+      a = varyingProperty('vec2', 'va'),
+      M = new T.NodeMaterial();
+    Object.assign(M, { name: 'kielwasser', transparent: true, depthWrite: false, side: T.DoubleSide, forceSinglePass: true, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
+    M.vertexNode = Fn(() => {
+      q.assign(positionGeometry.xy);
+      a.assign(attribute('aA', 'vec2'));
+      return cameraProjectionMatrix.mul(cameraViewMatrix).mul(vec4(positionGeometry.x, WL + 0.025, positionGeometry.y, 1));
+    })();
+    M.fragmentNode = Fn(() => {
+      const n = vn(q.mul(3.4).add(uTime.mul(vec2(0.3, -0.2))))
+          .mul(0.6)
+          .add(vn(q.mul(8).sub(uTime.mul(0.4))).mul(0.4))
+          .toConst(),
+        e = a.y.mul(a.y).oneMinus().toConst(),
+        ae = a.x.mul(e).toConst(),
+        k = smoothstep(ae.mul(-0.5).add(0.66), ae.mul(-0.42).add(0.98), n)
+          .mul(0.8)
+          .add(ae.mul(0.3))
+          .mul(smoothstep(0, 0.3, e))
+          .mul(cl(a.x.mul(2), 0, 1))
+          .mul(mix(1, 0.75, smoothstep(20, 70, distance(uEye.xz, q))))
+          .toConst();
+      If(k.lessThan(0.01), () => {
+        Discard();
+      });
+      return vec4(vec3(0.74, 0.81, 0.8).mul(uNight.mul(0.86).oneMinus()).mul(0.78), k.mul(0.85));
+    })();
+    this.kiel = new T.Mesh(g, M);
     this.kiel.frustumCulled = false;
     this.kiel.renderOrder = 4;
     this.scene.add(this.kiel);
