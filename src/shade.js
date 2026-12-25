@@ -59,6 +59,7 @@ const grow = `float kd=floor(aP.w),rd=fract(aP.w)/.98;vec3 wn=normal;vec3 piv=aP
  if(kd>1.5&&kd<2.5)transformed+=vec3(sin(uTime*2.6+w0.x*2.+w0.y*1.7),.25*sin(uTime*3.3+w0.x*3.),cos(uTime*2.2+w0.z*2.4+w0.y))*.055*uWind;
  if(kd>2.5&&kd<3.5){float bare=(uSeason.w)*DECID;if(rd<bare*.93)transformed=piv;float g=sin(uTime*.9+w0.x*.12+w0.z*.1)*.5+.5;
   transformed+=(vec3(sin(uTime*2.3+rd*40.+w0.x),sin(uTime*1.9+rd*70.),cos(uTime*2.1+rd*50.+w0.z))*.035+vec3(.05,0.,.03)*g)*uWind;}
+ if(kd>4.5){float ph=uTime*3.1+aP.x*1.7+aP.z*2.3;transformed+=(kd<5.5?wn*sin(ph-rd*7.)*.24+vec3(0.,sin(ph*.7-rd*4.)*.07,0.):vec3(.8,0.,.6)*sin(uTime*1.7+aP.x+aP.z)*.15)*rd*uWind;kd=2.;}
  if(kd>3.5){float t=uTime*7.+rd*30.;transformed.x+=sin(t)*.05;transformed.y+=(transformed.y-piv.y+.2)*(sin(t*1.3)*.35);}
  vW=w0;vWN=wn;vK=kd;vR=rd;vCen=piv;`;
 const colr = `float n1=mix(fb(vec2(vW.x*.9+vW.z*1.1,vW.y*1.2)*1.25),fb(vW.xz*1.7),abs(vWN.y));
