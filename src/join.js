@@ -116,7 +116,8 @@ function plan(it, s, y0, flip = false) {
     P.p = p;
     P.W = P.hd + P.ov;
     P.H = p * P.W;
-    P.ye = P.eave - p * P.ov + 0.05 + (st ? 0 : 0.045 * P.H * Math.sin((Math.PI * P.ov) / P.W));
+    P.up = 0.13 * p; // Luft über der Außenkante der Mauerkrone
+    P.ye = P.eave + P.up - p * P.ov + 0.05 + (st ? 0 : 0.045 * P.H * Math.sin((Math.PI * P.ov) / P.W));
     P.ridge = P.ye + P.H;
   };
   P.setP(s.p);

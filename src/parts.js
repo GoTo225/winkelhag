@@ -419,6 +419,7 @@ export function gableRoof(
     col,
     hip = 0,
     sag = 0,
+    up = 0, // Dach etwas höher als die Mauerkrone
     mat = 'putz',
     pc,
     tc,
@@ -439,14 +440,14 @@ export function gableRoof(
     H = p * W,
     S = hyp(W, H),
     fl = kind === 'stroh' ? 0.0 : 0.045 * H,
-    ye = y - p * ov + 0.05 + fl * Math.sin((Math.PI * ov) / W),
+    ye = y + up - p * ov + 0.05 + fl * Math.sin((Math.PI * ov) / W),
     X = L / 2 + ox,
     sg = hyp(1, p),
     hp = Array.isArray(hip) ? hip : [hip, hip],
     pt0 = g.part,
     pt = (k) => (g.part = pt0 === 'roof' ? k : pt0);
   const prof = (t) => H * t - fl * Math.sin(Math.PI * t),
-    sg2 = (x, t) => -sag * Math.max(0, Math.cos(((x / X) * Math.PI) / 2)) * (0.25 + 0.75 * t),
+    sg2 = (x, t) => -sag * Math.max(0, Math.cos(((x / X) * Math.PI) / 2)) * Math.max(0, (t - (ov + 0.2) / W) / (1 - (ov + 0.2) / W)), // Traufe bleibt gerade
     E = hp.map((h) => (h === 1 ? W * 0.85 : W * 0.42)),
     th = hp.map((h) => (h === 1 ? 0 : h ? 0.58 : 2));
   const cut = (t, i) => (hp[i] && t > th[i] ? (E[i] * (t - th[i])) / (1 - th[i]) : 0),
@@ -575,7 +576,7 @@ export function gableRoof(
       const xe = s * (L / 2 + add[i]),
         m = s > 0 ? wallMap(f, xe, D, xe, -D, y) : wallMap(f, xe, -D, xe, D, y),
         top = (ye + H * Math.min(1, th[i]) - y) * 0.985,
-        gd = 0.1 + 0.045 * H * (kind === 'stroh' ? 0 : 1) + (mat === 'stein' ? 0.17 : 0),
+        gd = 0.1 + 0.045 * H * (kind === 'stroh' ? 0 : 1) + (mat === 'stein' ? 0.17 : 0) - up,
         hw = (v) => D * Math.max(0, 1 - (v + gd) / (p * D)),
         lim = (v) => [D - hw(v), D + hw(v)];
       const nr = m.at(D, 0, 1),

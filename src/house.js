@@ -314,6 +314,7 @@ export function house(it, ctx) {
     p: PL.p,
     ov: PL.ov,
     ox: PL.ox,
+    up: PL.up,
     kind: rk,
     col: rc,
     hip: PL.hips,
