@@ -231,7 +231,7 @@ const TOOLS = [
       { name: 'Ruine', kind: 'box', o: { t: 'ruin', h: 2 }, w: 9, d: 6.5 },
       { name: 'Turmruine', kind: 'round', o: { t: 'ruin', h: 3 }, r: 2.4 },
     ],
-    hint: 'Zieh Türme und Bergfried auf. Burgmauern ziehst du als Linie, wo ein Weg kreuzt, entsteht ein Torhaus.',
+    hint: 'Zieh Turm, Festung oder Schloss nach außen auf. Burgmauern ziehst du als Linie, wo ein Weg kreuzt, entsteht ein Torhaus.',
   },
   {
     id: 'stadt',
