@@ -130,7 +130,7 @@ export class Crew {
         P = S.pts,
         q = P[clamp(Math.round((c / Math.max(S.L, 0.1)) * (P.length - 1)), 0, P.length - 1)],
         nb = (o) => [q.x - q.tz * w.e * o, q.z + q.tx * w.e * o];
-      if (w.job === 'traegt') {
+      if (w.job === 'traegt' && S.lagers.length) {
         const b = S.lagers.find((l) => l.k === w.k) || S.lagers[w.i % S.lagers.length],
           m = nb(S.hw + 0.7),
           p = w.n % 2 ? m : [b.p[0] * 0.85 + m[0] * 0.15, b.p[2] * 0.85 + m[1] * 0.15],
