@@ -7,7 +7,7 @@ import * as T from 'three';
 const ART = T.RenderObjectRefreshType,
   FEST = /^(piece|gras|blume|staude)/,
   LAGE = [0, 1, 2, 4, 5, 6, 8, 9, 10, 12, 13, 14];
-export const ruhe = { an: true, da: false, voll: 0, alle: 0, tex: 0 }; // an = false frischt wieder alles auf, tex zählt neue Texturen
+export const ruhe = { an: true, da: false, voll: 0, alle: 0 }; // an = false frischt wieder alles auf
 export function ruhig(R) {
   const N = R._nodes,
     B = R.backend,
@@ -53,7 +53,7 @@ export function ruhig(R) {
     };
     for (const k in A) pruef(A[k]);
     pruef(g.index);
-    pruef(g.indirect?.geteilt ? null : g.indirect);
+    pruef(g.indirect);
     pruef(o.instanceMatrix);
     for (const k of LAGE)
       if (z.e[k] !== e[k]) {
@@ -95,10 +95,7 @@ export function ruhig(R) {
     }
     // die Bindungen des ersten sind jetzt frisch: hat sich dort eine Textur geändert?
     if (s.ro) {
-      if (texturen(s.ro, s)) {
-        s.n++;
-        ruhe.tex++;
-      }
+      if (texturen(s.ro, s)) s.n++;
       s.z.n = s.n;
       s.ro = null;
     }
