@@ -18,6 +18,7 @@ const WIND = 0.65,
   NIX = new T.Vector3();
 import { LAND } from './land.js';
 import { BUILD } from './extra.js';
+import { tend, HAFEN } from './harbor-plan.js';
 export const topOf = (b) =>
   b.t === 'ruin'
     ? 0.5
@@ -264,6 +265,7 @@ export class World {
       J = lazy(JSON.stringify),
       B = lazy(bb);
     this.T.mold(this.items);
+    tend(this); // Häfen stellen Speicher und Anleger auf
     this.byId = new Map(this.items.map((i) => [i.id, i]));
     // Umkreis aller Änderungen seit dem letzten vollen Abgleich; nur dort Nachbarschaften vergleichen
     let zone = null;
@@ -715,6 +717,7 @@ export class World {
         box(c1, b, 0.1, 'rgb(0,150,0)');
       } else if (b.t === 'field') box(c2, b, 0.25, 'rgb(0,255,0)');
       else if (b.t === 'wall' && b.pts.length > 1) line(c1, sample(b.pts, 1), b.kind === 'mauer' || !b.kind ? 1.1 : 0.5, 'rgb(0,110,0)');
+      else if (HAFEN[b.t]) HAFEN[b.t](b, { line, c1, c2 });
       else if (b.t === 'jetty' && b.pts.length > 1) line(c1, sample(b.pts, 1), b.w + 0.3, 'rgb(0,150,0)');
       else if (b.t === 'deco' && b.k !== 'boat') dot(c1, b.x, b.z, b.k === 'fountain' ? 3.4 : 1.5, '0,255,0');
       else if (b.t === 'flower') {

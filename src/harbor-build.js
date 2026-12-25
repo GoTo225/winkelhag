@@ -15,7 +15,7 @@ export const kaiW = (it) => it.w || 4.4;
 export function teilung(it, L) {
   const n = Math.floor((L + 0.2) / ZELLE),
     l = [];
-  for (let i = 0; i < n; i++) l.push({ i, s: (i + 0.5) * ZELLE, kran: it.kran !== 0 && i % 7 === 2, tritt: i % 5 === 4 });
+  for (let i = 0; i < n; i++) l.push({ i, s: (i + 0.5) * ZELLE, kran: it.kran !== 0 && i % 7 === 2, tritt: i % 7 === 4, steg: i % 7 === 5 && !!it.an });
   return l;
 }
 export const farbe = (it, R) => ({
@@ -89,7 +89,8 @@ export function kaimauer(g, F, { y, st, seed = 1, w = 3.2, grund = WL - y - 1.35
       }
     });
     // Streichpfähle vor der Mauer, daran legen die Schiffe an
-    for (let s = 1.6, i = 0; s < L - 0.3; s += ZELLE, i++) {
+    for (let s = 0.8, i = 0; s < L - 0.3; s += ZELLE, i++) {
+      if (tritte.some((t) => Math.abs(t - s) < 1.7)) continue;
       const r = R(16, i),
         p = at(s, -0.3),
         c = vary(r, st.tc, 0.14);
@@ -230,7 +231,8 @@ export function kai(it, ctx) {
     platz = (g.out.platz = []),
     kahn = [];
   phase((g) => {
-    for (const { i, s, kran, tritt: tr } of T) {
+    for (const z of T) {
+      const { i, s, kran, tritt: tr } = z;
       const R2 = (k) => rng(it.seed, 61, i, k);
       if (it.lat !== 0 && i % 2 === 0) {
         const f = fr(s - 0.9, 0.95, 0, Math.PI);
@@ -238,7 +240,10 @@ export function kai(it, ctx) {
         obst.push([f.x, f.z, 0.3, f.y]);
       }
       if (kran) H.kran(g, fr(s, 1.35), it.seed + i * 7, { pic: ctx.pic, tc: st.tc });
-      else if (!tr) {
+      else if (tr) {
+        // Ruderboot an der Treppe, dort legt kein Schiff an
+        if (leb > 0 && R2(6).is(0.75)) kahn.push([s, i]);
+      } else if (!z.steg) {
         const q = R2(4);
         if (leb > 0 && q.is(0.18 + leb * 0.16)) {
           // Kleines an der Kante: Körbe, Kisten zum Verladen, Taue
@@ -254,7 +259,6 @@ export function kai(it, ctx) {
             if (q.is(0.4)) mini.barrel(g, f.sub(0.62, 0, 0), q);
           } else H.net(g, f, 0.42, q);
         }
-        if (leb > 1 && R2(6).is(0.2)) kahn.push([s, i]);
       }
       // Rückseite
       if (w < 3.3) continue;
@@ -293,14 +297,13 @@ export function kai(it, ctx) {
       holz(g, () => g.cyl(f, 0, 0, 0, 0.07, 0.045, 4.6, 7, PAL.wood[2]));
       flag(g, f, 0, 3.0, 0, q.p(H.STREIF), q, { h: 1.65, l: 1.5, w: 0.8, pole: false });
     }
-    // Festgemachte Ruderboote, wo kein Anleger liegt
+    // Festgemachte Ruderboote
     for (const [s, i] of kahn) {
       const q = rng(it.seed, 62, i),
-        a = at(s, -1.05),
+        a = at(s, -1.95),
         f = new Frame(a[0], WL + 0.02, a[2], fr(s, 0).r + Math.PI / 2 + (q.is(0.5) ? Math.PI : 0) + q.r(-0.08, 0.08));
-      if (ctx.voll?.(a[0], a[2], 2.6)) continue;
       H.boot(g, f, q);
-      const b = m.at(s + 1.4, 0.05, -0.4),
+      const b = m.at(s + 1.6, 0.05, -0.4),
         [c, e] = [f.p(0, 0.5, 1.5), f.p(0, 0.5, -1.5)];
       H.seil(g, b, hyp(b[0] - c[0], b[2] - c[2]) < hyp(b[0] - e[0], b[2] - e[2]) ? c : e, 0.12);
     }

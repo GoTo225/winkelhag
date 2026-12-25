@@ -123,9 +123,11 @@ export const slip = (it, v) => {
   return WL + lerp(0.62, -0.75, smooth(0.12, 1, t));
 };
 const REACH = 9;
+// so tief ist der Grund hinter der Kante eben: mit Speichern entsteht ein ganzer Platz
+export const flach = (it) => (it.w || 4.4) + (it.sp ? 9 : 0);
 const boxOf = (it) => {
   const l = it.pts || [[it.x, it.z]],
-    m = it.t === 'kai' ? (it.w || 4.4) + REACH + 7 : it.t === 'mole' ? moleW(it) / 2 + 5 : it.t === 'werft' ? hyp(it.w, it.d) / 2 + 3 : it.r + 3,
+    m = it.t === 'kai' ? flach(it) + REACH + 7 : it.t === 'mole' ? moleW(it) / 2 + 5 : it.t === 'werft' ? hyp(it.w, it.d) / 2 + 3 : it.r + 3,
     x = l.map((p) => p[0]),
     z = l.map((p) => p[1]);
   return [Math.min(...x) - m, Math.min(...z) - m, Math.max(...x) + m, Math.max(...z) + m];
@@ -141,7 +143,7 @@ export function press(T, items, d) {
     const now = new Map();
     for (const it of items) {
       if (!PRESS[it.t] || (it.pts && it.pts.length < 2)) continue;
-      const k = JSON.stringify([it.pts, it.x, it.z, it.r, it.w, it.d, it.rot, it.hoch]),
+      const k = JSON.stringify([it.pts, it.x, it.z, it.r, it.w, it.d, it.rot, it.hoch, !!it.sp]),
         o = T.press.get(it.id);
       if (o?.k === k) now.set(it.id, o);
       else {
@@ -185,7 +187,7 @@ export function press(T, items, d) {
 function deck(it, Y, Z, each) {
   const F = kante(it),
     y = kaiY(it),
-    w = it.w || 4.4,
+    w = flach(it),
     R = w + REACH,
     B = new Map();
   for (const p of F.pts)
