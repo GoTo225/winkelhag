@@ -1157,23 +1157,24 @@ export function gableRoof(
               return p * D * t + 0.34 + 0.3 * Math.sin(t * TAU * 1.5) * (1 - t) + (t < 0.05 ? 0.25 : 0);
             },
             wc = mat === 'stein' ? stoneC(q, c, 0.4) : pc,
+            vor = mat === 'stein' && !(LK?.st > 2) ? 0.115 : 0.055,
             lt = mixc(c, PAL.plaster[3], 0.35);
           for (const k of [-1, 1])
             for (let j = 0; j < N; j++) {
               const [x0, x1] = [j * w, (j + 1) * w],
                 [a, b] = k < 0 ? [x0, x1] : [2 * D - x1, 2 * D - x0],
                 [ha, hb] = k < 0 ? [hi(x0), hi(x1)] : [hi(x1), hi(x0)],
-                lo = (h) => Math.max(-0.25, h - 1.0),
+                lo = (x) => Math.max(-0.25, p * D * clamp(x / D) - 0.3),
                 bx = (a, b, l0, l1, h0, h1, o0, o1, col) => g.hex8([m.at(a, l0, o0), m.at(b, l1, o0), m.at(b, h1, o0), m.at(a, h0, o0), m.at(a, l0, o1), m.at(b, l1, o1), m.at(b, h1, o1), m.at(a, h0, o1)], col);
               g.same = 1;
               g.mk = mat === 'stein' ? (LK?.st > 2 ? M.verband : M.stone) : M.putz;
-              bx(a, b, lo(ha), lo(hb), ha, hb, -0.34, 0.012, mat === 'stein' && LK?.st > 2 ? LK.bc : wc);
+              bx(a, b, lo(k < 0 ? x0 : x1), lo(k < 0 ? x1 : x0), ha, hb, -0.34, vor, mat === 'stein' && LK?.st > 2 ? LK.bc : wc);
               g.same = 0;
               g.mk = M.stone;
-              bx(a - 0.005, b + 0.005, ha, hb, ha + 0.1, hb + 0.1, -0.39, 0.14, vary(q, lt, 0.08));
+              bx(a - 0.005, b + 0.005, ha, hb, ha + 0.1, hb + 0.1, -0.39, vor + 0.08, vary(q, lt, 0.08));
               g.mk = mk0;
             }
-          g.arc(m, D, D * p + 0.3, 0, 0.42, 0, Math.PI, 7, -0.33, 0.08, wc);
+          g.arc(m, D, D * p + 0.3, 0, 0.42, 0, Math.PI, 7, -0.33, vor, wc);
           g.arc(m, D, D * p + 0.3, 0.42, 0.52, 0, Math.PI, 7, -0.38, 0.14, () => vary(q, lt, 0.1));
           g.sphere(m.at(D, D * p + 0.92, -0.12), 0.13, 0.15, 0.13, lt, 0, 7, 5);
         } else for (const k of [-1, 1])
@@ -1204,7 +1205,7 @@ export function gableRoof(
           g.sphere([b[0], b[1] + 0.18, b[2]], 0.2, 0.22, 0.2, PAL.stroh[3], 0, 7, 5);
         }
         for (const o of wn) win(g, m, o.u, o.v, o.w, o.h, r, { ...kd, deep: 0.13 });
-        if (top > 3.2 && hp[i] === 0) win(g, m, D, top * 0.62, 0.42, 0.42, r, { kind: 'round', frame: mat === 'stein' ? fr : PAL.stone[0] });
+        if (top > 3.2 && hp[i] === 0 && !kr) win(g, m, D, top * 0.62, 0.42, 0.42, r, { kind: 'round', frame: mat === 'stein' ? fr : PAL.stone[0] });
       }
       g.nrm = null;
     });

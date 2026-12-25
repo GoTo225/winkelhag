@@ -165,8 +165,9 @@ export function stamp(items) {
     L.set(it, best.s);
   }
 }
-// Ein Flügel, der tief im älteren Haus steckt, gehört zu ihm und sieht aus wie er
-const WING = 0.35;
+// Ein Flügel, der im rechten Winkel oder tief im älteren Haus steckt, gehört zu ihm und sieht aus wie er.
+// Schräg überlappende Ecken gibt es dagegen in jeder gebogenen Häuserzeile.
+const wing = (p, o, d) => d > 2 || (d > 0.35 && Math.abs(Math.sin(2 * (p.f.r - o.f.r))) < 0.06);
 function inherit(it, s, o, po) {
   if (!it.mat && po.t === it.t) {
     s.mat = o.mat;
@@ -397,10 +398,11 @@ const tips = (A, B) =>
     }),
   );
 // Auf welcher Seite steht der Nachbar bündig?
-const snug = (A, B) => {
-  const [x, z] = loc(A, B.f.x, B.f.z);
-  A.tight[Math.abs(x) - A.L / 2 > Math.abs(z) - A.D / 2 ? (x > 0 ? 0 : 1) : z > 0 ? 2 : 3] = 1;
-};
+const seite = (A, B) => {
+    const [x, z] = loc(A, B.f.x, B.f.z);
+    return Math.abs(x) - A.L / 2 > Math.abs(z) - A.D / 2 ? (x > 0 ? 0 : 1) : z > 0 ? 2 : 3;
+  },
+  snug = (A, B) => (A.tight[seite(A, B)] = 1);
 const need = (X, O) => (O.y0 + O.ridge - 0.04 - X.y0 - X.eave - 0.05) / X.hd;
 export function joins(items, y0of, h) {
   const H = items.filter((i) => (i.t === 'house' || i.t === 'barn') && i.w).sort((a, b) => a.id - b.id),
@@ -428,7 +430,7 @@ export function joins(items, y0of, h) {
         part = po.d > 0.08,
         o = po.O,
         dy = y - o.y0;
-      if (po.d > WING) inherit(it, s, o.s, o.it);
+      if (wing(p, o, po.d)) inherit(it, s, o.s, o.it);
       if (part ? dy < 0.6 && dy > -1.7 : Math.abs(dy) < 0.3) y = o.y0;
       let flip = false;
       if (part && Math.max(it.w, it.d) / Math.min(it.w, it.d) < 1.9) {
@@ -460,17 +462,18 @@ export function joins(items, y0of, h) {
       gr = grow(less, top);
     if (d <= 0.08 && !gr) {
       if (d > -0.95) {
-        A.close.push({ O: B });
-        if (!B.box) B.close.push({ O: A });
+        A.close.push({ O: B, s: B.box ? -1 : seite(A, B) });
+        if (!B.box) B.close.push({ O: A, s: seite(B, A) });
         if (!B.box && d > -0.4 && Math.abs(Math.sin(2 * (A.f.r - B.f.r))) < 0.3) (snug(A, B), snug(B, A));
       }
       return;
     }
     const flat = Math.abs(Math.cos(A.f.r - B.f.r)) > 0.97;
     e = ends(less, top);
-    less.rel.push({ O: top, less: true, flat, in: e, tip: sn > 0.12 && sn < 0.99 ? tips(less, top) : [] });
+    const reihe = !top.box && !wing(A, B, d); // nebeneinander in einer Zeile, nicht Haus und Flügel
+    less.rel.push({ O: top, less: true, s: reihe ? seite(less, top) : -1, flat, in: e, tip: sn > 0.12 && sn < 0.99 ? tips(less, top) : [] });
     if (top.box) return;
-    top.rel.push({ O: less, less: false, flat });
+    top.rel.push({ O: less, less: false, s: reihe ? seite(top, less) : -1, flat });
     if (e.length === 1 && sn > 0.4 && ok(less, top)) lim.push([less, top, e[0]]);
   };
   for (const [A, B, d] of pairs) relate(A, B, d);
@@ -534,6 +537,11 @@ export function cutter(P, g) {
       [px, pz] = loc(P, x, z);
       if (part !== 'apr' && P.gz[pz > 0 ? 0 : 1] && Math.abs(pz) > P.hd + 0.06) return true;
     }
+    // Dachüberstand zur Seite eines höheren Nachbarn in der Zeile fällt ganz weg, sonst blieben Reste vor dessen Wand
+    if (rf)
+      for (const l of [P.rel, P.close])
+        for (const { O, s } of l)
+          if (s >= 0 && (s < 2 ? (s ? -px : px) > endX(P, s) + 0.03 : (s > 2 ? -pz : pz) > endZ(P, s - 2) + 0.03) && within(O, ...loc(O, x, z), y, 0.9, -0.15)) return true;
     for (const { O, less, flat, in: inn, tip } of P.rel) {
       if (tip?.length) {
         const [ax] = loc(P, x, z),

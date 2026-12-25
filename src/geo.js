@@ -213,24 +213,31 @@ export class G {
   // Lange Teile genau abschneiden, kurze ganz oder gar nicht
   trim(p, col, k, from) {
     const l = hyp(p[1][0] - p[0][0], p[1][1] - p[0][1], p[1][2] - p[0][2]),
-      n = l > 0.75 ? Math.ceil(l / 0.2) : 1,
+      n = l > 0.5 ? Math.ceil(l / 0.2) : 1,
       yt = Math.max(p[0][1], p[2][1], p[3][1], p[7][1]),
       yu = Math.max(p[1][1], p[2][1], p[6][1]);
     let a = -1;
     const w = this.same ? this.house() : this.r() * 0.98;
     this.in = 1;
     const mix = (i, j, t) => [lerp(p[i][0], p[j][0], t), lerp(p[i][1], p[j][1], t), lerp(p[i][2], p[j][2], t)];
+    const gone = (t) => {
+        const m = [0, 1, 2].map((j) => ((p[0][j] + p[3][j] + p[4][j] + p[7][j]) * (1 - t) + (p[1][j] + p[2][j] + p[5][j] + p[6][j]) * t) / 4);
+        return this.cut(m[0], m[1], m[2], lerp(yt, yu, t));
+      },
+      // Schnittkante zwischen einer freien und einer verdeckten Stelle genau suchen, sonst klafft dort ein Spalt
+      edge = (f, c) => {
+        for (let i = 0; i < 4; i++) {
+          const t = (f + c) / 2;
+          gone(t) ? (c = t) : (f = t);
+        }
+        return c;
+      };
     for (let i = 0; i <= n; i++) {
-      let off = i === n;
-      if (!off) {
-        const t = (i + 0.5) / n,
-          m = [0, 1, 2].map((j) => ((p[0][j] + p[3][j] + p[4][j] + p[7][j]) * (1 - t) + (p[1][j] + p[2][j] + p[5][j] + p[6][j]) * t) / 4);
-        off = this.cut(m[0], m[1], m[2], lerp(yt, yu, t));
-      }
+      const off = i === n || gone((i + 0.5) / n);
       if (!off && a < 0) a = i;
       if (off && a >= 0) {
-        const s = a / n,
-          e = i / n;
+        const s = a ? edge((a + 0.5) / n, (a - 0.5) / n) : 0,
+          e = i < n ? edge((i - 0.5) / n, (i + 0.5) / n) : 1;
         // Reststücke behalten den Drehpunkt des ganzen Teils
         this.piv = [0, 1, 2].map((j) => p.reduce((t, q) => t + q[j] / 8, 0));
         this.hex8(s === 0 && e === 1 ? p : [mix(0, 1, s), mix(0, 1, e), mix(3, 2, e), mix(3, 2, s), mix(4, 5, s), mix(4, 5, e), mix(7, 6, e), mix(7, 6, s)], col, k, s > 0 || e < 1 ? 0 : from, w);

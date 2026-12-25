@@ -119,9 +119,11 @@ export function house(it, ctx) {
     hd = D / 2;
   const S0 = rectSides(f, hw, hd, 0);
   joinWalls(g, PL, ctx, S0, { gm, mat, pc, sc, tc, wc, pt, rk, rc, gc: gcol(X), X }, R);
+  const fs = PL.swap ? 3 : 0, // Vorderseite des Hauses
+    reihe = PL.tight.some(Boolean) || PL.rel.length > 0;
   let door = acc.pass.length ? null : acc.door,
     dr = R(13);
-  if (!acc.pass.length && !door) door = { s: 0, u: L * dr.r(0.3, 0.7) };
+  if (!acc.pass.length && !door) door = { s: fs, u: S0[fs].L * dr.r(0.3, 0.7) };
   if (door) {
     const l = S0[door.s].L;
     door = { ...door, u: clamp(door.u, 0.95, l - 0.95) };
@@ -361,16 +363,17 @@ export function house(it, ctx) {
   g.nrm = null;
   if (door && !barn) {
     const m = S0[door.s],
-      q = R(14);
+      q = R(14),
+      pz = q.is(jet || n > 1 ? 0.45 : 0.6) ? R(68).p([1, 2, 3]) : 0;
     P.door(g, m, door.u, q, {
       paint: R(15).is(0.5) ? pt : wc,
       frame: tc,
-      leaf: [0, 0, M.laden + 4, M.laden + 6][R(17).i(4)],
-      year: R(19).is(0.4) ? 1380 + R(19, 1).i(330) : 0,
+      leaf: [0, 0, 0, M.laden + 4, M.laden + 4, M.laden + 6][R(17).i(6)],
+      year: pz !== 3 && R(19).is(0.4) ? 1380 + R(19, 1).i(330) : 0,
       arch: dp.arch,
       deep: 0.13,
       stoneC: mixc(sc, PAL.plaster[3], 0.25),
-      porch: q.is(jet || n > 1 ? 0.45 : 0.6) ? R(68).p([1, 2, 3]) : 0,
+      porch: pz,
       roofC: rk === 'schindel' ? rc : PAL.schindel[q.i(5)],
       h: 1.95,
     });
@@ -550,7 +553,7 @@ export function house(it, ctx) {
   // Anbau
   if (!barn && R(44).is(0.38) && L > 4) {
     const t = R(45),
-      s = [2, 0, 1, 3].find((s) => s !== door?.s && s !== wheel && [0.15, 0.5, 0.85].every((t) => frei(s, S0[s].L * t, 1, 0, 2)) && [0.15, 0.85].every((t) => {
+      s = [2, 0, 1, 3].find((s) => s !== door?.s && !(reihe && s === fs) && s !== wheel && [0.15, 0.5, 0.85].every((t) => frei(s, S0[s].L * t, 1, 0, 2)) && [0.15, 0.85].every((t) => {
         const p = S0[s].at(S0[s].L * t, 0, 1.5);
         return Math.abs(ctx.y0 - ctx.h(p[0], p[2])) < 1.05;
       }) && !acc.pass.some((a) => a.s === s) && !ctx.near(S0[s].at(S0[s].L / 2, 0, 1.4)));
