@@ -149,7 +149,7 @@ export function platz(E, w, { snap = true, weit = 15, fest = false } = {}) {
             x = b.x + Math.sin(b.a) * e + b.nx * o,
             z = b.z + Math.cos(b.a) * e + b.nz * o;
           if (!E.passt(x, z, a, L, B, 0.06)) continue;
-          put(x, z, a, L, k, p0 + Math.abs(e - u) * 0.3 - 4.5, b);
+          put(x, z, a, L, k, p0 + Math.abs(e - u) * 0.3 - (k === w.k ? 4.5 : 1), b); // die gewählte Art bleibt
           break;
         }
       }

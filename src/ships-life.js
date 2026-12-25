@@ -6,8 +6,9 @@ import { Frame } from './geo.js';
 import { Rig, Cast } from './rig.js';
 import { figure, pose, stand, gait, Q, QN, BONES } from './figure.js';
 import { seaAt, sea } from './sea.js';
-import { schiff, segelwerk, ART, breite, stil } from './ships-model.js';
-import { lage, platz, kapsel, Karte, wrap, artFuer, plaetze } from './ships-water.js';
+import { schiff, ART, breite } from './ships-model.js';
+import { segelwerk } from './ships-hull.js';
+import { lage, platz, kapsel, Karte, wrap, artFuer } from './ships-water.js';
 import { plan, werft, dauer } from './ships-yard.js';
 const RN = Math.random,
   rr = (a, b) => a + RN() * (b - a),
