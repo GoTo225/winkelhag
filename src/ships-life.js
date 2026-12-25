@@ -538,7 +538,7 @@ export class Flotte {
         return C.add(g, n);
       },
       ART_ = ['hemd', 'bauer', 'hemd', 'schmied', 'alt', 'hemd', 'bauer', 'herr', 'hemd', 'magd'];
-    this.figs = [...Array(20)].map((_, i) => {
+    this.figs = [...Array(24)].map((_, i) => {
       const f = figure(i * 37 + 811, ART_[i % ART_.length]),
         w = { b: C.add(f.g, BONES), s: f.s, q: stand(new Float32Array(QN)), tq: new Float32Array(QN), o: RN() * 9, ph: RN(), sc: 0, slot: null, x: 0, y: 0, z: 0, a: 0 };
       w.ham = tool((g) => (g.tube([0, 0.08, 0], [0, -0.3, 0], 0.016, HOLZ, 5), g.box(Z, 0, -0.34, 0, 0.06, 0.07, 0.17, hex(0x7d8388))));
@@ -596,7 +596,7 @@ export class Flotte {
       for (const st of O) {
         const s = W.sites.get(st.id),
           bau = s && !s.done && st.jobs;
-        (bau ? st.jobs : st.fertig === false ? [] : st.out.platz).slice(0, bau ? 5 : 6).forEach((j, i) => l.push({ st, j, i, bau, k: st.id + (bau ? 'b' : 'c') + i }));
+        (bau ? st.jobs : st.fertig === false ? [] : st.out.platz).slice(0, bau ? 5 : 9).forEach((j, i) => l.push({ st, j, i, bau, k: st.id + (bau ? 'b' : 'c') + i }));
       }
       l.length = Math.min(l.length, figs.length);
       for (const w of figs) if (w.slot && !l.some((q) => q.k === w.slot.k && q.j === w.slot.j)) w.aus = true;

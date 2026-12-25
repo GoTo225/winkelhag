@@ -64,7 +64,7 @@ export const ZEICHEN = {
   ],
   turm: ['Turm', () => [box(-0.45, -0.85, -0.16, 0.2), box(0.16, -0.85, 0.45, 0.2), box(-0.16, -0.3, 0.16, 0.2), box(-0.58, 0.2, 0.58, 0.46), box(-0.58, 0.46, -0.3, 0.74), box(-0.14, 0.46, 0.14, 0.74), box(0.3, 0.46, 0.58, 0.74), box(-0.7, -0.98, 0.7, -0.85)]],
   rose: ['Rose', () => [0, 1, 2, 3, 4].flatMap((i) => ringQ(Math.sin((i / 5) * TAU) * 0.55, Math.cos((i / 5) * TAU) * 0.55, 0.0, 0.33, 8))],
-  baum: ['Baum', () => [box(-0.09, -0.9, 0.09, -0.3), ...ringQ(0, 0.4, 0, 0.42, 8), ...ringQ(-0.42, -0.1, 0, 0.33, 7), ...ringQ(0.42, -0.1, 0, 0.33, 7), box(-0.4, -0.98, 0.4, -0.86)]],
+  baum: ['Baum', () => [box(-0.1, -0.86, 0.1, 0), ...[[0, 0.62, 0.3], [-0.38, 0.4, 0.3], [0.38, 0.4, 0.3], [-0.58, 0.02, 0.28], [0.58, 0.02, 0.28], [0, 0.2, 0.42]].flatMap(([x, y, q]) => ringQ(x, y, 0, q, 9)), [[-0.42, -0.98], [0.42, -0.98], [0.1, -0.72], [-0.1, -0.72]]]],
   rad: [
     'Steuerrad',
     () => [
@@ -493,7 +493,7 @@ const BAU = {
     g.tube([B * 0.4, yb, -L * 0.38], [B * 0.4, 2.7, -L * 0.38], 0.04, st.mast, 5);
     fahne(g, B * 0.4, 2.5, -L * 0.38, 0.8, 0.36, st.farbe, st.farbe2, 0);
     g.out.riemen = [-1, 1].map((s) => [s * (H.hw(-0.4, 0.4) + 0.02), H.S(0) + 0.12, -L * 0.2, 1.5]);
-    g.out.platz.push({ p: [0, yb + 0.03, -L * 0.34], a: 0, job: 'steuer' }, { p: [-B * 0.2, yb + 0.03, 0], a: 0.6, job: 'stehen' }, { p: [B * 0.12, yb + 0.03, L * 0.1], a: -0.9, job: 'stehen' });
+    g.out.platz.push({ p: [0, yb + 0.03, -L * 0.34], a: 0, job: 'steuer' }, { p: [-B * 0.2, yb + 0.03, L * 0.19], a: 0.6, job: 'stehen' }, { p: [B * 0.12, yb + 0.03, L * 0.1], a: -0.9, job: 'stehen' });
     return { H, S: [], deck: yb };
   },
   kahn(g, L, B, r, st, o) {
@@ -580,6 +580,11 @@ const BAU = {
     g.tube([0.18, yd(-0.8), -L * 0.4], [0.18, H.S(-0.8) + 0.3, -L * 0.4], 0.022, st.mast, 4);
     fahne(g, 0, h + 0.05, z, L * 0.12, 0.42, st.farbe, st.farbe2, 1);
     g.out.platz.push({ p: [p[0] + 0.32, yd(-0.72) + 0.02, p[2] - 0.1], a: 0, job: 'steuer' }, { p: [0.2, yd(0.3) + 0.02, L * 0.17], a: 0, job: 'arbeit' }, { p: [0, yd(0.7) + 0.03, L * 0.355], a: 0, job: 'ausguck' });
+    // Ruderer auf den Bänken
+    for (let i = 1; i < n; i += 2) {
+      const t = lerp(-0.62, 0.62, i / (n - 1));
+      if (Math.abs(t) > 0.12 && Math.abs(t) < 0.5) for (const s of [-1, 1]) g.out.platz.push({ p: [s * H.hw(t, 0.36) * 0.52, yd(t) + 0.25, (t * L) / 2], a: Math.PI, job: 'rudern' });
+    }
     return { H, S: [s], deck: yd(0) };
   },
   kogge(g, L, B, r, st, o) {
