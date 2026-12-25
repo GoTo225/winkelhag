@@ -75,6 +75,12 @@ export function male(w, c1, c2, c3, k, q) {
   c3.fillStyle = '#000';
   c3.fillRect(0, 0, 1024, 1024);
   c3.lineCap = c3.lineJoin = 'round';
+  // Kacheln merken, die ein Muster brauchen
+  const L = w.T.tl.list,
+    reich = (x, z, r) => {
+      for (const t of L) if (!t.reich && x + r > t.box.min.x && x - r < t.box.max.x && z + r > t.box.min.z && z - r < t.box.max.z) t.reich = true;
+    };
+  for (const t of L) t.reich = false;
   for (const p of w.paths) {
     const t = muster(p.it);
     if (!t || p.it.cob === 0) continue;
@@ -86,6 +92,7 @@ export function male(w, c1, c2, c3, k, q) {
     c3.beginPath();
     p.pts.forEach((v, i) => c3[i ? 'lineTo' : 'moveTo'](q(v.x), q(v.z)));
     c3.stroke();
+    p.pts.forEach((v, i) => i % 4 === 0 && reich(v.x, v.z, p.w / 2 + 2));
   }
   let n = 0;
   for (const it of w.items) {
@@ -119,6 +126,7 @@ export function male(w, c1, c2, c3, k, q) {
     weg(c3);
     c3.fill();
     c3.stroke();
+    reich(it.x, it.z, it.r * 1.35 + 1);
     U.uPl.value[n++].set(it.x, it.z, it.r, it.rot || 0);
   }
 }

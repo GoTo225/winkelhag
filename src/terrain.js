@@ -111,11 +111,13 @@ export class Terrain {
     U.uM3.value = this.t3;
     U.uM1.value = this.t1;
     U.uM2.value = this.t2;
+    // reich: mit Pflastermustern. Das kostet, darum nur auf Kacheln, wo welche liegen
+    const boden = (reich) => {
     const mat = patch(new T.MeshStandardMaterial({ roughness: 0.95 }), {
-      key: 'ground',
+      key: 'ground' + reich,
       vdecl: 'varying vec3 vW,vG;',
       vert: 'vW=position;vG=normal;',
-      fdecl: 'varying vec3 vW,vG;' + PAVE,
+      fdecl: 'varying vec3 vW,vG;' + (reich ? PAVE : ''),
       frag: `
  vec2 p=vW.xz;float iw=inW(p);vec4 m1=texture2D(uM1,wuv(p))*iw,m2=texture2D(uM2,wuv(p))*iw;float up=normalize(vG).y;
  vec2 wa=waldAt(p);vec3 c=grassC(p)*.78;float n=fb(p*2.2),n3=fb(p*7.);
@@ -129,11 +131,11 @@ export class Terrain {
  float sh=smoothstep(.24,.02,vW.y-(${WL.toFixed(2)})+(n-.5)*.35);c=mix(c,mix(mix(vec3(.30,.245,.15),vec3(.40,.31,.185),bs),vec3(.085,.085,.055),smoothstep(0.,-.8,vW.y-(${WL.toFixed(2)}))),sh);
  c=mix(c,dirt*.75,smoothstep(.25,.75,m1.g+(n-.5)*.5)*.8);
  float so=smoothstep(.4,.6,m2.g+(n-.5)*.15);c=mix(c,vec3(.155,.092,.05)*(.7+.6*n3),so);
- float ppx=fwidth(p.x)+fwidth(p.y);float pe=smoothstep(.36,.60,m1.r+(n-.5)*.62+(n3-.5)*.12);
+ ${reich ? 'float ppx=fwidth(p.x)+fwidth(p.y);' : ''}float pe=smoothstep(.36,.60,m1.r+(n-.5)*.62+(n3-.5)*.12);
  if(pe>.002){vec2 q=p*1.55+fb(p*.8)*.35,iq=floor(q),fq=fract(q),io=vec2(0.);float d1=9.,d2=9.;for(int j=-1;j<=1;j++)for(int i=-1;i<=1;i++){vec2 o=vec2(float(i),float(j)),r=o+textureLod(uNz,(iq+o+.5)/256.,0.).rg*.8+.1-fq;float d=dot(r,r);if(d<d1){d2=d1;d1=d;io=o;}else if(d<d2)d2=d;}float id=textureLod(uNz,(iq+io+9.5)/256.,0.).r;
  float ed=sqrt(d2)-sqrt(d1);vec3 st=mix(vec3(.30,.265,.22),vec3(.50,.45,.375),id)*(.85+.3*n3);st*=.72+.28*smoothstep(.02,.35,ed);
  vec3 gr=c;vec3 joint=mix(dirt*.6,gr,smoothstep(.38,.62,n+(1.-pe)*.45));st=mix(st,gr*1.1,smoothstep(.62,.8,n3+(1.-pe)*.35)*.6);
- vec3 cob=mix(joint,st,smoothstep(.05,.13,ed));vec4 m3=textureLod(uM3,wuv(p),0.);float ty=floor(m3.r*15.94),kb=smoothstep(.90,.985,m1.r);if(ty>.5&&kb>.01)cob=mix(cob,mix(pave(p,ty,m3,n,n3,mix(dirt*.55,gr,smoothstep(.62,.8,n)*.5),ppx),gr*1.05,smoothstep(.68,.86,n3+(n-.5)*.5)*.35),kb);vec3 dp=dirt*(1.05+.25*sin(n3*6.));dp=mix(dp,st,step(.80,id)*smoothstep(.12,.2,ed)*.7);
+ vec3 cob=mix(joint,st,smoothstep(.05,.13,ed));${reich ? `vec4 m3=textureLod(uM3,wuv(p),0.);float ty=floor(m3.r*15.94),kb=smoothstep(.90,.985,m1.r);if(ty>.5&&kb>.01)cob=mix(cob,mix(pave(p,ty,m3,n,n3,mix(dirt*.55,gr,smoothstep(.62,.8,n)*.5),ppx),gr*1.05,smoothstep(.68,.86,n3+(n-.5)*.5)*.35),kb);` : ''}vec3 dp=dirt*(1.05+.25*sin(n3*6.));dp=mix(dp,st,step(.80,id)*smoothstep(.12,.2,ed)*.7);
  c=mix(c,mix(dp,cob,smoothstep(.3,.7,m2.r)),pe);}
  c*=1.-uWet*.35*(.4+pe*.6);
  float pud=uWet*pe*smoothstep(.56,.66,fb(p*.7+3.));
@@ -150,7 +152,10 @@ export class Terrain {
         '#include <roughnessmap_fragment>\nroughnessFactor=mix(roughnessFactor,.12,pud);',
       );
     };
-    this.mesh = new T.Mesh(g, [mat]);
+      return mat;
+    };
+    const mat = boden(0);
+    this.mesh = new T.Mesh(g, [mat, boden(1)]);
     this.mesh.renderOrder = 1; // nach den Häusern, spart verdeckte Bildpunkte
     this.mesh.receiveShadow = true;
     this.mesh.frustumCulled = false;
@@ -543,7 +548,7 @@ export class Terrain {
         }
         // Ufer bleiben länger fein, sonst franst die Wasserlinie aus
         const d = t.box.distanceToPoint(cam.position) / (t.box.min.y < WL + 0.1 ? 2.5 : 1);
-        g.addGroup(...(t.lv[d < near ? 0 : d < near * 1.8 ? 1 : 2] || t.lv[0]), 0);
+        g.addGroup(...(t.lv[d < near ? 0 : d < near * 1.8 ? 1 : 2] || t.lv[0]), t.reich ? 1 : 0);
       }
     }
     const wt = U.uWald.value?.nr,
