@@ -5,6 +5,7 @@ import { Frame } from './geo.js';
 import { hex, vary, lerp, clamp, TAU, hyp } from './util.js';
 import { PAL } from './parts.js';
 import { WL } from './shade.js';
+import { welle } from './site.js';
 const KIND = ['hemd', 'bauer', 'schmied', 'hemd', 'bauer', 'hemd', 'alt', 'bauer', 'schmied', 'hemd', 'bauer', 'hemd'],
   RN = Math.random,
   rr = (a, b) => a + RN() * (b - a),
@@ -53,7 +54,7 @@ export class Crew {
   }
   tick(t, dt) {
     const act = [];
-    for (const s of this.W.sites.values()) if (s.S?.sides && !s.S.pts && !s.calm && s.t > 0.1 && s.t < s.T + 0.9) act.push(s);
+    for (const s of this.W.sites.values()) if (s.S?.sides && !s.calm && s.t > 0.1 && s.t < s.T + 0.9) act.push(s);
     // gleich beim Start einmal unsichtbar klein zeichnen, sonst ruckelt die erste Baustelle
     if (!this.C) {
       this.make();
@@ -77,7 +78,8 @@ export class Crew {
       }
     for (const s of act) {
       const n = L.filter((w) => w.site === s).length;
-      if (n < per + (s.S.kran ? 1 : 0) && s.t < s.T * 0.6) {
+      const top = s.S.pts ? Math.min(per * 2, s.S.n * (s.S.hoch ? 4 : 2)) : per; // lange Mauern brauchen mehr Hände
+      if (n < top + (s.S.kran ? 1 : 0) && s.t < s.T * 0.6) {
         const w = L.find((w) => !w.site);
         if (w) this.hire(w, s, L.filter((e) => e.site === s).map((e) => e.job));
       }
@@ -92,8 +94,15 @@ export class Crew {
     if (on) C.flush();
   }
   hire(w, s, had) {
-    const S = s.S,
-      job = (S.kran ? ['kran', 'oben', 'traegt', 'unten', 'oben'] : S.bock ? ['oben', 'traegt', 'saegt', 'oben2'] : ['oben', 'traegt', 'oben2', 'oben3']).find((j) => !had.includes(j)) || 'oben4';
+    const S = s.S;
+    if (S.pts) {
+      const i = had.filter((j) => j === 'linie' || j === 'traegt').length,
+        job = S.kran && !had.includes('kran') ? 'kran' : S.bock && i > 2 && !had.includes('saegt') ? 'saegt' : S.lagers.length && i % 4 === 1 ? 'traegt' : 'linie';
+      Object.assign(w, { site: s, job, sc: 0, nx: 0, v: 0, hit: 0, n: 0, lv: -1, m: null, i, k: i % S.n, e: (i / S.n) & 1 ? -1 : 1, off: 0 });
+      [w.x, w.y, w.z, w.a] = this.spot(w);
+      return;
+    }
+    const job = (S.kran ? ['kran', 'oben', 'traegt', 'unten', 'oben'] : S.bock ? ['oben', 'traegt', 'saegt', 'oben2'] : ['oben', 'traegt', 'oben2', 'oben3']).find((j) => !had.includes(j)) || 'oben4';
     Object.assign(w, { site: s, job, sc: 0, nx: 0, v: 0, hit: 0, n: 0, lv: -1 });
     w.m = S.sides.length ? S.sides[({ oben: 0, oben2: 1, oben3: 2 }[job] ?? 3) % S.sides.length] : null;
     w.u = w.m ? w.m.L * ({ oben: 0.3, oben2: 0.7, oben3: 0.5 }[job] ?? 0.85) : 0;
@@ -114,6 +123,31 @@ export class Crew {
       return [k.p[0], k.h + 1.4 - k.R + 0.14, k.p[2], f.r];
     }
     if (w.job === 'saegt' && S.bock) return [S.bock.p[0], h(S.bock.p[0], S.bock.p[2]), S.bock.p[2], S.bock.a];
+    if (S.pts) {
+      // entlang der Welle: auf dem Gerüst, sonst daneben; auf Stegen über das fertige Stück
+      const z = S.z,
+        c = clamp(welle(S, w.k, s.t) + (S.hoch ? -1 : -0.7) - ((w.i / S.n) | 0) * 1.6 + w.off, w.k * z + 0.3, (w.k + 1) * z - 0.2),
+        P = S.pts,
+        q = P[clamp(Math.round((c / Math.max(S.L, 0.1)) * (P.length - 1)), 0, P.length - 1)],
+        nb = (o) => [q.x - q.tz * w.e * o, q.z + q.tx * w.e * o];
+      if (w.job === 'traegt') {
+        const b = S.lagers.find((l) => l.k === w.k) || S.lagers[w.i % S.lagers.length],
+          m = nb(S.hw + 0.7),
+          p = w.n % 2 ? m : [b.p[0] * 0.85 + m[0] * 0.15, b.p[2] * 0.85 + m[1] * 0.15],
+          y = h(...p);
+        if (y > WL) return [p[0], y, p[1], Math.atan2(q.x - p[0], q.z - p[1])];
+      }
+      const g = S.hoch && S.gerüst.find((g) => g.e === w.e && Math.abs(g.s - c) < 1.2 && s.t > g.a && s.t < g.b),
+        o = g ? S.hw + 0.62 : S.hw + (S.hoch ? 0.75 : 0.45),
+        p = nb(o),
+        a = Math.atan2(q.x - p[0], q.z - p[1]);
+      w.up = !!g;
+      if (g) return [p[0], g.y + S.ds[((w.i / S.n) | 0) % S.ds.length] + 0.02, p[1], a];
+      const y = h(...p);
+      if (y > WL - 0.15) return [p[0], y, p[1], a];
+      if (S.deck !== null) return [q.x, S.deck, q.z, Math.atan2(q.tx, q.tz)];
+      return [w.x || q.x, S.gy(w.x || q.x, w.z || q.z), w.z || q.z, a];
+    }
     if (w.job === 'traegt' || !w.m) {
       // zwischen Lager und Wand
       const b = S.lager || f.p(0, 0, S.hd + 2.2),
@@ -150,6 +184,10 @@ export class Crew {
       // nicht dorthin, wo schon einer steht
       if (w.m.fr[i] && !this.L.some((o) => o !== w && o.site === s && o.m === w.m && Math.abs(o.tu - u) < 0.9)) w.tu = u;
     }
+    if (S.pts && w.job === 'linie' && t > w.nx) {
+      w.nx = t + rr(0.7, 1.6);
+      w.off = rr(-1.2, 1);
+    }
     if (w.m) {
       const d = w.tu - w.u,
         v = Math.sign(d) * Math.min(Math.abs(d), dt * 1.5);
@@ -174,7 +212,7 @@ export class Crew {
       }
       sp = Math.min(l / Math.max(dt, 1e-3), 2);
       if (l > 0.05) a = Math.atan2(dx, dz);
-    } else sp = Math.min(l / Math.max(dt, 1e-3), 3);
+    } else sp = Math.min(l / Math.max(dt, 1e-3), S.pts ? 4.2 : 3);
     if (l > 1e-3) {
       const k = Math.min(1, (sp * dt) / l);
       w.x += dx * k;
@@ -254,7 +292,7 @@ export class Crew {
       // Hammer: ausholen, schlagen, kurz nachfedern
       const c = t * 1.75 + w.o,
         u = c % 1,
-        low = !w.up && p < 0.13,
+        low = !w.up && (S.pts ? !S.hoch : p < 0.13),
         k = u < 0.55 ? Math.sin((u / 0.55) * 1.57) : u < 0.68 ? 1 - (u - 0.55) / 0.13 : 0;
       q[Q.rx] = 0.17;
       q[Q.ry] = lerp(low ? 0 : 0.2, 0.55, k);
@@ -269,7 +307,7 @@ export class Crew {
       tool = 1;
       if (Math.floor(c - 0.68) !== w.hit) {
         w.hit = Math.floor(c - 0.68);
-        this.sound(p < 0.12 ? 0 : p > 0.64 && p < 0.88 ? 4 : S.stein && RN() < 0.7 ? 2 : 1, w.x, w.z);
+        this.sound(S.pts ? (S.stein ? 2 : 1) : p < 0.12 ? 0 : p > 0.64 && p < 0.88 ? 4 : S.stein && RN() < 0.7 ? 2 : 1, w.x, w.z);
         this.puff(w, low ? 0.4 : 1.35, 1);
       }
     }
@@ -303,7 +341,8 @@ export class Crew {
       s.acc = (s.acc || 0) + (dt * (S.pts ? 16 : p < 0.13 ? 16 : 9) * (s.calm ? 0.3 : 1)) / Math.sqrt(n);
       for (; s.acc > 1; s.acc--) {
         if (S.pts) {
-          const e = S.pts[Math.min(S.pts.length - 1, Math.floor((s.t / Math.max(0.1, s.T - 0.9)) * S.pts.length))],
+          const u = welle(S, (RN() * S.n) | 0, s.t),
+            e = S.pts[clamp(Math.round((u / Math.max(S.L, 0.1)) * (S.pts.length - 1)), 0, S.pts.length - 1)],
             k = (RN() - 0.5) * (it.w || 0.7),
             x = e.x - e.tz * k,
             z = e.z + e.tx * k;
