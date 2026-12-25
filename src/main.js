@@ -52,9 +52,9 @@ const scene = new T.Scene(),
   snd = new Sound();
 // ---------- Einstellungen und Umgebung ----------
 const Q = {
-  hoch: { px: 1.5, s: 4, g: 1, ao: true, dof: 1, sh: 4096, n: 2, w: 2, lod: 0.7 },
-  mittel: { px: 1, s: 4, g: 0.6, ao: true, dof: 1, sh: 2048, n: 4, w: 3, lod: 0.9 },
-  flott: { px: 0.8, s: 0, g: 0.22, ao: false, dof: 0, sh: 1024, n: 8, w: 6, lod: 1.2 },
+  hoch: { px: 1.5, s: 4, g: 1, ao: true, dof: 1, sh: 4096, n: 2, w: 2, lod: 0.7, leaf: [80, 0.45] },
+  mittel: { px: 1, s: 4, g: 0.6, ao: true, dof: 1, sh: 2048, n: 4, w: 3, lod: 0.9, leaf: [60, 0.35] },
+  flott: { px: 0.8, s: 0, g: 0.22, ao: false, dof: 0, sh: 1024, n: 8, w: 6, lod: 1.2, leaf: [36, 0.22] },
 };
 const E = { t: 16.6, run: false, season: 1, wx: 0, q: 'hoch', ...store.get('env') };
 let wx = { grey: 0, rain: 0, snow: 0, s: new T.Vector4(0, 1, 0, 0) };
@@ -1422,6 +1422,15 @@ W.on = (ev) => {
     lodNew = true;
   }
 };
+// Ebene 1 nur für die Schattenkarte sichtbar machen
+{
+  const f = R.shadowMap.render;
+  R.shadowMap.render = (l, s, c) => {
+    c.layers.enable(1);
+    f.call(R.shadowMap, l, s, c);
+    c.layers.disable(1);
+  };
+}
 // Spiegelung im Wasser
 const rcam = new T.PerspectiveCamera(),
   pl = new T.Plane(),
@@ -1553,6 +1562,7 @@ function frame(ms, once) {
     }
   }
   if (sm || fr % curQ.n === 0 || once || act) R.shadowMap.needsUpdate = true;
+  W.nat.view(cam, curQ.leaf, ter.wmesh.visible ? WL : null);
   if (lodNew || fr % 90 === 0) {
     lodNew = false;
     lod.scan(scene);

@@ -1,6 +1,6 @@
 import * as T from 'three';
 import { G, Frame, K } from './geo.js';
-import { pieceMat, WL } from './shade.js';
+import { pieceMat, leafDepth, leafKeep, U, WL } from './shade.js';
 import { hex, vary, rng, lerp, TAU, clamp, hyp, inside, FOOT, fbm } from './util.js';
 import { base } from './terrain.js';
 import { FLOWERS } from './parts.js';
@@ -94,7 +94,7 @@ const MK = {
           y = r.r(-0.5, 0.7),
           q = [p[0] + Math.sin(b) * 0.7, p[1] + y * 0.6, p[2] + Math.cos(b) * 0.7];
         w < 2
-          ? g.sphere(q, 0.085, 0.085, 0.085, vary(r, w ? hex(0xe0a030) : hex(0xc83428), 0.15), 0, 6, 4)
+          ? g.sphere(q, 0.085, 0.085, 0.085, vary(r, w ? hex(0xe0a030) : hex(0xc83428), 0.15), 0, 5, 3)
           : g.leaf(q, 0.24, [Math.sin(b) * 0.5, 0.7, Math.cos(b) * 0.5], vary(r, hex(0xf3b9cc), 0.1), K.cloth);
       }
     }
@@ -183,61 +183,120 @@ export const treeG = (k, seed) => {
   return g;
 };
 export const deciduous = (k) => k !== 'tanne' && k !== 'fels';
-const V = 4;
+const V = 4,
+  KEEP = [1, 0.75, 0.55, 0.45, 0.35, 0.22],
+  M = new T.Matrix4(),
+  FR = new T.Frustum(),
+  SP = new T.Sphere();
+// Blätter nach Zufallszahl sortieren: so genügt je Entfernung der vordere Teil, der Rest schrumpft unsichtbar weg
+function prep(g) {
+  const A = g.attributes.aP.array,
+    n = g.userData.n,
+    w = (q) => (A[q * 16 + 3] / 32767) * 8,
+    o = [...Array(n).keys()].map((q) => {
+      const v = w(q),
+        k = Math.floor(v);
+      return [q, k === K.leaf || k === 5 ? 1 + (v - k) / 0.98 : 0];
+    });
+  o.sort((a, b) => a[1] - b[1]);
+  const I = g.index.array;
+  o.forEach(([q], i) => I.set([q * 4, q * 4 + 1, q * 4 + 2, q * 4, q * 4 + 2, q * 4 + 3], i * 6));
+  g.userData.keep = KEEP.map((k) => {
+    const i = o.findIndex((e) => e[1] > 1 + k);
+    return (i < 0 ? n : i) * 6;
+  });
+  g.userData.n = 0;
+  return g;
+}
 export class Nature {
   constructor(scene) {
     this.s = scene;
-    this.m = {};
-    this.far = {};
     this.born = new Map();
-    this.mats = [pieceMat({ decid: 0 }), pieceMat({ decid: 1 })];
-    for (const k in TREES)
-      for (let v = 0; v < V; v++) {
-        const g = treeG(k, v + 1).geometry();
-        this.m[k + v] = this.inst(g, k, 64);
-        this.m[k + v].userData.g = g;
-      }
+    this.g = {};
+    this.vis = [];
+    this.own = [];
+    this.draw = {};
+    this.cast = {};
+    this.key = '';
+    this.mats = [pieceMat({ decid: 0, leaf: 1 }), pieceMat({ decid: 1, leaf: 1 })];
+    this.dmats = [leafDepth(0), leafDepth(1)];
+    for (const k in TREES) for (let v = 0; v < V; v++) this.g[k + v] = prep(treeG(k, v + 1).geometry());
     // Waldrand rundherum
-    const r = rng(12),
-      L = {};
-    let n = 0;
-    for (let i = 0; i < 5200 && n < 1500; i++) {
+    const r = rng(12);
+    this.wood = [];
+    for (let i = 0; i < 5200 && this.wood.length < 1500; i++) {
       const a = r() * TAU,
         R = 64 + Math.pow(r(), 1.6) * 150,
         x = Math.sin(a) * R,
         z = Math.cos(a) * R;
       if (fbm(x * 0.02 + 9, z * 0.02) < 0.4) continue;
       const k = r.is(0.52) ? 'tanne' : r.p(['eiche', 'eiche', 'birke', 'pappel']);
-      (L[k + r.i(V)] ??= []).push([x, base(x, z) - 0.15, z, r() * TAU, r.r(1.1, 1.9)]);
-      n++;
-    }
-    for (const k in L) {
-      const m = this.inst(this.m[k].userData.g, k.slice(0, -1), L[k].length);
-      m.castShadow = false;
-      m.receiveShadow = false;
-      L[k].forEach((t, i) => this.put(m, i, ...t));
-      m.count = L[k].length;
-      m.instanceMatrix.needsUpdate = true;
+      this.wood.push(this.rec(k + r.i(V), x, base(x, z) - 0.15, z, r() * TAU, r.r(1.1, 1.9)));
     }
   }
-  inst(g, k, n) {
-    const m = new T.InstancedMesh(g, this.mats[+deciduous(k)], n);
-    m.castShadow = m.receiveShadow = true;
+  rec(k, x, y, z, a, s) {
+    const b = this.g[k].boundingSphere;
+    return { k, x, y, z, a, s, cy: y + b.center.y * s, r: (b.radius + 0.3) * s };
+  }
+  inst(map, key, k, lv, n) {
+    let m = map[key];
+    if (m && m.instanceMatrix.count >= n) return m;
+    if (m) {
+      this.s.remove(m);
+      m.dispose();
+      m.geometry.dispose();
+    }
+    // eigene Geometrie-Hülle wegen drawRange, Daten gemeinsam
+    const g = new T.BufferGeometry(),
+      o = this.g[k],
+      d = +deciduous(k.slice(0, -1)),
+      cast = map === this.cast;
+    for (const a in o.attributes) g.setAttribute(a, o.attributes[a]);
+    g.setIndex(o.index);
+    g.setDrawRange(0, o.userData.keep[lv]);
+    m = map[key] = new T.InstancedMesh(g, this.mats[d], Math.max(16, Math.ceil(n * 1.6)));
+    m.instanceMatrix.setUsage(T.DynamicDrawUsage);
     m.frustumCulled = false;
+    m.castShadow = cast;
+    m.receiveShadow = !cast;
+    if (cast) {
+      m.customDepthMaterial = this.dmats[d];
+      m.layers.set(1); // Ebene 1 wird nur in die Schattenkarte gezeichnet
+    }
     m.count = 0;
     this.s.add(m);
     return m;
   }
-  put(m, i, x, y, z, a, s) {
-    const c = Math.cos(a) * s,
-      q = Math.sin(a) * s,
-      e = m.instanceMatrix.array,
+  put(m, i, t, e = 1) {
+    const s = t.s * e,
+      c = Math.cos(t.a) * s,
+      q = Math.sin(t.a) * s,
+      E = m.instanceMatrix.array,
       o = i * 16;
-    e.set([c, 0, -q, 0, 0, s, 0, 0, q, 0, c, 0, x, y, z, 1], o);
+    E[o] = E[o + 10] = c;
+    E[o + 2] = -q;
+    E[o + 8] = q;
+    E[o + 5] = s;
+    E[o + 12] = t.x;
+    E[o + 13] = t.y;
+    E[o + 14] = t.z;
+    E[o + 15] = 1;
+  }
+  fill(map, L) {
+    for (const k in map) map[k].count = 0;
+    for (const key in L) {
+      const [k, lv] = key.split('|'),
+        l = L[key],
+        m = this.inst(map, key, k, +lv, l.length);
+      l.forEach((t, i) => this.put(m, i, t, t.e));
+      m.count = l.length;
+      m.instanceMatrix.needsUpdate = true;
+    }
+    for (const k in map) map[k].visible = map[k].count > 0;
   }
   sync(w, now) {
-    const by = {};
     this.vis = [];
+    this.own = [];
     for (const t of w.items) {
       if (t.t !== 'tree') continue;
       const y = w.T.h(t.x, t.z);
@@ -248,35 +307,51 @@ export class Nature {
       )
         continue;
       if (!this.born.has(t.id)) this.born.set(t.id, now);
-      (by[t.k + (t.seed % V)] ??= []).push([t, y]);
+      const o = this.rec(t.k + (t.seed % V), t.x, y - 0.06, t.z, (t.seed % 628) / 100, t.s);
+      o.id = t.id;
+      this.own.push(o);
       this.vis.push(t);
     }
-    this.by = by;
-    for (const k in this.m) {
-      let m = this.m[k];
-      const l = by[k] || [];
-      if (l.length > m.instanceMatrix.count) {
-        const g = m.userData.g;
-        this.s.remove(m);
-        m.dispose();
-        m = this.m[k] = this.inst(g, k.slice(0, -1), l.length * 2);
-        m.userData.g = g;
-      }
-      m.count = l.length;
-    }
+    if (this.born.size > 2000 + this.own.length) for (const id of this.born.keys()) if (!w.get(id)) this.born.delete(id);
     this.until = now + 1.2;
     this.tick(now);
   }
   tick(now) {
-    if (!this.by || now > this.until + 0.1) return;
-    for (const k in this.by) {
-      const m = this.m[k];
-      this.by[k].forEach(([t, y], i) => {
-        const a = clamp((now - this.born.get(t.id)) / 0.8),
-          e = a <= 0 ? 0.001 : 1 + 2.2 * (a - 1) ** 3 + 1.2 * (a - 1) ** 2;
-        this.put(m, i, t.x, y - 0.06, t.z, (t.seed % 628) / 100, t.s * Math.max(0.001, e));
-      });
-      m.instanceMatrix.needsUpdate = true;
+    if (now > this.until + 0.1) return;
+    const L = {};
+    for (const t of this.own) {
+      const a = clamp((now - this.born.get(t.id)) / 0.8);
+      t.e = a <= 0 ? 0.001 : Math.max(0.001, 1 + 2.2 * (a - 1) ** 3 + 1.2 * (a - 1) ** 2);
+      (L[t.k + '|2'] ??= []).push(t);
     }
+    this.fill(this.cast, L);
+    this.key = '';
+  }
+  // Sichtbare Bäume nach Entfernung in Stufen einteilen; near = [Abstand mit vollem Laub, kleinster Anteil], wl = Spiegelhöhe oder null
+  view(cam, near, wl) {
+    const e = cam.matrixWorld.elements,
+      p = cam.position,
+      key = [p.x, p.y, p.z, e[8], e[9], e[10]].map((v) => v.toFixed(2)).join() + near + wl + cam.aspect;
+    if (key === this.key) return;
+    this.key = key;
+    U.uEye.value.copy(p);
+    U.uLeaf.value.set(...near);
+    FR.setFromProjectionMatrix(M.multiplyMatrices(cam.projectionMatrix, M.copy(cam.matrixWorld).invert()));
+    const L = {};
+    for (const l of [this.own, this.wood])
+      for (const t of l) {
+        SP.center.set(t.x, t.cy, t.z);
+        SP.radius = t.r;
+        if (!FR.intersectsSphere(SP)) {
+          if (wl === null) continue;
+          SP.center.y = 2 * wl - t.cy;
+          if (!FR.intersectsSphere(SP)) continue;
+        }
+        const k = leafKeep(Math.hypot(t.x - p.x, t.y - p.y, t.z - p.z), near);
+        let v = KEEP.length - 1;
+        while (v && KEEP[v] < k) v--;
+        (L[t.k + '|' + v] ??= []).push(t);
+      }
+    this.fill(this.draw, L);
   }
 }

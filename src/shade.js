@@ -14,6 +14,8 @@ export const U = {
   uM2: { value: null },
   uFlat: { value: 0 },
   uNz: { value: null },
+  uEye: { value: new T.Vector3() },
+  uLeaf: { value: new T.Vector2(60, 0.25) },
 };
 // Schatten: erst Ecken und Mitte prüfen, nur am Rand weich filtern
 {
@@ -91,7 +93,7 @@ export function patch(m, { vert = '', vdecl = '', frag = '', fdecl = '', emis = 
   m.customProgramCacheKey = () => key;
   return m;
 }
-const vd = `attribute vec4 aP;varying vec3 vW,vWN,vCen;varying float vK,vR;uniform float uGrow,uBase,uHi;`;
+const vd = `attribute vec4 aP;varying vec3 vW,vWN,vCen;varying float vK,vR;uniform float uGrow,uBase,uHi;uniform vec2 uLeaf;uniform vec3 uEye;`;
 const grow = `float kw=aP.w*8.,kd=floor(kw),rd=fract(kw)/.98;vec3 wn=normal;vec3 piv=position+aP.xyz*16.;bool soft=kd>4.5;if(soft)kd=2.;
  LEAFLOD
  #ifdef USE_INSTANCING
@@ -125,6 +127,26 @@ const grow = `float kw=aP.w*8.,kd=floor(kw),rd=fract(kw)/.98;vec3 wn=normal;vec3
   transformed+=(vec3(sin(uTime*2.3+rd*40.+w0.x),sin(uTime*1.9+rd*70.),cos(uTime*2.1+rd*50.+w0.z))*.035+vec3(.05,0.,.03)*g)*uWind;}
  if(kd>3.5){float t=uTime*7.+rd*30.;transformed.x+=sin(t)*.05;transformed.y+=(transformed.y-piv.y+.2)*(sin(t*1.3)*.35);}
  vW=w0;vWN=wn;vK=kd;vR=rd;vCen=piv;`;
+// Laub in der Ferne: weniger, dafür größere Blätter. Anteil k fällt stetig mit dem Abstand, darum springt nichts.
+export const leafKeep = (d, [near, min]) => Math.max(min, Math.min(1, Math.pow(near / d, 1.35)));
+const leafV = (k) => ` if(kd>2.5&&kd<3.5||soft){float lk=${k};transformed=piv+(transformed-piv)*pow(lk,-.44)*clamp((lk-rd*.999)*12.+step(.999,lk),0.,1.);}`;
+export function leafDepth(decid) {
+  const m = new T.MeshDepthMaterial({ depthPacking: T.RGBADepthPacking, side: T.DoubleSide });
+  m.onBeforeCompile = (s) => {
+    s.uniforms.uSeason = U.uSeason;
+    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec4 aP;uniform vec4 uSeason;').replace(
+      '#include <begin_vertex>',
+      `#include <begin_vertex>
+ float kw=aP.w*8.,kd=floor(kw),rd=fract(kw)/.98;vec3 piv=position+aP.xyz*16.;bool soft=kd>4.5;${leafV('.38')}
+ #ifdef USE_INSTANCING
+ rd=fract(rd+fract(instanceMatrix[3].x*3.17+instanceMatrix[3].z*1.73));
+ #endif
+ if(kd>2.5&&kd<3.5&&rd<uSeason.w*${(decid * 0.93).toFixed(2)})transformed=piv;`,
+    );
+  };
+  m.customProgramCacheKey = () => 'leafdepth' + decid;
+  return m;
+}
 const colr = `float n1=mix(fb(vec2(vW.x*.9+vW.z*1.1,vW.y*1.2)*1.25),fb(vW.xz*1.7),abs(vWN.y));
  if(vK<.5||vK>1.5&&vK<2.5){diffuseColor.rgb*=.80+.4*n1;
   float gh=vW.y-texture2D(uHt,wuv(vW.xz)).r;float mo=smoothstep(.75,.0,gh+n1*.5-.25)*inW(vW.xz);
@@ -138,16 +160,23 @@ const em = `if(vK>.5&&vK<1.5){float on=step(vR,.86)*smoothstep(vR*.35,vR*.35+.3,
  if(vK>3.5)totalEmissiveRadiance+=diffuseColor.rgb*(2.+uNight*2.);
  totalEmissiveRadiance+=diffuseColor.rgb*lampL(vW.xz+vWN.xz*.8)*.55*smoothstep(5.,.5,vW.y-texture2D(uHt,wuv(vW.xz)).r);
  if(vK>2.5&&vK<3.5)totalEmissiveRadiance+=diffuseColor.rgb*vec3(.10,.11,.04)*(1.-uNight);`;
-export function pieceMat({ grow: gu = null, decid = 1, side = T.DoubleSide } = {}) {
+export function pieceMat({ grow: gu = null, decid = 1, leaf = 0, side = T.DoubleSide } = {}) {
   const m = new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.88, metalness: 0, side, shadowSide: T.DoubleSide });
   m.userData.u = gu || { uGrow: { value: 1 }, uBase: { value: 0 }, uHi: { value: 1 } };
   return patch(m, {
     vdecl: vd + `varying float vT;\n#define DECID ${decid.toFixed(1)}\n#define CLOTHN\n`,
-    vert: grow.replace('LEAFLOD', '') + 'vT=ir;',
+    vert: grow.replace(
+        'LEAFLOD',
+        leaf
+          ? '#ifdef USE_INSTANCING\n' +
+              leafV('clamp(pow(uLeaf.x/max(distance((modelMatrix*vec4(instanceMatrix[3].xyz,1.)).xyz,uEye),1.),1.35),uLeaf.y,1.)') +
+              '\n#endif\n'
+          : '',
+      ) + 'vT=ir;',
     fdecl: `varying vec3 vW,vWN,vCen;varying float vK,vR,vT;\n#define DECID ${decid.toFixed(1)}\n`,
     frag: colr,
     emis: em,
     nrm: 'if(vK>1.5&&vK<2.5&&dot(normal,vViewPosition)<0.)normal=-normal;',
-    key: 'piece' + decid,
+    key: 'piece' + decid + leaf,
   });
 }
