@@ -47,7 +47,7 @@ export class Life {
     const a = new T.InstancedBufferAttribute(new Float32Array(48 * 4), 4);
     a.setUsage(T.DynamicDrawUsage);
     g.setAttribute('iG', a);
-    g.instanceCount = 0;
+    g.instanceCount = 1; // beim Laden einmal ohne Größe zeichnen, sonst ruckelt der erste Abend
     const { uHt, uNight, uSnow, uTime } = U,
       q = varyingProperty('vec2', 'vq'),
       s = varyingProperty('float', 'vs'),
