@@ -177,7 +177,8 @@ export function pieceMat({ grow: gu = null, decid = 1, leaf = 0, side = T.Double
     fdecl: `varying vec3 vW,vWN,vCen;varying float vK,vR,vT;\n#define DECID ${decid.toFixed(1)}\n`,
     frag: colr,
     emis: em,
-    nrm: 'if(vK>1.5&&vK<2.5&&dot(normal,vViewPosition)<0.)normal=-normal;',
+    // Rückseiten: Stoff und feste Teile von hinten nicht wie von vorn beleuchten
+    nrm: 'if(vK>1.5&&vK<2.5&&dot(normal,vViewPosition)<0.||vK<.5&&!gl_FrontFacing)normal=-normal;',
     key: 'piece' + decid + leaf,
   });
 }

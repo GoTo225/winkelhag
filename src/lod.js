@@ -3,6 +3,7 @@
 import * as T from 'three';
 import { WL } from './shade.js';
 const RT = 1024,
+  TW = 512,
   FINE = 0.016,
   SIDE = 16, // so viele Ansichten prüft Runde 2
   ROUGH = 60, // mm: gröbste Stufe, gegen die auf Lücken geprüft wird
@@ -19,26 +20,72 @@ export class Lod {
   constructor(R) {
     this.R = R;
     this.jobs = [];
-    this.busy = 0;
     this.k = 0.5; // so viele Bildpunkte breit muss eine Fläche sein
     this.px = 0.001; // Bildpunkt in Metern je Meter Abstand
     this.shadow = 0.02; // Texel der Schattenkarte in Metern
     this.eye = new T.Vector3();
-    this.rt = new T.WebGLRenderTarget(RT, RT, { minFilter: T.NearestFilter, magFilter: T.NearestFilter });
+    this.rt = [0, 1].map(() => new T.WebGLRenderTarget(RT, RT, { count: 2, minFilter: T.NearestFilter, magFilter: T.NearestFilter }));
+    // je Fläche ein Texel: Zähler der Ansicht, Höchstwert aller Ansichten, Lückentreffer
+    [this.cnt, this.top, this.hole] = [0, 1, 2].map(
+      () =>
+        new T.WebGLRenderTarget(TW, TW, { type: T.HalfFloatType, depthBuffer: false, minFilter: T.NearestFilter, magFilter: T.NearestFilter }),
+    );
     this.mat = new T.ShaderMaterial({
+      glslVersion: T.GLSL3,
       side: T.DoubleSide,
       vertexShader:
-        'flat varying vec4 id;varying float y;void main(){int q=gl_VertexID/4+1;id=vec4(ivec4(q,q>>8,q>>16,0)&255)/255.;y=position.y;gl_Position=projectionMatrix*viewMatrix*vec4(position,1.);}',
-      fragmentShader: `flat varying vec4 id;varying float y;uniform float low;void main(){if(y<low)discard;gl_FragColor=vec4(id.rgb,gl_FragCoord.z);}`,
+        'in vec3 color;flat out vec4 id;flat out float lum;out float y;void main(){int q=gl_VertexID/4+1;id=vec4(ivec4(q,q>>8,q>>16,0)&255)/255.;lum=dot(color,vec3(.3,.6,.1));y=position.y;gl_Position=projectionMatrix*viewMatrix*vec4(position,1.);}',
+      fragmentShader:
+        'flat in vec4 id;flat in float lum;in float y;uniform float low;layout(location=0)out vec4 o0;layout(location=1)out vec4 o1;void main(){if(y<low)discard;o0=vec4(id.rgb,gl_FragCoord.z);o1=vec4(sqrt(lum));}',
       uniforms: { low: { value: WL } },
     });
+    // Zählen ohne Rücklesen: jeder Bildpunkt setzt einen Punkt auf das Texel seiner Fläche
+    const count = (cond) =>
+      new T.ShaderMaterial({
+        glslVersion: T.GLSL3,
+        vertexShader: `uniform sampler2D a,al,b,bl;uniform int s;uniform float far;int id(vec4 v){ivec4 i=ivec4(v*255.+.5);return i.r|(i.g<<8)|(i.b<<16);}
+ void main(){ivec2 p=ivec2(gl_VertexID%s,gl_VertexID/s);vec4 A=texelFetch(a,p,0);int q=id(A);bool ok=q>0;${cond}
+ q--;gl_PointSize=1.;gl_Position=ok?vec4((vec2(q%${TW},q/${TW})+.5)*${(2 / TW).toFixed(9)}-1.,0.,1.):vec4(2.,2.,2.,1.);}`,
+        fragmentShader: 'out vec4 o;void main(){o=vec4(1.);}',
+        uniforms: { a: { value: null }, al: { value: null }, b: { value: null }, bl: { value: null }, s: { value: 1 }, far: { value: 0 } },
+        depthTest: false,
+        depthWrite: false,
+        transparent: true,
+        blending: T.CustomBlending,
+        blendSrc: T.OneFactor,
+        blendDst: T.OneFactor,
+      });
+    this.mCount = count('');
+    // Lücke: ohne die Fläche sähe man weit dahinter, ins Leere oder auf etwas deutlich Helleres (dunkle Fugen stören nicht)
+    this.mGap = count(
+      'vec4 B=texelFetch(b,p,0);int o=id(B);float l=texelFetch(al,p,0).r,m=texelFetch(bl,p,0).r;ok=ok&&q!=o&&(o==0||B.a-A.a>far||m>l*1.25);',
+    );
+    this.mMax = new T.ShaderMaterial({
+      glslVersion: T.GLSL3,
+      vertexShader: 'void main(){gl_Position=vec4(position.xy,0.,1.);}',
+      fragmentShader: 'uniform sampler2D t;out vec4 o;void main(){o=texelFetch(t,ivec2(gl_FragCoord.xy),0);}',
+      uniforms: { t: { value: this.cnt.texture } },
+      depthTest: false,
+      depthWrite: false,
+      transparent: true,
+      blending: T.CustomBlending,
+      blendEquation: T.MaxEquation,
+      blendSrc: T.OneFactor,
+      blendDst: T.OneFactor,
+    });
+    this.dots = new T.Points(new T.BufferGeometry(), this.mCount);
+    this.full = new T.Mesh(new T.PlaneGeometry(2, 2), this.mMax);
+    this.dots.frustumCulled = this.full.frustumCulled = false;
+    this.s2 = new T.Scene();
+    this.s3 = new T.Scene();
+    this.s2.add(this.dots);
+    this.s3.add(this.full);
     this.sc = new T.Scene();
     this.sc.matrixWorldAutoUpdate = false;
     this.me = new T.Mesh(new T.BufferGeometry(), this.mat);
     this.me.frustumCulled = false;
     this.sc.add(this.me);
     this.cam = new T.OrthographicCamera(-1, 1, 1, -1, 0, 1);
-    this.buf = new Uint8Array(RT * RT * 4);
     const me = this;
     this.before = function (r, s, c, g) {
       const m = this.isMesh ? this : null;
@@ -54,7 +101,7 @@ export class Lod {
     if (!g.userData.n || g.groups.length || mesh.onBeforeRender === this.before) return;
     mesh.onBeforeRender = this.before;
     mesh.onBeforeShadow = this.beforeShadow;
-    if (!g.userData.lod) this.jobs.push((g.userData.lod = { g, v: 0, w: 0, end: VIEWS.length }));
+    if (!g.userData.lod) this.jobs.push((g.userData.lod = { g, v: 0, end: VIEWS.length }));
   }
   scan(scene) {
     scene.traverse((o) => o.isMesh && !o.isInstancedMesh && this.add(o));
@@ -83,60 +130,63 @@ export class Lod {
       z = Math.max(b.min.z - e.z, 0, e.z - b.max.z);
     return this.enough(g, Math.hypot(x, y, z) * this.px);
   }
-  // Ein paar Ansichten rendern; Ergebnis kommt ohne Warten zurück.
-  // Runde 1 misst die sichtbare Größe. Runde 2 sucht Flächen, ohne die man durch eine Lücke schauen würde, die bleiben.
+  // Ein paar Ansichten rendern und auf der Grafikkarte auszählen; gelesen wird je Bauwerk nur zweimal ein kleines Bild.
+  // Runde 1 misst die sichtbare Größe. Runde 2 sucht Flächen, ohne die eine Lücke auffiele, die bleiben.
   tick(n = 3) {
-    if (this.busy > 20 || !this.jobs.length) return;
+    if (!this.jobs.length) return;
     this.jobs = this.jobs.filter((o) => !o.g.userData.gone);
     const j = this.jobs.find((o) => o.v < o.end);
     if (!j) return;
     const g = j.g,
-      b = g.boundingSphere;
-    if (!j.max) {
-      j.max = new Uint32Array(g.userData.n);
+      b = g.boundingSphere,
+      { R, rt } = this;
+    if (!j.b) {
       j.b = Math.max(FINE, (b.radius * 2) / RT);
       j.s = Math.min(RT, Math.ceil((b.radius * 2) / j.b));
     }
+    if (g.userData.n > TW * TW) return void (g.userData.gone = true);
     if (g.userData.n < 2500) n *= 3;
     if (j.two) n = Math.ceil(n / 2);
-    const { R } = this,
-      old = R.getRenderTarget(),
+    const old = R.getRenderTarget(),
+      ac = R.autoClear,
       cc = R.getClearColor(new T.Color()),
-      ca = R.getClearAlpha();
+      ca = R.getClearAlpha(),
+      out = j.two ? this.hole : this.top;
     R.setClearColor(0, 0);
+    R.autoClear = false;
     this.me.geometry = g;
-    this.mat.uniforms.low.value = g.userData.free ? -1e9 : WL;
+    this.mat.uniforms.low.value = WL;
+    if (!j.v) {
+      R.setRenderTarget(out);
+      R.clear();
+    }
     for (let i = 0; i < n && j.v < j.end; i++) {
       const v = VIEWS[j.v++],
-        a = this.shot(j, v, Infinity);
-      let r = a.then((d) => this.tally(j, d));
-      if (j.two) r = Promise.all([a, this.shot(j, v, j.two)]).then(([d, e]) => this.gaps(j, d, e));
-      j.w++;
-      r.catch((e) => {
-        console.warn('Fernansicht', e);
-        g.userData.gone = true;
-      }).finally(() => {
-        if (--j.w || j.v < j.end || g.userData.gone) return;
-        this.sort(j);
-        j.ok = true;
-        if (j.two) {
-          j.max = null;
-          this.jobs = this.jobs.filter((o) => o !== j);
-        } else {
-          j.two = this.enough(g, ROUGH / 1000, 1);
-          j.ok = false;
-          j.v = 0;
-          j.end = SIDE;
-        }
-      });
+        m = (this.dots.material = j.two ? this.mGap : this.mCount),
+        u = m.uniforms;
+      this.shot(j, v, Infinity, rt[0]);
+      if (j.two) this.shot(j, v, j.two, rt[1]);
+      [u.a.value, u.al.value] = rt[0].textures;
+      [u.b.value, u.bl.value] = rt[1].textures;
+      u.s.value = j.s;
+      u.far.value = 0.12 / (b.radius * 2 + 2);
+      this.dots.geometry.setDrawRange(0, j.s * j.s);
+      R.setRenderTarget(j.two ? out : this.cnt);
+      if (!j.two) R.clear();
+      R.render(this.s2, this.cam);
+      if (!j.two) {
+        R.setRenderTarget(out);
+        R.render(this.s3, this.cam);
+      }
     }
+    if (j.v >= j.end) this.read(j, out);
     R.setRenderTarget(old);
     R.setClearColor(cc, ca);
+    R.autoClear = ac;
   }
-  shot(j, [a, e], count) {
+  shot(j, [a, e], count, rt) {
     const { R, cam } = this,
       b = j.g.boundingSphere,
-      s = j.s,
       q = Math.cos(e);
     cam.left = cam.bottom = -b.radius;
     cam.right = cam.top = b.radius;
@@ -149,33 +199,39 @@ export class Lod {
     cam.lookAt(b.center);
     cam.updateMatrixWorld();
     j.g.setDrawRange(0, count);
-    this.rt.viewport.set(0, 0, s, s);
-    R.setRenderTarget(this.rt);
+    rt.viewport.set(0, 0, j.s, j.s);
+    R.setRenderTarget(rt);
     R.clear();
     R.render(this.sc, cam);
-    this.busy++;
-    return R.readRenderTargetPixelsAsync(this.rt, 0, 0, s, s, new Uint8Array(s * s * 4))
-      .finally(() => this.busy--)
-      .then((d) => new Uint32Array(d.buffer));
   }
-  tally(j, d) {
-    if (j.two) return;
-    const n = j.max.length,
-      c = (this.tmp?.length >= n ? this.tmp : (this.tmp = new Uint32Array(n + 4096))).fill(0);
-    for (let i = 0; i < d.length; i++) {
-      const q = d[i] & 0xffffff;
-      if (q) c[q - 1]++;
-    }
-    for (let i = 0; i < n; i++) if (c[i] > j.max[i]) j.max[i] = c[i];
-  }
-  // d = alles, e = nur die groben Flächen; oberes Byte = Tiefe
-  gaps(j, d, e) {
-    const m = j.max,
-      far = Math.max(2, Math.ceil((0.12 / (j.g.boundingSphere.radius * 2 + 2)) * 255));
-    for (let i = 0; i < d.length; i++) {
-      const q = d[i] & 0xffffff;
-      if (q && m[q - 1] < ROUGH && (!(e[i] & 0xffffff) || (e[i] >>> 24) - (d[i] >>> 24) >= far)) j.hole[q - 1]++;
-    }
+  read(j, t) {
+    const g = j.g,
+      n = g.userData.n,
+      h = Math.ceil(n / TW);
+    this.R.readRenderTargetPixelsAsync(t, 0, 0, TW, h, new Uint16Array(TW * h * 4))
+      .then((d) => {
+        if (g.userData.gone) return;
+        const F = T.DataUtils.fromHalfFloat,
+          a = new Uint32Array(n);
+        for (let i = 0; i < n; i++) a[i] = F(d[i * 4]);
+        if (j.two) j.hole = a;
+        else j.max = a;
+        this.sort(j);
+        j.ok = true;
+        if (j.two) {
+          j.max = null;
+          this.jobs = this.jobs.filter((o) => o !== j);
+        } else {
+          j.two = this.enough(g, ROUGH / 1000, 1) || 6;
+          j.ok = false;
+          j.v = 0;
+          j.end = SIDE;
+        }
+      })
+      .catch((e) => {
+        console.warn('Fernansicht', e);
+        g.userData.gone = true;
+      });
   }
   sort(j) {
     const g = j.g;
@@ -188,10 +244,10 @@ export class Lod {
       K = j.max,
       len = (a, b) => Math.hypot(P[a] - P[b], P[a + 1] - P[b + 1], P[a + 2] - P[b + 2]);
     if (j.two) {
-      for (let i = 0; i < n; i++) if (j.hole[i] > 2) K[i] = Math.max(K[i], KEPT);
-      j.hole = null;
+      for (let i = 0; i < n; i++) if (j.hole[i] > 2 + 1.2 * j.px[i]) K[i] = Math.max(K[i], KEPT);
+      j.hole = j.px = null;
     } else {
-      j.hole = new Uint16Array(n);
+      j.px = K.slice();
       // Maß in Millimetern: Hauptflächen eines Bauteils zählen nach Fläche, schmale Seiten nach sichtbarer Breite
       const bb = j.b * j.b,
         wd = new Float32Array(n);

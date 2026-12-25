@@ -1476,6 +1476,7 @@ function mirror() {
   hid.forEach((o) => (o.visible = true));
 }
 let lodNew = false,
+  lodWait = 0,
   last = 0,
   fr = 0,
   ft = 16,
@@ -1569,7 +1570,9 @@ function frame(ms, once) {
     lodNew = false;
     lod.scan(scene);
   }
-  if (!act && !once) lod.tick(booting ? 1 : raw < 22 ? 5 : 3);
+  // Fernansichten rechnen, wenn gerade niemand baut
+  if (act || W.queue.length || W.late) lodWait = ms + 700;
+  if (!once && ms > lodWait) lod.tick(raw < 21 ? 4 : raw < 34 ? 2 : 1);
   const tan = Math.tan((cam.fov * Math.PI) / 360) * 2;
   lod.k = window.__g.k ?? curQ.lod;
   lod.shadow = (sky.l.shadow.camera.right * 2) / curQ.sh;
