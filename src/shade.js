@@ -1923,32 +1923,43 @@ const relief = ({ dc, vR, vM, gu, gv, lu, lv, px, nR, nR0, wp }) => {
       so = L.xy.div(L.z).clamp(-3, 3).toConst(),
       e = max(px, 0.003).toConst(),
       hs = floor(vR.mul(256).add(0.02)).div(256).toConst(),
-      qw = vec2(dot(vW, X).add(hs.mul(13)), vW.y.add(hs.mul(5))).toConst(),
-      ex = vec2(e, 0),
-      ey = vec2(0, e);
-    // Steigung ergibt die Kippung. f = Höhe am Ort q. Hoch tastet zweimal daneben ab, darunter reicht der Unterschied zum Nachbarpunkt
-    const kipp = (h, f, q, X, Y, k = nah) => {
-      const g = vec2(0).toVar();
-      If(uRel.greaterThan(0.9), () => {
-        g.assign(vec2(h.sub(f(q.add(ex).toConst())), h.sub(f(q.add(ey).toConst()))).div(e));
-      }).Else(() => {
+      qw = vec2(dot(vW, X).add(hs.mul(13)), vW.y.add(hs.mul(5))).toConst();
+    // f(Ort) = Höhe und bis zu drei Beiwerte. Auf hoch dreimal abgetastet, darunter einmal und der Rest aus dem Nachbarpunkt.
+    // Als Schleife steht f nur einmal im Programm, sonst dauert der erste Start Sekunden länger
+    const fein3 = uRel.greaterThan(0.9).toConst();
+    const kipp = (f, q, X, Y, k) => {
+      const o = vec4(0).toVar(),
+        g = vec2(0).toVar();
+      Loop({ start: int(0), end: select(fein3, int(3), int(1)), type: 'int', condition: '<' }, ({ i }) => {
+        const w = f(q.add(select(i.equal(1), vec2(e, 0), select(i.equal(2), vec2(0, e), vec2(0)))).toConst()).toConst();
+        If(i.equal(0), () => {
+          o.assign(w);
+        })
+          .ElseIf(i.equal(1), () => {
+            g.x.assign(o.x.sub(w.x).div(e));
+          })
+          .Else(() => {
+            g.y.assign(o.x.sub(w.x).div(e));
+          });
+      });
+      If(fein3.not(), () => {
         const a = dFdx(q).toConst(),
           b = dFdy(q).toConst(),
-          u = dFdx(h).toConst(),
-          v = dFdy(h).toConst(),
+          u = dFdx(o.x).toConst(),
+          v = dFdy(o.x).toConst(),
           d = a.x.mul(b.y).sub(a.y.mul(b.x)).toConst();
         g.assign(vec2(v.mul(a.y).sub(u.mul(b.y)), u.mul(b.x).sub(v.mul(a.x))).div(select(abs(d).lessThan(1e-9), 1e-9, d)));
       });
-      g.assign(g.clamp(-1.1, 1.1));
-      nR.addAssign(X.mul(g.x).add(Y.mul(g.y)).mul(k));
+      const c = g.clamp(-1.1, 1.1).toConst();
+      nR.addAssign(X.mul(c.x).add(Y.mul(c.y)).mul(k));
+      return o;
     };
     If(vM.greaterThan(1.5).and(vM.lessThan(2.5)), () => {
       const H = vec2(lu, lv).mul(0.5).toConst(),
         p = vQ.sub(0.5).mul(vec2(lu, lv)).toConst(),
         fein = smoothstep(0.006, 0.016, px).oneMinus().mul(step(0.9, uRel)).toConst(),
-        h = steinH(p, H, vR, fein).toConst();
+        h = kipp((p) => vec4(steinH(p, H, vR, fein), 0, 0, 0), p, A, B, nah.mul(smoothstep(0.006, 0.016, px).mul(-0.3).add(1))).x;
       bvN.mulAssign(nah.oneMinus());
-      kipp(h, (p) => steinH(p, H, vR, fein), p, A, B, nah.mul(smoothstep(0.006, 0.016, px).mul(-0.3).add(1)));
       const tief = smoothstep(0.004, 0.036, h).oneMinus().toConst();
       nR0.assign(tief);
       dc.mulAssign(mix(1, mix(1.1, 0.66, tief), nah));
@@ -1974,9 +1985,17 @@ const relief = ({ dc, vR, vM, gu, gv, lu, lv, px, nR, nR0, wp }) => {
               .oneMinus();
             return o.x.mul(0.0065).add(o.y.mul(0.004)).sub(o.z.mul(0.01)).sub(r.mul(r).mul(0.014).mul(dick));
           },
-          o = holzH(q, l, vR).toConst(),
-          fein = smoothstep(0.006, 0.02, px).oneMinus().mul(nah).toConst();
-        kipp(h(o, q).toConst(), (q) => h(holzH(q, l, vR).toConst(), q), q, select(quer, A, B), select(quer, B, A), fein);
+          fein = smoothstep(0.006, 0.02, px).oneMinus().mul(nah).toConst(),
+          o = kipp(
+            (q) => {
+              const o = holzH(q, l, vR).toConst();
+              return vec4(h(o, q), o);
+            },
+            q,
+            select(quer, A, B),
+            select(quer, B, A),
+            fein,
+          ).yzw.toConst();
         dc.mulAssign(o.x.sub(0.5).mul(0.55).mul(fein).add(1));
         dc.mulAssign(mix(vec3(1), vec3(0.5, 0.42, 0.36), max(o.y.mul(0.8), o.z).mul(nah).mul(steht)));
         nR0.assign(o.z.mul(steht));
@@ -1989,8 +2008,7 @@ const relief = ({ dc, vR, vM, gu, gv, lu, lv, px, nR, nR0, wp }) => {
       .ElseIf(vM.greaterThan(3.5).and(vM.lessThan(4.5)).or(vM.greaterThan(31.5).and(vM.lessThan(47.5))), () => {
         const hoch = vW.y.sub(U.uHt.sample(wuv(vW.xz)).level(0).r).toConst(),
           un = select(vM.lessThan(4.5), hoch, -99).toConst(), // im Gefach keine Löcher
-          h = putzH(qw, hs, un).toConst();
-        kipp(h.x, (q) => putzH(q, hs, un).x, qw, X, Y);
+          h = kipp((q) => vec4(putzH(q, hs, un), 0), qw, X, Y, nah);
         dc.mulAssign(h.z.mul(0.45).mul(nah).oneMinus());
         If(vM.greaterThan(31.5), () => {
           // Gefach: liegt hinter den Balken, am Rand dunkler und zur Sonne hin im Schatten des Holzes
@@ -2009,12 +2027,12 @@ const relief = ({ dc, vR, vM, gu, gv, lu, lv, px, nR, nR0, wp }) => {
             u = vec3(0).toVar();
           If(fract(hs.mul(5.3)).lessThan(0.6), () => {
             u.assign(mauer(z, 0, mix(vec3(0.36, 0.17, 0.11), vec3(0.42, 0.27, 0.16), fract(hs.mul(3.1))), hs, px));
-            kipp(ziegH(z, 0).toConst(), (q) => ziegH(q, 0), z, X, Y, loch);
+            kipp((q) => vec4(ziegH(q, 0), 0, 0, 0), z, X, Y, loch);
           }).Else(() => {
             u.assign(bruch(z, vec3(0.4, 0.36, 0.29), px).rgb);
           });
           // der stehengebliebene Putz wirft Schatten ins Loch
-          const sch = max(putzH(qw.add(so.mul(0.012)), hs, un).y, putzH(qw.add(so.mul(0.026)), hs, un).y).toConst();
+          const sch = max(step(0, abplatz(qw.add(so.mul(0.012)), hs, un)), step(0, abplatz(qw.add(so.mul(0.026)), hs, un))).toConst();
           gSo.assign(mix(1, sch.oneMinus(), loch));
           dc.assign(mix(dc, u.mul(sch.mul(-0.35).add(0.95)), loch));
           nR0.assign(loch);
@@ -2022,8 +2040,7 @@ const relief = ({ dc, vR, vM, gu, gv, lu, lv, px, nR, nR0, wp }) => {
       })
       .ElseIf(vM.greaterThan(47.5).and(vM.lessThan(52.5)), () => {
         const b = floor(vM.sub(47.5)).toConst(),
-          h = ziegH(qw, b).toConst();
-        kipp(h, (q) => ziegH(q, b), qw, X, Y);
+          h = kipp((q) => vec4(ziegH(q, b), 0, 0, 0), qw, X, Y, nah).x;
         gSo.assign(smoothstep(0.002, 0.012, ziegH(qw.add(so.mul(0.008)), b).sub(h).sub(0.002)).mul(nah).mul(0.8).oneMinus());
         nR0.assign(smoothstep(0.002, 0.012, h).oneMinus());
         // Ton je Stein, dunkel gebrannte, dazu Bänder aus anderem Brand
@@ -2054,8 +2071,7 @@ const relief = ({ dc, vR, vM, gu, gv, lu, lv, px, nR, nR0, wp }) => {
         dc.assign(mix(dc, vec3(0.13, 0.17, 0.05), mo.mul(0.65).mul(nah)));
       })
       .ElseIf(vM.greaterThan(52.5).and(vM.lessThan(53.5)), () => {
-        const h = bruch(qw, vec3(1), px).a.toConst();
-        kipp(h, (q) => bruch(q, vec3(1), px).a, qw, X, Y);
+        const h = kipp((q) => vec4(bruch(q, vec3(1), px).a, 0, 0, 0), qw, X, Y, nah).x;
         nR0.assign(smoothstep(0, 0.02, h).oneMinus());
       });
   });
