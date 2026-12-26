@@ -29,7 +29,6 @@ const stoffe = (A, O) => {
     mat: e.mat || 'stein',
     pc: e.pc || s.pc || PAL.plaster[0],
     rk: (s.rk === 'stroh' ? 'schindel' : s.rk) || 'ziegel',
-    dach: s.rc || PAL.ziegel[0],
     rc: (s.rk === 'stroh' ? PAL.schindel[1] : s.rc) || PAL.ziegel[0],
   };
 };
@@ -40,7 +39,7 @@ const seiten = (A) => {
     x0 = -A.L / 2 - A.gx[1],
     z1 = A.D / 2 + A.gz[0],
     z0 = -A.D / 2 - A.gz[1],
-    f = A.f,
+    f = new Frame(A.f.x, 0, A.f.z, A.f.r), // Höhen zählen hier in Weltmaß, nicht ab dem Fußboden
     c = f.c,
     s = f.s;
   return [
@@ -650,15 +649,7 @@ class Naht {
       g.mk = M.box;
       if (q.is(0.4)) this.kamin(k, top.u + q.p([-1, 1]) * q.r(0.35, 0.9), h, top.c, q);
     } else {
-      // Bohle über den aneinander stoßenden Ortgängen
-      g.mk = M.wood;
-      for (let i = 0; i < ps.length - 4; i += 4) {
-        const [a, b] = [ps[i], ps[Math.min(ps.length - 1, i + 4)]],
-          c = vary(q, art === 'ort' ? mixc(s.tc, PAL.wood[2], 0.35) : mixc(s.rc, [0.12, 0.1, 0.09], 0.25), 0.12),
-          t = art === 'ort' ? 0.13 : 0.18,
-          d = art === 'ort' ? 0.15 : 0.13;
-        g.hex8([m.at(a.u, a.c - 0.05, -t), m.at(b.u, b.c - 0.05, -t), m.at(b.u, b.c + d, -t), m.at(a.u, a.c + d, -t), m.at(a.u, a.c - 0.05, t), m.at(b.u, b.c - 0.05, t), m.at(b.u, b.c + d, t), m.at(a.u, a.c + d, t)], c);
-      }
+      const unter = [1e9, -1e9]; // vor einem Zwerchgiebel hört die Bohle auf: je Seite die Grenze
       g.mk = M.box;
       if (art === 'kamin') this.kamin(k, top.u + q.r(-0.5, 0.5), h, top.c, q, true);
       if (art === 'zwerch') {
@@ -673,8 +664,21 @@ class Naht {
               c = m.at(e ? m.L + v : -v, 0, 0),
               d = m.at(e ? m.L + v - 1 : 1 - v, 0, 0);
             this.zwerch(c, [c[0] - d[0], c[2] - d[2]], b, 1.75, w, m.L * 0.55, p, [X, Y], q);
+            const fi = ps.filter((r) => (e ? r.u > top.u : r.u < top.u) && r.c > b + 1.75 + (p * w) / 2 - 0.15).map((r) => r.u);
+            unter[e] = fi.length ? (e ? Math.max(...fi) : Math.min(...fi)) : top.u;
           }
       }
+      // Bohle über den aneinander stoßenden Ortgängen
+      g.mk = M.wood;
+      for (let i = 0; i < ps.length - 4; i += 4) {
+        const [a, b] = [ps[i], ps[Math.min(ps.length - 1, i + 4)]],
+          raus = b.u < (unter[0] < 1e8 ? unter[0] : -1e9) || a.u > (unter[1] > -1e8 ? unter[1] : 1e9),
+          c = vary(q, art === 'ort' ? mixc(s.tc, PAL.wood[2], 0.35) : mixc(s.rc, [0.12, 0.1, 0.09], 0.25), 0.12),
+          t = art === 'ort' ? 0.13 : 0.18,
+          d = 0.24;
+        if (!raus) g.hex8([m.at(a.u, a.c - 0.05, -t), m.at(b.u, b.c - 0.05, -t), m.at(b.u, b.c + d, -t), m.at(a.u, a.c + d, -t), m.at(a.u, a.c - 0.05, t), m.at(b.u, b.c - 0.05, t), m.at(b.u, b.c + d, t), m.at(a.u, a.c + d, t)], c);
+      }
+      g.mk = M.box;
     }
   }
   kamin(k, u, h, top, q, breit = false) {
@@ -702,7 +706,6 @@ class Naht {
       m = S.m,
       ri = L === k.X ? -1 : 1, // auf dieser Seite liegt das niedrige Dach
       c = q.p([BLEI, BLEI, mixc(BLEI, PAL.stone[0], 0.4)]),
-      dc = (L === this.A ? this.a : this.o).dach,
       y = (u, o) => {
         const p = m.at(u, 0, ri * o),
           [a, b] = loc(L, p[0], p[2]);
@@ -725,12 +728,8 @@ class Naht {
       const t = Math.max(y0, y1) + 0.17,
         k2 = vary(q, c, 0.1),
         o = (d) => ri * d;
-      // auf dem Dach: schmaler Bleistreifen, darunter ein Streifen Dach bis zu den ersten ganzen Ziegeln
-      const [x0, x1] = [y(u, 0.92), y(w, 0.92)],
-        lage = (a0, a1, b0, b1, d, h, c) => g.hex8([m.at(u, a0 - 0.1, o(-0.05)), m.at(w, a1 - 0.1, o(-0.05)), m.at(w, a1 + h, o(-0.05)), m.at(u, a0 + h, o(-0.05)), m.at(u, b0 - 0.1, o(d)), m.at(w, b1 - 0.1, o(d)), m.at(w, b1 + h, o(d)), m.at(u, b0 + h, o(d))], c);
-      // nur wo der Nachbar höher steht, sonst läge der Streifen quer auf einem heilen Walm
-      const hoch = [-0.3, 0, 0.3].some((v) => auf((u + w) / 2 + v, Math.max(y0, y1) + 0.05));
-      if (hoch && Math.min(x0, x1) > -1e8) lage(y0, y1, x0, x1, 0.92, 0.085, vary(q, dc, 0.12));
+      // auf dem Dach: schmaler Bleistreifen über den angeschnittenen Ziegeln (kante in join.js)
+      const lage = (a0, a1, b0, b1, d, h, c) => g.hex8([m.at(u, a0 - 0.1, o(-0.05)), m.at(w, a1 - 0.1, o(-0.05)), m.at(w, a1 + h, o(-0.05)), m.at(u, a0 + h, o(-0.05)), m.at(u, b0 - 0.1, o(d)), m.at(w, b1 - 0.1, o(d)), m.at(w, b1 + h, o(d)), m.at(u, b0 + h, o(d))], c);
       if (!auf(u + 0.02, Math.max(y0, y1) + 0.1) || !auf(w - 0.02, Math.max(y0, y1) + 0.1)) continue;
       da++;
       lage(y0, y1, lerp(y0, z0, 0.55), lerp(y1, z1, 0.55), 0.2, 0.13, k2);

@@ -1000,6 +1000,7 @@ export function gableRoof(
     ext = [0, 0], // Dach läuft weiter in den Nachbarn hinein
     gable = 0, // 0 glatt, 1 Treppengiebel, 2 Freigespärre, 3 gekreuzte Windbretter, 4 Kranbalken, 5 verzierte Windbretter, 6 geschweift
     clear = null,
+    kante = null, // Wo Ziegel am Nachbarn enden, siehe join.js
     X: LK = null, // Aussehen des Hauses, siehe look() in join.js
     F: FO = null, // Form aus dach.js, sonst sanft gewellt nach seed
     wob = 0.09,
@@ -1025,8 +1026,9 @@ export function gableRoof(
   const cut = (t, i) => (hp[i] && t > th[i] ? (E[i] * (t - th[i])) / (1 - th[i]) : 0),
     slope = (s, xa) => ({
       at: (u, v, o) => {
-        const t = v / S,
-          x = xa + u * s;
+        const t = v / S;
+        let x = xa + u * s;
+        if (kante) x = kante(x, s * W * (1 - t) + zm * t, ye + prof(t));
         return f.p(x, ye + prof(t) + Fm.dy(x, t, s) + o / sg, s * (W * (1 - t) + (o * p) / sg) + zm * t);
       },
     });
@@ -1182,8 +1184,13 @@ export function gableRoof(
     if (x0 > x1) [x0, x1] = [x1, x0];
     const N = Math.max(x1 - x0 > 1 ? 3 : 1, Math.round((x1 - x0) / 0.42));
     for (let i = 0; i < N; i++) {
-      const a = lerp(x0, x1, i / N),
+      let a = lerp(x0, x1, i / N),
         b = lerp(x0, x1, (i + 1) / N);
+      if (kante) {
+        a = kante(a, zm, ye + H);
+        b = kante(b, zm, ye + H);
+        if (b - a < 0.03) continue;
+      }
       kamm([a, ye + H + Fm.dy(a, 1, 0), zm], [b, ye + H + Fm.dy(b, 1, 0), zm], r, i);
     }
   }
