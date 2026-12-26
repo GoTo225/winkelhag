@@ -54,7 +54,7 @@ export class Crew {
   }
   tick(t, dt) {
     const act = [];
-    for (const s of this.W.sites.values()) if (s.S?.sides && !s.calm && s.t > 0.1 && s.t < s.T + 0.9) act.push(s);
+    for (const s of [...this.W.sites.values(), ...this.W.fuge.sites]) if (s.S?.sides && !s.calm && s.t > 0.1 && s.t < s.T + 0.9) act.push(s);
     // gleich beim Start einmal unsichtbar klein zeichnen, sonst ruckelt die erste Baustelle
     if (!this.C) {
       this.make();
@@ -78,7 +78,7 @@ export class Crew {
       }
     for (const s of act) {
       const n = L.filter((w) => w.site === s).length;
-      const top = s.S.pts ? Math.min(per * 2, s.S.n * (s.S.hoch ? 4 : 2)) : per; // lange Mauern brauchen mehr Hände
+      const top = s.fuge ? 2 : s.S.pts ? Math.min(per * 2, s.S.n * (s.S.hoch ? 4 : 2)) : per; // lange Mauern brauchen mehr Hände
       if (n < top + (s.S.kran ? 1 : 0) && s.t < s.T * 0.6) {
         const w = L.find((w) => !w.site);
         if (w) this.hire(w, s, L.filter((e) => e.site === s).map((e) => e.job));
@@ -180,7 +180,7 @@ export class Crew {
       z = w.s,
       p = s.t / s.T,
       done = p > 0.955;
-    if (this.W.sites.get(s.id) === s && s.t < s.T + 0.9) w.sc = Math.min(1, w.sc + dt * 3.5);
+    if ((s.fuge || this.W.sites.get(s.id) === s) && s.t < s.T + 0.9) w.sc = Math.min(1, w.sc + dt * 3.5);
     // Wandplatz wechseln
     if (w.m && !done && t > w.nx && w.job !== 'traegt') {
       w.nx = t + rr(1.4, 2.8);

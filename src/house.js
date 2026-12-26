@@ -486,7 +486,7 @@ export function house(it, ctx) {
         z = q.r(-0.3, 0.3) * hd,
         yb = RF.at(x, z) - 0.5,
         cs = [q.r(0.35, 0.85), q.is(0.2) ? PAL.ziegel[q.i(3)] : sc];
-      if (roofFree(x, z, yb, 0.4)) P.chimney(g, f, x, yb, z, RF.ridge - yb + cs[0], R(48, i), cs[1]);
+      if (roofFree(x, z, yb, 0.4) && !PL.side.some((o) => Math.abs((o.e ? -hw : hw) - x) < 2.8)) P.chimney(g, f, x, yb, z, RF.ridge - yb + cs[0], R(48, i), cs[1]);
     }
   }
   // Gauben
