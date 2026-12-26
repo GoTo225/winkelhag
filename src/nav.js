@@ -282,6 +282,10 @@ export class Nav {
   free(x, z) {
     return this.c[ci(z) * NN + ci(x)] > 0;
   }
+  // Fläche nachträglich sperren, etwa unter einem Stapel. test(x, z) sagt, ob die Zelle dazugehört
+  sperr(x, z, r, test) {
+    for (let j = ci(z - r); j <= ci(z + r); j++) for (let i = ci(x - r); i <= ci(x + r); i++) if (test(cc(i), cc(j))) this.c[j * NN + i] = 0;
+  }
   // Höhe unter den Füßen: Brücke oder Boden
   y(x, z) {
     const k = ci(z) * NN + ci(x),

@@ -5,6 +5,7 @@ import * as P from './parts.js';
 import { mini } from './props.js';
 import { cloth, net, pot, netWall } from './build2.js';
 import { U } from './shade.js';
+import { MASS, stueck } from './ware.js';
 export { cloth, net, pot, netWall };
 const { PAL, IRON, GOLD } = P;
 export const ROPE = hex(0xbfa878),
@@ -314,14 +315,16 @@ export function kran(g, f, seed, { pic = false, big = 1, tc = null, dach = null 
   // Last am Haken: Seil von der Rolle hinab, unten ein Netz mit Ware
   const last = new G(seed + 7),
     L = new Frame();
-  last.tube([0, 0.75, 0], [0, 6, 0], 0.022, ROPE, 4);
-  last.box(L, 0, 0.62, 0, 0.12, 0.17, 0.09, IRON);
-  const art = q.i(3);
-  if (art === 0) mini.crate(last, L.sub(0, 0, 0), q);
-  else if (art === 1) mini.barrel(last, L.sub(0, -0.1, 0), q);
-  else for (const [x, z] of [[-0.18, 0], [0.18, 0.05]]) mini.sack(last, L.sub(x, -0.02, z), q);
-  for (const x of [-0.26, 0.26]) for (const z of [-0.26, 0.26]) last.tube([x, 0.02, z], [0, 0.66, 0], 0.014, ROPE, 3);
-  last.out.obst = null;
+  last.box(L, 0, 0.72, 0, 0.12, 0.17, 0.09, IRON);
+  last.tube([0, 0.74, 0], [0.05, 0.64, 0], 0.02, IRON, 5);
+  const haken = last.n * 6, // nur der Haken, ohne Ware
+    art = ['kiste', 'fass', 'sack'][q.i(3)],
+    hw = MASS[art].h;
+  stueck(last, art, q, L.sub(0, hw / 2, 0));
+  for (const x of [-0.26, 0.26]) for (const z of [-0.2, 0.2]) last.tube([x, 0.02, z], [0, 0.74, 0], 0.014, ROPE, 3);
+  // Seil von der Rolle zum Haken, wird auf Länge gezogen
+  const seil_ = new G(3);
+  seil_.tube([0, -1, 0], [0, 0, 0], 0.022, ROPE, 4);
   const y0 = hb * k,
     state = (t) => {
       // Ablauf: heben, zum Wasser drehen, senken, heben, zurück
@@ -335,10 +338,8 @@ export function kran(g, f, seed, { pic = false, big = 1, tc = null, dach = null 
     ruh = { a: -0.25, h: 0.42 };
   let now = { ...ruh };
   const len = TY - 0.25,
-    tip = (me, off) => {
-      const h = clamp(now.h);
-      me.position.y = off + f.y + y0 + (TY - 0.2 - 0.75) * k - (1 - h) * (len - 0.5) * k - 0.35 * k;
-    };
+    y1 = f.y + y0 + (TY - 1.3) * k, // Boden der Last ganz oben
+    tip = () => y1 - (1 - Math.min(1, now.h)) * (len - 0.5) * k;
   if (pic) {
     // Bildchen: alles in einem Stück
     const put = (h, x, y, z) => {
@@ -352,15 +353,30 @@ export function kran(g, f, seed, { pic = false, big = 1, tc = null, dach = null 
     return;
   }
   const own = { a: ruh.a, wob: 0 };
+  // Griff für die Hafenarbeiter: soll {a, y} führt den Kran, sonst dreht er von selbst. voll: hängt Ware am Haken?
+  const Kr = { x: f.x, z: f.z, y: f.y, yr: f.y + y0, r: f.r, k, R: TX * k, art, soll: null, voll: true, a: now.a, u: tip(), w: 0, roll: 0, oben: y1 };
+  (g.out.krane ??= []).push(Kr);
   const step = (t, dt) => {
     if (own.t === t) return;
     own.t = t;
-    const s = U.uNight.value > 0.5 ? ruh : state(t),
+    const s = Kr.soll ? { a: Kr.soll.a, h: 1 - (y1 - Kr.soll.y) / ((len - 0.5) * k) } : U.uNight.value > 0.5 ? ruh : state(t),
       q = 1 - Math.exp(-dt * 2.2),
       h0 = now.h;
-    now.a += (s.a - now.a) * q;
-    now.h += (s.h - now.h) * q;
+    if (Kr.soll) {
+      // gleichmäßig wie von Hand, sanft an und aus
+      own.va = lerp(own.va || 0, clamp((s.a - now.a) * 1.6, -0.42, 0.42), q);
+      own.vh = lerp(own.vh || 0, clamp((s.h - now.h) * 2.4, -0.3, 0.26), q);
+      now.a += own.va * dt;
+      now.h += own.vh * dt;
+    } else {
+      now.a += (s.a - now.a) * q;
+      now.h += (s.h - now.h) * q;
+      own.va = own.vh = 0;
+    }
     own.roll = (own.roll || 0) + (now.h - h0) * 14;
+    Kr.w = dt > 0 ? ((now.h - h0) * 14) / dt : 0;
+    Kr.a = now.a;
+    Kr.u = tip();
   };
   const teil = (h, tun, sc = k) => g.out.anim.push({ k: 'teil', g: h, p: [f.x, f.y + y0, f.z], r: f.r, s: sc, f: tun });
   teil(top, (me, t, dt) => {
@@ -374,16 +390,34 @@ export function kran(g, f, seed, { pic = false, big = 1, tc = null, dach = null 
       me.rotation.set(own.roll || 0, a, 0);
       me.position.set(e.x + f.x + (x * Math.cos(a) - 0.25 * Math.sin(a)) * k, e.y + f.y + y0 + 1.2 * k, e.z + f.z + (-x * Math.sin(a) - 0.25 * Math.cos(a)) * k);
     });
-  // Seil wird oben unsichtbar, weil die Last es mitnimmt: die Länge folgt der Höhe
-  teil(last, (me, t, dt, e) => {
-    step(t, dt);
-    const a = f.r + now.a,
-      sw = 0.03 * Math.sin(t * 1.3 + seed);
-    me.position.set(e.x + f.x + (Math.sin(a) * TX + Math.cos(a) * sw) * k, 0, e.z + f.z + (Math.cos(a) * TX - Math.sin(a) * sw) * k);
-    tip(me, e.y);
-    me.rotation.y = a + 0.2 * Math.sin(t * 0.5);
-  });
-  (g.out.obst ??= []).push([f.x, f.z, 1.15 * k, f.y]);
+  // über dem Boden schwingt die Last kaum noch
+  const pendel = (t) => 0.03 * Math.sin(t * 1.3 + seed) * (Kr.soll ? clamp((Kr.u - Kr.soll.y) * 1.5) : 1);
+  const gl = k < 0.85 ? k : 1; // am großen Kran hängen Stücke in voller Größe
+  teil(
+    last,
+    (me, t, dt, e) => {
+      step(t, dt);
+      const a = f.r + now.a,
+        sw = pendel(t);
+      me.position.set(e.x + f.x + (Math.sin(a) * TX + Math.cos(a) * sw) * k, e.y + Kr.u, e.z + f.z + (Math.cos(a) * TX - Math.sin(a) * sw) * k);
+      me.rotation.y = a + (Kr.soll ? 0 : 0.2 * Math.sin(t * 0.5));
+      me.geometry.setDrawRange(0, Kr.voll || !Kr.soll ? Infinity : haken);
+    },
+    gl,
+  );
+  teil(
+    seil_,
+    (me, t, dt, e) => {
+      step(t, dt);
+      const a = f.r + now.a,
+        o = f.y + y0 + (TY - 0.06) * k;
+      me.castShadow = false;
+      me.position.set(e.x + f.x + Math.sin(a) * TX * k, e.y + o, e.z + f.z + Math.cos(a) * TX * k);
+      me.scale.y = Math.max(0.05, o - Kr.u - 0.86 * gl);
+    },
+    1,
+  );
+  (g.out.obst ??= []).push([f.x, f.z, (k > 0.8 ? 1.5 : 1.15) * k, f.y]); // die Bühne dreht sich über den Sockel hinaus
   g.out.top = Math.max(g.out.top || 0, f.y + (hb + TY + 0.6) * k);
 }
 // ---------- Schiffsrumpf ----------

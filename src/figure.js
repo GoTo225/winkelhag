@@ -574,6 +574,22 @@ export function pose(C, f, q, cloak) {
   if (cloak) C.sub(b + 14, b + 1, 0, 0, 0, 0, 0.03 - Math.min(0.5, q[6] * 0.6), 0, 1);
   else C.hide(b + 14);
 }
+// Hand an einen Punkt der Welt legen, nach pose. k: wie fest (0 = Haltung bleibt)
+export function greif(C, b, s, e, P, k = 1) {
+  const o = b + (e < 0 ? 3 : 5);
+  C.pt(b + 1, e * 0.178, 0.35, 0, S1);
+  C.pt(o + 1, 0, -FA, 0, T1);
+  const M = C.M,
+    p = (b + 1) * 12;
+  for (let j = 0; j < 3; j++) {
+    T1[j] += (P[j] - T1[j]) * k;
+    PO[j] = M[p + j * 4] * e * 0.55 - M[p + j * 4 + 1] * 0.5 - M[p + j * 4 + 2] * 0.75;
+    FW[j] = M[p + j * 4 + 2] + M[p + j * 4 + 1] * 0.35;
+  }
+  ik(S1, T1, UA * s, FA * s, PO, M1);
+  C.limb(o, S1, M1, FW, s);
+  C.limb(o + 1, M1, T1, FW, s);
+}
 // ---------- Handwerkszeug ----------
 const PROPS = {
   hacke: [5, (g, r, w) => (g.tube([0, -0.85, 0], [0, 0.45, 0], 0.018, w, 5), g.box(Z, 0, -0.88, 0.07, 0.11, 0.025, 0.2, IRONC))],

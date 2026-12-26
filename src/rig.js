@@ -218,6 +218,7 @@ export class Cast {
   hulle() {
     const M = this.M;
     for (const f of this.F) {
+      if (f.still) continue; // hat sich nicht bewegt, sagt sein Besitzer
       let x0 = 1e9,
         y0 = 1e9,
         z0 = 1e9,
@@ -225,8 +226,9 @@ export class Cast {
         y1 = -1e9,
         z1 = -1e9;
       for (let b = f.b; b < f.e; b++) {
-        const o = b * 12,
-          s = Math.max(
+        const o = b * 12;
+        if (M[o + 7] === 0 && M[o + 3] === 0 && M[o + 11] === 0) continue; // versteckt
+        const s = Math.max(
             M[o] ** 2 + M[o + 4] ** 2 + M[o + 8] ** 2,
             M[o + 1] ** 2 + M[o + 5] ** 2 + M[o + 9] ** 2,
             M[o + 2] ** 2 + M[o + 6] ** 2 + M[o + 10] ** 2,

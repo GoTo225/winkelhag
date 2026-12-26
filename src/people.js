@@ -704,6 +704,16 @@ export class People {
         // seitlich vorbei, nicht nur zurück
         push(p, dx * f - Math.cos(p.a) * f * 0.35, dz * f + Math.sin(p.a) * f * 0.35);
       }
+      // Hafenarbeiter mit Last haben Vorrang
+      for (const q of this.mehr || []) {
+        const dx = p.x - q.x,
+          dz = p.z - q.z,
+          d2 = dx * dx + dz * dz;
+        if (d2 > 0.9 || d2 < 1e-6) continue;
+        const d = Math.sqrt(d2),
+          f = ((0.95 - d) * dt * 2.2) / d;
+        push(p, dx * f - Math.cos(p.a) * f * 0.35, dz * f + Math.sin(p.a) * f * 0.35);
+      }
       for (const c of this.cars || []) {
         const fx = Math.sin(c.a),
           fz = Math.cos(c.a),

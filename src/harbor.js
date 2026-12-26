@@ -6,6 +6,7 @@ import { natur, kante, auf, lot, kaiY } from './harbor-ground.js';
 import { kai, anleger, mole, kaiW } from './harbor-build.js';
 import { leuchtturm, speicher, hafenkran, werft } from './harbor-haus.js';
 import { leben } from './harbor-life.js';
+import { waren } from './harbor-waren.js';
 export { berths, sperre } from './harbor-plan.js';
 export { linieVon, stueck, kaiAn };
 export { kaimauer, linie, farbe } from './harbor-build.js'; // für Kanäle und andere Ufermauern
@@ -509,6 +510,20 @@ const HARBOR = {
     mole: (it) => m1(sample(it.pts, 1).at(-1).s) + ' m lang',
     leuchtturm: (it) => m1(Math.max(2, it.h) * 2.15 + 4) + ' m hoch',
   },
-  life: leben,
+  life(...a) {
+    const m = leben(...a),
+      w = waren(...a);
+    return {
+      waren: w,
+      build() {
+        m.build();
+        w.build();
+      },
+      tick(...q) {
+        m.tick(...q);
+        w.tick(...q);
+      },
+    };
+  },
 };
 export { HARBOR };
