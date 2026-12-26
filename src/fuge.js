@@ -728,7 +728,9 @@ class Naht {
       // auf dem Dach: schmaler Bleistreifen, darunter ein Streifen Dach bis zu den ersten ganzen Ziegeln
       const [x0, x1] = [y(u, 0.92), y(w, 0.92)],
         lage = (a0, a1, b0, b1, d, h, c) => g.hex8([m.at(u, a0 - 0.1, o(-0.05)), m.at(w, a1 - 0.1, o(-0.05)), m.at(w, a1 + h, o(-0.05)), m.at(u, a0 + h, o(-0.05)), m.at(u, b0 - 0.1, o(d)), m.at(w, b1 - 0.1, o(d)), m.at(w, b1 + h, o(d)), m.at(u, b0 + h, o(d))], c);
-      if (Math.min(x0, x1) > -1e8) lage(y0, y1, x0, x1, 0.92, 0.085, vary(q, dc, 0.12));
+      // nur wo der Nachbar höher steht, sonst läge der Streifen quer auf einem heilen Walm
+      const hoch = [-0.3, 0, 0.3].some((v) => auf((u + w) / 2 + v, Math.max(y0, y1) + 0.05));
+      if (hoch && Math.min(x0, x1) > -1e8) lage(y0, y1, x0, x1, 0.92, 0.085, vary(q, dc, 0.12));
       if (!auf(u + 0.02, Math.max(y0, y1) + 0.1) || !auf(w - 0.02, Math.max(y0, y1) + 0.1)) continue;
       da++;
       lage(y0, y1, lerp(y0, z0, 0.55), lerp(y1, z1, 0.55), 0.2, 0.13, k2);
