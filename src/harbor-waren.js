@@ -1417,7 +1417,7 @@ export function waren(W, scene, life) {
     const { B } = w,
       c = B.katze,
       r = RN();
-    if (c && !c.wer && c.k > 0.9 && r < 0.22) {
+    if (c && !c.wer && c.k > 0.9 && r < 0.3) {
       // die Katze kraulen
       const o = B.kiste.ort(0);
       c.wer = w;
