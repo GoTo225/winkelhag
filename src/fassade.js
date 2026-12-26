@@ -468,8 +468,15 @@ export function wand(g, F, c) {
       g.mk = mk;
     }
     // Bettzeug lüftet auf der Fensterbank
-    if (k && schau && !o.kiste && q.is(0.1)) decke(g, m, o, q);
-    else if (!o.kiste && q.is(0.15)) auf(g, m, o0, q, F.hat);
+    if (k && schau && !o.kiste && q.is(0.1)) {
+      decke(g, m, o, q);
+      o0.voll = 1;
+      if (p) p.voll = 1;
+    }
+    else if (!o.kiste && q.is(0.15)) {
+      auf(g, m, o0, q, F.hat);
+      o0.voll = 1;
+    }
   });
   if (m0 === 'fach') fach(g, F, c, Z, q, schau, FE);
   // Knaggen unter dem vorkragenden Stockwerk
