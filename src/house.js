@@ -509,6 +509,7 @@ export function house(it, ctx) {
     X,
     add: [0, 1].map((i) => J.endX(PL, i) - hw),
     ext: PL.ext,
+    kante: J.kante(PL),
     clear: (m, u, v, w, h) => J.clearAt(PL, m, u, v, w, h),
   });
   aprons(g, PL, R);

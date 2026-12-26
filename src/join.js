@@ -676,6 +676,22 @@ function fugen(P) {
   return l;
 }
 export const single = (it, y0 = 0) => plan(it, look(it), y0);
+// Gehört der Dachüberstand von P bei x, y, z dem Nachbarn O an der Seite s?
+const weg = (P, l, O, s, x, y, z) => within(O, ...loc(O, x, z), y, 0.9, -0.15) || (s < 2 && !O.box && ((l === P.close && Math.abs(P.y0 + P.eave - O.y0 - O.eave) < 1.2) || brandig(P, O, s)) && grund(O, x, z, 0.9));
+// Ziegel, die über die gemeinsame Wand reichen, enden genau an ihr: gibt x im Haus zurück, höchstens bis zur Wand
+export function kante(P) {
+  const E = [0, 1].map((e) => (P.ext[e] ? [] : [P.rel, P.close].flatMap((l) => l.filter((r) => r.s === e || r.in?.includes(e)).map((r) => [l, r]))));
+  if (!E[0].length && !E[1].length) return null;
+  return (x, z, y) => {
+    const e = x > 0 ? 0 : 1,
+      k = endX(P, e) + 0.04;
+    if (Math.abs(x) <= k) return x;
+    const s = e ? -1 : 1,
+      p = P.f.p(s * (k + 0.02), y, z);
+    for (const [l, { O, s: a, in: inn }] of E[e]) if ((a === e && weg(P, l, O, a, p[0], p[1], p[2])) || (inn?.includes(e) && !(P.gx[e] && O.eave + O.y0 < P.eave + P.y0 + 0.7))) return s * k;
+    return x;
+  };
+}
 // Schnittregel: g.part = '' (Wand, Zubehör) | 'roof' | 'end0' | 'end1' (Ortgang, Giebel) | 'xtd0' | 'xtd1' (Dach im Nachbarn), g.nrm = Außenrichtung der Wand
 export function cutter(P, g) {
   if (!P.rel.length && !P.close.length && !P.gz[0] && !P.gz[1]) return null;
@@ -686,6 +702,8 @@ export function cutter(P, g) {
     const w = (k) => Math.max(...O.lv.map((l) => l[k]));
     return [O, Math.max(w('hw'), O.L / 2 + Math.max(0, ...O.gx)) + m, Math.max(w('hd'), O.D / 2 + Math.max(0, ...O.gz)) + m];
   });
+  // Steht an der Naht eine Brandmauer, deckt kein Ortgang des Nachbarn unsere Ziegel: sie laufen bis zur Wand
+  const brand = new Set(P.rel.filter((r) => r.s >= 0 && r.s < 2 && brandig(P, r.O, r.s)).map((r) => r.O));
   const cut = (x, y, z, yt) => {
     const part = g.part,
       n = g.nrm,
@@ -702,7 +720,7 @@ export function cutter(P, g) {
     if (rf)
       for (const l of [P.rel, P.close])
         for (const { O, s } of l)
-          if (s >= 0 && (s < 2 ? (s ? -px : px) > endX(P, s) + 0.03 : (s > 2 ? -pz : pz) > endZ(P, s - 2) + 0.03) && (within(O, ...loc(O, x, z), y, 0.9, -0.15) || (s < 2 && !O.box && ((l === P.close && Math.abs(P.y0 + P.eave - O.y0 - O.eave) < 1.2) || brandig(P, O, s)) && grund(O, x, z, 0.9)))) return true;
+          if (s >= 0 && (s < 2 ? (s ? -px : px) > endX(P, s) + 0.03 : (s > 2 ? -pz : pz) > endZ(P, s - 2) + 0.03) && weg(P, l, O, s, x, y, z)) return true;
     for (const { O, less, flat, in: inn, tip } of P.rel) {
       if (tip?.length) {
         const [ax] = loc(P, x, z),
@@ -716,7 +734,7 @@ export function cutter(P, g) {
         // hinter dem First endet das Dach eines Flügels, dort zählt nur das Hauptdach
         gone = !less && rf && O.side.some((s) => s.O === P && pz * s.s < 0.12),
         d = !rf ? -0.1 : O.box ? 0 : ei >= 0 && !xt ? -0.3 : less && flat ? -0.16 : 0.14;
-      if (!gone && within(O, lx, lz, rf ? y : yt, less && rf && flat && !O.box ? O.ox + 0.05 : -0.04, d)) return true;
+      if (!gone && within(O, lx, lz, rf ? y : yt, less && rf && flat && !O.box && !brand.has(O) ? O.ox + 0.05 : -0.04, d)) return true;
       if (!rf) continue;
       for (const s of P.side) {
         if (s.O !== O) continue;
