@@ -81,7 +81,7 @@ export function planen(g, F, c) {
 // Reihenfolge der Vorlieben, nur aus Haus und Zufallszahl
 function wunsch(F, X, q) {
   const W = [
-    { kleb: 4, zwerch: 3, laube: 0.6 },
+    { kleb: 4, zwerch: 3, laube: 0.6, erker: 0.8 },
     { erker: 4, laube: 1.8, kleb: 2.4, zwerch: 3, turm: X.mat === 'stein' ? 2 : 1 },
     { erker: 4, laube: 2, turm: 4, zwerch: 1.4 },
   ][F.r];
@@ -138,7 +138,7 @@ export function motiv(F, { X, n, R, S0, PL, ctx, um, door, avoid, dach }) {
             u = ((i + 0.5) * L) / nb;
           if (u < 1.02 || u > L - 1.02 || (k0 === 1 && door?.s === s && Math.abs(door.u - u) < 1.1 && lv[1].y < 2.7)) continue;
           if (!weit(s, [u], 2.2 + J0(n - 1)) || !frei(s, [u - 0.9, u, u + 0.9], 0.2, lv[k0].y, PL.eave, 1 + J0(n - 1))) continue;
-          return { i, u, w: 2, k0, hoch: F.r > 1 || q.is(0.3), o: q.i(6) };
+          return { i, u, w: 2, k0, hoch: F.r > 1 || (F.r === 1 && q.is(0.3)), o: q.i(6) };
         }
       },
       kleb(s) {
