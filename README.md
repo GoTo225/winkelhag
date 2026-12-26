@@ -14,6 +14,8 @@ Das Spiel zeichnet mit WebGPU (three.js 0.188, `WebGPURenderer`). Alle Shader si
 - `src/lod.js` lässt aus der Ferne weg, was man nicht sieht. `src/ruhe.js` frischt Ruhendes nicht in jedem Bild auf
 - `src/post.js`, `src/ruhe.js` und `src/main.js` (Programme beim Laden nebeneinander übersetzen) greifen in das Innere von three.js 0.188 ein. Fehlt dort etwas, nehmen sie den normalen Weg. Nach einem Update von three.js alle drei prüfen
 - Neue Werkstoffe beim Laden einmal mitzeichnen, sonst ruckelt ihr erster Auftritt (Beispiel: `vor` in `src/fx.js`)
+- three.js wirft ein Programm weg, sobald niemand mehr damit gezeichnet wird. Darum bleiben die Steinchen aus `warm` in `src/world.js` unsichtbar liegen. Eckenwerte für Baustellen über `takt` (`src/geo.js`) anlegen, `Uint16Array` tauscht three.js beim Hochladen aus und baut das Programm dann doppelt
+- Umbauten über mehrere Bilder (`plan` in `src/nav.js` und `src/wheels.js`) rechnen auf einem zweiten Satz Felder und tauschen am Ende in einem Zug. Was bei gleitendem Gelände entstand (`fliesst` in `src/world.js`), kommt bei Ruhe neu, sonst hinge die Form von der Zahl der Bilder ab
 - Tiefe der Wände: `relief` in `src/shade.js` macht aus Höhen in Metern Kippung, Schatten und Farbe. Wie weit sie reicht, steht als `rel` je Stufe in `Q` (`src/main.js`), flott und WebGL 2 haben keine. Neue Höhen immer über `kipp` anschließen, dann stehen sie nur einmal im Programm
 - `mat2` und `mat3` aus reinen Zahlen liest TSL zeilenweise, GLSL spaltenweise
 
