@@ -1,13 +1,14 @@
 // Leben an den Hauswänden: ab und zu geht ein Fenster auf, jemand schaut heraus oder schüttelt ein Tuch aus.
 // Schwalben fliegen im Sommer zu ihren Nestern unter dem Dach. Eine einzige Geometrie für alle, siehe rig.js.
 import { Cast, Rig } from './rig.js';
-import { figure, BONES, pose, stand, Q, QN } from './figure.js';
+import { figure, BONES, pose, stand, greif, Q, QN } from './figure.js';
 import { hyp, rng, hex, clamp, TAU } from './util.js';
 import { PAL } from './parts.js';
 import { K } from './geo.js';
 import { U } from './shade.js';
 const LEUTE = ['magd', 'alt', 'kleid', 'hemd', 'kind', 'dame'],
   FERN = 34,
+  JE = 13, // auf so viele Fenster in der Nähe kommt höchstens ein Mensch
   TUCH = [hex(0xeee6d2), hex(0xb8574a), hex(0x7f9aa8)],
   weich = (x) => x * x * (3 - 2 * x);
 // Offenes Fenster: dunkler Raum, zwei Flügel mit Glas, ein Tuch. Alles in Einheitsgröße, die Knochen strecken es
@@ -31,11 +32,32 @@ function fenster(s) {
     g.quad([e * 0.1, 0.04, 0], [e * 0.9, 0.04, 0], [e * 0.9, 0.96, 0], [e * 0.1, 0.96, 0], [0.07, 0.1, 0.11]);
   }
   g.on(3);
-  const c = TUCH[s % 3];
+  const c = TUCH[1 + (s % 2)];
   for (let i = 0; i < 4; i++) for (let j = 0; j < 4; j++) {
-    const p = (a, b) => [(a / 4 - 0.5) * 0.46, -b * 0.15, Math.sin(a * 1.6 + b) * 0.02];
-    g.quad(p(i, j), p(i + 1, j), p(i + 1, j + 1), p(i, j + 1), c, K.cloth);
+    // heller Lappen mit farbigem Saum, einfarbig und lang sah er aus wie eine Hose
+    const p = (a, b) => [(a / 4 - 0.5) * 0.44, -b * 0.08, Math.sin(a * 1.6 + b) * 0.02];
+    g.quad(p(i, j), p(i + 1, j), p(i + 1, j + 1), p(i, j + 1), j === 3 || i % 3 === 0 ? c : TUCH[0], K.cloth);
   }
+  return g;
+}
+// Nur was über die Bank schaut: Hüfte, Beine, Rock und Umhang fallen weg, vom Rumpf das unterste Stück,
+// damit nichts unter dem Fenster aus der Wand schaut
+function oben(g) {
+  g.fill();
+  const D = g.D,
+    w = [12, 16, 6, 1, 1],
+    B = [];
+  let n = 0;
+  for (let q = 0; q < g.n; q++) {
+    const b = g.B[q * 4];
+    if (!b || b > 6 || (b === 1 && Math.max(D[0][q * 12 + 1], D[0][q * 12 + 4], D[0][q * 12 + 7], D[0][q * 12 + 10]) < 0.12)) continue;
+    if (b === 1) for (let i = 1; i < 12; i += 3) D[0][q * 12 + i] = Math.max(D[0][q * 12 + i], 0.2);
+    D.forEach((o, i) => o.copyWithin(n * w[i], q * w[i], (q + 1) * w[i]));
+    B.push(b, b, b, b);
+    n++;
+  }
+  g.n = n;
+  g.B = B;
   return g;
 }
 function schwalbe(s) {
@@ -52,7 +74,7 @@ export const FASSADE = {
     const C = new Cast(scene),
       L = LEUTE.map((k, i) => {
         const f = figure(8200 + i * 13, k);
-        return { ...f, b: C.add(f.g, BONES), w: C.add(fenster(60 + i), 4), q: new Float32Array(QN), s: k === 'kind' ? f.s ?? 0.72 : 0.96, on: null, t: 2 + i * 3, k };
+        return { ...f, b: C.add(oben(f.g), BONES), w: C.add(fenster(60 + i), 4), q: new Float32Array(QN), s: k === 'kind' ? f.s ?? 0.72 : 0.96, on: null, t: 2 + i * 7 + Math.random() * 6, k };
       }),
       V = [...Array(6)].map((_, i) => ({ b: C.add(schwalbe(90 + i), 3), on: null, u: i * 0.31, i }));
     C.build();
@@ -60,7 +82,8 @@ export const FASSADE = {
     let F = [],
       N = [],
       lebt = false,
-      such = 0;
+      such = 0,
+      pause = 0; // bis der nächste erscheinen darf
     const weg = (f) => {
       if (!f.on) return;
       f.on = null;
@@ -74,12 +97,15 @@ export const FASSADE = {
       for (const n of W.M.values()) {
         const o = n.out;
         if (!n.mesh || (!o.fen && !o.nest) || n.grow !== null || W.sites.has(n.mesh.userData.id) || hyp(n.x - e.x, n.z - e.z) > FERN) continue;
-        for (const f of o.fen || []) if (f[4] > 0.85 && f[3] > 0.6) F.push([n, f]);
+        for (const f of o.fen || []) if (Array.isArray(f) && f[4] > 0.85 && f[3] > 0.72 && !f[8]?.arch && !f[8]?.kiste && !f[8]?.voll) F.push([n, f]);
         for (const p of o.nest || []) N.push([n, p]);
       }
     };
     const da = (n) => W.M.get(n.mesh?.userData.id) === n;
     return {
+      C,
+      L,
+      F: () => F,
       build() {
         nah();
       },
@@ -91,17 +117,24 @@ export const FASSADE = {
         const e = U.uEye.value,
           tag = env.night < 0.55 && env.rain < 0.35;
         let an = false;
+        pause -= dt;
+        // in einem Weiler mit wenigen Fenstern höchstens einer und viel seltener
+        const N1 = F.length,
+          max = Math.max(1, (N1 / JE) | 0);
         for (const f of L) {
           f.t -= dt;
           if (!f.on) {
-            if (f.t > 0 || !tag || !F.length) continue;
+            if (f.t > 0 || pause > 0 || !tag || !N1) continue;
             f.t = 3 + Math.random() * 6;
+            if (L.reduce((s, o) => s + !!o.on, 0) >= max || (N1 < JE && Math.random() > (N1 / JE) * 0.15)) continue;
             // ein Fenster, das zur Kamera schaut und an dem noch niemand steht
             const [n, w] = F[(Math.random() * F.length) | 0],
               p = w[0].at(w[1], w[2], 0),
               z = w[0].at(w[1], w[2], 1);
-            if (!da(n) || (z[0] - p[0]) * (e.x - p[0]) + (z[2] - p[2]) * (e.z - p[2]) < 0 || L.some((o) => o.on?.w === w)) continue;
-            f.on = { n, w, a: Math.atan2(z[0] - p[0], z[2] - p[2]), z: 0, bis: 9 + Math.random() * 14, tuch: Math.random() < 0.4, o: Math.random() * 9 };
+            if (!da(n) || (z[0] - p[0]) * (e.x - p[0]) + (z[2] - p[2]) * (e.z - p[2]) < 0 || w === f.zul || (f.k === 'dame' && w[4] < 1.1) || L.some((o) => o.on && (o.on.n === n || hyp(o.on.p[0] - p[0], o.on.p[2] - p[2]) < 4))) continue;
+            f.zul = w; // beim nächsten Mal ein anderes Fenster
+            pause = 4 + Math.random() * 7;
+            f.on = { n, w, p, a: Math.atan2(z[0] - p[0], z[2] - p[2]), z: 0, bis: 9 + Math.random() * 14, tuch: f.k !== 'kind' && Math.random() < 0.4, o: Math.random() * 9 };
           }
           const o = f.on;
           if (!da(o.n)) {
@@ -127,11 +160,11 @@ export const FASSADE = {
           for (const s of [-1, 1]) {
             const g = A(s * (w / 2 - 0.02), 0.02, -deep + 0.075),
               b = f.w + (s < 0 ? 1 : 2);
-            C.set(b, g[0], g[1], g[2], o.a + s * k * 1.85);
+            C.set(b, g[0], g[1], g[2], o.a + s * k * 1.5);
             strecke(C, b, w / 2 - 0.02, h - 0.04);
           }
-          // Mensch: Beine stecken in der Wand, der Oberkörper lehnt sich hinaus
-          const y = f.k === 'kind' ? -0.72 : -1.0,
+          // Der Oberkörper lehnt sich hinaus, die Hände liegen auf der Bank oder halten das Tuch davor, damit es frei hängt
+          const y = f.k === 'kind' ? -0.46 : -0.86,
             P = A(Math.sin(t * 0.3 + o.o) * 0.04, y, -deep - 0.36 + r * 0.33),
             q = stand(f.q),
             tu = o.tuch && o.bis > 1 && (t + o.o) % 7 < 3.6 ? 1 : 0;
@@ -148,10 +181,13 @@ export const FASSADE = {
           q[Q.ly] = q[Q.ry] = 0.06 + tu * 0.14 + sc;
           q[Q.lz] = q[Q.rz] = 0.27 + tu * 0.1;
           if (r < 0.03) C.hide(f.b, BONES);
-          else pose(C, f, q);
+          else {
+            pose(C, f, q);
+            for (const e of [-1, 1]) greif(C, f.b, f.s, e, A(e * Math.min(0.17, w / 2 - 0.2), 0.1 + tu * 0.14 + sc * 0.5, -deep * 0.5 + r * 0.12 + tu * (0.27 + deep * 0.5)), 1);
+          }
           if (tu && r > 0.9) {
             const [a, b] = [C.pt(f.b + 4, 0, -0.25, 0.01, []), C.pt(f.b + 6, 0, -0.25, 0.01, [])];
-            C.set(f.w + 3, (a[0] + b[0]) / 2, (a[1] + b[1]) / 2, (a[2] + b[2]) / 2, o.a, -0.25 - sc * 5);
+            C.set(f.w + 3, (a[0] + b[0]) / 2, (a[1] + b[1]) / 2, (a[2] + b[2]) / 2, o.a, -0.3 - sc * 3);
           } else C.hide(f.w + 3);
         }
         // Schwalben: Schleife hinaus, zurück ans Nest, kurz sitzen

@@ -357,7 +357,7 @@ export function house(it, ctx) {
           const la = shut && !dbl && !duo && !band && !(ca + cb && Math.min(b.u, m.L - b.u) < w * 1.05) && !(Math.abs(bi - ei) === 1 && b.w < 2.1),
             op = { u: b.u + e, v: sl, w, h: hw0, arch: kd === 'arch', fe: 1, la };
           ops.push(op);
-          if (um.frei(b.u + e, w, sl, sl + hw0)) (g.out.fen ??= []).push([m, b.u + e, sl, w, hw0, deep, la, k]);
+          if (um.frei(b.u + e, w, sl, sl + hw0)) (g.out.fen ??= []).push([m, b.u + e, sl, w, hw0, deep, la, k, op]);
           // gemalter Rahmen im Putz
           if (sur) late.push(() => rahmen(g, m, b.u + e, sl, w, hw0, sur > 1 ? mixc(X.pt, pc, 0.35) : lt));
           late.push(() => {
