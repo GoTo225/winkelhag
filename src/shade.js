@@ -1166,6 +1166,31 @@ const vW = varyingProperty('vec3', 'vW'),
   gLit = property('float', 'gLit');
 const aP = attribute('aP', 'vec4'),
   aC = attribute('color', 'vec4');
+// Fahnen im Werkstoff (REG in geo.js), 256 und 512: Laden links und rechts, schwingt um den Angelpunkt und schließt nachts und bei Sturm.
+// 768: feste Teile (Eiszapfen) gibt es nur bei Schnee, Stoff (Blüten) nur in der warmen Zeit
+const regung = (t, piv, kd, rd, fahne, n = null) => {
+  If(fahne.greaterThan(0.5), () => {
+    const d = t.sub(piv).toConst();
+    If(fahne.greaterThan(2.5), () => {
+      t.assign(piv.add(d.mul(select(kd.lessThan(0.5), uSnow.mul(1.5).sub(rd.mul(0.5)), uSeason.x.add(uSeason.y).add(uSeason.z.mul(step(0.7, rd)))).clamp())));
+    }).Else(() => {
+      const h = fract(rd.mul(7.31)).toConst(),
+        a = pow(fract(rd.mul(3.7)), 3).mul(0.44).add(0.06),
+        st = smoothstep(1.35, 1.62, uWind).toConst(),
+        zu = max(smoothstep(h.mul(0.8).add(0.3), h.mul(0.8).add(0.5), uNight).mul(step(h, 0.42)), st.mul(step(h, 0.8))),
+        w = float(Math.PI)
+          .sub(a)
+          .mul(zu)
+          .add(sin(uTime.mul(3.1).add(rd.mul(50))).mul(0.05).mul(uWind.sub(0.6)).mul(zu.oneMinus()))
+          .mul(select(fahne.lessThan(1.5), -1, 1))
+          .toConst(),
+        c = cos(w).toConst(),
+        s = sin(w).toConst();
+      t.assign(piv.add(vec3(d.x.mul(c).sub(d.z.mul(s)), d.y, d.x.mul(s).add(d.z.mul(c)))));
+      n?.assign(vec3(n.x.mul(c).sub(n.z.mul(s)), n.y, n.x.mul(s).add(n.z.mul(c))));
+    });
+  });
+};
 // Lage der Ecke. tief: nur für die Schattenkarte
 const lage = ({ bau, leaf, decid, bloom }, tief) =>
   Fn((b) => {
@@ -1186,6 +1211,10 @@ const lage = ({ bau, leaf, decid, bloom }, tief) =>
       kd.assign(2);
     });
     const wt = rd.toConst();
+    const mk = abs(color.a).sub(1).toConst();
+    const fahne = leaf ? null : select(kd.equal(1).or(mk.greaterThan(1023.5)), 0, floor(mk.div(256))).toConst();
+    const nr = normalGeometry.toVar();
+    if (fahne) regung(t, piv, kd, rd, fahne, nr);
 
     // Instanz: Lage und Zufall
     const MI = inst ? referenceAttribute('instanceMatrix', 'mat4') : null,
@@ -1223,7 +1252,7 @@ const lage = ({ bau, leaf, decid, bloom }, tief) =>
     if (inst) rd.assign(fract(rd.add(ir)));
     if (bau) t.assign(bauP(t, piv, rd, b.geometry.hasAttribute('aS') ? attribute('aS', 'vec4') : vec4(0)));
     const w0 = MM.mul(vec4(t, 1)).xyz.toConst(),
-      wn = normalize(mat3(MM).mul(normalGeometry)).toVar();
+      wn = normalize(mat3(MM).mul(nr)).toVar();
     If(soft, () => {
       t.addAssign(
         vec3(sin(uTime.mul(2.6).add(w0.x.mul(2)).add(w0.y.mul(1.7))), sin(uTime.mul(3.3).add(w0.x.mul(3))).mul(0.25), cos(uTime.mul(2.2).add(w0.z.mul(2.4)).add(w0.y)))
@@ -1323,7 +1352,7 @@ const lage = ({ bau, leaf, decid, bloom }, tief) =>
     vW.assign(w0);
     vWN.assign(wn);
     vCen.assign(inst ? piv : modelWorldMatrix.mul(vec4(piv, 1)).xyz);
-    vS.assign(vec4(kd, rd, ir, abs(color.a).sub(1)));
+    vS.assign(vec4(kd, rd, ir, fahne ? mk.sub(fahne.mul(256)) : mk));
     return inst ? MI.mul(vec4(t, 1)).xyz : t;
   })();
 // Laubanteil einer Instanz am Ort o

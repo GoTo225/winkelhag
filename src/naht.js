@@ -114,7 +114,7 @@ export function nahte(g, PL, m, { k, s, y, h, m0, ops, tc, X }) {
     const hoch = z.is(0.6) ? 9 : z.r(1.4, 4.4), // so weit klettert das Mauerwerk
       breit = (eigen === 'stein' || eigen === 'ziegel' ? 0.42 : eigen === 'holz' ? 0.5 : z.r(0.75, 1.35)) * (k ? 0.85 : 1),
       n = Math.max(3, Math.round(h / (A === 'ziegel' ? 0.27 : 0.3))),
-      vor = eigen === 'stein' ? 0.13 : eigen === 'fach' ? 0.085 : eigen === 'holz' ? 0.1 : 0.055,
+      vor = eigen === 'stein' ? 0.13 : eigen === 'fach' ? (X.to ?? 0.055) + 0.03 : eigen === 'holz' ? 0.1 : 0.055,
       top = h - (eigen === 'putz' ? 0.15 : 0.04);
     let lang = q.i(2);
     const B = [];

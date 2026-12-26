@@ -68,7 +68,7 @@ export function look(it, v = it.ls?.[0] === it.seed ? it.ls[1] : 0) {
       sur: W.p([0, 0, 1, 2]), // Putzhaus: gemalte Fensterrahmen, Eckquader
       clad: W.p([0, 0, 0, 1, 2, 3]), // Giebel verkleidet: Bretter, Schindeln, Schiefer
       jk: W.i(4), // Balkenköpfe
-      jet: mat === 'fach' || mat === 'putz' ? R(9).p([0, 0.16, 0.28, 0.34]) : 0,
+      jet: mat === 'fach' || mat === 'putz' ? R(9).p([0, 0.32, 0.42, 0.5]) : 0,
       shut: R(10).is(0.55),
       sf: R(12).p([0, 0, 1, 1, 2, 3, 4, 4, 5, 6, 7, 7, 7]), // Form der Läden
       box: R(11).is(0.5),
@@ -85,6 +85,10 @@ export function look(it, v = it.ls?.[0] === it.seed ? it.ls[1] : 0) {
   s.fc = B.p([null, null, null, PAL.plaster[3], PAL.wood[2], mixc(s.pt, s.tc, 0.4)]); // Farbe der Fensterrahmen
   if (inf && inf < 6) s.tc = TIM[(s.tk = W.p([0, 2, 5, 7, 7, 5]))]; // Ziegel brauchen dunkles oder silbernes Holz
   if (fach && !inf) s.orn = W.p([0, 0, 0, 0, 1, 1, 2, 3, 4, 5, 6]);
+  if (inf) s.tw = Math.max(s.tw, 0.19);
+  s.to = inf ? 0.13 : 0.1; // so weit steht das Holz vor dem Gefach
+  if (s.jet && Math.min(it.w, it.d) < 4.7) s.jet = 0.32; // kleine Häuser kragen wenig aus
+  if (s.jet && it.h > 2 && rng(s.js, 25).is(0.4)) s.jet = Math.min(s.jet, 0.34); // zwei Auskragungen übereinander
   s.p = it.pitch || (barn ? q.r(0.85, 1.05) : rk === 'stroh' ? q.r(1.1, 1.4) : q.r(0.95, 1.5));
   s.hip = it.hip != null ? it.hip : q.p([0, 0, 0, 0.5, 0.5, 1]);
   s.sag = q.is(0.6) ? q.r(0.05, 0.22) : 0;
@@ -186,7 +190,7 @@ function inherit(it, s, o, po) {
     s.rk = o.rk;
     s.rc = it.rc ? PAL[o.rk][(it.rc - 1) % PAL[o.rk].length] : o.rc;
   } else if (!it.rc && it.roof === o.rk) s.rc = o.rc;
-  for (const k of ['tc', 'tk', 'sc', 'wc', 'pt', 'bs', 'bu', 'bl', 'tw', 'inf', 'st', 'bc', 'rim', 'orn', 'band', 'two', 'sur', 'jk', 'shut', 'sf', 'fc', 'box', 'fh', 'fg', 'rs', 'ld', 'js', 'mid']) s[k] = o[k];
+  for (const k of ['tc', 'tk', 'sc', 'wc', 'pt', 'bs', 'bu', 'bl', 'tw', 'inf', 'st', 'bc', 'rim', 'orn', 'band', 'two', 'sur', 'jk', 'shut', 'sf', 'fc', 'box', 'fh', 'fg', 'rs', 'ld', 'js', 'mid', 'to']) s[k] = o[k];
   s.jet = s.mat === 'fach' || s.mat === 'putz' ? o.jet : 0;
   if (!it.pitch) s.p = o.p;
 }
@@ -535,11 +539,12 @@ export function joins(items, y0of, h) {
     // angedockter Giebel: ein Stück in den Nachbarn hinein, damit die Dächer ineinander laufen
     if (st >= 0 && ok(less, top)) less.gx[st] = Math.max(less.gx[st], 0.15);
     const gr = grow(less, top) || (st >= 0 && less.gx[st] > 0);
+    const kr = B.box ? 0 : A.hw - A.L / 2 + B.hw - B.L / 2 + 0.12; // so viel ragen beide Obergeschosse zusammen vor
     if (d <= 0.08 && !gr) {
-      if (d > -0.95) {
+      if (d > -Math.max(0.95, kr)) {
         A.close.push({ O: B, s: B.box ? -1 : seite(A, B) });
         if (!B.box) B.close.push({ O: A, s: seite(B, A) });
-        if (!B.box && d > -0.4 && Math.abs(Math.sin(2 * (A.f.r - B.f.r))) < 0.3) (snug(A, B), snug(B, A));
+        if (!B.box && d > -Math.max(0.4, kr) && Math.abs(Math.sin(2 * (A.f.r - B.f.r))) < 0.3) (snug(A, B), snug(B, A));
       }
       return;
     }
@@ -610,7 +615,12 @@ export function joins(items, y0of, h) {
         p.naht.push(O);
       }
   }
-  for (const p of P) p.sig = [p.y0, p.p, p.ruhig, p.swap, p.hips, p.gx, p.gz, p.ext, p.tight, p.s.fh, p.s.js, Object.values(p.s).filter((v) => typeof v !== 'function')].join();
+  // Klasse der Fassade: jedes Haus nimmt die erste, die kein älterer Nachbar hat
+  for (const p of P) {
+    const z = p.it.seed % 3;
+    p.kl = [z, (z + 1) % 3, (z + 2) % 3].find((k) => !p.naht.some((O) => O.kl === k && (O.eck || (!O.box && O.it.id < p.it.id)))) ?? z;
+  }
+  for (const p of P) p.sig = [p.kl, p.y0, p.p, p.ruhig, p.swap, p.hips, p.gx, p.gz, p.ext, p.tight, p.s.fh, p.s.js, Object.values(p.s).filter((v) => typeof v !== 'function')].join();
   for (const p of P) {
     p.key = p.sig + p.rel.concat(p.close, p.naht.slice(new Set(p.rel.concat(p.close).map((r) => r.O)).size).map((O) => ({ O }))).map((r) => JSON.stringify(r.O.it) + (r.O.sig || '')).join();
     out.set(p.it.id, p);
@@ -669,7 +679,14 @@ export const single = (it, y0 = 0) => plan(it, look(it), y0);
 // Schnittregel: g.part = '' (Wand, Zubehör) | 'roof' | 'end0' | 'end1' (Ortgang, Giebel) | 'xtd0' | 'xtd1' (Dach im Nachbarn), g.nrm = Außenrichtung der Wand
 export function cutter(P, g) {
   if (!P.rel.length && !P.close.length && !P.gz[0] && !P.gz[1]) return null;
-  return (x, y, z, yt) => {
+  // Weit weg: ein Wandteil um x, z mit Umkreis r, das kein verbundenes Haus berühren kann. Spart das Abtasten in trim
+  const nah = P.rel.map(({ O, tip }) => {
+    const m = tip?.length ? 1.15 : 0.35;
+    if (O.r) return [O, O.r + m, O.r + m];
+    const w = (k) => Math.max(...O.lv.map((l) => l[k]));
+    return [O, Math.max(w('hw'), O.L / 2 + Math.max(0, ...O.gx)) + m, Math.max(w('hd'), O.D / 2 + Math.max(0, ...O.gz)) + m];
+  });
+  const cut = (x, y, z, yt) => {
     const part = g.part,
       n = g.nrm,
       rf = part !== '',
@@ -724,6 +741,15 @@ export function cutter(P, g) {
       }
     return false;
   };
+  cut.weit = (x, z, r) => {
+    if (g.part !== '') return false;
+    for (const [O, a, b] of nah) {
+      const [lx, lz] = loc(O, x, z);
+      if (Math.abs(lx) < a + r && Math.abs(lz) < b + r) return false;
+    }
+    return true;
+  };
+  return cut;
 }
 // Ist ein Wandstück (Fenster, Tür) frei von verbundenen und ganz nahen Häusern?
 export function clearAt(P, m, u, v, w, h, o = 0.6) {
