@@ -390,7 +390,7 @@ const bruch = /*@__PURE__*/ Fn(
       .mul(vec3(1.08, 1, 0.86)) // im alten Bild kam die zweite, kühle Farbe nie zum Zug
       .toConst();
     // a = Höhe: jeder Stein rund und verschieden weit vorn
-    return vec4(mix(k.mul(smoothstep(0.1, 0.5, e).mul(0.16).add(0.92)), c.mul(vec3(0.52, 0.48, 0.43)), fu.mul(0.9)), smoothstep(0.03, 0.42, e).mul(id.mul(0.022).add(0.018)));
+    return vec4(mix(k.mul(smoothstep(0.1, 0.5, e).mul(0.16).add(0.92)), c.mul(vec3(0.52, 0.48, 0.43)), fu.mul(0.9)), smoothstep(0.02, mix(0.16, 0.42, fract(id.mul(7.3))), e.sub(vn(q.mul(13)).mul(0.07))).mul(id.mul(0.02).add(0.01)).add(dot(sin(q.mul(2.1).add(id.mul(40))), vec2(cos(id.mul(50)), sin(id.mul(50)))).mul(0.02)).add(vn(q.mul(8).add(id.mul(9))).mul(0.011)));
   },
   { q: 'vec2', c: 'vec3', px: 'float', return: 'vec4' },
 );
@@ -737,7 +737,7 @@ const abplatz = /*@__PURE__*/ Fn(
     const j = floor(q.x.div(2.9)).toConst();
     const y = h22(vec2(j, hs.mul(310).add(7))).toConst();
     const b = vec2(q.x.sub(j.add(0.5).add(y.y.sub(0.5).mul(0.4)).mul(2.9)), hoch.sub(0.65)).toConst();
-    const d = min(select(z.x.lessThan(0.09), length(a.mul(vec2(1, 1.3))).sub(z.y.mul(0.22).add(0.34)), 9), select(y.x.lessThan(0.26), length(b.mul(vec2(0.75, 1.15))).sub(y.y.mul(0.2).add(0.42)), 9));
+    const d = min(select(z.x.lessThan(0.13), length(a.mul(vec2(1, 1.3))).sub(z.y.mul(0.22).add(0.34)), 9), select(y.x.lessThan(0.36), length(b.mul(vec2(0.75, 1.15))).sub(y.y.mul(0.2).add(0.42)), 9));
     return d
       .add(vn(q.mul(2.7)).sub(0.5).mul(0.34))
       .add(vn(q.mul(8)).sub(0.5).mul(0.11))
@@ -1851,8 +1851,8 @@ const farbe = ({ leaf, decid }) =>
       // Nasse Wand glänzt flach gesehen, in Bahnen, und trocknet mit uWet
       If(vK.lessThan(0.5).and(uWet.greaterThan(0.01)), () => {
         const v = normalize(cameraPosition.sub(vW)).toConst();
-        const f = pow(dot(n, v).clamp().oneMinus(), 3).mul(0.55).add(0.05).toConst();
-        gHi.assign(uHor.mul(f).mul(uWet).mul(smoothstep(0.25, 0.8, vn(wp.mul(vec2(5, 0.45)))).mul(0.8).add(0.2)).mul(min(uRel, 1)));
+        const f = pow(dot(normalize(vWN.add(nR.mul(0.3))), v).clamp().oneMinus(), 4).mul(0.3).add(0.035).toConst();
+        gHi.assign(uHor.mul(f).mul(uWet).mul(smoothstep(0.35, 0.8, vn(wp.mul(vec2(9, 0.6)))).mul(0.7).add(0.3)).mul(min(uRel, 1)));
       });
     }
     If(vK.greaterThan(2.5).and(vK.lessThan(3.5)), () => {
@@ -1887,7 +1887,7 @@ const farbe = ({ leaf, decid }) =>
             0,
             0.96,
           ),
-          snowAt(vW.xz, vWN.y.add(leaf ? 0 : nR.y.mul(0.9).clamp(0, 0.75)).sub(select(vK.greaterThan(2.5), 0.12, 0))),
+          snowAt(vW.xz, vWN.y.add(leaf ? 0 : nR.y.mul(0.9).clamp(0, 0.72).mul(smoothstep(0.5, 0.72, vn(wp.mul(1.1).add(17))))).sub(select(vK.greaterThan(2.5), 0.12, 0))),
         ),
       ),
     ).toConst();
