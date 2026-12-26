@@ -3,6 +3,7 @@ import { hyp, half, FOOT, sample, local } from './util.js';
 import { Frame } from './geo.js';
 const Q = Math.PI / 2,
   REACH = 1.7, // so nah muss eine Kante sein
+  ZUG = 1.1, // danach zieht ein Nachbar noch sanft an, je näher desto mehr. Jeder Abstand bleibt erreichbar
   STREET = 0.55; // Abstand Hauswand zu Wegrand
 const wrap = (a, m = Math.PI * 2) => a - Math.round(a / m) * m;
 const boxy = (o) => (FOOT[o.t] && o.w) || o.t === 'field';
@@ -73,7 +74,7 @@ export function align(W, p, view, skip = never, size = 2.4) {
   return wallAt(W, p, 7, skip)?.r ?? view.a;
 }
 // Kanten in der Nähe von it. box = [x0,x1,z0,z1] im Rahmen von it, side: welche Kanten sich bewegen dürfen
-function best(W, it, box, sides, skip) {
+function best(W, it, box, sides, skip, zug = 0) {
   const [x0, x1, z0, z1] = box,
     r = { x: null, z: null },
     put = (side, at, w, mark, reach = REACH) => {
@@ -82,6 +83,11 @@ function best(W, it, box, sides, skip) {
         d = at - { x0, x1, z0, z1 }[side],
         s = Math.abs(d) * w;
       if (s < reach && (!r[a] || s < r[a].s)) r[a] = { s, d, side, at, mark };
+      else if (zug && w === 1 && reach === REACH && s < reach + zug && !r[a]) {
+        // weich: am inneren Rand ganz heran, am äußeren gar nicht
+        const k = (reach + zug - s) / zug;
+        r[a] = { s, d: d * k * k, side, at: at - d * (1 - k * k), mark: null };
+      }
     },
     ov = (a0, a1, b0, b1, m) => a0 - m < b1 && a1 + m > b0;
   const flush = (cx, cz, hx, hz, w = 1) => {
@@ -223,7 +229,7 @@ export function dock(W, it, skip = never, turn = true) {
     }
   }
   const box = boxOf(it),
-    r = best(W, it, box, ['x0', 'x1', 'z0', 'z1'], skip),
+    r = best(W, it, box, ['x0', 'x1', 'z0', 'z1'], skip, turn ? ZUG : 0),
     f = new Frame(it.x, 0, it.z, it.rot || 0);
   // Straße biegt ab: Ecke an Ecke statt Lücke
   if (!r.x && !r.z) {

@@ -1404,6 +1404,7 @@ function frame(ms, once) {
       W.sync();
     }
   }
+  W.hand = !!(act || inp.hd); // zieht gerade jemand?
   const mv = W.tick(time, dt, booting ? 26 : 8);
   life.fx.k = curQ.g;
   life.fx.vor = booting;

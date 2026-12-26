@@ -259,8 +259,13 @@ export class Between {
     if (lane && (!top || top.b - top.a < 1.6)) {
       // Gasse: nur etwas darüber
       const k = q();
-      if (gm < 1.9 || Math.min(sA, sB) < 2 || k > 0.62) return null;
-      const deep = best.b - best.a,
+      const deep = best.b - best.a;
+      if (gm < 1.9 || Math.min(sA, sB) < 2 || k > 0.62) {
+        // enge Gasse: oft hält ein Bogen beide Häuser auseinander
+        if (gm > 2.7 || !R(53).is(0.6)) return null;
+        return { seed, key: 'gbogen' + id.join('|'), build: (g) => this.bogen(g, { F, gap, gy, a: best.a, b: best.b, len: deep, st, A, B }, R(54)) };
+      }
+      const
         over = gm < 4.6 && k < 0.26 && deep > 2.2 && A.t === 'house' && B.t === 'house';
       return {
         seed,
@@ -283,15 +288,21 @@ export class Between {
     const P0 = (z) => F.p(gap(z) / 2, 0, z),
       s1 = this.street(P0(top.b)[0], P0(top.b)[2]),
       s0 = this.street(P0(top.a)[0], P0(top.a)[2]),
-      sf = s1 && (!s0 || s1.d <= s0.d) ? 1 : s0 ? -1 : 0,
+      sf0 = s1 && (!s0 || s1.d <= s0.d) ? 1 : s0 ? -1 : 0,
+      ra = A.rot || 0,
+      nah = gm < 2.75 && A.t !== 'barn' && B.t !== 'barn',
+      // ohne Straße zählt die Schauseite des Hauses
+      sf = sf0 || (nah ? (Math.sin(ra) * F.s + Math.cos(ra) * F.c >= -0.01 ? 1 : -1) : 0),
       zf = sf > 0 ? top.b - 0.22 : top.a + 0.22,
       len = top.b - top.a,
       slope = Math.max(...hs.map(Number)) - Math.min(...hs.map(Number));
     if (slope > 2.2) return null;
     const doors = [A, B].map((b) => W.M.get(b.id)?.out.door).filter(Boolean),
       dz = doors.map((d) => local({ x: F.x, z: F.z, rot: F.r }, d[0], d[2])).filter((d) => d[0] > -0.4 && d[0] < gm + 0.4 && d[1] > top.a - 1 && d[1] < top.b + 1);
-    if (!sf && !q.is(0.55)) return null;
-    if (sf && !q.is(0.92)) return null;
+    // zwischen eng stehenden Häusern spannt sich immer etwas
+    const da = q.is(sf0 ? 0.92 : 0.55),
+      eng = nah && (!da || !sf0);
+    if (!da && !eng) return null;
     const narrow = gm < 2.3,
       both2 = Math.min(sA, sB) >= 2,
       kinds = sf
@@ -301,8 +312,8 @@ export class Between {
             ? ['mauer', 'tor', 'mauer', 'gang', ...(both2 && len > 2.4 ? ['bau', 'bau'] : []), 'zaun', 'schuppen']
             : ['mauer', 'mauer', 'zaun', 'zaun', 'tor', 'schuppen']
         : ['garten', 'garten', 'leine'];
-    let kind = q.p(kinds);
-    if (dz.length && (kind === 'bau' || kind === 'schuppen' || kind === 'gang')) kind = 'mauer';
+    let kind = eng ? R(52).p(['torbogen', 'rebe', 'torbogen', ...(both2 && len > 2.2 ? ['bau', 'bau', 'bau'] : ['gang'])]) : q.p(kinds);
+    if (dz.length && !eng && (kind === 'bau' || kind === 'schuppen' || kind === 'gang')) kind = 'mauer';
     const pave = sf && kind !== 'zaun' && kind !== 'schuppen' && (narrow || R(3).is(0.45));
     const L = { A, B, F, gap, gy, sf, zf, a: top.a, b: top.b, len, gm, st, R, dz, kind, pave };
     return {
@@ -342,7 +353,9 @@ export class Between {
         z = zf - (s * d) / 2;
       this.bridge(g, F, z, d, gap, Math.max(gy(0.2, z), gy(gm - 0.2, z)), st, R, kind === 'bau' ? 2 : 1, s);
       depth = d + 0.4;
-    } else if (kind === 'schuppen') {
+    } else if (kind === 'torbogen') this.torbogen(g, L, m, st, q);
+    else if (kind === 'rebe') this.rebe(g, L, m, st, q);
+    else if (kind === 'schuppen') {
       // Pultdach an einer der beiden Wände, davor Zaun
       const side = q.is(0.5),
         run = Math.min(gm - 0.3, 1.9, gm * 0.62),
@@ -514,6 +527,109 @@ export class Between {
       const E = at(m, u - 0.5, -0.05).sub(0, 0, 0, r.r(0.3, 1.2));
       for (let i = 0; i < 5; i++) g.box(E, 0.1 + i * 0.18, 0.1, 0, 0.1, h * 0.85, 0.04, vary(r, c, 0.12));
       for (const v of [0.3, 0.7]) g.box(E, 0.46, v, 0, 0.86, 0.06, 0.07, st.tc);
+    }
+  }
+  // Hoher Torbogen mit Bretterflügeln, dahinter noch ein Schwibbogen
+  torbogen(g, L, m, st, r) {
+    const w = clamp(m.L - 0.75, 0.9, 2.1),
+      u = m.L / 2,
+      O = mkArch(w, 0, 0),
+      sp = Math.max(1.35, 2.5 - O.rise),
+      H = sp + O.rise + 0.62,
+      c = () => vary(r, st.lt, 0.15),
+      zi = r.is(0.55),
+      auf = r.p([0.25, 1.1, 1.35]);
+    courses(g, m, m.L, -0.5, H, st.sc, r, { t: 0.42, ops: [{ u, half: (v) => O.half(v - sp) }] });
+    O.ring(g, m, u, sp, 0.26, -0.48, 0.13, c);
+    for (const s of [-1, 1]) {
+      for (let v = 0; v < sp - 0.05; v += 0.36) g.hx(m, u + s * (w / 2 + 0.13) - 0.14, u + s * (w / 2 + 0.13) + 0.14, v, Math.min(sp, v + 0.35), -0.48, 0.13, c());
+      const E = at(m, u + (s * w) / 2, -0.24).sub(0, 0, 0, s < 0 ? auf : Math.PI - auf),
+        n = 4,
+        k = w / 2 / n;
+      for (let i = 0; i < n; i++) {
+        const x = w / 2 - k * (i + 0.5);
+        g.box(E, k * (i + 0.5), 0.07, 0, k - 0.014, sp + O.rise * Math.sqrt(Math.max(0, 1 - (x / (w / 2)) ** 2)) - 0.16, 0.06, vary(r, st.pt, 0.15));
+      }
+      for (const v of [0.4, sp - 0.1]) g.box(E, w / 4, v, 0, w / 2 - 0.05, 0.09, 0.1, IRON);
+    }
+    if (zi)
+      // kleines Satteldach auf der Mauer
+      for (const e of [-1, 1]) {
+        const M = { at: (a, v, o) => m.at(a, H + 0.08 + v * 0.6 + o * 0.8, -0.17 + e * (0.52 - v * 0.8 + o * 0.6)) };
+        P.tiles(g, M, 0.66, () => [0, m.L], st.rk, st.rc, r);
+      }
+    else {
+      g.hx(m, 0, m.L, H, H + 0.14, -0.52, 0.16, c());
+      for (let x = 0.2, n = Math.max(2, Math.round((m.L - 0.4) / 0.85)), i = 0; i < n; i++) g.hx(m, x + ((m.L - 0.4) * i) / n + 0.08, x + ((m.L - 0.4) * (i + 0.6)) / n + 0.08, H + 0.14, H + 0.58, -0.42, 0.06, c());
+    }
+    P.lantern(g, m, u + (r.is(0.5) ? 1 : -1) * (w / 2 + 0.06), Math.min(sp + 0.35, 1.95), r);
+    if (r.is(0.6)) creeper(g, m, r.is(0.5) ? 0.25 : m.L - 0.25, 0.45, (x) => (O.half(0.01) > Math.abs(x - u) - 0.2 ? 0 : H + 0.2), r);
+  }
+  // Holzbogen mit Reben und Laterne, zwei Joche tief
+  rebe(g, L, m, st, r) {
+    const h = r.r(2.5, 2.75),
+      t = 1.5,
+      c = () => vary(r, st.tc, 0.14),
+      w = m.L;
+    for (const o of [0, -t]) {
+      const M = { ...m, at: (u, v, e) => m.at(u, v, e + o) };
+      for (const u of [0.2, w - 0.2]) g.hx(M, u - 0.09, u + 0.09, -0.4, h, -0.18, 0, c());
+      g.hx(M, 0, w, h, h + 0.2, -0.2, 0.03, c());
+      // gebogene Kopfbänder
+      for (const s of [0, 1])
+        for (let i = 0; i < 4; i++) {
+          const p = (k) => {
+              const a = (k / 4) * 1.571,
+                R = Math.min(0.85, w * 0.4);
+              return [0.28 + R - Math.cos(a) * R, h - R + Math.sin(a) * R];
+            },
+            [a, b] = [p(i), p(i + 1)],
+            x = (v) => (s ? w - v : v);
+          g.beam(M, x(a[0]), a[1], x(b[0]), b[1], 0.13, -0.15, -0.03, c());
+        }
+    }
+    for (let u = 0.12; u < w; u += 0.42) g.hx(m, u - 0.05, u + 0.05, h + 0.2, h + 0.32, -t - 0.45, 0.3, c());
+    // Laub und Trauben
+    const lb = r.p([[0.1, 0.24, 0.04], [0.16, 0.28, 0.05], [0.28, 0.2, 0.05]]),
+      bl = r.is(0.6) ? r.p(P.FLOWERS) : [0.2, 0.06, 0.22];
+    for (let i = 0, n = Math.round(w * 70); i < n; i++) {
+      const p = m.at(r.r(0, w), h + r.r(0.22, 0.52), r.r(-t - 0.4, 0.3));
+      g.leaf(p, r.r(0.2, 0.32), [0, 1, 0.2], vary(r, lb, 0.3));
+    }
+    for (let i = 0; i < w * 9; i++) {
+      const u = r.r(0.1, w - 0.1),
+        o = r.r(-0.1, 0.28);
+      for (let k = 0; k < 4; k++) g.leaf(m.at(u + r.r(-0.05, 0.05), h + 0.12 - k * 0.09, o), 0.15, [0, 0.3, 0.7], k ? bl : vary(r, lb, 0.2), k ? 2 : 3);
+    }
+    for (const u of [0.2, w - 0.2]) creeper(g, m, u, 0.25, () => h, r);
+    const p = m.at(w / 2, h - 0.5, -0.1),
+      f = new Frame(p[0], p[1], p[2]);
+    g.tube(m.at(w / 2, h, -0.1), p, 0.015, IRON, 3);
+    g.box(f, 0, -0.24, 0, 0.17, 0.24, 0.17, hex(0xffc868), 1);
+    g.box(f, 0, -0.28, 0, 0.21, 0.04, 0.21, IRON);
+    g.cyl(f, 0, 0, 0, 0.16, 0.02, 0.12, 4, IRON, 0, false);
+    g.out.lamps.push([p[0], p[2], 3.6, p[1] - 0.2]);
+  }
+  // Schwibbögen stützen zwei Häuser gegeneinander ab, darunter bleibt die Gasse frei
+  bogen(g, { F, gap, gy, a, b, len, st, A, B }, r) {
+    const hoch = Math.min(storeys(A), storeys(B)) > 1,
+      c = () => vary(r, st.lt, 0.15);
+    for (const z of len > 4.2 && r.is(0.6) ? [lerp(a, b, 0.24), lerp(a, b, 0.76)] : [lerp(a, b, r.r(0.35, 0.65))]) {
+      const w = gap(z),
+        y = Math.max(gy(0.2, z), gy(w - 0.2, z)),
+        o = F.p(0, 0, z + 0.22),
+        f = new Frame(o[0], y, o[2], F.r),
+        m = wallMap(f, -0.1, 0, w + 0.1, 0),
+        O = mkArch(w - 0.12, 0, w * 0.22);
+      for (const sp of hoch && r.is(0.55) ? [2.35, 4.3] : [r.r(2.4, 2.75)]) {
+        const top = sp + O.rise + 0.42;
+        courses(g, m, m.L, sp - 0.3, top, st.sc, r, { t: 0.44, ops: [{ u: m.L / 2, half: (v) => O.half(v - sp) }] });
+        O.ring(g, m, m.L / 2, sp, 0.22, -0.5, 0.06, c);
+        for (const e of [0.1, m.L - 0.1]) for (let i = 0; i < 2; i++) g.hx(m, e - 0.16 + i * 0.03, e + 0.16 - i * 0.03, sp - 0.24 - i * 0.18, sp - 0.07 - i * 0.18, -0.46, 0.05, c());
+        for (let x = 0; x < m.L - 0.05; x += 0.36) g.hq(m, x, Math.min(m.L, x + 0.35), x, Math.min(m.L, x + 0.35), top, top + 0.13, -0.56, 0.12, vary(r, st.rk === 'schindel' ? st.lt : st.rc, 0.16), 0, -0.02);
+      }
+      if (r.is(0.4)) P.lantern(g, m, m.L * (r.is(0.5) ? 0.12 : 0.88), 1.9, r);
+      if (r.is(0.35)) creeper(g, m, m.L - 0.15, 0.4, () => 3.6, r);
     }
   }
   // Überbauter Durchgang zwischen zwei Häusern. n = 1 nur Dach, 2 mit Kammer
