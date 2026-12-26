@@ -179,6 +179,8 @@ export const formOf = (id) => forms.find((F) => F.it.id === id);
 // Wasser, das höher steht als der See: nichts für Boote
 export const gestaut = (x, z) => forms.some((F) => F.G?.yw > WL + 0.01 && x > F.b[0] && x < F.b[2] && z > F.b[1] && z < F.b[3] && F.G.d(x, z, F.G.w) < F.G.w / 2 + 0.5);
 export const alleFormen = () => forms;
+// Linie und Breite aller Burggräben mit Wasser
+export const nasseGraeben = () => [...graben, ...forms.filter((F) => F.G?.nass).map((F) => F.G)];
 // Weg steigt auf eine Terrasse oder quert einen Graben
 export const klettern = (it, p, gy, ys) => (forms.length ? steigen(it, p, gy, ys, forms) : []);
 export const verbaut = (x, z, m) => forms.some((F) => imBau(F, x, z, m));

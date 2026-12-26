@@ -13,7 +13,8 @@ export const N = 289,
 const S = SIZE / (N - 1),
   FR = new T.Frustum(),
   M4 = new T.Matrix4(),
-  BX = new T.Box3();
+  BX = new T.Box3(),
+  BS = new T.Sphere();
 export const base = (x, z) => {
   const r = hyp(x, z),
     e = smooth(56, 92, r);
@@ -119,6 +120,8 @@ export class Terrain {
     [this.c1, this.t1] = cv();
     [this.c2, this.t2] = cv();
     [this.c3, this.t3] = cv();
+    [this.c4, this.t4] = cv();
+    U.uGr.value = this.t4;
     this.t3.minFilter = this.t3.magFilter = T.NearestFilter;
     U.uM3.value = this.t3;
     U.uM1.value = this.t1;
@@ -156,6 +159,7 @@ export class Terrain {
     for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) this.G[j * N + i] = base(i * S - SIZE / 2, j * S - SIZE / 2);
     this.feats.clear();
     this.mv = null;
+    this.hoch = null;
     this.Y.set(this.G);
     this.Z.set(this.G);
     this.H.set(this.G);
@@ -325,10 +329,14 @@ export class Terrain {
   }
   water(scene) {
     this.refl = new T.RenderTarget(768, 432, { type: T.HalfFloatType });
+    this.refl2 = new T.RenderTarget(768, 432, { type: T.HalfFloatType }); // für gestaute Burggräben
     const u = (v) => uniform(v).setGroup(renderGroup);
     this.wu = {
       uR: texture(this.refl.texture),
       uRM: u(new T.Matrix4()),
+      uR2: texture(this.refl2.texture),
+      uRM2: u(new T.Matrix4()),
+      uY2: u(WL),
       uSun: u(new T.Vector3()),
       uSunC: u(new T.Color()),
       uSky: u(new T.Color()),
@@ -345,7 +353,24 @@ export class Terrain {
     this.wiese = new Wiese(this, scene, R);
     stauden(this, scene);
   }
-  // Sichtbare Kacheln und Grasdichte; q = Grasmenge, wl = Wasserhöhe, wenn gespiegelt wird
+  // Welche Wasserhöhen spiegeln sich? this.hoch: der nächste gestaute Graben im Bild
+  spiegel(cam) {
+    FR.setFromProjectionMatrix(M4.multiplyMatrices(cam.projectionMatrix, M4.copy(cam.matrixWorld).invert()));
+    this.hoch = null;
+    let k = Infinity;
+    for (const m of this.stau?.children || []) {
+      BS.copy(m.geometry.boundingSphere).translate(m.position);
+      const d = BS.distanceToPoint(cam.position);
+      if (d < k && FR.intersectsSphere(BS)) {
+        k = d;
+        this.hoch = m.position.y;
+      }
+    }
+    const l = this.wmesh.visible ? [WL] : [];
+    if (this.hoch !== null) l.push(this.hoch);
+    return l.length ? l : null;
+  }
+  // Sichtbare Kacheln und Grasdichte; q = Grasmenge, wl = Wasserhöhen, die sich spiegeln
   lod(cam, q, wl = null, near = 70) {
     FR.setFromProjectionMatrix(M4.multiplyMatrices(cam.projectionMatrix, M4.copy(cam.matrixWorld).invert()));
     this.lake = false; // Wasser im Bild?
@@ -361,8 +386,8 @@ export class Terrain {
         else {
           if (wl === null) continue;
           BX.copy(t.box);
-          BX.min.y = 2 * wl - t.box.max.y;
-          BX.max.y = 2 * wl - t.box.min.y;
+          BX.min.y = 2 * wl[0] - t.box.max.y;
+          BX.max.y = 2 * wl.at(-1) - t.box.min.y;
           if (!FR.intersectsBox(BX)) continue;
         }
         // Ufer bleiben länger fein, sonst franst die Wasserlinie aus

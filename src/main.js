@@ -1273,22 +1273,35 @@ W.on = (ev, it) => {
     lodNew = true;
   }
 };
-// Spiegelung im Wasser
+// Spiegelung im Wasser: See und Meer, dazu der nächste gestaute Burggraben. Sind beide im Bild, wechseln sie sich ab
 const rcam = new T.PerspectiveCamera(),
   pl = new T.Plane(),
   clip = new T.Vector4(),
   qv = new T.Vector4();
-function mirror() {
-  if (!ter.wmesh.visible || !ter.lake) return;
+let zuletzt = false;
+function mirror(once) {
+  const l = ter.wmesh.visible && ter.lake,
+    h = ter.hoch !== null;
+  if (once && l && h) {
+    spiegeln(WL, ter.refl, ter.wu.uRM);
+    zuletzt = false;
+  }
+  if (!l && !h) return;
+  zuletzt = h && (!l || !zuletzt);
+  if (!zuletzt) return spiegeln(WL, ter.refl, ter.wu.uRM);
+  ter.wu.uY2.value = ter.hoch;
+  spiegeln(ter.hoch, ter.refl2, ter.wu.uRM2);
+}
+function spiegeln(y, ziel, uRM) {
   rcam.copy(cam, false);
   const e = cam.matrixWorld.elements;
-  const m = new T.Matrix4().set(1, 0, 0, 0, 0, -1, 0, 2 * WL, 0, 0, 1, 0, 0, 0, 0, 1);
+  const m = new T.Matrix4().set(1, 0, 0, 0, 0, -1, 0, 2 * y, 0, 0, 1, 0, 0, 0, 0, 1);
   rcam.matrixAutoUpdate = false;
   rcam.matrixWorldAutoUpdate = false;
   const p = new T.Vector3().setFromMatrixPosition(cam.matrixWorld),
     d = new T.Vector3();
   cam.getWorldDirection(d);
-  p.y = 2 * WL - p.y;
+  p.y = 2 * y - p.y;
   d.y *= -1;
   rcam.position.copy(p);
   rcam.up.set(0, 1, 0);
@@ -1298,8 +1311,8 @@ function mirror() {
   rcam.matrixWorld.copy(rcam.matrix);
   rcam.matrixWorldInverse.copy(rcam.matrixWorld).invert();
   rcam.projectionMatrix.copy(cam.projectionMatrix);
-  ter.wu.uRM.value.set(0.5, 0, 0, 0.5, 0, 0.5, 0, 0.5, 0, 0, 0.5, 0.5, 0, 0, 0, 1).multiply(rcam.projectionMatrix).multiply(rcam.matrixWorldInverse);
-  pl.set(new T.Vector3(0, 1, 0), -WL + 0.03).applyMatrix4(rcam.matrixWorldInverse);
+  uRM.value.set(0.5, 0, 0, 0.5, 0, 0.5, 0, 0.5, 0, 0, 0.5, 0.5, 0, 0, 0, 1).multiply(rcam.projectionMatrix).multiply(rcam.matrixWorldInverse);
+  pl.set(new T.Vector3(0, 1, 0), -y + 0.03).applyMatrix4(rcam.matrixWorldInverse);
   clip.set(pl.normal.x, pl.normal.y, pl.normal.z, pl.constant);
   const P = rcam.projectionMatrix.elements;
   const gl = R.coordinateSystem === T.WebGLCoordinateSystem; // dort Tiefe -1..1, sonst 0..1
@@ -1312,7 +1325,7 @@ function mirror() {
   rcam.projectionMatrixInverse.copy(rcam.projectionMatrix).invert();
   const hid = [ter.wmesh, cursor, life.smoke, life.glow, ...ter.chunks, ...life.parts].filter((o) => o.visible);
   hid.forEach((o) => (o.visible = false));
-  R.setRenderTarget(ter.refl);
+  R.setRenderTarget(ziel);
   R.setClearColor(0, 1);
   R.render(scene, rcam);
   hid.forEach((o) => (o.visible = true));
@@ -1410,7 +1423,8 @@ function frame(ms, once) {
   life.tick(time, dt, cam, view, env, inp.act);
   (zauber ??= magic({ W, ter, life, snd, inp, cur, view })).tick(dt);
   if (fr % 6 === 0) snd.tick(env, time, cam, view, life);
-  ter.lod(cam, curQ.g, ter.wmesh.visible ? WL : null, curQ.leaf[0]);
+  const wl = ter.spiegel(cam);
+  ter.lod(cam, curQ.g, wl, curQ.leaf[0]);
   const br = once ? null : inp.brush();
   cursor.visible = !!br;
   if (br) {
@@ -1418,7 +1432,7 @@ function frame(ms, once) {
     cursor.scale.setScalar(size[tool.id]);
   }
   if (sm || fr % curQ.n === 0 || once || act || fl) sky.l.shadow.needsUpdate = true;
-  W.nat.view(cam, curQ.leaf, ter.wmesh.visible && ter.lake ? WL : null);
+  W.nat.view(cam, curQ.leaf, ter.lake || ter.hoch !== null ? wl : null);
   if (lodNew || fr % 90 === 0) {
     lodNew = false;
     lod.scan(scene);
@@ -1432,7 +1446,7 @@ function frame(ms, once) {
   R.info.reset();
   lod.px = (tan / ter.refl.height) * 2; // im gekräuselten Wasser reicht grob
   zugleich = booting;
-  if (fr % curQ.w === curQ.w - 1 || once) mirror(); // versetzt, damit Schatten und Spiegelung nicht im selben Bild anfallen
+  if (fr % curQ.w === curQ.w - 1 || once) mirror(once); // versetzt, damit Schatten und Spiegelung nicht im selben Bild anfallen
   lod.px = tan / post.h;
   post.render(scene, cam, { foc: pho.foc(view.d), dof: pho.on ? pho.dof : curQ.dof * (once || view.d < 120 ? 1 : 0.4), night: U.uNight.value, ao: curQ.ao, aoN: curQ.aoN || 14, t: time, sky, rays: curQ.ray || 0 });
   zugleich = false;

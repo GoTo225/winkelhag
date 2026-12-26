@@ -115,6 +115,7 @@ export const U = {
   uM1: tex(),
   uM2: tex(),
   uM3: tex(),
+  uGr: tex(), // Burggräben mit Wasser
   uPl: uniformArray([...Array(16)].map(() => new T.Vector4())).setGroup(renderGroup), // Plätze: Mitte, Größe, Drehung. Werte in .array
   uFlat: uni(0),
   uNz: tex(rauschen()),

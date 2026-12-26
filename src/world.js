@@ -16,7 +16,7 @@ import { plan, stages, quick, works, AFTER, strecke } from './site.js';
 import { Crew } from './crew.js';
 const WIND = 0.65,
   NIX = new T.Vector3();
-import { LAND, verbaut } from './land.js';
+import { LAND, verbaut, nasseGraeben } from './land.js';
 import { segD } from './fort-plan.js';
 import { BUILD, TEILE, MALEN, FREI } from './extra.js';
 import { tend, HAFEN } from './harbor-plan.js';
@@ -765,7 +765,8 @@ export class World {
       const on = [];
       let a = 0;
       for (const [b, e] of p.pts.br) {
-        if (b - a > 0) on.push(p.pts.slice(a, b + 2));
+        // stoßen zwei Stücke aneinander, liegt dazwischen kein Weg
+        if (b - a > (a ? 1 : 0)) on.push(p.pts.slice(a, b + 2));
         a = e - 1;
       }
       if (p.pts.length - a > 1) on.push(p.pts.slice(a));
@@ -826,7 +827,15 @@ export class World {
     for (const it of this.items) MALEN[it.t]?.(it, { c1, c2, line, poly, dot, pflaster });
     this.btw.paint(c1, c2, line, poly, dot);
     for (const n of this.M.values()) if (!n.bau || n.bau.done) for (const [x, z, r] of n.out.lamps) dot(c1, x, z, r, '0,0,255');
-    t1.needsUpdate = t2.needsUpdate = this.T.t3.needsUpdate = true;
+    // Burggräben mit Wasser, zum Rand hin weich
+    const c4 = this.T.c4;
+    c4.globalCompositeOperation = 'source-over';
+    c4.fillStyle = '#000';
+    c4.fillRect(0, 0, 1024, 1024);
+    c4.globalCompositeOperation = 'lighten';
+    c4.lineCap = c4.lineJoin = 'round';
+    for (const [m, v] of [[1.5, 85], [0.7, 170], [0, 255]]) for (const g of nasseGraeben()) line(c4, g.l, g.w + m, `rgb(${v},0,0)`);
+    t1.needsUpdate = t2.needsUpdate = this.T.t3.needsUpdate = this.T.t4.needsUpdate = true;
   }
   mkWheel() {
     const g = new G(4),
