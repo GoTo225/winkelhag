@@ -116,10 +116,16 @@ export function motiv(F, { X, n, R, S0, PL, ctx, um, door, avoid, dach }) {
         if (n < 2 || L < 3.6 || X.mat === 'holz') return;
         const D = 1.05,
           j = J0(1),
-          us = [0.25, L * 0.3, L * 0.5, L * 0.7, L - 0.25];
-        if (!weit(s, us, D + j + 1.7) || !frei(s, us, 0.3, lv[1].y - 0.5, lv[1].y + 2.1, D + j)) return;
+          ok = (u) => weit(s, [u], D + j + 1.7) && frei(s, [u], 0.3, lv[1].y - 0.5, lv[1].y + 2.1, D + j);
+        // Ragt am Ende der Nachbar vor, hört die Laube davor auf
+        let [a, b] = [0, L];
+        while (a < 1.3 && !ok(a + 0.25)) a += 0.3;
+        while (b > L - 1.3 && !ok(b - 0.25)) b -= 0.3;
+        if (b - a < 3) return;
+        const us = [0.25, (b - a) * 0.3, (b - a) * 0.5, (b - a) * 0.7, b - a - 0.25].map((u) => u + a);
+        if (!us.every(ok)) return;
         const po = us.every((u) => um[s].boden(u, D + j - 0.1, 0.6) && ctx.free(...[S0[s].at(u, 0, D + j)].flatMap((p) => [p[0], p[2]]), 0.35));
-        return { D: po ? D : 0.8, po, k0: 1, stein: po && X.gm === 'stein' && X.mat !== 'fach' };
+        return { a, b, D: po ? D : 0.8, po, k0: 1, stein: po && X.gm === 'stein' && X.mat !== 'fach' };
       },
       erker(s) {
         const L = S0[s].L,
@@ -148,8 +154,10 @@ export function motiv(F, { X, n, R, S0, PL, ctx, um, door, avoid, dach }) {
       },
     },
     // Nachbarn haben verschiedene Klassen (join.js), damit zwei gleiche Motive nie nebeneinander stehen
-    eigen = [['erker'], ['laube', 'zwerch'], ['turm', 'kleb']][PL.kl ?? 0],
-    kand = PL.naht?.length ? wunsch(F, X, q).filter(([a]) => eigen.includes(a)) : wunsch(F, X, q);
+    klasse = [['erker'], ['laube', 'zwerch'], ['turm', 'kleb']],
+    alle = wunsch(F, X, q),
+    nur = (l) => alle.filter(([a]) => l.some((k) => klasse[k].includes(a))),
+    kand = PL.naht?.length ? [...nur([PL.kl]), ...nur([0, 1, 2].filter((k) => k !== PL.kl && !PL.naht.some((O) => O.kl === k)))] : alle;
   // Zuerst die Seite zur Straße, dann die Türseite, dann der Rest
   const S = [0, 1, 2, 3].filter((s) => F.sch[s]).sort((a, b) => F.weg[a] - F.weg[b] || (b === door?.s) - (a === door?.s));
   for (const s of S)
@@ -793,7 +801,7 @@ function decke(g, m, o, q) {
 // Was auf der Fensterbank steht: Topf, Krug oder eine Katze, deren Schwanz schwingt
 function auf(g, m, o, q, hat) {
   const mk = g.mk,
-    t = hat.katze ? q() * 0.68 : q(), // höchstens eine Katze je Haus
+    t = hat.katze ? q() * 0.8 : q(), // höchstens eine Katze je Haus
     f = vorn(m, o.u + q.r(-0.25, 0.25) * o.w, o.v + 0.012, 0.1);
   g.mk = 0;
   if (t < 0.5) {
@@ -802,7 +810,7 @@ function auf(g, m, o, q, hat) {
     g.cyl(f, 0, 0, 0, 0.055, 0.08, 0.13, 7, vary(q, PAL.ziegel[q.i(3)], 0.12));
     for (let i = 0; i < 9; i++) blatt(g, f.p(q.r(-0.09, 0.09), 0.16 + q() * 0.14, q.r(-0.05, 0.08)), 0.12, N, vary(q, LEAF, 0.2), K.leaf, q(), 0, q);
     for (let i = 0; i < 4; i++) blatt(g, f.p(q.r(-0.09, 0.09), 0.24 + q() * 0.1, q.r(0, 0.09)), 0.1, N, b, K.cloth, q(), REG.saison, q);
-  } else if (t < 0.68) {
+  } else if (t < 0.8) {
     const c = vary(q, q.p([hex(0x8a7a64), hex(0x4f6f86), hex(0x9a5a3a)]), 0.1);
     g.cyl(f, 0, 0, 0, 0.05, 0.085, 0.09, 7, c);
     g.cyl(f, 0, 0.09, 0, 0.085, 0.045, 0.1, 7, c);
@@ -1008,7 +1016,7 @@ export function traufe(g, F, { m, s, L, ov, at, R, H, frei, belegt, boden, rk, l
         if (!ok(u) || belegt(u, 0.35) || !boden(u, 0.25, 0.8) || !frei(u, 0.2, 0.2, H - 0.8, 0.3)) continue;
         const v = at(u) - 0.16,
           c = vary(q, F.rinne, 0.05),
-          O = 0.24;
+          O = 0.19;
         g.tube(m.at(u, v, ov + 0.03), m.at(u, v - 0.42, O), 0.05, c, 6);
         // unter jeder Auskragung knickt das Rohr zur Wand zurück
         let o = O,

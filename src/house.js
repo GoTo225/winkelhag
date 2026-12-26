@@ -421,7 +421,13 @@ export function house(it, ctx) {
         occ[s].push({ u: o.u, v: 0, w: o.w + 0.8, h: h });
       }
       for (const f of late) f();
-      if (mot.s === s && mot.art === 'laube' && k === 1) FA.laube(g, m, F, { X, R, h, y, jet, h0: (u) => (mot.po ? um.h(u, mot.D) - y : -y), rk, rc, door: door?.s === s ? door.u + (jet && !cl[s][2] ? jet : 0) : null, dach: n === 2 && s % 2 === 0 });
+      if (mot.s === s && mot.art === 'laube' && k === 1) {
+        // von a bis b in Maßen der Erdgeschosswand
+        const v = jet - (cl[s][0] || 0),
+          l = mot.a > 0 ? mot.a + v : 0,
+          z = mot.b < S0[s].L ? mot.b + v : m.L;
+        FA.laube(g, { ...m, L: z - l, at: (u, w, o) => m.at(u + l, w, o) }, F, { X, R, h, y, jet, h0: (u) => (mot.po ? um.h(u + l, mot.D) - y : -y), rk, rc, door: door?.s === s ? door.u + v - l : null, dach: n === 2 && s % 2 === 0 });
+      }
       if (mot.s === s && mot.art === 'kleb' && !k) FA.kleb(g, m, h, F, { X, R, rk, rc, tight: cl[s] });
       FA.wand(g, F, { ...um, m, k, s, n, h, y, m0, ops, occ: occ[s], bays, X, R, ctx, tight: cl[s], dr, jet, sw, wear, mid, hu: k > 1 ? fh : fh + X.fg });
       for (const o of ops) if (!o.fe && o !== dr && !op.includes(o)) occ[s].push({ u: o.u, v: y + o.v, w: 1.1, h: o.h });
