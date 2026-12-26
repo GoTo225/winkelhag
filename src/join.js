@@ -577,7 +577,14 @@ export const single = (it, y0 = 0) => plan(it, look(it), y0);
 // Schnittregel: g.part = '' (Wand, Zubehör) | 'roof' | 'end0' | 'end1' (Ortgang, Giebel) | 'xtd0' | 'xtd1' (Dach im Nachbarn), g.nrm = Außenrichtung der Wand
 export function cutter(P, g) {
   if (!P.rel.length && !P.close.length && !P.gz[0] && !P.gz[1]) return null;
-  return (x, y, z, yt) => {
+  // Weit weg: ein Wandteil um x, z mit Umkreis r, das kein verbundenes Haus berühren kann. Spart das Abtasten in trim
+  const nah = P.rel.map(({ O, tip }) => {
+    const m = tip?.length ? 1.15 : 0.35;
+    if (O.r) return [O, O.r + m, O.r + m];
+    const w = (k) => Math.max(...O.lv.map((l) => l[k]));
+    return [O, Math.max(w('hw'), O.L / 2 + Math.max(0, ...O.gx)) + m, Math.max(w('hd'), O.D / 2 + Math.max(0, ...O.gz)) + m];
+  });
+  const cut = (x, y, z, yt) => {
     const part = g.part,
       n = g.nrm,
       rf = part !== '',
@@ -632,6 +639,15 @@ export function cutter(P, g) {
       }
     return false;
   };
+  cut.weit = (x, z, r) => {
+    if (g.part !== '') return false;
+    for (const [O, a, b] of nah) {
+      const [lx, lz] = loc(O, x, z);
+      if (Math.abs(lx) < a + r && Math.abs(lz) < b + r) return false;
+    }
+    return true;
+  };
+  return cut;
 }
 // Ist ein Wandstück (Fenster, Tür) frei von verbundenen und ganz nahen Häusern?
 export function clearAt(P, m, u, v, w, h, o = 0.6) {
