@@ -29,6 +29,7 @@ import {
   dot,
   float,
   floor,
+  exp2,
   fract,
   frontFacing,
   fwidth,
@@ -115,6 +116,7 @@ export const U = {
   uM1: tex(),
   uM2: tex(),
   uM3: tex(),
+  uGr: tex(), // Burggräben mit Wasser
   uPl: uniformArray([...Array(16)].map(() => new T.Vector4())).setGroup(renderGroup), // Plätze: Mitte, Größe, Drehung. Werte in .array
   uFlat: uni(0),
   uNz: tex(rauschen()),
@@ -123,8 +125,12 @@ export const U = {
   uCk: uni(new T.Vector3()),
   uEye: uni(new T.Vector3()),
   uLeaf: uni(new T.Vector2(60, 0.25)),
+  uRel: uni(1), // Tiefe der Wände: 0 aus, sonst wie weit sie reicht (1 = hoch)
+  uSonne: uni(new T.Vector3(0, 1, 0)), // Richtung zur Sonne, nachts zum Mond
+  uHim: uni(new T.Color()), // Himmel oben und am Horizont, setzt sky.js
+  uHor: uni(new T.Color()),
 };
-const { uTime, uSeason, uSnow, uWet, uNight, uWind, uNz, uWald, uSee, uCk, uM1, uEye, uLeaf } = U;
+const { uTime, uSeason, uSnow, uWet, uNight, uWind, uNz, uWald, uSee, uCk, uM1, uEye, uLeaf, uRel, uSonne, uHim, uHor } = U;
 export const h21 = /*@__PURE__*/ Fn(
   ([p_]) => {
     const p = p_.toVar();
@@ -384,9 +390,10 @@ const bruch = /*@__PURE__*/ Fn(
       .mul(id.mul(0.5).add(0.76))
       .mul(vec3(1.08, 1, 0.86)) // im alten Bild kam die zweite, kühle Farbe nie zum Zug
       .toConst();
-    return mix(k.mul(smoothstep(0.1, 0.5, e).mul(0.16).add(0.92)), c.mul(vec3(0.52, 0.48, 0.43)), fu.mul(0.9));
+    // a = Höhe: jeder Stein rund und verschieden weit vorn
+    return vec4(mix(k.mul(smoothstep(0.1, 0.5, e).mul(0.16).add(0.92)), c.mul(vec3(0.52, 0.48, 0.43)), fu.mul(0.9)), smoothstep(0.02, mix(0.16, 0.42, fract(id.mul(7.3))), e.sub(vn(q.mul(13)).mul(0.07))).mul(id.mul(0.02).add(0.01)).add(dot(sin(q.mul(2.1).add(id.mul(40))), vec2(cos(id.mul(50)), sin(id.mul(50)))).mul(0.02)).add(vn(q.mul(8).add(id.mul(9))).mul(0.011)));
   },
-  { q: 'vec2', c: 'vec3', px: 'float', return: 'vec3' },
+  { q: 'vec2', c: 'vec3', px: 'float', return: 'vec4' },
 );
 // Schuppen: Reihen mit runden oder geraden Enden, unter jeder Kante Schatten
 const schup = /*@__PURE__*/ Fn(
@@ -683,6 +690,149 @@ const laden = /*@__PURE__*/ Fn(
   },
   { m: 'float', c: 'vec3', q: 'vec2', p: 'vec2', h: 'vec2', hs: 'float', px: 'float', return: 'vec3' },
 );
+// ---------- Relief ----------
+// Höhen in Metern über der gebauten Fläche. Aus der Steigung wird die Normale, dazu kommen Schatten und Farbe.
+// Behauener Stein: p von der Mitte, H halbe Größe, s Zufall. Wenige große Schlagflächen, Kanten unregelmäßig abgestoßen
+const steinH = /*@__PURE__*/ Fn(
+  ([p, H, s, k]) => {
+    const a = fract(s.mul(57.3)).toConst();
+    const b = fract(s.mul(133.7)).toConst();
+    const r = min(b.mul(0.05).add(0.02), min(H.x, H.y).mul(0.5)).toConst();
+    const g = abs(p).sub(H).add(r).toConst();
+    const n = vn(p.mul(9).add(s.mul(291))).toConst();
+    const e = r
+      .sub(length(max(g, 0)))
+      .sub(min(max(g.x, g.y), 0))
+      .sub(n.mul(n).mul(0.034))
+      .toConst();
+    const ru = step(0.4, fract(s.mul(211.7))).mul(0.72).add(0.28).toConst(); // vier von zehn Steinen sind glatt gehauen
+    const w = a.mul(0.03).add(0.03).toConst();
+    const t = e.div(w).clamp().oneMinus().toConst();
+    // drei Ebenen, die tiefste gilt: so entstehen Grate wie vom Meißel
+    const w1 = a.mul(6.283).toConst();
+    const w2 = w1.add(1.7).add(b).toConst();
+    const w3 = w1.add(3.9).add(a).toConst();
+    const o = p.sub(H.mul(vec2(b, a).sub(0.5)).mul(0.7)).toConst();
+    const f = min(min(dot(o, vec2(cos(w1), sin(w1))).mul(b.mul(0.16).add(0.05)), dot(o, vec2(cos(w2), sin(w2))).mul(a.mul(0.15).add(0.05))), dot(o, vec2(cos(w3), sin(w3))).mul(0.1)).toConst();
+    // jeder vierte Stein trägt einen Bossen mit glattem Rand
+    const bo = step(0.76, fract(s.mul(311.1))).mul(step(0.14, min(H.x, H.y))).toConst();
+    const mi = smoothstep(0.05, 0.075, e).toConst();
+    const h = t
+      .mul(t)
+      .oneMinus()
+      .mul(0.034)
+      .add(max(f, -0.05).mul(ru).mul(mix(1, mi.mul(1.3), bo)))
+      .add(bo.mul(mi).mul(0.02))
+      .toVar();
+    If(k.greaterThan(0), () => {
+      h.addAssign(vn(p.mul(21).add(s.mul(97))).mul(ru).mul(k).mul(0.0045));
+    });
+    return h;
+  },
+  { p: 'vec2', H: 'vec2', s: 'float', k: 'float', return: 'float' },
+);
+// Abstand zum Rand abgeplatzter Stellen, innen negativ. Nur wenige große, gern am Fuß, viele Häuser haben keine
+const abplatz = /*@__PURE__*/ Fn(
+  ([q, hs, hoch]) => {
+    const alt = step(0.3, fract(hs.mul(3.7))).toConst();
+    const g = q.div(vec2(3.4, 3)).toConst();
+    const i = floor(g).toConst();
+    const z = h22(i.add(hs.mul(170))).toConst();
+    const a = g.sub(i).sub(0.5).sub(z.yx.sub(0.5).mul(0.3)).mul(vec2(3.4, 3)).toConst();
+    const j = floor(q.x.div(2.9)).toConst();
+    const y = h22(vec2(j, hs.mul(310).add(7))).toConst();
+    const b = vec2(q.x.sub(j.add(0.5).add(y.y.sub(0.5).mul(0.4)).mul(2.9)), hoch.sub(0.65)).toConst();
+    const d = min(select(z.x.lessThan(0.13), length(a.mul(vec2(1, 1.3))).sub(z.y.mul(0.22).add(0.34)), 9), select(y.x.lessThan(0.36), length(b.mul(vec2(0.75, 1.15))).sub(y.y.mul(0.2).add(0.42)), 9));
+    const o = d.add(alt.oneMinus().mul(9)).toVar();
+    // Rand ausfransen, nur wo er in der Nähe ist
+    If(o.lessThan(0.4), () => {
+      o.addAssign(
+        vn(q.mul(2.7))
+          .sub(0.5)
+          .mul(0.34)
+          .add(vn(q.mul(8)).sub(0.5).mul(0.11))
+          .add(vn(q.mul(21)).sub(0.5).mul(0.03)),
+      );
+    });
+    return o;
+  },
+  { q: 'vec2', hs: 'float', hoch: 'float', return: 'float' },
+);
+// Putz: Kellenschwung, einzelne Risse, abgeplatzte Stellen. x Höhe, y 1 = Putz, 0 = Loch, z Riss
+const putzH = /*@__PURE__*/ Fn(
+  ([q, hs, hoch]) => {
+    const n = float(9).toVar();
+    If(hoch.greaterThan(-50), () => {
+      n.assign(abplatz(q, hs, hoch));
+    });
+    const m = smoothstep(-0.008, 0.008, n).toConst();
+    // Risse: je Feld höchstens einer, zackig, läuft schräg nach unten aus
+    const rq = q.add(hs.mul(vec2(31, 17))).div(vec2(1.5, 1.9)).toConst();
+    const ri = floor(rq).toConst();
+    const rh = h22(ri.add(hs.mul(40))).toConst();
+    const rp = rq.sub(ri).sub(0.5).mul(vec2(1.5, 1.9)).toConst();
+    const rx = rp.x
+      .sub(rp.y.mul(rh.x.sub(0.5)).mul(1.1))
+      .add(abs(fract(q.y.mul(3.3).add(rh.y)).sub(0.5)).sub(0.25).mul(0.17))
+      .add(abs(fract(q.y.mul(8.7)).sub(0.5)).mul(0.05))
+      .add(vn(q.mul(vec2(2, 5))).mul(0.12))
+      .toConst();
+    const z = smoothstep(0, 0.006, abs(rx).sub(smoothstep(-0.6, 0.75, rp.y).mul(0.005)))
+      .oneMinus()
+      .mul(step(rh.y, 0.3))
+      .mul(smoothstep(0.55, 0.75, abs(rp.y)).oneMinus())
+      .mul(m)
+      .toConst();
+    const an = fract(hs.mul(7.7)).sub(0.5).mul(1.6).toConst();
+    const k = vec2(q.x.mul(cos(an)).add(q.y.mul(sin(an))), q.y.mul(cos(an)).sub(q.x.mul(sin(an)))).toConst();
+    const h = vn(k.mul(vec2(1.5, 3.4)))
+      .mul(0.028)
+      .add(vn(k.mul(vec2(5, 11)).add(5)).mul(0.0055))
+      .sub(z.mul(0.007))
+      // am Rand der Löcher steht der Putz etwas ab
+      .add(smoothstep(0, 0.06, n).oneMinus().mul(0.004))
+      .toConst();
+    return vec3(h.add(0.03).mul(m), m, z);
+  },
+  { q: 'vec2', hs: 'float', hoch: 'float', return: 'vec3' },
+);
+// Ziegel: Fuge tief, jeder Stein ein wenig anders gesetzt, einzelne zurück
+const ziegH = /*@__PURE__*/ Fn(
+  ([q, b]) => {
+    const z = zieg(q, b).toConst();
+    // jeder achte ist bestoßen
+    const x = z.x.sub(step(0.88, fract(z.y.mul(23.7))).mul(smoothstep(0.45, 0.85, vn(q.mul(12)))).mul(0.016)).toConst();
+    return smoothstep(0.003, 0.014, x)
+      .mul(z.y.mul(0.011).add(0.012).sub(step(abs(z.y.sub(0.55)), 0.035).mul(0.013)))
+      .add(vn(q.mul(24)).mul(0.0025));
+  },
+  { q: 'vec2', b: 'float', return: 'float' },
+);
+// Holz: q längs und quer, Äste biegen die Maserung um sich herum. x Maserung, y Ast, z Riss
+const holzH = /*@__PURE__*/ Fn(
+  ([q_, l, s]) => {
+    const q = q_.toVar();
+    const c = vec2(l.x.mul(fract(s.mul(71.7)).mul(0.7).add(0.15)), l.y.mul(fract(s.mul(41.3)).mul(0.5).add(0.25))).toConst();
+    const d = q.sub(c).toConst();
+    const on = step(0.42, fract(s.mul(19.9))).mul(step(0.09, l.y)).toConst();
+    const k = exp2(d.x.mul(d.x).mul(90).add(d.y.mul(d.y).mul(420)).negate()).mul(on).toConst();
+    q.y.addAssign(sign(d.y).mul(k).mul(0.02));
+    const g = vn(vec2(q.x.mul(2.2).add(s.mul(77)), q.y.mul(46)))
+      .mul(0.65)
+      .add(vn(vec2(q.x.mul(7).add(s.mul(31)), q.y.mul(110))).mul(0.35))
+      .toConst();
+    // Trockenriss, von einem Ende her
+    const L = l.x.mul(fract(s.mul(91.3)).mul(0.45)).toConst();
+    const x = select(fract(s.mul(63.1)).lessThan(0.5), q.x, l.x.sub(q.x)).toConst();
+    const r = float(0).toVar();
+    If(x.lessThan(L), () => {
+      const y = l.y.mul(fract(s.mul(27.1)).mul(0.5).add(0.25)).add(vn(vec2(q.x.mul(5), s.mul(50))).sub(0.5).mul(0.02)).toConst();
+      r.assign(smoothstep(0.001, 0.005, abs(q.y.sub(y))).oneMinus().mul(smoothstep(L.mul(0.6), L, x).oneMinus()));
+    });
+    return vec3(g, smoothstep(0.35, 0.75, k), r);
+  },
+  { q: 'vec2', l: 'vec2', s: 'float', return: 'vec3' },
+);
 const muster = /*@__PURE__*/ Fn(
   ([m, c_, hs, lu, lv, px, vW, vWN, vCen]) => {
     const c = c_.toVar();
@@ -702,7 +852,7 @@ const muster = /*@__PURE__*/ Fn(
         c.assign(z);
       })
       .ElseIf(m.lessThan(53.5), () => {
-        c.assign(bruch(q, c, px));
+        c.assign(bruch(q, c, px).rgb);
       })
       .ElseIf(m.lessThan(63.5), () => {
         c.assign(fries(m, c, q, p, h, hs, px));
@@ -1131,6 +1281,7 @@ export function sonne(l) {
   versatz.value = s.normalBias;
   Object.defineProperty(s, 'normalBias', { get: () => 0, set: (v) => (versatz.value = v) }); // sky.js stellt ihn wie gewohnt
   s.shadowNode = new Schatten(l);
+  U.uSonne.onRenderUpdate(() => void U.uSonne.value.subVectors(l.position, l.target.position).normalize());
   s.autoUpdate = false;
   s.needsUpdate = true;
   s.camera.layers.enable(1); // Ebene 1 gibt es nur in der Schattenkarte
@@ -1139,11 +1290,16 @@ export function sonne(l) {
 // Neue Versionen von three ziehen den Glanz von der matten Farbe ab und lassen auch den Himmel glänzen, das macht dunkler und blauer.
 // Gilt für alle MeshStandardNodeMaterial im Spiel
 class Licht extends T.PhysicalLightingModel {
+  constructor(relief) {
+    super();
+    this.relief = relief; // Sonne, die am Relief der Wand vorbeikommt
+  }
   start(b) {
     T.LightingModel.prototype.start.call(this, b); // ohne die Tabellen für den Glanz des Himmels
   }
   direct({ lightDirection, lightColor, reflectedLight }) {
     const e = normalView.dot(lightDirection).clamp().mul(lightColor).toVar();
+    if (this.relief) e.mulAssign(gSo);
     reflectedLight.directDiffuse.addAssign(e.mul(BRDF_Lambert({ diffuseColor: diffuseContribution })));
     reflectedLight.directSpecular.addAssign(e.mul(BRDF_GGX({ lightDirection, f0: specularColor, f90: specularF90, roughness })));
   }
@@ -1162,9 +1318,36 @@ const vW = varyingProperty('vec3', 'vW'),
   vQ = varyingProperty('vec2', 'vQ'),
   bvN = property('vec3', 'bvN'), // Normale kippt an weichen Kanten
   gGl = property('vec3', 'gGl'),
-  gLit = property('float', 'gLit');
+  gLit = property('float', 'gLit'),
+  gSo = property('float', 'gSo'), // Sonne am Relief, 1 = frei
+  gHi = property('vec3', 'gHi'); // Spiegelung des Himmels
 const aP = attribute('aP', 'vec4'),
   aC = attribute('color', 'vec4');
+// Fahnen im Werkstoff (REG in geo.js), 256 und 512: Laden links und rechts, schwingt um den Angelpunkt und schließt nachts und bei Sturm.
+// 768: feste Teile (Eiszapfen) gibt es nur bei Schnee, Stoff (Blüten) nur in der warmen Zeit
+const regung = (t, piv, kd, rd, fahne, n = null) => {
+  If(fahne.greaterThan(0.5), () => {
+    const d = t.sub(piv).toConst();
+    If(fahne.greaterThan(2.5), () => {
+      t.assign(piv.add(d.mul(select(kd.lessThan(0.5), uSnow.mul(1.5).sub(rd.mul(0.5)), uSeason.x.add(uSeason.y).add(uSeason.z.mul(step(0.7, rd)))).clamp())));
+    }).Else(() => {
+      const h = fract(rd.mul(7.31)).toConst(),
+        a = pow(fract(rd.mul(3.7)), 3).mul(0.44).add(0.06),
+        st = smoothstep(1.35, 1.62, uWind).toConst(),
+        zu = max(smoothstep(h.mul(0.8).add(0.3), h.mul(0.8).add(0.5), uNight).mul(step(h, 0.42)), st.mul(step(h, 0.8))),
+        w = float(Math.PI)
+          .sub(a)
+          .mul(zu)
+          .add(sin(uTime.mul(3.1).add(rd.mul(50))).mul(0.05).mul(uWind.sub(0.6)).mul(zu.oneMinus()))
+          .mul(select(fahne.lessThan(1.5), -1, 1))
+          .toConst(),
+        c = cos(w).toConst(),
+        s = sin(w).toConst();
+      t.assign(piv.add(vec3(d.x.mul(c).sub(d.z.mul(s)), d.y, d.x.mul(s).add(d.z.mul(c)))));
+      n?.assign(vec3(n.x.mul(c).sub(n.z.mul(s)), n.y, n.x.mul(s).add(n.z.mul(c))));
+    });
+  });
+};
 // Lage der Ecke. tief: nur für die Schattenkarte
 const lage = ({ bau, leaf, decid, bloom }, tief) =>
   Fn((b) => {
@@ -1185,6 +1368,10 @@ const lage = ({ bau, leaf, decid, bloom }, tief) =>
       kd.assign(2);
     });
     const wt = rd.toConst();
+    const mk = abs(color.a).sub(1).toConst();
+    const fahne = leaf ? null : select(kd.equal(1).or(mk.greaterThan(1023.5)), 0, floor(mk.div(256))).toConst();
+    const nr = normalGeometry.toVar();
+    if (fahne) regung(t, piv, kd, rd, fahne, nr);
 
     // Instanz: Lage und Zufall
     const MI = inst ? referenceAttribute('instanceMatrix', 'mat4') : null,
@@ -1222,7 +1409,7 @@ const lage = ({ bau, leaf, decid, bloom }, tief) =>
     if (inst) rd.assign(fract(rd.add(ir)));
     if (bau) t.assign(bauP(t, piv, rd, b.geometry.hasAttribute('aS') ? attribute('aS', 'vec4') : vec4(0)));
     const w0 = MM.mul(vec4(t, 1)).xyz.toConst(),
-      wn = normalize(mat3(MM).mul(normalGeometry)).toVar();
+      wn = normalize(mat3(MM).mul(nr)).toVar();
     If(soft, () => {
       t.addAssign(
         vec3(sin(uTime.mul(2.6).add(w0.x.mul(2)).add(w0.y.mul(1.7))), sin(uTime.mul(3.3).add(w0.x.mul(3))).mul(0.25), cos(uTime.mul(2.2).add(w0.z.mul(2.4)).add(w0.y)))
@@ -1322,7 +1509,7 @@ const lage = ({ bau, leaf, decid, bloom }, tief) =>
     vW.assign(w0);
     vWN.assign(wn);
     vCen.assign(inst ? piv : modelWorldMatrix.mul(vec4(piv, 1)).xyz);
-    vS.assign(vec4(kd, rd, ir, abs(color.a).sub(1)));
+    vS.assign(vec4(kd, rd, ir, fahne ? mk.sub(fahne.mul(256)) : mk));
     return inst ? MI.mul(vec4(t, 1)).xyz : t;
   })();
 // Laubanteil einer Instanz am Ort o
@@ -1335,7 +1522,8 @@ const fern = Fn(
 );
 // Werkstoffe (vM, siehe M in geo.js). vQ läuft auf jedem Viereck von 0 bis 1, die Ableitungen geben daraus Meter.
 const farbe = ({ leaf, decid }) =>
-  Fn(() => {
+  Fn((bd) => {
+    const tief = !leaf && !bd.renderer.backend.isWebGLBackend; // WebGL 2 übersetzt sonst doppelt so lang
     const DECID = float(decid),
       vK = vS.x,
       vR = vS.y,
@@ -1348,6 +1536,10 @@ const farbe = ({ leaf, decid }) =>
     bvN.assign(vec3(0));
     gGl.assign(vec3(-1));
     gLit.assign(1);
+    gSo.assign(1);
+    gHi.assign(vec3(0));
+    const nR = vec3(0).toVar(); // Kippung durch das Relief
+    const nR0 = float(0).toVar(); // Vertiefung, für Nässe
     const dX = dFdx(vW).toConst();
     const dY = dFdy(vW).toConst();
     const qX = dFdx(vQ).toConst();
@@ -1457,6 +1649,7 @@ const farbe = ({ leaf, decid }) =>
         art.ElseIf(vM.greaterThan(31.5).and(vM.lessThan(99.5)), () => {
           dc.assign(muster(floor(vM.add(0.5)), dc, floor(vR.mul(256).add(0.02)).div(256), lu, lv, px, vW, vWN, vCen));
         });
+      if (tief) relief({ dc, vR, vM, gu, gv, lu, lv, px, nR, nR0, wp });
     }).ElseIf(vK.greaterThan(0.5).and(vK.lessThan(1.5)).and(vM.greaterThan(19.5)).and(vM.lessThan(22.5)), () => {
       // Bleiglas: Scheiben mit eigener Farbe, dazwischen dunkle Ruten. Der Angelpunkt ist die Fenstermitte.
       const tq = normalize(vec3(vWN.z, 0, vWN.x.negate()).add(0.00001)).toConst();
@@ -1479,21 +1672,112 @@ const farbe = ({ leaf, decid }) =>
           .add(3),
       ).toConst();
       w.assign(mix(w, step(vM, 21.5).mul(0.24), av));
-      dc.assign(mix(mix(dc.mul(0.75), vec3(0.16, 0.27, 0.28), ce.mul(ce).mul(0.8)), vec3(0.022, 0.02, 0.019), w));
-      gLit.assign(
-        w
-          .mul(0.93)
-          .oneMinus()
-          .mul(mix(ce.mul(0.6).add(0.62), 0.95, av)),
-      );
-      // in manchen Fenstern hängen Vorhänge
+      const gl = mix(dc.mul(0.75), vec3(0.16, 0.27, 0.28), ce.mul(ce).mul(0.8)).toVar();
+      const li = mix(ce.mul(0.6).add(0.62), 0.95, av).toVar();
+      // Hinter dem Glas ein Zimmer: der Blick läuft bis zur Rückwand, Seite, Decke oder zum Boden
+      const v = normalize(vW.sub(cameraPosition)).toConst();
+      const ri = vec3(dot(v, tq), v.y, max(dot(v, vWN).negate(), 0.14)).toConst();
+      const nah = smoothstep(uRel.mul(0.005), uRel.mul(0.014).add(0.0001), max(length(dX), length(dY)))
+        .oneMinus()
+        .toConst();
+      const sz = vec2(length(vec2(dFdx(q.x), dFdy(q.x))).div(max(length(vec2(qX.x, qY.x)), 1e-6)), length(vec2(dFdx(q.y), dFdy(q.y))).div(max(length(vec2(qX.y, qY.y)), 1e-6))).toConst();
+      if (tief) If(nah.greaterThan(0.01), () => {
+        const s1 = fract(vR.mul(53.1)).toConst();
+        const s2 = fract(vR.mul(91.7)).toConst();
+        const tx = select(ri.x.lessThan(0), -1, 1).mul(max(sz.x.mul(0.5).add(0.5), 1.25))
+          .sub(q.x)
+          .div(select(ri.x.lessThan(0), min(ri.x, -0.001), max(ri.x, 0.001)))
+          .toConst();
+        const ty = select(ri.y.lessThan(0), max(sz.y.mul(0.5).add(0.6), 1.3).negate(), max(sz.y.mul(0.5).add(0.35), 1.05))
+          .sub(q.y)
+          .div(select(ri.y.lessThan(0), min(ri.y, -0.001), max(ri.y, 0.001)))
+          .toConst();
+        const tz = float(1.7).div(ri.z).toConst();
+        const t = max(min(tz, min(tx, ty)), 0).toConst();
+        const p = vec3(q, 0).add(ri.mul(t)).toConst();
+        const wa = mix(vec3(0.5, 0.36, 0.2), mix(vec3(0.46, 0.26, 0.17), vec3(0.3, 0.36, 0.26), step(0.6, s1)), step(0.35, s1)).toConst();
+        const zi = wa.toVar();
+        If(ty.lessThan(min(tx, tz)), () => {
+          // Dielen und Deckenbalken
+          zi.assign(select(ri.y.lessThan(0), vec3(0.3, 0.17, 0.08).mul(step(0.08, fract(p.x.mul(5))).mul(0.4).add(0.6)), vec3(0.2, 0.12, 0.07).mul(step(0.35, fract(p.z.mul(2.4))).add(0.5))));
+        }).Else(() => {
+          const x = select(tz.lessThan(tx), p.x, p.z.sub(0.9)).toConst();
+          // unten Täfelung, darüber ein Bild und ein Bord mit Krügen
+          zi.assign(mix(zi, vec3(0.22, 0.12, 0.06), step(p.y, -0.45)));
+          const b = abs(vec2(x.sub(s2.sub(0.5)), p.y.sub(0.22)))
+            .sub(vec2(0.2, 0.15))
+            .toConst();
+          zi.assign(mix(zi, mix(vec3(0.55, 0.42, 0.16), vec3(0.16, 0.24, 0.26), step(max(b.x, b.y), -0.035)), step(max(b.x, b.y), 0)));
+          const o = vec2(fract(x.mul(4.5).add(s1)).sub(0.5).div(4.5), p.y.add(0.2)).toConst();
+          zi.assign(mix(zi, mix(vec3(0.5, 0.2, 0.1), vec3(0.2, 0.34, 0.42), step(0.5, h21(vec2(floor(x.mul(4.5).add(s1)), 4)))), step(length(o.mul(vec2(1, 0.7))), 0.06).mul(step(0.4, s2))));
+        });
+        const la = p.sub(vec3(s2.sub(0.5).mul(1.4), 0.25, 0.9)).toConst();
+        const lf = float(1.5).div(dot(la, la).mul(1.7).add(1)).toConst();
+        const hell = dot(zi, vec3(0.8, 0.9, 0.5)).toConst();
+        gl.assign(mix(gl, zi.mul(p.z.mul(-0.3).add(0.9)).mul(mix(0.3, 1, uNight)), nah.mul(0.85)));
+        li.assign(mix(li, lf.mul(hell.mul(1.3).add(0.32)), nah));
+        // Auf der Fensterbank: Blumentopf, Katze, Kerze oder Krug
+        const f = vec2(q.x.add(ri.x.div(ri.z).mul(0.09)).sub(s1.sub(0.5).mul(sz.x).mul(0.5)), q.y.add(sz.y.mul(0.5)).add(ri.y.div(ri.z).mul(0.09)).sub(0.02)).toConst();
+        const ar = floor(s2.mul(7)).toConst();
+        const g = float(1).toVar();
+        const gc = vec3(0.3, 0.12, 0.06).toVar();
+        const ax = abs(f.x).toConst();
+        If(ar.lessThan(2), () => {
+          const bl = min(length(f.sub(vec2(0, 0.2))).sub(0.06), length(vec2(ax.sub(0.055), f.y.sub(0.155))).sub(0.05)).toConst();
+          g.assign(min(max(ax.sub(f.y.mul(0.2)).sub(0.05), abs(f.y.sub(0.05)).sub(0.05)), bl));
+          gc.assign(select(f.y.lessThan(0.1), gc, mix(vec3(0.1, 0.22, 0.06), vec3(0.62, 0.12, 0.12), step(0.72, vn(f.mul(38))))));
+        })
+          .ElseIf(ar.lessThan(3), () => {
+            const k = f.sub(vec2(0.015, 0.215)).toConst();
+            g.assign(min(length(f.sub(vec2(0, 0.085)).mul(vec2(1.35, 0.85))).sub(0.082), min(length(k).sub(0.05), max(abs(abs(k.x).sub(0.03)).mul(1.5).add(k.y).sub(0.085), k.y.negate()))));
+            gc.assign(select(s1.lessThan(0.5), vec3(0.4, 0.19, 0.06), vec3(0.05, 0.045, 0.05)));
+          })
+          .ElseIf(ar.lessThan(4), () => {
+            g.assign(max(ax.sub(0.017), abs(f.y.sub(0.07)).sub(0.07)));
+            gc.assign(vec3(0.6, 0.52, 0.36));
+            const fl = length(f.sub(vec2(0, 0.165)).mul(vec2(2.2, 1))).toConst();
+            li.addAssign(smoothstep(0, 0.22, fl).oneMinus().mul(0.9).add(smoothstep(0.015, 0.03, fl).oneMinus().mul(2)).mul(nah));
+          })
+          .ElseIf(ar.lessThan(5), () => {
+            g.assign(min(length(f.sub(vec2(0, 0.07)).mul(vec2(1, 0.85))).sub(0.062), max(ax.sub(0.03), abs(f.y.sub(0.15)).sub(0.035))));
+            gc.assign(vec3(0.16, 0.26, 0.34));
+          });
+        const gd = smoothstep(0, max(length(dX), length(dY)), g).oneMinus().mul(nah).mul(step(0.4, sz.x)).toConst();
+        gl.assign(mix(gl, gc.mul(mix(0.6, 0.8, uNight)), gd));
+        li.mulAssign(gd.mul(0.72).oneMinus());
+      });
+      // in manchen Fenstern hängen Vorhänge, ein Stück hinter dem Glas
       const vh = fract(vR.mul(37.3)).toConst();
-      If(vh.lessThan(0.34), () => {
-        const x = abs(vQ.x.sub(0.5)).mul(2).toConst();
+      If(vh.lessThan(0.5), () => {
+        const vx = q.x
+          .add(ri.x.div(ri.z).mul(0.045).mul(nah))
+          .div(max(sz.x, 0.1))
+          .toConst();
+        const x = abs(vx).mul(2).toConst();
         const y = vQ.y.toConst();
         const s = float(select(vh.lessThan(0.12), step(y, 0.42), smoothstep(0, 0.03, x.sub(0.42).sub(y.oneMinus().mul(0.38).mul(y.oneMinus())).add(y.mul(0.12))))).toVar();
-        dc.assign(mix(dc, mix(vec3(0.5, 0.46, 0.38), vec3(0.36, 0.15, 0.11), step(0.24, vh)).mul(sin(vQ.x.mul(60)).mul(0.25).add(0.75)), s.mul(w.oneMinus()).mul(0.8)));
-        gLit.mulAssign(s.mul(0.45).oneMinus());
+        const fa = sin(vx.mul(52).add(y.mul(3))).toConst();
+        const st = select(vh.lessThan(0.24), vec3(0.5, 0.46, 0.38), select(vh.lessThan(0.36), vec3(0.36, 0.15, 0.11), vec3(0.2, 0.3, 0.32))).toConst();
+        gl.assign(mix(gl, st.mul(fa.mul(0.28).add(0.72)), s.mul(0.85)));
+        li.mulAssign(s.mul(fa.mul(0.16).add(0.42)).oneMinus());
+      });
+      dc.assign(mix(gl, vec3(0.022, 0.02, 0.019), w));
+      gLit.assign(w.mul(0.93).oneMinus().mul(li));
+      // Jede Scheibe sitzt ein wenig schief und spiegelt ein anderes Stück Himmel
+      if (tief) If(uRel.greaterThan(0.9).or(nah.greaterThan(0.01)), () => {
+        const sn = normalize(
+          vWN
+            .add(tq.mul(ce.sub(0.5)).mul(0.13))
+            .add(vec3(0, fract(ce.mul(7.7)).sub(0.42).mul(0.13), 0)),
+        ).toConst();
+        const sr = v.sub(sn.mul(dot(v, sn)).mul(2)).toConst();
+        const fr = pow(dot(v, sn).negate().clamp().oneMinus(), 3).mul(0.7).add(0.15).toConst();
+        const hi = mix(uHor, uHim, smoothstep(0, 0.6, sr.y)).toVar();
+        hi.addAssign(uHor.mul(smoothstep(0.5, 0.75, vn(sr.xz.div(max(sr.y, 0).add(0.3)).mul(2.6)))).mul(0.5));
+        hi.assign(mix(uHor.mul(vec3(0.16, 0.22, 0.09)), hi, smoothstep(0, 0.05, sr.y.sub(vn(vec2(atan(sr.z, sr.x).mul(7), 2)).mul(0.16)).sub(0.03))));
+        hi.addAssign(vec3(1, 0.82, 0.5).mul(pow(max(dot(sr, uSonne), 0), 90)).mul(uNight.oneMinus()).mul(4));
+        // jede dritte Scheibe steht so, dass sie den Himmel zeigt
+        gHi.assign(hi.mul(fr).mul(step(0.66, fract(ce.mul(13.7))).mul(av.oneMinus()).mul(1.1).add(0.35)).mul(w.mul(0.9).oneMinus()).mul(nah.mul(0.7).add(0.3)).mul(min(uRel.mul(9), 1)));
       });
     });
     if (!leaf)
@@ -1571,8 +1855,23 @@ const farbe = ({ leaf, decid }) =>
         .mul(inW(vW.xz))
         .toConst();
       dc.assign(mix(dc, dc.mul(vec3(0.62, 0.66, 0.42)), mo.mul(0.75)));
-      dc.mulAssign(uWet.mul(0.32).oneMinus());
+      dc.mulAssign(uWet.mul(nR0.mul(0.2).add(0.32)).oneMinus());
     });
+    if (tief) {
+      // Im Schatten kommt Licht nur von oben. Ein Hauch Himmel von der Sonnenseite zeigt auch dort die Form
+      const w = normalize(vec3(uSonne.x, 0.55, uSonne.z)).toConst();
+      const n = normalize(vWN.add(nR)).toConst();
+      If(dot(nR, nR).greaterThan(0), () => {
+        dc.mulAssign(dot(n, w).sub(dot(vWN, w)).mul(0.6).add(1.02).clamp(0.55, 1.35));
+      });
+      bvN.addAssign(nR);
+      // Nasse Wand glänzt flach gesehen, in Bahnen, und trocknet mit uWet
+      If(vK.lessThan(0.5).and(uWet.greaterThan(0.01)), () => {
+        const v = normalize(cameraPosition.sub(vW)).toConst();
+        const f = pow(dot(normalize(vWN.add(nR.mul(0.3))), v).clamp().oneMinus(), 4).mul(0.3).add(0.035).toConst();
+        gHi.assign(uHor.mul(f).mul(uWet).mul(smoothstep(0.35, 0.8, vn(wp.mul(vec2(9, 0.6)))).mul(0.7).add(0.3)).mul(min(uRel, 1)));
+      });
+    }
     If(vK.greaterThan(2.5).and(vK.lessThan(3.5)), () => {
       const c = dc.toVar();
       const gr = step(c.r, c.g.mul(1.02)).toConst();
@@ -1605,7 +1904,7 @@ const farbe = ({ leaf, decid }) =>
             0,
             0.96,
           ),
-          snowAt(vW.xz, vWN.y.sub(select(vK.greaterThan(2.5), 0.12, 0))),
+          snowAt(vW.xz, vWN.y.add(leaf ? 0 : nR.y.mul(0.9).clamp(0, 0.72).mul(smoothstep(0.5, 0.72, vn(wp.mul(1.1).add(17))))).sub(select(vK.greaterThan(2.5), 0.12, 0))),
         ),
       ),
     ).toConst();
@@ -1613,7 +1912,172 @@ const farbe = ({ leaf, decid }) =>
 
     return vec4(dc, 1);
   })();
-const leuchten = ({ bau }) =>
+// Kippt die Fläche nach ihrem Relief und malt, was nur aus der Nähe zählt. Läuft im Zweig der Wände
+const relief = ({ dc, vR, vM, gu, gv, lu, lv, px, nR, nR0, wp }) => {
+  const nah = smoothstep(uRel.mul(0.012), uRel.mul(0.03).add(0.0001), px).oneMinus().toConst();
+  If(uRel.greaterThan(0).and(nah.greaterThan(0.01)).and(min(lu, lv).greaterThan(0.1)), () => {
+    const A = gu.mul(lu).toConst(), // Richtungen auf der Fläche
+      B = gv.mul(lv).toConst(),
+      X = normalize(vec3(vWN.z, 0, vWN.x.negate()).add(0.00001)).toConst(), // dasselbe in Metern der Welt
+      Y = vec3(0, 1, 0),
+      L = vec3(dot(uSonne, X), uSonne.y, max(dot(uSonne, vWN), 0.06)).toConst(),
+      so = L.xy.div(L.z).clamp(-3, 3).toConst(),
+      e = max(px, 0.003).toConst(),
+      hs = floor(vR.mul(256).add(0.02)).div(256).toConst(),
+      qw = vec2(dot(vW, X).add(hs.mul(13)), vW.y.add(hs.mul(5))).toConst();
+    // f(Ort) = Höhe und bis zu drei Beiwerte. Auf hoch dreimal abgetastet, darunter einmal und der Rest aus dem Nachbarpunkt.
+    // Als Schleife steht f nur einmal im Programm, sonst dauert der erste Start Sekunden länger
+    const fein3 = uRel.greaterThan(0.9).toConst();
+    const kipp = (f, q, X, Y, k) => {
+      const o = vec4(0).toVar(),
+        g = vec2(0).toVar();
+      Loop({ start: int(0), end: select(fein3, int(3), int(1)), type: 'int', condition: '<' }, ({ i }) => {
+        const w = f(q.add(select(i.equal(1), vec2(e, 0), select(i.equal(2), vec2(0, e), vec2(0)))).toConst()).toConst();
+        If(i.equal(0), () => {
+          o.assign(w);
+        })
+          .ElseIf(i.equal(1), () => {
+            g.x.assign(o.x.sub(w.x).div(e));
+          })
+          .Else(() => {
+            g.y.assign(o.x.sub(w.x).div(e));
+          });
+      });
+      If(fein3.not(), () => {
+        const a = dFdx(q).toConst(),
+          b = dFdy(q).toConst(),
+          u = dFdx(o.x).toConst(),
+          v = dFdy(o.x).toConst(),
+          d = a.x.mul(b.y).sub(a.y.mul(b.x)).toConst();
+        g.assign(vec2(v.mul(a.y).sub(u.mul(b.y)), u.mul(b.x).sub(v.mul(a.x))).div(select(abs(d).lessThan(1e-9), 1e-9, d)));
+      });
+      const c = g.clamp(-1.1, 1.1).toConst();
+      nR.addAssign(X.mul(c.x).add(Y.mul(c.y)).mul(k));
+      return o;
+    };
+    If(vM.greaterThan(1.5).and(vM.lessThan(2.5)), () => {
+      const H = vec2(lu, lv).mul(0.5).toConst(),
+        p = vQ.sub(0.5).mul(vec2(lu, lv)).toConst(),
+        fein = smoothstep(0.006, 0.016, px).oneMinus().mul(step(0.9, uRel)).toConst(),
+        h = kipp((p) => vec4(steinH(p, H, vR, fein), 0, 0, 0), p, A, B, nah.mul(smoothstep(0.006, 0.016, px).mul(-0.3).add(1))).x;
+      bvN.mulAssign(nah.oneMinus());
+      const tief = smoothstep(0.004, 0.036, h).oneMinus().toConst();
+      nR0.assign(tief);
+      dc.mulAssign(mix(1, mix(1.1, 0.66, tief), nah));
+      If(uRel.greaterThan(0.9), () => {
+        // Flechten in Gruppen, hell und trocken
+        const fl = smoothstep(0.6, 0.72, vn(wp.mul(0.8).add(30)))
+          .mul(smoothstep(0.56, 0.66, vn(wp.mul(7.5)).mul(0.7).add(vn(wp.mul(19)).mul(0.3))))
+          .toConst();
+        dc.assign(mix(dc, mix(vec3(0.5, 0.5, 0.4), vec3(0.55, 0.45, 0.2), step(0.7, vR)), fl.mul(0.5).mul(nah)));
+      });
+    })
+      .ElseIf(vM.greaterThan(2.5).and(vM.lessThan(3.5)), () => {
+        const quer = lu.greaterThan(lv).toConst(),
+          l = select(quer, vec2(lu, lv), vec2(lv, lu)).toConst(),
+          q = select(quer, vQ, vQ.yx).mul(l).toConst(),
+          steht = step(vWN.y, 0.3).toConst(), // Reet und Schindeln haben keine Äste
+          dick = step(0.09, l.y).mul(steht).toConst(),
+          h = (o, q) => {
+            // Kante mit dem Beil gebrochen, mal mehr, mal weniger
+            const r = min(min(q.y, l.y.sub(q.y)), min(q.x, l.x.sub(q.x)))
+              .div(vn(vec2(q.x.mul(4.5), vR.mul(90))).mul(0.022).add(0.008))
+              .clamp()
+              .oneMinus();
+            return o.x.mul(0.0065).add(o.y.mul(0.004)).sub(o.z.mul(0.01)).sub(r.mul(r).mul(0.014).mul(dick));
+          },
+          fein = smoothstep(0.006, 0.02, px).oneMinus().mul(nah).toConst(),
+          o = kipp(
+            (q) => {
+              const o = holzH(q, l, vR).toConst();
+              return vec4(h(o, q), o);
+            },
+            q,
+            select(quer, A, B),
+            select(quer, B, A),
+            fein,
+          ).yzw.toConst();
+        dc.mulAssign(o.x.sub(0.5).mul(0.55).mul(fein).add(1));
+        dc.mulAssign(mix(vec3(1), vec3(0.5, 0.42, 0.36), max(o.y.mul(0.8), o.z).mul(nah).mul(steht)));
+        nR0.assign(o.z.mul(steht));
+        // Holznagel am Ende dicker Balken
+        If(steht.greaterThan(0.5).and(l.x.greaterThan(0.7)).and(l.y.greaterThan(0.12)).and(l.y.lessThan(0.3)), () => {
+          const d = length(vec2(min(q.x, l.x.sub(q.x)).sub(0.1), q.y.sub(l.y.mul(0.5)))).toConst();
+          dc.mulAssign(mix(1, select(d.lessThan(0.017), 1.25, 0.5), smoothstep(0.023, 0.026, d).oneMinus().mul(nah)));
+        });
+      })
+      .ElseIf(vM.greaterThan(3.5).and(vM.lessThan(4.5)).or(vM.greaterThan(31.5).and(vM.lessThan(47.5))), () => {
+        const hoch = vW.y.sub(U.uHt.sample(wuv(vW.xz)).level(0).r).toConst(),
+          un = select(vM.lessThan(4.5), hoch, -99).toConst(), // im Gefach keine Löcher
+          h = kipp((q) => vec4(putzH(q, hs, un), 0), qw, X, Y, nah);
+        dc.mulAssign(h.z.mul(0.45).mul(nah).oneMinus());
+        If(vM.greaterThan(31.5), () => {
+          // Gefach: liegt hinter den Balken, am Rand dunkler und zur Sonne hin im Schatten des Holzes
+          const l = vec2(lu, lv).toConst(),
+            r = (p) => min(min(p.x, l.x.sub(p.x)), min(p.y, l.y.sub(p.y))),
+            o = vQ.mul(l).toConst(),
+            z = vec2(dot(uSonne, A), dot(uSonne, B)).div(L.z).clamp(-2, 2).mul(0.045).toConst();
+          dc.mulAssign(mix(1, mix(0.62, 1, smoothstep(0, 0.1, r(o).add(0.01))), nah));
+          gSo.mulAssign(mix(1, smoothstep(-0.006, 0.012, r(o.add(z))), nah));
+        });
+        If(h.y.lessThan(0.99), () => {
+          // darunter Ziegel oder Bruchstein, ein Stück tiefer
+          const v = cameraPosition.sub(vW).toConst(),
+            z = qw.sub(vec2(dot(v, X), v.y).div(max(dot(v, vWN), 0.1)).clamp(-2, 2).mul(0.034)).toConst(),
+            loch = h.y.oneMinus().mul(nah).toConst(),
+            u = vec3(0).toVar();
+          If(fract(hs.mul(5.3)).lessThan(0.6), () => {
+            u.assign(mauer(z, 0, mix(vec3(0.36, 0.17, 0.11), vec3(0.42, 0.27, 0.16), fract(hs.mul(3.1))), hs, px));
+            kipp((q) => vec4(ziegH(q, 0), 0, 0, 0), z, X, Y, loch);
+          }).Else(() => {
+            u.assign(bruch(z, vec3(0.4, 0.36, 0.29), px).rgb);
+          });
+          // der stehengebliebene Putz wirft Schatten ins Loch
+          const sch = max(step(0, abplatz(qw.add(so.mul(0.012)), hs, un)), step(0, abplatz(qw.add(so.mul(0.026)), hs, un))).toConst();
+          gSo.assign(mix(1, sch.oneMinus(), loch));
+          dc.assign(mix(dc, u.mul(sch.mul(-0.35).add(0.95)), loch));
+          nR0.assign(loch);
+        });
+      })
+      .ElseIf(vM.greaterThan(47.5).and(vM.lessThan(52.5)), () => {
+        const b = floor(vM.sub(47.5)).toConst(),
+          h = kipp((q) => vec4(ziegH(q, b), 0, 0, 0), qw, X, Y, nah).x;
+        gSo.assign(smoothstep(0.002, 0.012, ziegH(qw.add(so.mul(0.008)), b).sub(h).sub(0.002)).mul(nah).mul(0.8).oneMinus());
+        nR0.assign(smoothstep(0.002, 0.012, h).oneMinus());
+        // Ton je Stein, dunkel gebrannte, dazu Bänder aus anderem Brand
+        const z = zieg(qw, b).toConst(),
+          rh = floor(qw.y.div(0.088)).toConst(),
+          st = nR0.oneMinus().mul(nah).toConst(),
+          hoch = vW.y.sub(U.uHt.sample(wuv(vW.xz)).level(0).r).toConst();
+        dc.mulAssign(mix(vec3(1), mix(vec3(0.84, 0.8, 0.8), vec3(1.2, 1.16, 1.04), fract(z.y.mul(17.3))), st));
+        dc.assign(mix(dc, dc.mul(vec3(0.42, 0.45, 0.56)), step(0.94, fract(z.y.mul(31.9))).mul(st)));
+        If(b.lessThan(0.5), () => {
+          const ba = step(mod(rh, 17), 1.5).mul(step(0.45, fract(hs.mul(5.9)))).toConst();
+          dc.assign(mix(dc, dc.mul(vec3(1.3, 1.24, 1.05)), ba.mul(st)));
+          // geflickte Stelle: neuere Steine, der Rand verzahnt
+          const g = qw.div(vec2(4.2, 3.6)).toConst(),
+            i = floor(g).toConst(),
+            y = h22(i.add(hs.mul(90)).add(3)).toConst(),
+            m = i.add(0.5).add(y.yx.sub(0.5).mul(0.4)).mul(vec2(4.2, 3.6)).toConst(),
+            d = max(abs(qw.x.sub(m.x)).sub(y.y.mul(0.35).add(0.45)).sub(mod(rh, 2).mul(0.13)), abs(rh.sub(floor(m.y.div(0.088)))).sub(floor(y.y.mul(4)).add(4.5)).mul(0.088)).toConst();
+          If(y.x.lessThan(0.13), () => {
+            const in_ = smoothstep(-0.006, 0.006, d).oneMinus().mul(nah).toConst();
+            dc.assign(mix(dc, dc.mul(vec3(1.35, 1.12, 0.92)).add(vec3(0.02, 0.012, 0.006)), in_));
+            dc.mulAssign(smoothstep(0.004, 0.02, abs(d)).oneMinus().mul(0.4).mul(nah).oneMinus());
+          });
+        });
+        dc.mulAssign(nR0.mul(0.3).mul(nah).oneMinus());
+        // Moos am Fuß, zuerst in den Fugen
+        const mo = smoothstep(0.1, 1, hoch).oneMinus().mul(nR0.mul(0.3).add(smoothstep(0.42, 0.7, vn(qw.mul(3.3)).mul(0.7).add(vn(qw.mul(12)).mul(0.3))))).clamp().toConst();
+        dc.assign(mix(dc, vec3(0.13, 0.17, 0.05), mo.mul(0.65).mul(nah)));
+      })
+      .ElseIf(vM.greaterThan(52.5).and(vM.lessThan(53.5)), () => {
+        const h = kipp((q) => vec4(bruch(q, vec3(1), px).a, 0, 0, 0), qw, X, Y, nah).x;
+        nR0.assign(smoothstep(0, 0.02, h).oneMinus());
+      });
+  });
+};
+const leuchten = ({ bau, leaf }) =>
   Fn(() => {
     const vK = vS.x,
       vR = vS.y,
@@ -1651,6 +2115,7 @@ const leuchten = ({ bau }) =>
     If(vK.greaterThan(3.5), () => {
       te.addAssign(dc.mul(uNight.mul(2).add(2)));
     });
+    if (!leaf) te.addAssign(gHi);
     te.addAssign(
       dc
         .mul(lampL(vW.xz.add(vWN.xz.mul(0.8))))
@@ -1688,6 +2153,7 @@ export function pieceMat({ bau = null, decid = 1, leaf = 0, bloom = 0, side = T.
   m.colorNode = farbe(o);
   m.emissiveNode = leuchten(o);
   m.normalNode = normale();
+  if (!leaf) m.setupLightingModel = () => new Licht(true);
   m.flaeche = normalize(vWN);
   // Kronen werfen auf sich selbst nur weiche, große Schatten
   if (leaf) m.receivedShadowPositionNode = positionWorld.add(vWN.mul(select(vS.x.greaterThan(2.5).and(vS.x.lessThan(3.5)), 0.55, 0)));

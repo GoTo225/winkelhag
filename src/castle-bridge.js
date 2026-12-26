@@ -51,6 +51,7 @@ export function bruecken(W, scene, life, snd) {
     bis = new T.Vector3(),
     rc = new T.Raycaster();
   scene.add(see);
+  W.T.stau = see;
   life.parts = [...life.parts, see]; // nicht im eigenen Spiegelbild
   const weg = (b) => {
       for (const m of [b.K, ...b.C]) scene.remove(m);
@@ -153,6 +154,7 @@ export function bruecken(W, scene, life, snd) {
         const g = new T.BufferGeometry();
         g.setAttribute('position', new T.Float32BufferAttribute(P, 3));
         g.setIndex(I);
+        g.computeBoundingSphere();
         const m = new T.Mesh(g, W.T.wmesh.material);
         m.position.y = F.G.yw;
         m.renderOrder = 2;

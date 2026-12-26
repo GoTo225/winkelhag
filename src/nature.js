@@ -593,8 +593,11 @@ export class Nature {
         SP.radius = r;
         if (FR.intersectsSphere(SP)) return true;
         if (wl === null) return false;
-        SP.center.y = 2 * wl - y;
-        return FR.intersectsSphere(SP);
+        for (const h of wl) {
+          SP.center.y = 2 * h - y;
+          if (FR.intersectsSphere(SP)) return true;
+        }
+        return false;
       },
       one = (t, n) => {
         if (t.nass) return;

@@ -43,7 +43,7 @@ import {
   vec4,
 } from 'three/tsl';
 import { U, WL, fA, fb, grassC, h21, inW, lampL, seeAt, snowAt, vn, waldAt, wuv } from './shade.js';
-const { uTime, uSeason, uSnow, uWet, uNight, uHt, uM1, uM2, uM3, uNz, uPl: Pl } = U;
+const { uTime, uSeason, uSnow, uWet, uNight, uHt, uM1, uM2, uM3, uGr, uNz, uPl: Pl } = U;
 // ---------- Pflaster: ein Muster aus Steinen. Liefert Farbe, joint = Farbe der Fuge ----------
 const bond = /*@__PURE__*/ Fn(
   ([q, s, v]) => {
@@ -381,15 +381,16 @@ const crk = /*@__PURE__*/ Fn(
   { p: 'vec2', return: 'float' },
 );
 
-// w: Uniforms uR (Spiegelbild), uRM, uSun, uSunC, uSky, fogColor, fogDensity
-export function wasser({ uR, uRM, uSun, uSunC, uSky, fogColor, fogDensity }) {
+// w: Uniforms uR (Spiegelbild), uRM, uR2, uRM2, uY2 (dasselbe für gestautes Wasser auf der Höhe uY2), uSun, uSunC, uSky, fogColor, fogDensity
+export function wasser({ uR, uRM, uR2, uRM2, uY2, uSun, uSunC, uSky, fogColor, fogDensity }) {
   const m = new T.NodeMaterial();
   m.name = 'wasser';
   m.transparent = true;
   m.fog = m.lights = false;
   m.fragmentNode = Fn(() => {
     const vW = positionWorld,
-      vR = varying(uRM.mul(vec4(positionWorld, 1)), 'vR');
+      vR = varying(uRM.mul(vec4(positionWorld, 1)), 'vR'),
+      vS = varying(uRM2.mul(vec4(positionWorld.x, uY2, positionWorld.z, 1)), 'vS');
     const p = vW.xz.toConst();
     const se = seeAt(p).toConst();
     const in1 = inW(p).toConst();
@@ -398,6 +399,9 @@ export function wasser({ uR, uRM, uSun, uSunC, uSky, fogColor, fogDensity }) {
     If(dep.lessThan(-0.02), () => {
       Discard();
     });
+    const hoch = vW.y.greaterThan(WL + 0.01).toConst();
+    // Im Burggraben steht das Wasser geschützt zwischen Mauern
+    const mo = select(hoch, 1, uGr.sample(wuv(p)).level(0).r.mul(in1)).toConst();
     const e = float(0.12).toConst();
     const a = rip(p).toConst();
     const dx = rip(p.add(vec2(e, 0)))
@@ -466,22 +470,25 @@ export function wasser({ uR, uRM, uSun, uSunC, uSky, fogColor, fogDensity }) {
       .mul(0.95)
       .add(0.05)
       .toConst();
-    const uv = vec2(vR.x, vR.w.sub(vR.y))
-      .div(vR.w)
-      .add(n.xz.mul(vec2(0.09, -0.09)))
+    // Der Versatz ist ein fester Teil des Bildes. Von weitem wären das Meter, die nahe Mauer zerfiele in graue Flecken
+    const vz = n.xz
+      .mul(vec2(0.09, -0.09))
+      .mul(mix(1, min(float(6).div(length(cameraPosition.sub(vW))), 0.5), mo))
       .toConst();
-    const re = uR
-      .sample(clamp(uv, 0.002, 0.998))
-      .level(0)
-      .rgb.toConst();
+    const re = vec3(0).toVar();
+    If(hoch, () => {
+      re.assign(uR2.sample(clamp(vec2(vS.x, vS.w.sub(vS.y)).div(vS.w).add(vz), 0.002, 0.998)).level(0).rgb);
+    }).Else(() => {
+      re.assign(uR.sample(clamp(vec2(vR.x, vR.w.sub(vR.y)).div(vR.w).add(vz), 0.002, 0.998)).level(0).rgb);
+    });
     const deep = mix(vec3(0.01, 0.046, 0.058), vec3(0.006, 0.06, 0.09), se1).toConst();
     const shal = mix(vec3(0.07, 0.135, 0.085), vec3(0.085, 0.215, 0.19), smoothstep(-0.5, 2, se.x)).toConst();
     const day = uNight.mul(0.9).oneMinus().toConst();
-    const c = mix(shal, deep, smoothstep(0, 1.1, dep))
+    const c = mix(shal, mix(deep, vec3(0.012, 0.075, 0.078), mo), smoothstep(0, 1.1, dep))
       .mul(day)
       .mul(uSky.mul(0.9).add(0.6))
       .toVar();
-    c.assign(mix(c, re, clamp(fr.add(0.1), 0, 0.92)));
+    c.assign(mix(c, re, clamp(fr.add(mo.mul(0.07).add(0.1)), 0, 0.92)));
     const h = normalize(V.add(uSun)).toConst();
     c.addAssign(
       uSunC

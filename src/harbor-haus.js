@@ -258,6 +258,7 @@ export function speicher(it, ctx) {
   }, 2)(g);
   const d = f.p(0, 0, it.d / 2 + 0.7);
   g.out.door = [d[0], d[1], d[2]];
+  g.out.tore = [{ p: f.p(0, 0, it.d / 2), a: f.r, w: 1.7, h: 2.2, arch: mauer }];
   return g;
 }
 // ---------- Kran allein ----------

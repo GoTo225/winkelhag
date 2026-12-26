@@ -11,6 +11,8 @@ export const SOFT = 7;
 // (Läufer, Fischgrat, Flecht, schräg, Zickzack), bruch Steine, fries + 0..6 Zierbänder, quader gemalte Ecksteine links und rechts,
 // laden + 0..6 Fensterläden, ziffer + 0..9, schuppe Wandschindeln, schiefer, stuelp waagerechte Bretter
 export const M = { box: 1, stone: 2, wood: 3, putz: 4, tile: 5, biber: 6, spitz: 7, pfanne: 8, raute: 20, blei: 21, klar: 22, feld: 32, zier: 40, verband: 48, bruch: 53, fries: 56, quader: 64, laden: 68, ziffer: 76, schuppe: 88, schiefer: 89, stuelp: 90, tuch: 1024 };
+// Dazu im Werkstoff, siehe regung() in shade.js: Laden links und rechts schwingen um ihren Angelpunkt, saison = Eis nur bei Schnee, Blüten nur in der warmen Zeit
+export const REG = { links: 256, rechts: 512, saison: 768 };
 // Bauphase der Teile, die f erzeugt: 1 Fenster und Türen, 2 Schmuck und Kleinkram, 3 Kamin. Danach ordnet site.js den Bau
 export const phase = (f, s) =>
   function (g, ...a) {
@@ -161,19 +163,36 @@ export class G {
       b = d;
       d = t;
     }
-    const [P, A, N, S, W] = this.D;
+    // ausgeschrieben, weil diese Stelle je Haus zehntausendmal läuft
+    const D = this.D,
+      P = D[0],
+      A = D[1],
+      N = D[2],
+      S = D[3],
+      W = D[4],
+      cx = cen[0],
+      cy = cen[1],
+      cz = cen[2],
+      kw = k + w;
     let o = q * 12;
-    for (const e of [a, b, c, d]) {
-      P[o++] = e[0];
-      P[o++] = e[1];
-      P[o++] = e[2];
-    }
+    P[o] = a[0];
+    P[o + 1] = a[1];
+    P[o + 2] = a[2];
+    P[o + 3] = b[0];
+    P[o + 4] = b[1];
+    P[o + 5] = b[2];
+    P[o + 6] = c[0];
+    P[o + 7] = c[1];
+    P[o + 8] = c[2];
+    P[o + 9] = d[0];
+    P[o + 10] = d[1];
+    P[o + 11] = d[2];
     o = q * 16;
-    for (let i = 0; i < 4; i++) {
-      A[o++] = cen[0];
-      A[o++] = cen[1];
-      A[o++] = cen[2];
-      A[o++] = k + w;
+    for (const e = o + 16; o < e; o += 4) {
+      A[o] = cx;
+      A[o + 1] = cy;
+      A[o + 2] = cz;
+      A[o + 3] = kw;
     }
     o = q * 6;
     N[o++] = x;
@@ -227,18 +246,23 @@ export class G {
     return a;
   }
   // Lange Teile genau abschneiden, kurze ganz oder gar nicht
-  trim(p, col, k, from) {
+  trim(p, col, k, from, w = null) {
     const l = hyp(p[1][0] - p[0][0], p[1][1] - p[0][1], p[1][2] - p[0][2]),
       n = l > 0.5 ? Math.ceil(l / 0.2) : 1,
       yt = Math.max(p[0][1], p[2][1], p[3][1], p[7][1]),
       yu = Math.max(p[1][1], p[2][1], p[6][1]);
     let a = -1;
-    const w = this.same ? this.house() : this.r() * 0.98;
+    const P0 = this.piv;
+    w ??= this.same ? this.house() : this.r() * 0.98;
     this.in = 1;
+    // Summen der Ecken an beiden Enden
+    const [p0, p1, p2, p3, p4, p5, p6, p7] = p,
+      L = [p0[0] + p3[0] + p4[0] + p7[0], p0[1] + p3[1] + p4[1] + p7[1], p0[2] + p3[2] + p4[2] + p7[2]],
+      H = [p1[0] + p2[0] + p5[0] + p6[0], p1[1] + p2[1] + p5[1] + p6[1], p1[2] + p2[2] + p5[2] + p6[2]];
     const mix = (i, j, t) => [lerp(p[i][0], p[j][0], t), lerp(p[i][1], p[j][1], t), lerp(p[i][2], p[j][2], t)];
     const gone = (t) => {
-        const m = [0, 1, 2].map((j) => ((p[0][j] + p[3][j] + p[4][j] + p[7][j]) * (1 - t) + (p[1][j] + p[2][j] + p[5][j] + p[6][j]) * t) / 4);
-        return this.cut(m[0], m[1], m[2], lerp(yt, yu, t));
+        const m = (j) => (L[j] * (1 - t) + H[j] * t) / 4;
+        return this.cut(m(0), m(1), m(2), lerp(yt, yu, t));
       },
       // Schnittkante zwischen einer freien und einer verdeckten Stelle genau suchen, sonst klafft dort ein Spalt
       edge = (f, c) => {
@@ -255,21 +279,27 @@ export class G {
         const s = a ? edge((a + 0.5) / n, (a - 0.5) / n) : 0,
           e = i < n ? edge((i - 0.5) / n, (i + 0.5) / n) : 1;
         // Reststücke behalten den Drehpunkt des ganzen Teils
-        this.piv = [0, 1, 2].map((j) => p.reduce((t, q) => t + q[j] / 8, 0));
+        this.piv = P0 || [0, 1, 2].map((j) => p.reduce((t, q) => t + q[j] / 8, 0));
         this.hex8(s === 0 && e === 1 ? p : [mix(0, 1, s), mix(0, 1, e), mix(3, 2, e), mix(3, 2, s), mix(4, 5, s), mix(4, 5, e), mix(7, 6, e), mix(7, 6, s)], col, k, s > 0 || e < 1 ? 0 : from, w);
         a = -1;
       }
     }
-    this.piv = null;
+    this.piv = P0;
     this.in = 0;
   }
   hex8(p, col, k = 0, from = 0, w = null) {
-    if (this.cut && !this.in) return this.trim(p, col, k, from);
-    const c = [0, 0, 0];
+    const c = [0, 0, 0],
+      in0 = this.in;
     for (const q of p) {
       c[0] += q[0] / 8;
       c[1] += q[1] / 8;
       c[2] += q[2] / 8;
+    }
+    if (this.cut && !in0) {
+      let r = 0;
+      for (const q of p) r = Math.max(r, (q[0] - c[0]) ** 2 + (q[2] - c[2]) ** 2);
+      if (!this.cut.weit?.(c[0], c[2], Math.sqrt(r))) return this.trim(p, col, k, from, w);
+      this.in = 1;
     }
     w ??= this.same ? this.house() : this.r() * 0.98;
     this.soft = +(k === K.cloth);
@@ -279,6 +309,7 @@ export class G {
       this.quad(p[f[0]], p[f[1]], p[f[2]], p[f[3]], col, k, c, w);
     }
     this.soft = this.h8 = 0;
+    this.in = in0;
   }
   // Trapez auf einer Fläche: unten a0..b0, oben a1..b1
   hq(m, a0, b0, a1, b1, v0, v1, o0, o1, col, k = 0, o2 = o1, bev = 0, from = 0) {

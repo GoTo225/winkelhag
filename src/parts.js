@@ -1,5 +1,5 @@
 // Bauteile: Mauerwerk, Fachwerk, Dächer, Fenster, Türen.
-import { Frame, wallMap, roundMap, K, M, phase } from './geo.js';
+import { Frame, wallMap, roundMap, K, M, phase, REG } from './geo.js';
 import { hex, vary, mixc, rng, lerp, clamp, smooth, noise, TAU, hyp } from './util.js';
 import { dachform } from './dach.js';
 export const PAL = {
@@ -14,6 +14,7 @@ export const PAL = {
   brick: [hex(0xa36a52), hex(0x8e5a48), hex(0xb38564), hex(0xa8906a), hex(0x80584c)],
   paint: [hex(0x3f6b5c), hex(0x8e2f2a), hex(0x35557a), hex(0xb9822f), hex(0x5b4a78), hex(0x55702f), hex(0x2f7d86)],
 };
+const fr1 = (x) => x - Math.floor(x);
 export const IRON = hex(0x2c2b2d),
   GOLD = hex(0xd9a23a),
   GLASS = hex(0x2c3f4a),
@@ -348,7 +349,7 @@ export function boards(g, m, L, v0, v1, op, c, r, { lim = null, w = 0.25 } = {})
 const SILL = { 1: 2, 3: 3, 4: 1, 5: 4, 6: 1 };
 export function timber(g, m, L, h, bays, c, r, style, door = null, X = null) {
   const w = X?.tw ?? 0.17,
-    o = 0.055,
+    o = X?.to ?? 0.055,
     mk = g.mk,
     c2 = mixc(c, PAL.wood[2], 0.35),
     orn = X && !X.inf ? X.orn : 0,
@@ -570,7 +571,7 @@ export function flowerBox(g, m, u, v, w, r) {
   }
 }
 // Fenster. deep > 0: die Wand ist dort offen, die Scheibe liegt so tief in der Laibung. lead: Rauten, Rechtecke oder 0 = Sprossen
-export function win(g, m0, u, v, w, h, r, { kind = 'rect', cols = 2, frame, paint = null, box = false, lit = null, sh = kind === 'rect' ? 0 : 0.075, deep = 0, lead = M.raute, mull = null, sf = 7 } = {}) {
+export function win(g, m0, u, v, w, h, r, { kind = 'rect', cols = 2, frame, paint = null, box = false, lit = null, sh = kind === 'rect' ? 0 : 0.075, deep = 0, lead = M.raute, mull = null, sf = 7, vorhang = null, vor = 0 } = {}) {
   if (kind !== 'rect' && !lead) lead = M.raute; // Sprossen gibt es nur in eckigen Fenstern
   const // ohne offene Wand liegt die Scheibe vor den vorstehenden Steinen
     lift = deep || kind === 'slit' ? 0 : sh ? 0.095 : 0.085,
@@ -601,6 +602,13 @@ export function win(g, m0, u, v, w, h, r, { kind = 'rect', cols = 2, frame, pain
       g.mk = mk;
     },
     col = () => stoneC(r, f, 0.5);
+  // Vorhang vor der Scheibe, leuchtet nachts mit ihr
+  if (vorhang)
+    for (const s of [-1, 1]) {
+      const [a, b] = [u + (s * w) / 2, u + s * w * 0.24].sort((x, y) => x - y),
+        z = o + 0.009;
+      g.quad(m.at(a, v, z), m.at(b, v, z), m.at(s > 0 ? b : b - w * 0.07, v + h, z), m.at(s > 0 ? a + w * 0.07 : a, v + h, z), vorhang, K.glow, null, id);
+    }
   if (kind === 'rect') {
     const e = deep ? 0.02 : 0,
       t = 0.075,
@@ -616,9 +624,9 @@ export function win(g, m0, u, v, w, h, r, { kind = 'rect', cols = 2, frame, pain
       g.brick(m, u - w / 2 - 0.2, u + w / 2 + 0.2, v - 0.14, v, oi, 0.19, col());
       for (const y of [v + 0.03, v + h - 0.03]) W(u - w / 2, u + w / 2, y - 0.03, y + 0.03, oi, o + 0.055, c);
     } else {
-      for (const s of [-1, 1]) W(u + (s * w) / 2 - (s < 0 ? t : 0.02), u + (s * w) / 2 + (s > 0 ? t : 0.02), v - 0.04, v + h + 0.04, oi, 0.1, vary(r, f, 0.1));
-      W(u - w / 2 - 0.1, u + w / 2 + 0.1, v + h - 0.01, v + h + t * 1.3, oi, 0.13, vary(r, f, 0.1));
-      W(u - w / 2 - 0.12, u + w / 2 + 0.12, v - t * 1.3, v + 0.01, oi, 0.17, vary(r, f, 0.1));
+      for (const s of [-1, 1]) W(u + (s * w) / 2 - (s < 0 ? t : 0.02), u + (s * w) / 2 + (s > 0 ? t : 0.02), v - 0.04, v + h + 0.04, oi, 0.1 + vor, vary(r, f, 0.1));
+      W(u - w / 2 - 0.1, u + w / 2 + 0.1, v + h - 0.01, v + h + t * 1.3, oi, 0.13 + vor * 1.4, vary(r, f, 0.1));
+      W(u - w / 2 - 0.12, u + w / 2 + 0.12, v - t * 1.3, v + 0.01, oi, 0.17 + vor * 1.4, vary(r, f, 0.1));
     }
     for (let i = 1; i < cols; i++) {
       const x = u - w / 2 + (w * i) / cols,
@@ -685,34 +693,35 @@ export function win(g, m0, u, v, w, h, r, { kind = 'rect', cols = 2, frame, pain
   }
   if (paint && (kind === 'rect' || !st)) {
     g.mk = M.wood;
+    // Beide Läden teilen eine Zufallszahl: daraus lesen Bauplan und Shader, wie weit sie tags offen stehen und wann sie schließen
+    const rd = fr1(id * 13.7),
+      a = 0.06 + 0.44 * fr1(rd * 3.7) ** 3,
+      C = Math.cos(a),
+      S = Math.sin(a);
     for (const s of [-1, 1]) {
-      // Laden: zwei Bretter, zwei Querleisten, meist etwas offen
-      const a = r.p([0.06, 0.12, 0.2, 0.5]),
-        x0 = u + s * (w / 2 + (st ? 0.03 : 0.07)),
-        zo = st ? 0.13 : 0.03,
+      const x0 = u + s * (w / 2 + (st ? 0.03 : 0.07)),
+        zo = st ? 0.13 : 0.03 + vor,
         l = w * 0.5,
-        C = Math.cos(a),
-        S = Math.sin(a),
+        reg = s < 0 ? REG.links : REG.rechts,
         q = { at: (x, y, z) => m.at(x0 + s * (x * C - z * S), y, zo + x * S + z * C) },
-        c = vary(r, paint, 0.1);
+        c = vary(r, paint, 0.1),
+        K8 = (x, X, y, Y, z, Z, c) => g.hex8([q.at(x, y, z), q.at(X, y, z), q.at(X, Y, z), q.at(x, Y, z), q.at(x, y, Z), q.at(X, y, Z), q.at(X, Y, Z), q.at(x, Y, Z)], c, 0, 0, rd * 0.98);
+      g.piv = m.at(x0, v + h / 2, zo);
+      g.mk = M.wood + reg;
       if (sf < 7) {
-        // ein Blatt, das Muster malt der Shader
-        g.hx(q, 0.004, l - 0.004, v - 0.03, v + h + 0.02, 0, 0.045, c);
-        g.bild(q, ...(s > 0 ? [0.012, l - 0.012] : [l - 0.012, 0.012]), v - 0.02, v + h + 0.01, 0.05, M.laden + sf, c);
-        continue;
+        // ein Blatt, das Muster malt der Shader, innen und außen
+        K8(0.004, l - 0.004, v - 0.03, v + h + 0.02, 0, 0.045, c);
+        g.qk = M.laden + sf + reg;
+        for (const [z, e] of [[0.05, s], [-0.005, -s]]) {
+          const [p, n] = e > 0 ? [0.012, l - 0.012] : [l - 0.012, 0.012];
+          g.quad(q.at(p, v - 0.02, z), q.at(n, v - 0.02, z), q.at(n, v + h + 0.01, z), q.at(p, v + h + 0.01, z), c, 0, null, rd * 0.98);
+        }
+        g.qk = 0;
+      } else {
+        for (let i = 0; i < 2; i++) K8((i * l) / 2 + 0.004, ((i + 1) * l) / 2 - 0.004, v - 0.02 - r() * 0.015, v + h + 0.02, 0, 0.045, vary(r, c, 0.12));
+        for (const y of [0.2, 0.8]) K8(0.01, l - 0.03, v + h * y - 0.04, v + h * y + 0.04, 0.04, 0.07, c.map((k) => k * 0.68));
       }
-      for (let i = 0; i < 2; i++) g.hx(q, (i * l) / 2 + 0.004, ((i + 1) * l) / 2 - 0.004, v - 0.02 - r() * 0.015, v + h + 0.02, 0, 0.045, vary(r, c, 0.12));
-      for (const y of [0.2, 0.8])
-        g.hx(
-          q,
-          0.01,
-          l - 0.03,
-          v + h * y - 0.04,
-          v + h * y + 0.04,
-          0.04,
-          0.07,
-          c.map((k) => k * 0.68),
-        );
+      g.piv = null;
     }
     g.mk = mk;
   }
@@ -991,6 +1000,7 @@ export function gableRoof(
     ext = [0, 0], // Dach läuft weiter in den Nachbarn hinein
     gable = 0, // 0 glatt, 1 Treppengiebel, 2 Freigespärre, 3 gekreuzte Windbretter, 4 Kranbalken, 5 verzierte Windbretter, 6 geschweift
     clear = null,
+    kante = null, // Wo Ziegel am Nachbarn enden, siehe join.js
     X: LK = null, // Aussehen des Hauses, siehe look() in join.js
     F: FO = null, // Form aus dach.js, sonst sanft gewellt nach seed
     wob = 0.09,
@@ -1016,8 +1026,9 @@ export function gableRoof(
   const cut = (t, i) => (hp[i] && t > th[i] ? (E[i] * (t - th[i])) / (1 - th[i]) : 0),
     slope = (s, xa) => ({
       at: (u, v, o) => {
-        const t = v / S,
-          x = xa + u * s;
+        const t = v / S;
+        let x = xa + u * s;
+        if (kante) x = kante(x, s * W * (1 - t) + zm * t, ye + prof(t));
         return f.p(x, ye + prof(t) + Fm.dy(x, t, s) + o / sg, s * (W * (1 - t) + (o * p) / sg) + zm * t);
       },
     });
@@ -1173,8 +1184,13 @@ export function gableRoof(
     if (x0 > x1) [x0, x1] = [x1, x0];
     const N = Math.max(x1 - x0 > 1 ? 3 : 1, Math.round((x1 - x0) / 0.42));
     for (let i = 0; i < N; i++) {
-      const a = lerp(x0, x1, i / N),
+      let a = lerp(x0, x1, i / N),
         b = lerp(x0, x1, (i + 1) / N);
+      if (kante) {
+        a = kante(a, zm, ye + H);
+        b = kante(b, zm, ye + H);
+        if (b - a < 0.03) continue;
+      }
       kamm([a, ye + H + Fm.dy(a, 1, 0), zm], [b, ye + H + Fm.dy(b, 1, 0), zm], r, i);
     }
   }

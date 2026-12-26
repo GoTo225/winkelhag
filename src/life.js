@@ -128,6 +128,7 @@ export class Life {
     this.people.ready = true;
   }
   tick(t, dt, cam, tgt, env, act) {
+    this.cam = cam;
     this.crowd(t, dt, env);
     this.breath(dt, cam, env);
     this.fx.tick(t, dt, cam, tgt, env, act);

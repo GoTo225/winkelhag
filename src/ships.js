@@ -317,6 +317,7 @@ export const SHIPS = {
   life: (W, scene, life) => {
     const f = flotte(W);
     f.link(scene, life);
+    life.ships = f;
     return f;
   },
 };
