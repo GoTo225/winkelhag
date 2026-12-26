@@ -426,7 +426,7 @@ export function house(it, ctx) {
         const v = jet - (cl[s][0] || 0),
           l = mot.a > 0 ? mot.a + v : 0,
           z = mot.b < S0[s].L ? mot.b + v : m.L;
-        FA.laube(g, { ...m, L: z - l, at: (u, w, o) => m.at(u + l, w, o) }, F, { X, R, h, y, jet, h0: (u) => (mot.po ? um.h(u + l, mot.D) - y : -y), rk, rc, door: door?.s === s ? door.u + v - l : null, dach: n === 2 && s % 2 === 0 });
+        FA.laube(g, { ...m, L: z - l, at: (u, w, o) => m.at(u + l, w, o) }, F, { X, R, h, y, jet, h0: (u) => (mot.po ? Math.floor(um.h(u + l, mot.D) * 10) / 10 - y : -y), rk, rc, door: door?.s === s ? door.u + v - l : null, dach: n === 2 && s % 2 === 0 });
       }
       if (mot.s === s && mot.art === 'kleb' && !k) FA.kleb(g, m, h, F, { X, R, rk, rc, rand: [0, 1].map((e) => FA.nachbar(PL, s, e)) });
       FA.wand(g, F, { ...um, m, k, s, n, h, y, m0, ops, occ: occ[s], bays, X, R, ctx, tight: cl[s], dr, jet, sw, wear, mid, hu: k > 1 ? fh : fh + X.fg });
