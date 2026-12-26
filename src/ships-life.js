@@ -148,11 +148,25 @@ export class Flotte {
       });
     const P = ring ? [w, w] : [spur(w, 1), spur(w.slice().reverse(), 1)];
     // wenden kann es nur, wo genug Platz ist. Fähren fahren einfach zurück
-    const kehr = k !== 'faehre' && (ring || P.every((l) => this.karte.luft(...l.at(-1)) > L * 0.42));
+    const lag = st.st === 'warte' && !st.neu && !this.busy ? st.b : null,
+      kehr = k !== 'faehre' && (ring || P.every((l) => this.karte.luft(...l.at(-1)) > L * 0.42));
     Object.assign(st, { P, L, k, B, ring, kehr, en: ring ? [] : [kai[1], kai[0]], trocken: false, b: null, heim: null, da: true });
     if (st.neu || this.busy) {
-      const p = this.pose(st, 0, 0);
-      Object.assign(st, { d: 0, s: 0, x: p[0], z: p[1], a: p[2], st: 'warte', wait: 1.2, ziel: p });
+      let p = this.pose(st, 0, 0),
+        b = null;
+      // liegt am Anfang ein Kai, beginnt die Fahrt dort, den Bug schon in Fahrtrichtung
+      const q = kai[0];
+      if (q && ![...this.M.values()].some((o) => o !== st && o.b?.id === q.b.id && hyp(o.x - q.x, o.z - q.z) < (o.L + L) / 2)) {
+        b = q.b;
+        p = [q.x, q.z, Math.abs(wrap(q.a - p[2])) > Math.PI / 2 ? wrap(q.a + Math.PI) : q.a];
+      }
+      Object.assign(st, { d: 0, s: 0, x: p[0], z: p[1], a: p[2], b, auf: false, st: 'warte', wait: b ? 9 : 1.2, ziel: p });
+      return;
+    }
+    // liegt es gerade fest und der Platz gilt noch, bleibt es liegen
+    const e = lag ? kai.findIndex((q) => q?.b.id === lag.id && hyp(q.x - st.x, q.z - st.z) < 0.8) : -1;
+    if (e >= 0) {
+      Object.assign(st, { b: kai[e].b, d: 0, s: 0, auf: e === 1 });
       return;
     }
     // auf der neuen Route dort weiter, wo es am nächsten ist
@@ -271,7 +285,7 @@ export class Flotte {
       m.castShadow = m.receiveShadow = true;
       m.userData.id = it.id;
       mesh.add(m);
-      if (st.segel === null) st.segel = it.segel === 0 ? 0 : 1;
+      if (st.segel === null) st.segel = it.segel === 0 || (st.b && it.segel !== 1) ? 0 : 1;
       if (!o.roh && this.W.sites.has(it.id) && !this.W.sites.get(it.id).done && this.W.sites.get(it.id).t < 1) st.segel = 0;
       st.sg.stell(Math.max(0.001, st.segel));
       st.sk = st.segel;
