@@ -295,7 +295,7 @@ export class G {
     if (this.cut && !in0) {
       let r = 0;
       for (const q of p) r = Math.max(r, (q[0] - c[0]) ** 2 + (q[2] - c[2]) ** 2);
-      if (!this.cut.weit(c[0], c[2], Math.sqrt(r))) return this.trim(p, col, k, from, w);
+      if (!this.cut.weit?.(c[0], c[2], Math.sqrt(r))) return this.trim(p, col, k, from, w);
       this.in = 1;
     }
     w ??= this.same ? this.house() : this.r() * 0.98;
