@@ -6,13 +6,13 @@ Ein ruhiges Bauspiel für mittelalterliche Dörfer, inspiriert von Tiny Glade. K
 
 ## Grafik
 
-Das Spiel zeichnet mit WebGPU (three.js 0.188, `WebGPURenderer`). Alle Shader sind in TSL geschrieben, GLSL gibt es nicht mehr. Fehlt WebGPU, läuft es auf WebGL 2 weiter, dort startet es beim ersten Mal langsamer. `#webgl` in der Adresse erzwingt diesen Weg zum Testen.
+Das Spiel zeichnet mit WebGPU (three.js 0.188, `WebGPURenderer`). Alle Shader sind in TSL geschrieben, GLSL gibt es nicht mehr. Fehlt WebGPU, läuft es auf WebGL 2 weiter, dort startet es beim ersten Mal langsamer, und statt Sonnenstrahlen gibt es gleichmäßigen Dunst. `#webgl` in der Adresse erzwingt diesen Weg zum Testen.
 
 - `src/shade.js` Mauern, Dächer, Fenster, Licht und Schatten, dazu die gemeinsamen Werte `U`. `src/boden.js` Wiese, Pflaster und Wasser
 - `src/post.js` Kantenglättung, Umgebungsschatten, Leuchten, Unschärfe, Farbstimmung. `src/fx-shade.js` und `src/festival-shade.js` Teilchen und Fest
 - `src/gras.js` Gras und Blumen, `src/sieb.js` sortiert auf der Grafikkarte aus, was nicht im Bild ist
 - `src/lod.js` lässt aus der Ferne weg, was man nicht sieht. `src/ruhe.js` frischt Ruhendes nicht in jedem Bild auf
-- `src/post.js` und `src/ruhe.js` greifen in das Innere von three.js 0.188 ein. Fehlt dort etwas, nehmen sie den normalen Weg. Nach einem Update von three.js beides prüfen
+- `src/post.js`, `src/ruhe.js` und `src/main.js` (Programme beim Laden nebeneinander übersetzen) greifen in das Innere von three.js 0.188 ein. Fehlt dort etwas, nehmen sie den normalen Weg. Nach einem Update von three.js alle drei prüfen
 - Neue Werkstoffe beim Laden einmal mitzeichnen, sonst ruckelt ihr erster Auftritt (Beispiel: `vor` in `src/fx.js`)
 - `mat2` und `mat3` aus reinen Zahlen liest TSL zeilenweise, GLSL spaltenweise
 
