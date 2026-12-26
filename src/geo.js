@@ -160,19 +160,36 @@ export class G {
       b = d;
       d = t;
     }
-    const [P, A, N, S, W] = this.D;
+    // ausgeschrieben, weil diese Stelle je Haus zehntausendmal läuft
+    const D = this.D,
+      P = D[0],
+      A = D[1],
+      N = D[2],
+      S = D[3],
+      W = D[4],
+      cx = cen[0],
+      cy = cen[1],
+      cz = cen[2],
+      kw = k + w;
     let o = q * 12;
-    for (const e of [a, b, c, d]) {
-      P[o++] = e[0];
-      P[o++] = e[1];
-      P[o++] = e[2];
-    }
+    P[o] = a[0];
+    P[o + 1] = a[1];
+    P[o + 2] = a[2];
+    P[o + 3] = b[0];
+    P[o + 4] = b[1];
+    P[o + 5] = b[2];
+    P[o + 6] = c[0];
+    P[o + 7] = c[1];
+    P[o + 8] = c[2];
+    P[o + 9] = d[0];
+    P[o + 10] = d[1];
+    P[o + 11] = d[2];
     o = q * 16;
-    for (let i = 0; i < 4; i++) {
-      A[o++] = cen[0];
-      A[o++] = cen[1];
-      A[o++] = cen[2];
-      A[o++] = k + w;
+    for (const e = o + 16; o < e; o += 4) {
+      A[o] = cx;
+      A[o + 1] = cy;
+      A[o + 2] = cz;
+      A[o + 3] = kw;
     }
     o = q * 6;
     N[o++] = x;
@@ -235,10 +252,14 @@ export class G {
     const P0 = this.piv;
     w ??= this.same ? this.house() : this.r() * 0.98;
     this.in = 1;
+    // Summen der Ecken an beiden Enden
+    const [p0, p1, p2, p3, p4, p5, p6, p7] = p,
+      L = [p0[0] + p3[0] + p4[0] + p7[0], p0[1] + p3[1] + p4[1] + p7[1], p0[2] + p3[2] + p4[2] + p7[2]],
+      H = [p1[0] + p2[0] + p5[0] + p6[0], p1[1] + p2[1] + p5[1] + p6[1], p1[2] + p2[2] + p5[2] + p6[2]];
     const mix = (i, j, t) => [lerp(p[i][0], p[j][0], t), lerp(p[i][1], p[j][1], t), lerp(p[i][2], p[j][2], t)];
     const gone = (t) => {
-        const m = [0, 1, 2].map((j) => ((p[0][j] + p[3][j] + p[4][j] + p[7][j]) * (1 - t) + (p[1][j] + p[2][j] + p[5][j] + p[6][j]) * t) / 4);
-        return this.cut(m[0], m[1], m[2], lerp(yt, yu, t));
+        const m = (j) => (L[j] * (1 - t) + H[j] * t) / 4;
+        return this.cut(m(0), m(1), m(2), lerp(yt, yu, t));
       },
       // Schnittkante zwischen einer freien und einer verdeckten Stelle genau suchen, sonst klafft dort ein Spalt
       edge = (f, c) => {
@@ -265,12 +286,16 @@ export class G {
   }
   hex8(p, col, k = 0, from = 0, w = null) {
     if (this.cut && !this.in) return this.trim(p, col, k, from, w);
-    const c = [0, 0, 0];
-    for (const q of p) {
-      c[0] += q[0] / 8;
-      c[1] += q[1] / 8;
-      c[2] += q[2] / 8;
+    let x = 0,
+      y = 0,
+      z = 0;
+    for (let i = 0; i < 8; i++) {
+      const q = p[i];
+      x += q[0] / 8;
+      y += q[1] / 8;
+      z += q[2] / 8;
     }
+    const c = [x, y, z];
     w ??= this.same ? this.house() : this.r() * 0.98;
     this.soft = +(k === K.cloth);
     this.h8 = 1;
