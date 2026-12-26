@@ -349,7 +349,7 @@ export function boards(g, m, L, v0, v1, op, c, r, { lim = null, w = 0.25 } = {})
 const SILL = { 1: 2, 3: 3, 4: 1, 5: 4, 6: 1 };
 export function timber(g, m, L, h, bays, c, r, style, door = null, X = null) {
   const w = X?.tw ?? 0.17,
-    o = 0.055,
+    o = X?.to ?? 0.055,
     mk = g.mk,
     c2 = mixc(c, PAL.wood[2], 0.35),
     orn = X && !X.inf ? X.orn : 0,
@@ -571,7 +571,7 @@ export function flowerBox(g, m, u, v, w, r) {
   }
 }
 // Fenster. deep > 0: die Wand ist dort offen, die Scheibe liegt so tief in der Laibung. lead: Rauten, Rechtecke oder 0 = Sprossen
-export function win(g, m0, u, v, w, h, r, { kind = 'rect', cols = 2, frame, paint = null, box = false, lit = null, sh = kind === 'rect' ? 0 : 0.075, deep = 0, lead = M.raute, mull = null, sf = 7, vorhang = null } = {}) {
+export function win(g, m0, u, v, w, h, r, { kind = 'rect', cols = 2, frame, paint = null, box = false, lit = null, sh = kind === 'rect' ? 0 : 0.075, deep = 0, lead = M.raute, mull = null, sf = 7, vorhang = null, vor = 0 } = {}) {
   if (kind !== 'rect' && !lead) lead = M.raute; // Sprossen gibt es nur in eckigen Fenstern
   const // ohne offene Wand liegt die Scheibe vor den vorstehenden Steinen
     lift = deep || kind === 'slit' ? 0 : sh ? 0.095 : 0.085,
@@ -624,9 +624,9 @@ export function win(g, m0, u, v, w, h, r, { kind = 'rect', cols = 2, frame, pain
       g.brick(m, u - w / 2 - 0.2, u + w / 2 + 0.2, v - 0.14, v, oi, 0.19, col());
       for (const y of [v + 0.03, v + h - 0.03]) W(u - w / 2, u + w / 2, y - 0.03, y + 0.03, oi, o + 0.055, c);
     } else {
-      for (const s of [-1, 1]) W(u + (s * w) / 2 - (s < 0 ? t : 0.02), u + (s * w) / 2 + (s > 0 ? t : 0.02), v - 0.04, v + h + 0.04, oi, 0.1, vary(r, f, 0.1));
-      W(u - w / 2 - 0.1, u + w / 2 + 0.1, v + h - 0.01, v + h + t * 1.3, oi, 0.13, vary(r, f, 0.1));
-      W(u - w / 2 - 0.12, u + w / 2 + 0.12, v - t * 1.3, v + 0.01, oi, 0.17, vary(r, f, 0.1));
+      for (const s of [-1, 1]) W(u + (s * w) / 2 - (s < 0 ? t : 0.02), u + (s * w) / 2 + (s > 0 ? t : 0.02), v - 0.04, v + h + 0.04, oi, 0.1 + vor, vary(r, f, 0.1));
+      W(u - w / 2 - 0.1, u + w / 2 + 0.1, v + h - 0.01, v + h + t * 1.3, oi, 0.13 + vor * 1.4, vary(r, f, 0.1));
+      W(u - w / 2 - 0.12, u + w / 2 + 0.12, v - t * 1.3, v + 0.01, oi, 0.17 + vor * 1.4, vary(r, f, 0.1));
     }
     for (let i = 1; i < cols; i++) {
       const x = u - w / 2 + (w * i) / cols,
@@ -700,7 +700,7 @@ export function win(g, m0, u, v, w, h, r, { kind = 'rect', cols = 2, frame, pain
       S = Math.sin(a);
     for (const s of [-1, 1]) {
       const x0 = u + s * (w / 2 + (st ? 0.03 : 0.07)),
-        zo = st ? 0.13 : 0.03,
+        zo = st ? 0.13 : 0.03 + vor,
         l = w * 0.5,
         reg = s < 0 ? REG.links : REG.rechts,
         q = { at: (x, y, z) => m.at(x0 + s * (x * C - z * S), y, zo + x * S + z * C) },

@@ -22,7 +22,8 @@ export function stand(X, n, R, barn) {
     sockel: q.p([0.5, 0.62, 0.74]),
     prof: q.i(3), // Profil der Gesimse
     sturz: q.i(4), // 0 Keilsteine, 1 Verdachung, 2 beides im Wechsel, 3 ruhig
-    anker: q.i(4),
+    anker: q.i(2),
+    eisen: q.is(0.5),
     knagge: q.i(3),
     rose: r > 0 && !X.inf && !X.orn && q.is(r > 1 ? 0.7 : 0.4), // Fächerrosetten unter den Fenstern
     ark: r > 1 && q.is(0.5), // Blendbögen im Erdgeschoss
@@ -37,7 +38,7 @@ export function stand(X, n, R, barn) {
     bank: q.is(r ? 0.6 : 0.3),
     portal: r > 1 ? 1 + q.i(2) : 0,
     lt: mixc(X.sc, PAL.plaster[3], 0.36),
-    erk: r && n > 1 ? { l: r > 1 && n > 2 && q.is(0.45), p: q.is(r > 1 ? 0.75 : 0.3), t: q() } : null,
+    mot: null, // das eine große Motiv, siehe motiv()
     sch: [], // Schauseiten: dort liegt der Schmuck
     hat: {},
     alt: [], // Öffnungen des Stockwerks darunter
@@ -60,7 +61,7 @@ export function planen(g, F, c) {
   const q = c.R(123, k, s);
   for (const b of bays) {
     if (!b.blank || !frei(b.u, 1.2, 0.2, 2.1) || !leer(ops, m.L, b.u, 1.15, 0, h)) continue;
-    if (F.luke && !F.hat.luke && k === n - 1 && k && m0 !== 'fach' && b.w > 1.3 && frei(b.u, 1, 1.2, 2.6, 1.2)) {
+    if (F.luke && !F.hat.luke && k === n - 1 && k && m0 !== 'fach' && !(F.mot?.s === s && F.mot.art !== 'turm') && b.w > 1.3 && frei(b.u, 1, 1.2, 2.6, 1.2)) {
       F.hat.luke = 1;
       ops.push({ u: b.u, v: 0.3, w: 0.9, h: 1.45 });
       late.push(() => luke(g, m, b.u, q, c.X));
@@ -74,6 +75,274 @@ export function planen(g, F, c) {
     }
   }
   return late;
+}
+// Das eine große Motiv des Hauses. Geprüft wird vor dem Bau, damit Fenster und Schmuck Platz lassen.
+// turm: Treppenturm vom Boden bis über die Traufe, laube: Galerie auf Pfosten oder Bogengang, erker: Standerker, reich mit Turmhelm,
+// kleb: Dach über dem Erdgeschoss, zwerch: Giebel, der die Traufe durchbricht
+export function motiv(F, { X, n, R, S0, PL, ctx, um, door, avoid, dach }) {
+  const q = R(131),
+    lv = PL.lv,
+    J0 = (k) => lv[k].hw - PL.L / 2, // Auskragung in Stockwerk k
+    frei = (s, us, w, v0, v1, o) => us.every((u) => [v0, (v0 + v1) / 2, v1 - 0.4].every((v) => [0.4, o].every((e) => um[s].frei(u, w, v, v + 0.4, e)))),
+    boden = (s, us, o, t = 0.45) => us.every((u) => um[s].boden(u, o, t) && !um[s].belegt(u, 0.2) && ctx.free(...[S0[s].at(u, 0, o)].flatMap((p) => [p[0], p[2]]), 0)),
+    G = {
+      turm(s) {
+        const L = S0[s].L;
+        if (n < 2 || L < 4.2) return;
+        for (const u of q.is(0.5) ? [1.2, L - 1.2, L / 2] : [L - 1.2, 1.2, L / 2]) {
+          if (door?.s === s && Math.abs(door.u - u) < 2) continue;
+          if (!frei(s, [u - 0.9, u, u + 0.9], 0.3, 0.3, PL.eave + 1, 1.35 + J0(n - 1) * 0.4) || !boden(s, [u - 0.8, u, u + 0.8], 1.3, 0.8) || !boden(s, [u - 1, u, u + 1], 0.6, 0.8)) continue;
+          avoid.push({ s, u, w: 2.3 });
+          return { u, w: 2.3, k0: 0 };
+        }
+      },
+      laube(s) {
+        const L = S0[s].L;
+        if (n < 2 || L < 3.6 || X.mat === 'holz') return;
+        const D = 1.05,
+          j = J0(1),
+          us = [0.25, L * 0.3, L * 0.5, L * 0.7, L - 0.25];
+        if (!frei(s, us, 0.3, lv[1].y - 0.5, lv[1].y + 2.1, D + j)) return;
+        const po = us.every((u) => um[s].boden(u, D + j - 0.1, 0.6) && ctx.free(...[S0[s].at(u, 0, D + j)].flatMap((p) => [p[0], p[2]]), 0.1));
+        return { D: po ? D : 0.8, po, k0: 1, stein: po && X.gm === 'stein' && X.mat !== 'fach' };
+      },
+      erker(s) {
+        const L = S0[s].L,
+          k0 = n > 2 && (F.r > 1 || q.is(0.5)) ? (X.mid ? 2 : 1) : n - 1;
+        if (n < 2 || L < 3.2) return;
+        const nb = Math.max(1, Math.round(L / (X.mat === 'fach' ? 1.55 : 1.9))),
+          i0 = q.i(nb);
+        for (let j = 0; j < nb; j++) {
+          const i = (i0 + j) % nb,
+            u = ((i + 0.5) * L) / nb;
+          if (u < 1.02 || u > L - 1.02 || (k0 === 1 && door?.s === s && Math.abs(door.u - u) < 1.1 && lv[1].y < 2.7)) continue;
+          if (!frei(s, [u - 0.9, u, u + 0.9], 0.2, lv[k0].y, PL.eave, 1 + J0(n - 1))) continue;
+          return { i, u, w: 2, k0, hoch: F.r > 1 || q.is(0.3), o: q.i(6) };
+        }
+      },
+      kleb(s) {
+        const L = S0[s].L,
+          us = [0.3, L * 0.5, L - 0.3];
+        if (n < 2 || X.jet || !frei(s, us, 0.3, lv[0].h - 0.4, lv[0].h + 0.3, 0.9)) return;
+        return { k0: 0 };
+      },
+      zwerch(s) {
+        const u = S0[s].L / 2;
+        if (s % 2 || !dach || PL.H < 2.9 || PL.hw < 2.1 || !frei(s, [u - 1, u, u + 1], 0.3, PL.eave - 0.4, PL.eave + 1, 0.7)) return;
+        return { k0: 9 };
+      },
+    },
+    st = X.mat === 'stein',
+    W = [
+      { kleb: 4, zwerch: 3, laube: 1 },
+      { erker: 4, laube: 3, kleb: 2, zwerch: 3, turm: st ? 2 : 1 },
+      { erker: 4, laube: 3, turm: 4, zwerch: 1 },
+    ][F.r],
+    kand = Object.entries(W)
+      .map(([a, w]) => [a, q() ** (1 / w)])
+      .sort((a, b) => b[1] - a[1]);
+  for (const [art] of kand)
+    for (const s of [door?.s, 0, 1, 2, 3]) {
+      if (s === undefined || !F.sch[s]) continue;
+      const o = G[art](s);
+      if (o) return (F.mot = { art, s, ...o });
+    }
+}
+// Treppenturm, steht vor der Wand, die Fenster steigen mit der Treppe
+export function turm(g, m, F, c) {
+  const { X, H, R, lead, tief, rc, rk } = c,
+    q = R(132),
+    r0 = g.r,
+    mk = g.mk,
+    st = X.gm === 'stein' || X.mat === 'stein',
+    zi = X.st > 2 && X.mat === 'stein',
+    p = m.at(F.mot.u, 0, 0.28),
+    n = m.at(F.mot.u, 0, 1.28),
+    A = Math.atan2(n[0] - p[0], n[2] - p[2]),
+    f = new Frame(p[0], p[1], p[2], A),
+    r = 1.05,
+    U = TAU * r,
+    T = { L: U, round: 1, at: (u, v, o) => f.p(Math.sin(u / r) * (r + o), v, Math.cos(u / r) * (r + o)) },
+    top = H + q.r(0.75, 1.3),
+    fr = mixc(X.sc, PAL.plaster[3], 0.3),
+    ops = [];
+  g.r = R(133);
+  const N = Math.max(3, Math.round(top / 1.45));
+  for (let i = 0; i < N; i++) ops.push({ u: ((((i % 3) - 1) * 0.62 * r + U) % U) || 0.001, v: 0.95 + ((top - 2.1) * i) / (N - 1), w: 0.44, h: 0.85 });
+  g.same = 0;
+  if (X.mat === 'stein' && !zi) P.mauer(g, T, U, 0, top, [], X.sc, q, { st: X.st, seg: 0.5, bc: X.bc });
+  else P.plaster(g, T, U, 0, top, [], zi ? X.bc : X.mat === 'stein' ? X.sc : X.pc, q, 0.42, 0.2, X.sc, zi ? 0 : 0.7, zi ? M.verband : M.putz);
+  const ring = (v, h, o, c) => {
+    g.mk = M.stone;
+    for (let i = 0; i < 14; i++) g.hq(T, (U * i) / 14, (U * (i + 1)) / 14, (U * i) / 14, (U * (i + 1)) / 14, v, v + h, -0.05, o, stoneC(q, c, 0.5), 0, o * 0.8, 0.008, 1);
+    g.mk = mk;
+  };
+  ring(-tief, tief + 0.34, 0.17, X.sc);
+  ring(0.34, 0.12, 0.2, fr);
+  for (let v = 2.75; v < top - 0.9; v += 2.6) ring(v, 0.13, 0.14, fr);
+  ring(top - 0.2, 0.2, 0.2, fr);
+  for (const o of ops) P.win(g, T, o.u, o.v, o.w, o.h, q, { kind: X.mat === 'fach' ? 'rect' : 'arch', frame: X.mat === 'fach' ? X.tc : fr, lead });
+  if (X.mat === 'fach') {
+    g.mk = M.wood;
+    for (let i = 0; i < 8; i++) {
+      const u = ((i + 0.5) / 8) * U;
+      g.hx(T, u - 0.08, u + 0.08, 2.8, top - 0.1, -0.02, X.to, vary(q, X.tc, 0.1));
+      if (i % 2) g.beam(T, u, 3, u + U / 8, 4.2, 0.13, -0.02, X.to - 0.02, vary(q, X.tc, 0.1));
+    }
+    g.mk = mk;
+  }
+  P.coneRoof(g, f, top, r + 0.36, q.r(2.5, 3.3), rk === 'stroh' ? 'schindel' : rk, rk === 'stroh' ? PAL.schindel[1] : rc, q, { flag: q.is(0.5) ? X.pt : null });
+  g.r = r0;
+  g.mk = mk;
+}
+// Laube: Galerie vor dem ersten Stock. m: Wand dieses Stockwerks, tief: so weit reichen die Pfosten hinab
+export function laube(g, m, F, { X, R, h, y, jet, h0, ops, q = R(134), rk, rc, door, dach }) {
+  const { D, po, stein } = F.mot,
+    L = m.L,
+    r0 = g.r,
+    mk = g.mk,
+    c = () => vary(q, X.tc, 0.12),
+    N = Math.max(2, Math.round(L / 1.75)),
+    P0 = [...Array(N + 1)].map((_, i) => clamp((L * i) / N, 0.1, L - 0.1)),
+    lt = F.lt,
+    s = () => stoneC(q, lt, 0.5);
+  g.r = R(135);
+  // Pfosten weichen der Tür aus
+  if (door !== null) P0.forEach((u, i) => i && i < N && Math.abs(u - door) < 0.8 && (P0[i] = door + (u < door ? -0.85 : 0.85)));
+  if (stein) {
+    // Bogengang aus Stein, darauf eine offene Terrasse
+    g.mk = M.stone;
+    const sp = (i) => (P0[i + 1] - P0[i]) / 2 - 0.17;
+    P0.forEach((u, i) => {
+      const a = i ? u - 0.17 : u - 0.1,
+        b = i < N ? u + 0.17 : u + 0.1;
+      for (let v = -y - 0.9, j = 0; v < -0.75; v += 0.42, j++) g.brick(m, a, b, v, Math.min(-0.72, v + 0.41), D - 0.36, D, j < 3 ? stoneC(q, X.sc, 0.7) : s());
+      g.hq(m, a - 0.05, b + 0.05, a - 0.05, b + 0.05, h0(u), h0(u) + 0.34, D - 0.42, D + 0.07, s(), 0, D + 0.03, 0.01);
+      g.hx(m, a - 0.05, b + 0.05, -0.86, -0.72, D - 0.41, D + 0.06, s());
+    });
+    for (let i = 0; i < N; i++) {
+      const [u, r] = [(P0[i] + P0[i + 1]) / 2, sp(i)],
+        fl = Math.min(1, 0.5 / r); // gedrückter Bogen
+      for (let j = 0; j < 9; j++) {
+        const e = (t) => [u + Math.cos(t) * r, -0.74 + Math.sin(t) * r * fl],
+          [A, B] = [e((Math.PI * j) / 9), e((Math.PI * (j + 1)) / 9)];
+        g.hex8([m.at(B[0], B[1], D - 0.34), m.at(A[0], A[1], D - 0.34), m.at(A[0], -0.02, D - 0.34), m.at(B[0], -0.02, D - 0.34), m.at(B[0], B[1], D - 0.02), m.at(A[0], A[1], D - 0.02), m.at(A[0], -0.02, D - 0.02), m.at(B[0], -0.02, D - 0.02)], s());
+      }
+    }
+    g.hx(m, 0, L, -0.06, 0.06, -0.05, D + 0.12, s());
+    for (let i = 0, n = Math.round(L / 0.27); i <= n; i++) {
+      const u = lerp(0.1, L - 0.1, i / n);
+      g.hq(m, u - 0.05, u + 0.05, u - 0.07, u + 0.07, 0.06, 0.4, D - 0.16, D - 0.04, s(), 0, D - 0.02);
+      g.hq(m, u - 0.07, u + 0.07, u - 0.045, u + 0.045, 0.4, 0.72, D - 0.18, D - 0.02, s(), 0, D - 0.04);
+    }
+    g.hx(m, -0.02, L + 0.02, 0.72, 0.86, D - 0.22, D + 0.06, s());
+    for (const u of [0.1, L - 0.1]) {
+      g.hx(m, u - 0.12, u + 0.12, 0.06, 0.98, D - 0.24, D + 0.04, s());
+      g.sphere(m.at(u, 1.09, D - 0.1), 0.13, 0.13, 0.13, lt, 0, 8, 6);
+      for (let o = 0.15; o < D - 0.2; o += 0.27) g.hx(m, u - 0.05, u + 0.05, 0.06, 0.72, o - 0.05, o + 0.05, s());
+      g.hx(m, u - 0.1, u + 0.1, 0.72, 0.86, 0, D, s());
+    }
+  } else {
+    g.mk = M.wood;
+    const ho = h - (dach ? 0.98 : 0.62), // Unterkante des Dachs vorn
+      f = D - 0.13;
+    for (let i = 0, n = Math.round(L / 0.6); i <= n; i++) {
+      const u = lerp(0.12, L - 0.12, i / n);
+      g.hx(m, u - 0.065, u + 0.065, -0.2, -0.02, -0.1, D + 0.05, c());
+    }
+    for (let i = 0; i < 4; i++) g.hx(m, 0, L, -0.02, 0.05 + q() * 0.012, (D * i) / 4 + 0.006, (D * (i + 1)) / 4 - 0.006, vary(q, PAL.wood[1], 0.12));
+    g.hx(m, 0, L, -0.16, 0.0, D - 0.05, D + 0.03, c());
+    P0.forEach((u, i) => {
+      if (po) {
+        g.hx(m, u - 0.085, u + 0.085, h0(u) + 0.2, -0.2, f - 0.085, f + 0.085, c());
+        g.mk = M.stone;
+        g.hq(m, u - 0.16, u + 0.16, u - 0.12, u + 0.12, h0(u) - 0.5, h0(u) + 0.22, f - 0.15, f + 0.17, stoneC(q, X.sc, 0.5), 0, f + 0.13);
+        g.mk = M.wood;
+        for (const e of [-1, 1]) if ((e < 0 ? i : i < N) && Math.abs(P0[i + e] - u) > 0.9) g.beam(m, u + e * 0.04, -0.75, u + e * 0.48, -0.17, 0.11, f - 0.05, f + 0.05, c());
+      } else {
+        // Knaggen bis an die Wand darunter
+        const W = { at: (o, v, x) => m.at(u + x, v, o) };
+        g.beam(W, -jet - 0.02, -0.95, D - 0.12, -0.17, 0.14, -0.07, 0.07, c());
+        g.hx(m, u - 0.075, u + 0.075, -1.05, -0.1, -jet - 0.03, -jet + 0.1, c());
+      }
+      g.hx(m, u - 0.065, u + 0.065, 0.02, ho + 0.02, f - 0.065, f + 0.065, c());
+      for (const e of [-1, 1]) if (e < 0 ? i : i < N) g.beam(m, u + e * 0.03, ho - 0.42, u + e * 0.36, ho - 0.06, 0.09, f - 0.04, f + 0.04, c());
+    });
+    for (const [a, b] of [[0.16, 0.24], [0.88, 0.98]]) g.hx(m, 0.05, L - 0.05, a, b, f - 0.05, f + 0.05, c());
+    // Brüstung: Stäbe, Bretter mit Ausschnitt oder Kreuze
+    const art = q.i(3);
+    for (let i = 0; i < N; i++) {
+      const [a, b] = [P0[i] + 0.07, P0[i + 1] - 0.07];
+      if (art === 2) {
+        g.beam(m, a, 0.24, b, 0.88, 0.08, f - 0.03, f + 0.03, c());
+        g.beam(m, a, 0.88, b, 0.24, 0.08, f - 0.032, f + 0.028, c());
+      } else
+        for (let j = 0, n = Math.max(3, Math.round((b - a) / (art ? 0.19 : 0.24))); j < n; j++) {
+          const u = lerp(a, b, (j + 0.5) / n),
+            w = art ? 0.078 : 0.032;
+          g.hq(m, u - w, u + w, u - w * (art ? 0.75 : 1), u + w * (art ? 0.75 : 1), 0.22, 0.9, f - 0.02, f + 0.02, art ? vary(q, mixc(X.pt, X.tc, 0.35), 0.1) : c());
+        }
+    }
+    for (const u of [0.06, L - 0.06]) for (const v of [0.2, 0.93]) g.hx(m, u - 0.035, u + 0.035, v - 0.04, v + 0.04, 0, f, c());
+    // Pultdach
+    g.hx(m, 0, L, ho, ho + 0.12, f - 0.07, f + 0.07, c());
+    pult(g, m, -0.12, L + 0.12, ho + 0.02, h - (dach ? 0.5 : 0.12), D + 0.24, q, rk, rc, X);
+    // Blumenkästen und Wäsche
+    for (let i = 0; i < N; i++) if (q.is(0.5)) kasten(g, m, (P0[i] + P0[i + 1]) / 2, 0.98, f + 0.1, Math.min(1, P0[i + 1] - P0[i] - 0.4), q);
+  }
+  g.r = r0;
+  g.mk = mk;
+}
+// Pultdach an der Wand: außen Höhe v0 bei o, an der Wand v1
+function pult(g, m, a, b, v0, v1, o, q, rk, rc, X) {
+  const mk = g.mk,
+    S = hyp(o, v1 - v0),
+    s = (v1 - v0) / S,
+    c = o / S,
+    k = rk === 'stroh' ? 'schindel' : rk;
+  P.tiles(g, { at: (u, v, w) => m.at(a + u, v0 + v * s + w * c, o - v * c + w * s) }, S, () => [0, b - a], k, rk === 'stroh' ? PAL.schindel[1] : rc, q);
+  g.mk = M.wood;
+  for (const u of [a + 0.05, b - 0.05]) g.beam({ at: (x, v, w) => m.at(u + w, v, x) }, o - 0.03, v0 - 0.03, 0, v1 - 0.04, 0.1, -0.035, 0.035, X.tc);
+  for (let i = 1, n = Math.round((b - a) / 0.8); i < n; i++) {
+    const u = lerp(a, b, i / n);
+    g.beam({ at: (x, v, w) => m.at(u + w, v, x) }, o - 0.05, v0 - 0.05, 0, v1 - 0.06, 0.08, -0.035, 0.035, X.tc);
+  }
+  g.mk = mk;
+}
+// Blumenkasten am Geländer
+function kasten(g, m, u, v, o, w, q) {
+  if (w < 0.4) return;
+  const mk = g.mk,
+    a = m.at(0, 0, 0),
+    b = m.at(0, 0, 1),
+    n = [b[0] - a[0], 0.6, b[2] - a[2]],
+    c = q.p(FLOWERS);
+  g.mk = M.wood;
+  g.hx(m, u - w / 2, u + w / 2, v - 0.2, v - 0.02, o - 0.05, o + 0.12, PAL.wood[1]);
+  g.mk = 0;
+  for (let i = 0, N = Math.round(w * 14); i < N; i++) blatt(g, m.at(u + q.r(-0.5, 0.5) * w, v + q.r(-0.12, 0.12), o + q.r(0, 0.2)), 0.16, n, vary(q, LEAF, 0.2), K.leaf, q(), 0, q);
+  for (let i = 0, N = Math.round(w * 11); i < N; i++) blatt(g, m.at(u + q.r(-0.5, 0.5) * w, v + q.r(-0.1, 0.16), o + q.r(0.05, 0.24)), 0.12, n, vary(q, c, 0.12), K.cloth, q(), REG.saison, q);
+  g.mk = mk;
+}
+// Klebdach zwischen Erdgeschoss und erstem Stock
+export function kleb(g, m, h, F, { X, R, rk, rc, tight }) {
+  const q = R(136),
+    mk = g.mk,
+    r0 = g.r,
+    a = tight[0] ? 0 : -0.25,
+    b = m.L + (tight[1] ? 0 : 0.25);
+  g.r = R(137);
+  pult(g, m, a, b, h - 0.18, h + 0.42, 0.92, q, rk, rc, X);
+  g.mk = M.wood;
+  g.hx(m, a, b, h + 0.38, h + 0.48, -0.02, 0.12, X.tc);
+  for (let i = 0, n = Math.round(m.L / 1.6); i <= n; i++) {
+    const u = lerp(0.15, m.L - 0.15, i / n),
+      W = { at: (o, v, x) => m.at(u + x, v, o) };
+    g.beam(W, 0, h - 0.95, 0.68, h - 0.16, 0.11, -0.055, 0.055, vary(q, X.tc, 0.1));
+    g.hx(m, u - 0.06, u + 0.06, h - 1.02, h - 0.1, -0.02, X.to + 0.02, vary(q, X.tc, 0.1));
+  }
+  g.r = r0;
+  g.mk = mk;
 }
 // Schmuck einer fertigen Wand
 export function wand(g, F, c) {
@@ -230,16 +499,15 @@ export function wand(g, F, c) {
       g.brick(m, u - w / 2, u + w / 2, v, v + z, -0.02, ziegel ? q.r(0.035, 0.07) : stein ? q.r(0.12, 0.17) : q.r(0.03, 0.05), ziegel ? vary(q, X.bc, 0.24) : stoneC(q, X.sc, 1));
     }
   }
-  // Maueranker
-  if ((stein || glatt) && n > 1 && (F.r || q.is(0.4))) {
+  // Maueranker: eine ruhige Reihe in Höhe der Balkenlage
+  if ((stein || glatt) && schau && !jet && F.eisen && k === n - 2 && !F.lisene) {
     let u = 0;
     const O = ziegel || glatt ? 0.012 : 0.1,
-      B = Z.map((o) => ({ ...o, w: o.w + (o.la ? o.w : 0.5) }));
-    bays.slice(0, -1).forEach((b, i) => {
+      B = Z.map((o) => ({ ...o, w: o.w + (o.la ? o.w : 0.3) }));
+    for (const b of bays.slice(0, -1)) {
       u += b.w;
-      if ((i % 2 && !schau) || F.lisene || !leer(B, L, u, 0.24, k ? 0.2 : h - 0.95, k ? 0.85 : h - 0.35)) return;
-      anker(g, m, u, k ? 0.52 : h - 0.65, O, F.anker);
-    });
+      if (leer(B, L, u, 0.36, h - 0.85, h - 0.25)) anker(g, m, u, h - 0.56, O, F.anker);
+    }
   }
   // Strebepfeiler an ruhigen Steinwänden
   if (!k && stein && n > 1 && !schau && F.r && q.is(0.45)) {
@@ -258,9 +526,10 @@ export function wand(g, F, c) {
       F.hat.ranke = 1;
       spalier(g, m, b.u, Math.min(b.w * 0.8, 1.35), jet ? h - 0.35 : h - 0.15, q, F.ranke);
       c.sperr(b.u, 1.3);
-    } else if (k && F.uhr && !F.hat.uhr && schau && glatt) {
+    } else if (k && schau && glatt && !F.hat.uhr && b.w > 1.3) {
+      // ein ruhiges Zeichen je Haus: große Sonnenuhr oder blindes Fenster
       F.hat.uhr = 1;
-      sonnenuhr(g, m, b.u, h * 0.55, q, X);
+      F.uhr ? sonnenuhr(g, m, b.u, h * 0.55, q, X) : blende(g, m, b.u, q, X, lt);
     } else if (!k && (m0 === 'holz' || m0 === 'fach' || !F.r) && !F.hat.leiter && b.w > 1.4 && q.is(0.25)) {
       F.hat.leiter = 1;
       leiter(g, m, b.u, Math.min(1.7, b.w), q);
@@ -301,15 +570,15 @@ function fach(g, F, { m, h, bays, X, dr }, Z, q, schau, fe) {
         for (const d of [-0.035, 0.04])
           if (leer(Z, 99, u, 0.1, v, v + 0.05)) {
             const [x, y] = [u + d, v + d * 0.5];
-            g.hq(m, x - 0.017, x + 0.017, x - 0.017, x + 0.017, y - 0.017, y + 0.017, 0.05, 0.1, c2[0], 0, 0.1, 0, 1);
+            g.hq(m, x - 0.017, x + 0.017, x - 0.017, x + 0.017, y - 0.017, y + 0.017, X.to, X.to + 0.045, c2[0], 0, X.to + 0.045, 0, 1);
           }
     if (F.rose && f && !f.kiste && !(dr && Math.abs(dr.u - b.u) < 1.1)) {
       const si = b.sill - 0.09 - w * 0.5,
         c = (u + e) / 2,
         R = Math.min(b.w / 2 - w * 0.6, si - w * 0.95),
         N = 7;
-      for (let j = 0; j < N; j++) g.arc(m, c, w * 0.95, R * 0.24, R * (j % 2 ? 1 : 0.92), (Math.PI * (j + 0.06)) / N, (Math.PI * (j + 0.94)) / N, 1, -0.02, j % 2 ? 0.075 : 0.055, vary(q, c2[j % 2], 0.08));
-      g.arc(m, c, w * 0.95, 0.01, R * 0.22, 0, Math.PI, 3, -0.02, 0.095, X.pt);
+      for (let j = 0; j < N; j++) g.arc(m, c, w * 0.95, R * 0.24, R * (j % 2 ? 1 : 0.92), (Math.PI * (j + 0.06)) / N, (Math.PI * (j + 0.94)) / N, 1, -0.02, X.to + (j % 2 ? 0.02 : 0), vary(q, c2[j % 2], 0.08));
+      g.arc(m, c, w * 0.95, 0.01, R * 0.22, 0, Math.PI, 3, -0.02, X.to + 0.045, X.pt);
     }
     u = e;
   });
@@ -335,19 +604,12 @@ function anker(g, m, u, v, o, art) {
   const B = (a, b, c, d, w = 0.045) => g.beam(m, u + a, v + b, u + c, v + d, w, o - 0.02, o + 0.04, IRON),
     mk = g.mk;
   g.mk = 0;
-  if (art === 0) {
-    B(-0.15, -0.2, 0.15, 0.2);
-    B(0.15, -0.2, -0.15, 0.2);
-  } else if (art === 1) {
-    g.arc(m, u, v + 0.11, 0.075, 0.12, -0.3, Math.PI * 1.45, 5, o - 0.02, o + 0.04, IRON);
-    g.arc(m, u, v - 0.09, 0.075, 0.12, -Math.PI * 1.3, Math.PI * 0.45, 5, o - 0.02, o + 0.04, IRON);
-  } else if (art === 2) {
-    B(0, -0.24, 0, 0.26);
-    B(0, 0.04, -0.13, 0.22);
-    B(0, 0.04, 0.13, 0.22);
+  if (art) {
+    B(-0.2, -0.25, 0.2, 0.25, 0.06);
+    B(0.2, -0.25, -0.2, 0.25, 0.06);
   } else {
-    B(0, -0.27, 0, 0.27, 0.05);
-    B(-0.07, 0, 0.07, 0, 0.07);
+    g.arc(m, u, v + 0.125, 0.09, 0.15, -0.3, Math.PI * 1.45, 6, o - 0.02, o + 0.05, IRON);
+    g.arc(m, u, v - 0.115, 0.09, 0.15, -Math.PI * 1.3, Math.PI * 0.45, 6, o - 0.02, o + 0.05, IRON);
   }
   g.mk = mk;
 }
@@ -461,6 +723,21 @@ export function blatt(g, c, s, n, col, k, w, reg, r) {
   g.quad(e(-0.5, 0), e(0, -0.5), e(0.5, 0), e(0, 0.5), col, k, null, w * 0.98, n);
   g.qk = 0;
 }
+// Blindes Fenster: flache Nische mit Gewände und gemaltem Feld
+function blende(g, m, u, q, X, lt) {
+  const mk = g.mk,
+    c = () => stoneC(q, lt, 0.4),
+    [a, b, v, w] = [u - 0.42, u + 0.42, 0.8, 1.95];
+  g.mk = M.stone;
+  for (const e of [-1, 1]) for (let i = 0; i < 4; i++) g.brick(m, e < 0 ? a - (i % 2 ? 0.16 : 0.26) : b, e < 0 ? a : b + (i % 2 ? 0.16 : 0.26), lerp(v, w, i / 4), lerp(v, w, (i + 1) / 4), -0.02, 0.12, c());
+  g.brick(m, a - 0.26, b + 0.26, w, w + 0.2, -0.02, 0.16, c());
+  g.brick(m, a - 0.24, b + 0.24, v - 0.14, v, -0.02, 0.2, c());
+  g.mk = M.wood;
+  const p = vary(q, X.pt, 0.1);
+  for (let i = 0; i < 4; i++) g.hx(m, lerp(a, b, i / 4) + 0.006, lerp(a, b, (i + 1) / 4) - 0.006, v, w, -0.02, 0.03 + q() * 0.01, vary(q, p, 0.1));
+  for (const y of [v + 0.2, w - 0.3]) g.hx(m, a + 0.03, b - 0.03, y, y + 0.1, 0.03, 0.06, p.map((x) => x * 0.7));
+  g.mk = mk;
+}
 function sonnenuhr(g, m, u, v, q, X) {
   const c = mixc(PAL.plaster[3], X.pc, 0.2),
     d = mixc(X.pt, IRON, 0.3),
@@ -550,12 +827,13 @@ function gestell(g, m, u, w, q, X) {
   }
 }
 // Erker mit drei Seiten. unten: Konsole, oben: Haube. Mehrere Stockwerke übereinander werden ein Standerker
-export function erker(g, m, u, h, sl, r, { pc, tc, pt, rk, rc, lead, lt, stein, vorhang }, unten = true, oben = true, q = 0) {
-  const w = 1.7,
-    d = 0.62,
+export function erker(g, m, u, h, sl, r, { pc, tc, pt, rk, rc, lead, lt, stein, vorhang, bc, hoch }, unten = true, oben = true, q = 0) {
+  const w = 1.95,
+    d = 0.85,
     a = 0.4,
     mk = g.mk,
-    top = oben ? h - 0.42 : h + 0.02,
+    top = oben ? h + (hoch ? 0.95 : -0.42) : h + 0.02,
+    wand = bc ? M.verband : stein ? M.stone : M.putz,
     fuss = unten ? sl - 0.5 : 0,
     pts = [[u - w / 2, 0], [u - w / 2 + a, d], [u + w / 2 - a, d], [u + w / 2, 0]],
     ring = (f, v) => [m.at(u + (pts[0][0] - u) * f, v, -0.05), m.at(u + (pts[3][0] - u) * f, v, -0.05), m.at(u + (pts[2][0] - u) * f, v, d * f), m.at(u + (pts[1][0] - u) * f, v, d * f)],
@@ -573,9 +851,9 @@ export function erker(g, m, u, h, sl, r, { pc, tc, pt, rk, rc, lead, lt, stein, 
       return { L, at: (U, v, o) => m.at(p[0] + x * U - y * o, v, p[1] + y * U + x * o) };
     },
     c = stein ? lt : tc;
-  g.mk = stein ? M.stone : M.putz;
+  g.mk = wand;
   g.same = 1;
-  lage(fuss, top, 1, 1, pc);
+  lage(fuss, top, 1, 1, bc || pc);
   g.same = 0;
   g.mk = stein ? M.stone : M.wood;
   if (unten) {
@@ -588,21 +866,53 @@ export function erker(g, m, u, h, sl, r, { pc, tc, pt, rk, rc, lead, lt, stein, 
   } else lage(0, 0.14, 1.05, 1.05, c);
   lage(sl - 0.13, sl - 0.04, 1.09, 1.05, c);
   lage(top - 0.13, top, 1.03, 1.07, c);
+  if (oben && hoch) lage(h - 0.32, h - 0.2, 1.05, 1.05, c);
   for (let i = 0; i < 3; i++) {
     const S = seite(i);
     g.mk = stein ? M.stone : M.wood;
     if (i === 1) for (const x of [0, S.L]) g.hx(S, x - 0.07, x + 0.07, fuss, top, -0.06, 0.05, stein ? stoneC(r, lt, 0.4) : vary(r, tc, 0.1));
     g.mk = mk;
-    P.win(g, S, S.L / 2, sl + 0.02, i === 1 ? S.L - 0.24 : S.L - 0.3, Math.min(1.12, top - 0.18 - sl), r, { frame: c, lead, cols: i === 1 ? 2 : 1, vorhang });
+    P.win(g, S, S.L / 2, sl + 0.02, i === 1 ? S.L - 0.24 : S.L - 0.3, Math.min(1.12, h - 0.42 - 0.18 - sl), r, { frame: c, lead, cols: i === 1 ? 2 : 1, vorhang });
     if (i === 1 && unten) g.bild(S, 0.1, S.L - 0.1, fuss + 0.04, sl - 0.15, 0.012, M.zier + q, pc);
   }
   if (oben) {
     // Haube in Stufen: geschweiftes Kupfer oder Ziegel wie das Hausdach
     const kupfer = r.is(0.35),
       k = kupfer ? KUPFER : rk === 'stroh' ? PAL.schindel[1] : rc,
-      pr = kupfer ? [[1.16, 0], [1.0, 0.1], [0.62, 0.22], [0.5, 0.4], [0.16, 0.62], [0.02, 0.85]] : [[1.2, 0], [1.02, 0.13], [0.84, 0.26], [0.64, 0.39], [0.42, 0.52], [0.04, 0.68]];
+      H = hoch ? 2.5 : 1,
+      pr = kupfer ? [[1.16, 0], [1.0, 0.1], [0.62, 0.22], [0.5, 0.4], [0.16, 0.62], [0.02, 0.85]] : [[1.2, 0], [1.02, 0.13], [0.84, 0.26], [0.64, 0.39], [0.42, 0.52], [0.04, 0.68]],
+      N = hoch ? 9 : 5,
+      an = (t) => {
+        const x = t * 5,
+          i = Math.min(4, x | 0);
+        return [lerp(pr[i][0], pr[i + 1][0], x - i), lerp(pr[i][1], pr[i + 1][1], x - i) * H];
+      };
+    // Ein Turmhelm steht frei, seine Spitze liegt über der Mitte des Erkers statt an der Wand
+    const helm = (v0, v1, f0, f1, c) => {
+      if (!hoch) return lage(v0, v1, f0, f1, c);
+      const E = (f, v) => [[-1, -0.35], [1, -0.35], [0.55, 1], [-0.55, 1]].map(([x, z]) => m.at(u + (x * w * f) / 2, v, d * 0.35 + (z > 0 ? d * 0.65 : -0.75) * f)),
+        A = E(f0, v0),
+        B = E(f1, v1);
+      g.hex8([A[0], A[1], B[1], B[0], A[3], A[2], B[2], B[3]], c);
+    };
+    if (hoch) {
+      // Rückseite des Turms über dem Dach
+      g.mk = wand;
+      g.same = 1;
+      g.hx(m, u - w / 2, u + w / 2, h - 0.3, top, -0.55, 0, bc || pc);
+      g.same = 0;
+    }
     g.mk = kupfer ? M.box : M.tile;
-    for (let i = 0; i < 5; i++) lage(top + pr[i][1] - (kupfer ? 0 : 0.035), top + pr[i + 1][1] + 0.01, pr[i][0], pr[i + 1][0] * (kupfer ? 1 : 1.03), vary(r, k, kupfer ? 0.05 : 0.14));
+    for (let i = 0; i < N; i++) {
+      const [a, b] = [an(i / N), an((i + 1) / N)];
+      helm(top + a[1] - (kupfer ? 0 : 0.035), top + b[1] + 0.01, a[0], b[0] * (kupfer ? 1 : 1.03), vary(r, k, kupfer ? 0.05 : 0.14));
+    }
+    if (hoch) {
+      g.mk = 0;
+      const p = m.at(u, top + pr[5][1] * H, d * 0.35);
+      g.tube(p, [p[0], p[1] + 0.55, p[2]], 0.02, IRON, 4);
+      g.sphere([p[0], p[1] + 0.2, p[2]], 0.07, 0.07, 0.07, P.GOLD, 0, 7, 5);
+    }
   }
   g.mk = mk;
 }
