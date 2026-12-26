@@ -428,7 +428,7 @@ export function house(it, ctx) {
           z = mot.b < S0[s].L ? mot.b + v : m.L;
         FA.laube(g, { ...m, L: z - l, at: (u, w, o) => m.at(u + l, w, o) }, F, { X, R, h, y, jet, h0: (u) => (mot.po ? um.h(u + l, mot.D) - y : -y), rk, rc, door: door?.s === s ? door.u + v - l : null, dach: n === 2 && s % 2 === 0 });
       }
-      if (mot.s === s && mot.art === 'kleb' && !k) FA.kleb(g, m, h, F, { X, R, rk, rc, tight: cl[s] });
+      if (mot.s === s && mot.art === 'kleb' && !k) FA.kleb(g, m, h, F, { X, R, rk, rc, rand: [0, 1].map((e) => FA.nachbar(PL, s, e)) });
       FA.wand(g, F, { ...um, m, k, s, n, h, y, m0, ops, occ: occ[s], bays, X, R, ctx, tight: cl[s], dr, jet, sw, wear, mid, hu: k > 1 ? fh : fh + X.fg });
       for (const o of ops) if (!o.fe && o !== dr && !op.includes(o)) occ[s].push({ u: o.u, v: y + o.v, w: 1.1, h: o.h });
     });
@@ -711,7 +711,7 @@ export function house(it, ctx) {
     const m = rectSides(f, hw, hd, 0)[s],
       um = umfeld(m, s),
       e = s ? -1 : 1;
-    FA.traufe(g, F, { ...um, m, s, L: 2 * hw, ov: PL.ov, H: y, R, rk, lv: PL.lv, tief: (k) => PL.lv[k].hd, at: (u) => RF.at(e * (u - hw), e * (hd + PL.ov)), frei: (u, ...a) => !((mot.art === 'turm' || mot.art === 'erker') && mot.s === s && Math.abs(u - (hw - L / 2) - mot.u) < 1.35) && !(mot.art === 'laube' && n === 2 && mot.s === s) && !(mot.art === 'zwerch' && mot.s === s && Math.abs(u - hw) < hw * 0.9) && !(anbau && anbau.s === s && Math.abs(anbau.u - u) < anbau.w / 2 + 0.3) && um.frei(u, ...a) });
+    FA.traufe(g, F, { ...um, m, s, L: 2 * hw, ov: PL.ov, H: y, R, rk, lv: PL.lv, rand: [0, 1].map((e) => FA.nachbar(PL, s, e)), tief: (k) => PL.lv[k].hd, at: (u) => RF.at(e * (u - hw), e * (hd + PL.ov)), frei: (u, ...a) => !((mot.art === 'turm' || mot.art === 'erker') && mot.s === s && Math.abs(u - (hw - L / 2) - mot.u) < 1.35) && !(mot.art === 'laube' && n === 2 && mot.s === s) && !(mot.art === 'zwerch' && mot.s === s && Math.abs(u - hw) < hw * 0.9) && !(anbau && anbau.s === s && Math.abs(anbau.u - u) < anbau.w / 2 + 0.3) && um.frei(u, ...a) });
   }
   if (wheel >= 0) {
     const m = S0[wheel],

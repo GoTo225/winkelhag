@@ -78,6 +78,9 @@ export function planen(g, F, c) {
   }
   return late;
 }
+// Steht am Ende e der Wand s ein Nachbar? Dort bleibt ein Streifen für die Fuge frei, siehe fuge.js
+const RAND = 0.36;
+export const nachbar = (PL, s, e) => [...PL.rel, ...PL.close].some((r) => r.s === [[1, 0], [2, 3], [0, 1], [3, 2]][s][e]);
 // Reihenfolge der Vorlieben, nur aus Haus und Zufallszahl
 function wunsch(F, X, q) {
   const W = [
@@ -118,7 +121,7 @@ export function motiv(F, { X, n, R, S0, PL, ctx, um, door, avoid, dach }) {
           j = J0(1),
           ok = (u) => weit(s, [u], D + j + 1.7) && frei(s, [u], 0.3, lv[1].y - 0.5, lv[1].y + 2.1, D + j);
         // Ragt am Ende der Nachbar vor, hört die Laube davor auf
-        let [a, b] = [0, L];
+        let [a, b] = [nachbar(PL, s, 0) ? RAND : 0, L - (nachbar(PL, s, 1) ? RAND : 0)];
         while (a < 1.3 && !ok(a + 0.25)) a += 0.3;
         while (b > L - 1.3 && !ok(b - 0.25)) b -= 0.3;
         if (b - a < 3) return;
@@ -343,18 +346,18 @@ function kasten(g, m, u, v, o, w, q) {
   g.mk = mk;
 }
 // Klebdach zwischen Erdgeschoss und erstem Stock
-export function kleb(g, m, h, F, { X, R, rk, rc, tight }) {
+export function kleb(g, m, h, F, { X, R, rk, rc, rand }) {
   const q = R(136),
     mk = g.mk,
     r0 = g.r,
-    a = tight[0] ? 0 : -0.25,
-    b = m.L + (tight[1] ? 0 : 0.25);
+    a = rand[0] ? RAND : -0.25,
+    b = m.L + (rand[1] ? -RAND : 0.25);
   g.r = R(137);
   pult(g, m, a, b, h - 0.18, h + 0.42, 0.92, q, rk, rc, X);
   g.mk = M.wood;
   g.hx(m, a, b, h + 0.38, h + 0.48, -0.02, 0.12, X.tc);
   for (let i = 0, n = Math.round(m.L / 1.6); i <= n; i++) {
-    const u = lerp(0.15, m.L - 0.15, i / n),
+    const u = lerp(Math.max(a, 0) + 0.15, Math.min(b, m.L) - 0.15, i / n),
       W = { at: (o, v, x) => m.at(u + x, v, o) };
     g.beam(W, 0, h - 0.95, 0.68, h - 0.16, 0.11, -0.055, 0.055, vary(q, X.tc, 0.1));
     g.hx(m, u - 0.06, u + 0.06, h - 1.02, h - 0.1, -0.02, X.to + 0.02, vary(q, X.tc, 0.1));
@@ -990,7 +993,7 @@ export function tuer(g, F, c) {
   g.mk = mk;
 }
 // Traufe: Rinne mit Fallrohr, Schwalbennester, im Winter Eiszapfen. at(u): Höhe der Dachkante, H: Höhe der Wand
-export function traufe(g, F, { m, s, L, ov, at, R, H, frei, belegt, boden, rk, lv, tief }) {
+export function traufe(g, F, { m, s, L, ov, at, R, H, frei, belegt, boden, rk, lv, tief, rand }) {
   const q = R(127, s),
     r0 = g.r,
     mk = g.mk,
@@ -1013,7 +1016,7 @@ export function traufe(g, F, { m, s, L, ov, at, R, H, frei, belegt, boden, rk, l
     const e = q.is(0.5) ? 0.16 : L - 0.16;
     if (F.sch[s] || q.is(0.5))
       for (const u of [e, L - e]) {
-        if (!ok(u) || belegt(u, 0.35) || !boden(u, 0.25, 0.8) || !frei(u, 0.2, 0.2, H - 0.8, 0.3)) continue;
+        if (rand[u < L / 2 ? 0 : 1] || !ok(u) || belegt(u, 0.35) || !boden(u, 0.25, 0.8) || !frei(u, 0.2, 0.2, H - 0.8, 0.3)) continue;
         const v = at(u) - 0.16,
           c = vary(q, F.rinne, 0.05),
           O = 0.19;
