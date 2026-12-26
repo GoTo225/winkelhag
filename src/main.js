@@ -699,7 +699,7 @@ const help = () => {
   const maus = `<h4>Maus</h4>${dl([
     ['Links', 'Bauen, malen, auswählen'],
     ['Links ziehen', 'Bauwerke verschieben, Häuser und ganze Zeilen aufziehen'],
-    ['Rechts ziehen', 'Ansicht drehen'],
+    ['Rechts ziehen', 'Ansicht drehen und neigen'],
     ['Rechtsklick', 'Bauwerk auswählen, egal welches Werkzeug. Beim Ziehen: neu würfeln oder Zeile auf die andere Seite'],
     ['Mitte', 'Ansicht verschieben'],
     ['Rad', 'Näher heran. Beim Ziehen eines Hauses: Stockwerke'],
@@ -707,7 +707,7 @@ const help = () => {
     ['Umschalt beim Ziehen', 'Gerade Linien mit rechten Winkeln'],
   ])}`,
     finger = `<h4>Finger</h4>${dl([
-    ['Ein Finger', 'Bauen. Mit „Auswählen“: Ansicht drehen'],
+    ['Ein Finger', 'Bauen. Mit „Auswählen“: Ansicht drehen und neigen'],
     ['Zwei Finger', 'Verschieben, zoomen, drehen'],
     ['Lange drücken', 'Auswählen, danach weitere dazu'],
   ])}`;
