@@ -1,5 +1,5 @@
 // Bauteile: Mauerwerk, Fachwerk, Dächer, Fenster, Türen.
-import { Frame, wallMap, roundMap, K, M, phase } from './geo.js';
+import { Frame, wallMap, roundMap, K, M, phase, REG } from './geo.js';
 import { hex, vary, mixc, rng, lerp, clamp, smooth, noise, TAU, hyp } from './util.js';
 import { dachform } from './dach.js';
 export const PAL = {
@@ -14,6 +14,7 @@ export const PAL = {
   brick: [hex(0xa36a52), hex(0x8e5a48), hex(0xb38564), hex(0xa8906a), hex(0x80584c)],
   paint: [hex(0x3f6b5c), hex(0x8e2f2a), hex(0x35557a), hex(0xb9822f), hex(0x5b4a78), hex(0x55702f), hex(0x2f7d86)],
 };
+const fr1 = (x) => x - Math.floor(x);
 export const IRON = hex(0x2c2b2d),
   GOLD = hex(0xd9a23a),
   GLASS = hex(0x2c3f4a),
@@ -570,7 +571,7 @@ export function flowerBox(g, m, u, v, w, r) {
   }
 }
 // Fenster. deep > 0: die Wand ist dort offen, die Scheibe liegt so tief in der Laibung. lead: Rauten, Rechtecke oder 0 = Sprossen
-export function win(g, m0, u, v, w, h, r, { kind = 'rect', cols = 2, frame, paint = null, box = false, lit = null, sh = kind === 'rect' ? 0 : 0.075, deep = 0, lead = M.raute, mull = null, sf = 7 } = {}) {
+export function win(g, m0, u, v, w, h, r, { kind = 'rect', cols = 2, frame, paint = null, box = false, lit = null, sh = kind === 'rect' ? 0 : 0.075, deep = 0, lead = M.raute, mull = null, sf = 7, vorhang = null } = {}) {
   if (kind !== 'rect' && !lead) lead = M.raute; // Sprossen gibt es nur in eckigen Fenstern
   const // ohne offene Wand liegt die Scheibe vor den vorstehenden Steinen
     lift = deep || kind === 'slit' ? 0 : sh ? 0.095 : 0.085,
@@ -601,6 +602,13 @@ export function win(g, m0, u, v, w, h, r, { kind = 'rect', cols = 2, frame, pain
       g.mk = mk;
     },
     col = () => stoneC(r, f, 0.5);
+  // Vorhang vor der Scheibe, leuchtet nachts mit ihr
+  if (vorhang)
+    for (const s of [-1, 1]) {
+      const [a, b] = [u + (s * w) / 2, u + s * w * 0.24].sort((x, y) => x - y),
+        z = o + 0.009;
+      g.quad(m.at(a, v, z), m.at(b, v, z), m.at(s > 0 ? b : b - w * 0.07, v + h, z), m.at(s > 0 ? a + w * 0.07 : a, v + h, z), vorhang, K.glow, null, id);
+    }
   if (kind === 'rect') {
     const e = deep ? 0.02 : 0,
       t = 0.075,
@@ -685,34 +693,35 @@ export function win(g, m0, u, v, w, h, r, { kind = 'rect', cols = 2, frame, pain
   }
   if (paint && (kind === 'rect' || !st)) {
     g.mk = M.wood;
+    // Beide Läden teilen eine Zufallszahl: daraus lesen Bauplan und Shader, wie weit sie tags offen stehen und wann sie schließen
+    const rd = fr1(id * 13.7),
+      a = 0.06 + 0.44 * fr1(rd * 3.7) ** 3,
+      C = Math.cos(a),
+      S = Math.sin(a);
     for (const s of [-1, 1]) {
-      // Laden: zwei Bretter, zwei Querleisten, meist etwas offen
-      const a = r.p([0.06, 0.12, 0.2, 0.5]),
-        x0 = u + s * (w / 2 + (st ? 0.03 : 0.07)),
+      const x0 = u + s * (w / 2 + (st ? 0.03 : 0.07)),
         zo = st ? 0.13 : 0.03,
         l = w * 0.5,
-        C = Math.cos(a),
-        S = Math.sin(a),
+        reg = s < 0 ? REG.links : REG.rechts,
         q = { at: (x, y, z) => m.at(x0 + s * (x * C - z * S), y, zo + x * S + z * C) },
-        c = vary(r, paint, 0.1);
+        c = vary(r, paint, 0.1),
+        K8 = (x, X, y, Y, z, Z, c) => g.hex8([q.at(x, y, z), q.at(X, y, z), q.at(X, Y, z), q.at(x, Y, z), q.at(x, y, Z), q.at(X, y, Z), q.at(X, Y, Z), q.at(x, Y, Z)], c, 0, 0, rd * 0.98);
+      g.piv = m.at(x0, v + h / 2, zo);
+      g.mk = M.wood + reg;
       if (sf < 7) {
-        // ein Blatt, das Muster malt der Shader
-        g.hx(q, 0.004, l - 0.004, v - 0.03, v + h + 0.02, 0, 0.045, c);
-        g.bild(q, ...(s > 0 ? [0.012, l - 0.012] : [l - 0.012, 0.012]), v - 0.02, v + h + 0.01, 0.05, M.laden + sf, c);
-        continue;
+        // ein Blatt, das Muster malt der Shader, innen und außen
+        K8(0.004, l - 0.004, v - 0.03, v + h + 0.02, 0, 0.045, c);
+        g.qk = M.laden + sf + reg;
+        for (const [z, e] of [[0.05, s], [-0.005, -s]]) {
+          const [p, n] = e > 0 ? [0.012, l - 0.012] : [l - 0.012, 0.012];
+          g.quad(q.at(p, v - 0.02, z), q.at(n, v - 0.02, z), q.at(n, v + h + 0.01, z), q.at(p, v + h + 0.01, z), c, 0, null, rd * 0.98);
+        }
+        g.qk = 0;
+      } else {
+        for (let i = 0; i < 2; i++) K8((i * l) / 2 + 0.004, ((i + 1) * l) / 2 - 0.004, v - 0.02 - r() * 0.015, v + h + 0.02, 0, 0.045, vary(r, c, 0.12));
+        for (const y of [0.2, 0.8]) K8(0.01, l - 0.03, v + h * y - 0.04, v + h * y + 0.04, 0.04, 0.07, c.map((k) => k * 0.68));
       }
-      for (let i = 0; i < 2; i++) g.hx(q, (i * l) / 2 + 0.004, ((i + 1) * l) / 2 - 0.004, v - 0.02 - r() * 0.015, v + h + 0.02, 0, 0.045, vary(r, c, 0.12));
-      for (const y of [0.2, 0.8])
-        g.hx(
-          q,
-          0.01,
-          l - 0.03,
-          v + h * y - 0.04,
-          v + h * y + 0.04,
-          0.04,
-          0.07,
-          c.map((k) => k * 0.68),
-        );
+      g.piv = null;
     }
     g.mk = mk;
   }

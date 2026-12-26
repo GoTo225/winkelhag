@@ -11,6 +11,8 @@ export const SOFT = 7;
 // (Läufer, Fischgrat, Flecht, schräg, Zickzack), bruch Steine, fries + 0..6 Zierbänder, quader gemalte Ecksteine links und rechts,
 // laden + 0..6 Fensterläden, ziffer + 0..9, schuppe Wandschindeln, schiefer, stuelp waagerechte Bretter
 export const M = { box: 1, stone: 2, wood: 3, putz: 4, tile: 5, biber: 6, spitz: 7, pfanne: 8, raute: 20, blei: 21, klar: 22, feld: 32, zier: 40, verband: 48, bruch: 53, fries: 56, quader: 64, laden: 68, ziffer: 76, schuppe: 88, schiefer: 89, stuelp: 90, tuch: 1024 };
+// Dazu im Werkstoff, siehe regung() in shade.js: Laden links und rechts schwingen um ihren Angelpunkt, saison = Eis nur bei Schnee, Blüten nur in der warmen Zeit
+export const REG = { links: 256, rechts: 512, saison: 768 };
 // Bauphase der Teile, die f erzeugt: 1 Fenster und Türen, 2 Schmuck und Kleinkram, 3 Kamin. Danach ordnet site.js den Bau
 export const phase = (f, s) =>
   function (g, ...a) {
@@ -224,13 +226,14 @@ export class G {
     return a;
   }
   // Lange Teile genau abschneiden, kurze ganz oder gar nicht
-  trim(p, col, k, from) {
+  trim(p, col, k, from, w = null) {
     const l = hyp(p[1][0] - p[0][0], p[1][1] - p[0][1], p[1][2] - p[0][2]),
       n = l > 0.5 ? Math.ceil(l / 0.2) : 1,
       yt = Math.max(p[0][1], p[2][1], p[3][1], p[7][1]),
       yu = Math.max(p[1][1], p[2][1], p[6][1]);
     let a = -1;
-    const w = this.same ? this.house() : this.r() * 0.98;
+    const P0 = this.piv;
+    w ??= this.same ? this.house() : this.r() * 0.98;
     this.in = 1;
     const mix = (i, j, t) => [lerp(p[i][0], p[j][0], t), lerp(p[i][1], p[j][1], t), lerp(p[i][2], p[j][2], t)];
     const gone = (t) => {
@@ -252,16 +255,16 @@ export class G {
         const s = a ? edge((a + 0.5) / n, (a - 0.5) / n) : 0,
           e = i < n ? edge((i - 0.5) / n, (i + 0.5) / n) : 1;
         // Reststücke behalten den Drehpunkt des ganzen Teils
-        this.piv = [0, 1, 2].map((j) => p.reduce((t, q) => t + q[j] / 8, 0));
+        this.piv = P0 || [0, 1, 2].map((j) => p.reduce((t, q) => t + q[j] / 8, 0));
         this.hex8(s === 0 && e === 1 ? p : [mix(0, 1, s), mix(0, 1, e), mix(3, 2, e), mix(3, 2, s), mix(4, 5, s), mix(4, 5, e), mix(7, 6, e), mix(7, 6, s)], col, k, s > 0 || e < 1 ? 0 : from, w);
         a = -1;
       }
     }
-    this.piv = null;
+    this.piv = P0;
     this.in = 0;
   }
   hex8(p, col, k = 0, from = 0, w = null) {
-    if (this.cut && !this.in) return this.trim(p, col, k, from);
+    if (this.cut && !this.in) return this.trim(p, col, k, from, w);
     const c = [0, 0, 0];
     for (const q of p) {
       c[0] += q[0] / 8;
