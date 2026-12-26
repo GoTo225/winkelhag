@@ -516,6 +516,16 @@ export class Fx {
       n += g.userData.n || 0;
     }
     this.ts.children = this.tp.slice(0, k);
+    // Steinchen aus world.js einmal mitzeichnen, sie halten auch hier die Programme aller Eckenformate fest
+    if (!this.proben && this.W.steine)
+      this.ts.children.push(
+        ...(this.proben = this.W.steine.map((s) => {
+          const e = new T.Mesh(s.geometry, this.tm);
+          e.frustumCulled = e.matrixAutoUpdate = false;
+          e.matrixWorld.makeScale(0, 0, 0); // hinterlässt keinen Punkt auf der Karte
+          return e;
+        })),
+      );
     R.setRenderTarget(j.rt);
     R.render(this.ts, this.tc);
     R.setRenderTarget(old);

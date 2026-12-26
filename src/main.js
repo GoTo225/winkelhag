@@ -1214,17 +1214,23 @@ const vil = villages({
     inp.endNudge();
     if (pend) save();
   },
-  // kleines Bild der jetzigen Ansicht, null solange noch gebaut wird
-  thumb() {
+  // kleines Bild der jetzigen Ansicht, null solange noch gebaut wird. ruhig: aus dem nächsten Bild und ohne den Hauptfaden anzuhalten, dann ein Promise
+  thumb(ruhig) {
     if (booting || W.queue.length || inp.act || inp.hd || pho.on || !cv.width) return null;
-    frame(performance.now(), true);
+    if (!ruhig) frame(performance.now(), true);
     const o = document.createElement('canvas'),
       a = 1.6;
     o.width = 320;
     o.height = 200;
     const w = Math.min(cv.width, cv.height * a),
       h = w / a;
-    o.getContext('2d').drawImage(cv, (cv.width - w) / 2, (cv.height - h) / 2, w, h, 0, 0, 320, 200);
+    const c = o.getContext('2d'),
+      q = [(cv.width - w) / 2, (cv.height - h) / 2, w, h];
+    if (ruhig)
+      return new Promise((r) => (knips = r))
+        .then(() => createImageBitmap(cv, ...q.map(Math.round), { resizeWidth: 320, resizeHeight: 200, resizeQuality: 'medium' }))
+        .then(packen);
+    c.drawImage(cv, ...q, 0, 0, 320, 200);
     return o.toDataURL('image/webp', 0.8);
   },
 });
@@ -1279,8 +1285,11 @@ const rcam = new T.PerspectiveCamera(),
   clip = new T.Vector4(),
   qv = new T.Vector4();
 function mirror() {
-  if (!ter.wmesh.visible || !ter.lake) return;
+  // ohne Wasser im Bild beim Laden nur die Steinchen aus W.warm, damit der erste Bau am Wasser nicht ruckelt
+  const nur = !ter.wmesh.visible || !ter.lake;
+  if (nur && !W.pre) return;
   rcam.copy(cam, false);
+  if (nur) rcam.layers.set(1);
   const e = cam.matrixWorld.elements;
   const m = new T.Matrix4().set(1, 0, 0, 0, 0, -1, 0, 2 * WL, 0, 0, 1, 0, 0, 0, 0, 1);
   rcam.matrixAutoUpdate = false;
@@ -1316,6 +1325,7 @@ function mirror() {
   R.setClearColor(0, 1);
   R.render(scene, rcam);
   hid.forEach((o) => (o.visible = true));
+  if (nur) sky.l.shadow.needsUpdate = true; // die Schattenkarte kennt sonst nur die Steinchen
 }
 const calm = matchMedia('(prefers-reduced-motion: reduce)');
 let lodNew = false,
@@ -1326,6 +1336,35 @@ let lodNew = false,
   ft = 16,
   time = 0;
 const env = { rain: 0, snowfall: 0, wind: 0, night: 0 };
+// Bild im Nebenfaden packen: toBlob und toDataURL warten auf die Grafikkarte und hielten das Spiel 15 bis 140 ms an
+let packer,
+  reihe = Promise.resolve();
+function packen(b) {
+  packer ??= new Worker(
+    URL.createObjectURL(
+      new Blob([
+        `onmessage = async ({ data: b }) => {
+          const c = new OffscreenCanvas(b.width, b.height);
+          c.getContext('2d').drawImage(b, 0, 0);
+          b.close();
+          postMessage(new FileReaderSync().readAsDataURL(await c.convertToBlob({ type: 'image/webp', quality: 0.8 })));
+        };`,
+      ]),
+    ),
+  );
+  // eins nach dem anderen, sonst bekäme ein Dorf das Bild des anderen
+  const p = reihe.then(
+    () =>
+      new Promise((r, x) => {
+        packer.onmessage = (e) => r(e.data);
+        packer.onerror = x;
+        packer.postMessage(b, [b]);
+      }),
+  );
+  reihe = p.catch(() => {});
+  return p;
+}
+let knips = null; // wartet auf das nächste fertige Bild, siehe thumb
 function frame(ms, once) {
   if (!once) requestAnimationFrame(frame);
   const raw = ms - last,
@@ -1411,7 +1450,7 @@ function frame(ms, once) {
   (zauber ??= magic({ W, ter, life, snd, inp, cur, view })).tick(dt);
   if (fr % 6 === 0) snd.tick(env, time, cam, view, life);
   ter.lod(cam, curQ.g, ter.wmesh.visible ? WL : null, curQ.leaf[0]);
-  const br = once ? null : inp.brush();
+  const br = once || knips ? null : inp.brush();
   cursor.visible = !!br;
   if (br) {
     cursor.position.set(br.x, Math.max(ter.h(br.x, br.z), WL) + 0.3, br.z);
@@ -1425,17 +1464,34 @@ function frame(ms, once) {
   }
   // Fernansichten rechnen, wenn gerade niemand baut
   if (act || W.queue.length || W.late) lodWait = ms + 700;
-  if (!once && ms > lodWait) lod.tick(raw < 21 ? 4 : raw < 34 ? 2 : 1);
+  if (booting && W.steine && !lod.rt) {
+    zugleich = true;
+    wart++;
+    lod
+      .vor(W.steine[0].geometry)
+      .catch((e) => console.warn('Fernansicht', e))
+      .finally(() => wart--);
+    zugleich = false;
+  }
+  // Hinter dem Ladebild bremst niemand: ohne Grenze stauen sich auf langsamen Karten Dutzende Bilder, und das erste sichtbare
+  // wartet auf alle (Intel: über eine Sekunde). Darum höchstens zwei unterwegs, und am Ende wird leer gearbeitet
+  const malt = !booting || once || (offen < 2 && glatt < 8);
+  if (!once && malt && ms > lodWait && !(booting && wart)) lod.tick(raw < 21 ? 4 : raw < 34 ? 2 : 1);
   const tan = Math.tan((cam.fov * Math.PI) / 360) * 2;
   lod.k = window.__g.k ?? curQ.lod;
   lod.shadow = (sky.l.shadow.camera.right * 2) / curQ.sh;
   R.info.reset();
   lod.px = (tan / ter.refl.height) * 2; // im gekräuselten Wasser reicht grob
   zugleich = booting;
-  if (fr % curQ.w === curQ.w - 1 || once) mirror(); // versetzt, damit Schatten und Spiegelung nicht im selben Bild anfallen
+  if (once || (booting ? malt && ++mb % curQ.w === 0 : fr % curQ.w === curQ.w - 1)) mirror(); // versetzt, damit Schatten und Spiegelung nicht im selben Bild anfallen
   lod.px = tan / post.h;
-  post.render(scene, cam, { foc: pho.foc(view.d), dof: pho.on ? pho.dof : curQ.dof * (once || view.d < 120 ? 1 : 0.4), night: U.uNight.value, ao: curQ.ao, aoN: curQ.aoN || 14, t: time, sky, rays: curQ.ray || 0 });
+  if (malt) post.render(scene, cam, { foc: pho.foc(view.d), dof: pho.on ? pho.dof : curQ.dof * (once || view.d < 120 ? 1 : 0.4), night: U.uNight.value, ao: curQ.ao, aoN: curQ.aoN || 14, t: time, sky, rays: curQ.ray || 0 });
   zugleich = false;
+  if (booting && malt && !once) unterwegs();
+  if (knips && !once) {
+    knips();
+    knips = null;
+  }
   if (!once) inp.draw();
   window.__g.calls = R.info.render.drawCalls;
   window.__g.tris = R.info.render.triangles;
@@ -1477,6 +1533,10 @@ function frame(ms, once) {
     }
     if (!n && ((glatt > 8 && durch) || ms - leer > 9000)) {
       booting = false;
+      if (document.body.classList.contains('probe')) {
+        select(null);
+        document.body.classList.remove('probe');
+      }
       $('#load').classList.add('off');
       if (tour) gui.start();
       else if (!soon.length) hint(document.body.classList.contains('touch') ? 'Willkommen in Winkelhag. Zwei Finger bewegen die Ansicht.' : 'Willkommen in Winkelhag. Rechte Maustaste dreht die Ansicht, H zeigt die Hilfe.', 8000);
@@ -1502,6 +1562,15 @@ const newVillage = (seed) => {
 // Beim Laden entstehen die Programme nebeneinander statt nacheinander. three lässt so lange aus, was noch nicht fertig ist.
 // Nur für Durchgänge, die jedes Bild wiederkommen: Bildchen und Fernansicht zeichnen einmal, dort darf nichts fehlen.
 // Eingriff in backend.createRenderPipeline von three 0.188. Sieht es anders aus, bleibt alles beim Alten.
+let mb = 0, // gemalte Bilder
+  offen = 0; // beim Laden: Bilder, an denen die Grafikkarte noch arbeitet
+function unterwegs() {
+  const q = R.backend.device?.queue;
+  if (!q) return;
+  offen++;
+  const f = () => offen--;
+  q.onSubmittedWorkDone().then(f, f);
+}
 let zugleich = false,
   wart = 0; // so viele Programme fehlen noch
 {
@@ -1574,5 +1643,12 @@ boot0 = W.queue.length;
 Object.assign(view, goal);
 await bilder;
 bar();
+// Tafel, Griffe und Umriss einmal kaum sichtbar über dem Ladebild zeigen: der Browser übersetzt seine eigenen Zeichenprogramme
+// erst beim ersten Zeigen, das hielt sonst das Bild beim ersten Bau auf
+const muster = W.items.find((i) => i.t === 'house');
+if (muster) {
+  document.body.classList.add('probe');
+  select(muster);
+}
 setInterval(() => store.set('view', { ...goal, id: vil.id }), 4000);
 requestAnimationFrame(frame);

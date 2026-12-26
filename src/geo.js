@@ -71,6 +71,9 @@ const F = [
   [2, 3, 7, 6],
   [3, 0, 4, 7],
 ];
+// Zeitplan je Ecke für die Baustelle. Gerechnet wird in 16 Bit, übergeben als Float: three macht aus ganzen 16 Bit Zahlen
+// beim Hochladen 32 Bit, hält das danach für ein neues Eckenformat und setzt das Programm noch einmal zusammen
+export const takt = (o, k) => new T.BufferAttribute(new Float32Array(o), k);
 export class G {
   constructor(seed = 1) {
     // je Viereck 34 Zahlen: 4 Ecken, 4 mal Angelpunkt mit Art + Zufall, Normale, Farbe; S: 1 leicht flatternder Stoff, 2 gedreht, 4 Dach, 8 und 16 Bauphase, 32 Giebel

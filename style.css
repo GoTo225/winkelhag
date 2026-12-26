@@ -886,6 +886,12 @@ dialog .ok.no {
   background: #d9a23a;
   transition: width 0.2s;
 }
+/* siehe muster in main.js */
+body.probe :is(#sel, #handles, #ov) {
+  z-index: 10;
+  opacity: 0.01;
+  pointer-events: none;
+}
 #load.off {
   opacity: 0;
   pointer-events: none;

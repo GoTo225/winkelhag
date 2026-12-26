@@ -248,6 +248,13 @@ export class Terrain {
     this.moved = [a, b, c, e];
     return this.mv ? 1 : 2;
   }
+  // Ist im Umkreis noch etwas unterwegs?
+  unruhig(b, m = 0) {
+    if (!this.mv) return false;
+    const [i0, j0, i1, j1] = this.zone([b[0] - m, b[1] - m, b[2] + m, b[3] + m]);
+    for (let j = j0; j <= j1; j++) for (let q = j * N + i0, r = j * N + i1; q <= r; q++) if (this.H[q] !== this.Z[q]) return true;
+    return false;
+  }
   // Höhe, zu der das Gelände gerade erst hingleitet
   hz(x, z) {
     return this.h(x, z, this.Z);

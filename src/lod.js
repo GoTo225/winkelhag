@@ -210,6 +210,23 @@ export class Lod {
     this.tally = [tally(false), tally(true)];
     this.fold = [fold(this.top, false), fold(this.hole, true)];
   }
+  // Beim Laden alle Programme bestellen, sonst übersetzt sie die Grafikkarte erst im ersten Bild danach (Intel: über eine Sekunde).
+  // geo: Steinchen aus W.warm. Gibt ein Promise zurück, vorher darf tick nicht laufen
+  vor(geo) {
+    this.init();
+    const { R } = this;
+    if (!this.gpu) return Promise.resolve();
+    const old = R.getRenderTarget(),
+      cc = R.getClearColor(new T.Color()),
+      ca = R.getClearAlpha();
+    R.setClearColor(0, 0);
+    this.me.geometry = geo;
+    this.me.count = 1;
+    this.shot(geo, Infinity, this.rt[0]);
+    R.setRenderTarget(old);
+    R.setClearColor(cc, ca);
+    return R.compileComputeAsync([...this.tally, ...this.fold]);
+  }
   // Mesh anmelden: Reihenfolge wird im Leerlauf bestimmt
   add(mesh) {
     const g = mesh.geometry;

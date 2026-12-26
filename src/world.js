@@ -1,6 +1,6 @@
 // Welt: Liste von Dingen. Ändert sich etwas, werden nur die Bauten neu erzeugt, deren Umgebung betroffen ist.
 import * as T from 'three';
-import { G, Frame } from './geo.js';
+import { takt, G, Frame } from './geo.js';
 import { pieceMat, bauU, SIZE, WL, U } from './shade.js';
 import { hyp, inside, half, FOOT, sample, rng, clamp, TAU, hex, local } from './util.js';
 import { joins, solid, stamp } from './join.js';
@@ -384,7 +384,8 @@ export class World {
       const sig = J.get(it.id) + nb.map((o) => J.get(o.id)).join() + (this.draft.has(it.id) ? 'roh' : this.lite.has(it.of) ? 'leicht' : ''),
         key = sig + hh + (this.J.get(it.id)?.key ?? ''),
         m = this.M.get(it.id);
-      if (m && m.key === key) continue;
+      // Steht das Gelände wieder still, kommt neu, was unterwegs gebaut wurde: sonst hinge die Form von der Zahl der Bilder ab
+      if (m && m.key === key && !(m.fliesst && !this.T.mv)) continue;
       const job = { it, key, sig, hh, nb, act: it === act, pj: it.of && J.get(it.id) };
       if (this.draft.has(it.id)) this.shell(job);
       else if (act && it.of === act.id && performance.now() - t0 < 6) {
@@ -491,7 +492,7 @@ export class World {
       mesh.userData.id = it.id;
       this.s.add(mesh);
     }
-    const n = { key, sig, hh, jk: c.J?.key, mesh, out: g.out, anim: [], pj, lo: c.lo, roh: c.roh };
+    const n = { key, sig, hh, fliesst: !fr && it.gm === undefined && this.T.unruhig(bb(it), 4), jk: c.J?.key, mesh, out: g.out, anim: [], pj, lo: c.lo, roh: c.roh };
     if (mesh) fr?.setz(mesh, it, g, this);
     if (mesh && it.of) mesh.geometry.userData.grob = 2.4; // lange Mauern aus vielen Teilen dürfen fern gröber werden
     for (const a of g.out.anim) {
@@ -524,7 +525,7 @@ export class World {
     else if (c.lo || o.lo) n.grow = c.lo ? o.grow : null;
     else if (o.grow !== null && !o.new) n.grow = o.grow;
     // nur das Gelände hat sich bewegt: still austauschen
-    else if (o.sig === sig && o.hh !== hh && o.grow === null) n.grow = null;
+    else if (o.sig === sig && (o.hh !== hh || o.fliesst) && o.grow === null) n.grow = null;
     else if (o.mesh && mesh) {
       const f = fresh(o.mesh.geometry, mesh.geometry, o.new, !act || o.h !== it.h);
       if (f) {
@@ -704,22 +705,26 @@ export class World {
     }
     return mv;
   }
-  // Die Grafikkarte übersetzt je Eckenformat neu. Deshalb beim Start ein Steinchen je Format unter der Wiese zeichnen
+  // Die Grafikkarte übersetzt je Eckenformat neu. Deshalb beim Start ein Steinchen je Format unter der Wiese zeichnen.
+  // Danach bleiben sie unsichtbar liegen: three wirft ein Programm weg, sobald niemand mehr damit gezeichnet wird,
+  // und der erste Bau müsste es neu zusammensetzen (je 50 bis 100 ms)
   warm(now) {
     if (this.pre === null) return;
     if (!this.pre) {
       const g = new G(1);
       g.box(new Frame(0, -40, 0), 0, 0, 0, 0.1, 0.1, 0.1, [1, 1, 1]);
       this.pre = [now + 1.5];
+      this.steine = [];
       for (const k of [0, 2, 4]) {
         const o = g.geometry(),
           m = this.mats(),
           e = new T.Mesh(o);
-        if (k) o.setAttribute('aS', new T.BufferAttribute(new Uint16Array(o.attributes.position.count * k), k));
+        if (k) o.setAttribute('aS', takt(new Uint16Array(o.attributes.position.count * k), k));
         this.wear(e, m);
         e.castShadow = e.receiveShadow = true;
         e.frustumCulled = false;
         this.s.add(e);
+        this.steine.push(e);
         this.pre.push([e, m]);
         // dasselbe Steinchen noch einmal im Werkstoff fertiger Häuser
         const z = new T.Mesh(o);
@@ -727,11 +732,20 @@ export class World {
         z.castShadow = z.receiveShadow = true;
         z.frustumCulled = false;
         e.add(z);
+        // und als Schwarm, so kommen die Möwen
+        if (!k) {
+          const s = new T.InstancedMesh(o, this.mat, 2);
+          s.castShadow = true;
+          s.frustumCulled = false;
+          e.add(s);
+        }
       }
+      // für mirror in main.js: ohne Wasser im Bild spiegeln sich beim Laden nur diese
+      this.s.traverse((o) => o.isLight && o.layers.enable(1));
+      for (const e of this.steine) e.traverse((o) => o.layers.enable(1));
     } else if (now > this.pre[0]) {
       for (const [e, m] of this.pre.slice(1)) {
-        this.s.remove(e);
-        e.geometry.dispose();
+        e.visible = false;
         this.back(m);
       }
       this.pre = null;

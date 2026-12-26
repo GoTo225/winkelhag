@@ -65,7 +65,18 @@ function festung(it, W) {
       weg = { ...S, t: 'path', id: 'P' + it.id, pts: A.pts.map((p) => [f2(p[0]), f2(p[1]), ...p.slice(2)]), w: A.w, cob: 1, seed: it.seed, gm: Y[0], stufe: 0.5 },
       wp = { id: weg.id, w: A.w, pts: pathHeights(weg, h) },
       wege = [wp, ...ro],
-      wo = (x, z, m) => wege.some((w) => w.pts.some((q) => hyp(q.x - x, q.z - z) < w.w / 2 + m)),
+      // wird je Festung hunderttausendfach gefragt: erst die Achsen vergleichen, die Wurzel nur in der Nähe
+      wo = (x, z, m) => {
+        for (const w of wege) {
+          const r = w.w / 2 + m;
+          for (const q of w.pts) {
+            const dx = q.x - x,
+              dz = q.z - z;
+            if (dx < r && dx > -r && dz < r && dz > -r && hyp(dx, dz) < r) return true;
+          }
+        }
+        return false;
+      },
       haus = [];
     if (F.G) out.push(...ufer(it, F.G, h, S));
     L.forEach((e, k) => {

@@ -95,17 +95,25 @@ export function villages(c) {
     const id = cur.id;
     thT = setTimeout(() => {
       if (cur.id !== id || !cur.own || !cur.rev) return;
-      if (!thumb()) return thumbLater();
-      S.patch(id, { thumb: cur.thumb }).catch(() => {});
+      const me = cur,
+        p = c.thumb(true);
+      if (!p) return thumbLater();
+      const z = (thLast = performance.now());
+      p.then((t) => {
+        if (cur !== me || thLast !== z) return; // inzwischen gewechselt oder frischeres Bild
+        me.thumb = t;
+        return S.patch(id, { thumb: t });
+      }).catch(() => {});
     }, 2500);
   };
-  const flush = (force) =>
+  // bild: das Dorf wird gleich verlassen, dann das Bildchen sofort. Sonst reicht thumbLater es nach, ohne das Bauen aufzuhalten
+  const flush = (force, bild) =>
     seq(async () => {
       if ((!dirty && !force) || !cur.own) return cur.own;
       clearTimeout(st);
       const me = cur;
       dirty = false;
-      if (performance.now() - thLast > 8000) thumb();
+      if (bild && performance.now() - thLast > 8000) thumb();
       try {
         me.rev = await S.put({ id: me.id, name: me.name, thumb: me.thumb, view: { ...c.view }, n: c.count() }, c.pack(), me.rev);
         remember();
@@ -127,18 +135,18 @@ export function villages(c) {
   addEventListener('visibilitychange', () => {
     if (document.visibilityState === 'hidden') {
       c.settle();
-      flush();
+      flush(false, true);
     }
   });
   addEventListener('pagehide', () => {
     c.settle();
-    flush();
+    flush(false, true);
   });
   // ---------- Wechseln ----------
   // Vor dem Wechsel muss das offene Dorf sicher liegen
   const leave = async () => {
     c.settle();
-    if (await flush()) return true;
+    if (await flush(false, true)) return true;
     if (!dirty || !cur.own) return true;
     return new Promise((r) =>
       ask(

@@ -80,17 +80,19 @@ export class Life {
       this.sig = sig;
       this.need = now + 300;
     }
-    if (this.need && now > this.need && !this.W.queue.length) {
+    if (!this.werk && this.need && now > this.need && !this.W.queue.length) {
       this.need = 0;
-      this.nav.build();
-      this.wheels.build();
-      for (const e of this.extra) e.build?.();
-      this.people.build();
-      this.beasts.boats = this.wheels.boats;
-      this.beasts.build(this.people);
-      this.fest.build();
-      this.people.ready = true;
-      this.buildMs = performance.now() - now;
+      this.werk = this.ordnen();
+    }
+    // Umbau über mehrere Bilder verteilt, solange leben alle auf dem alten Plan weiter. Ändert sich das Dorf wieder, gilt der
+    // angefangene Plan nicht mehr. Das Ergebnis hängt nicht von der Zahl der Bilder ab. Beim Laden darf es länger dauern
+    if (this.werk && this.need) this.werk = null;
+    if (this.werk) {
+      const ms = this.people.ready ? 6 : 40;
+      let z;
+      do z = this.werk.next();
+      while (!z.done && performance.now() - now < ms);
+      if (z.done) this.werk = null;
     }
     if (!this.people.ready) return;
     this.nav.tick(0.5);
@@ -111,6 +113,19 @@ export class Life {
     g.instanceCount = n;
     this.glow.visible = n > 0 && env.night > 0.02;
     this.cost = this.cost * 0.98 + (performance.now() - now) * 0.02;
+  }
+  *ordnen() {
+    const got = yield* this.wheels.plan(yield* this.nav.plan());
+    yield;
+    // ab hier in einem Zug
+    this.nav.tausch();
+    this.wheels.build(got);
+    for (const e of this.extra) e.build?.();
+    this.people.build();
+    this.beasts.boats = this.wheels.boats;
+    this.beasts.build(this.people);
+    this.fest.build();
+    this.people.ready = true;
   }
   tick(t, dt, cam, tgt, env, act) {
     this.crowd(t, dt, env);

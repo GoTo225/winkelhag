@@ -1,6 +1,6 @@
 // Kleine Werft auf dem Wasser: Flöße, Helling, Gerüst und Material, solange ein Schiff gebaut wird.
 import * as T from 'three';
-import { K } from './geo.js';
+import { K, takt } from './geo.js';
 import { hex, rng, vary, lerp, clamp, TAU } from './util.js';
 import { IRON } from './parts.js';
 import { Werft, Z0, dark } from './ships-hull.js';
@@ -19,7 +19,7 @@ export function plan(g, D) {
       o[i + 1] = b;
     }
   });
-  return new T.BufferAttribute(o, 2);
+  return takt(o, 2);
 }
 class Bau extends Werft {
   constructor(seed) {
@@ -42,7 +42,7 @@ class Bau extends Werft {
     this.L.forEach((w, q) => {
       for (let i = 0; i < 4; i++) o.set(w, q * 16 + i * 4);
     });
-    return new T.BufferAttribute(o, 4);
+    return takt(o, 4);
   }
 }
 // H Rumpf, D Bauzeit, seiten: auf welcher Seite Platz ist. Rückgabe {g, jobs, mast}

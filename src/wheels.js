@@ -213,9 +213,8 @@ export class Wheels {
     });
   }
   // Fahrspur eines Wegs: rechts halten, Hindernissen ausweichen, an beiden Enden eine Wendeschleife, das Ganze geschlossen
-  route(p, R, lazy = 0.55) {
-    const nav = this.nav,
-      n = p.pts.length,
+  route(nav, p, R, lazy = 0.55) {
+    const n = p.pts.length,
       br = nav.brk[this.W.paths.indexOf(p)],
       clr = (x, z, m = 5) => nav.d[nav.k(x, z)] >= m && nav.c[nav.k(x, z)] < 80,
       lane = (dir) => {
@@ -325,13 +324,15 @@ export class Wheels {
     if (o.some((c) => !nav.free(c[0], c[1]))) return null;
     return { l: o, id: p.id, n: o.length, R, two: p.w >= 2.7 };
   }
-  build(fresh) {
-    const { W, nav, C } = this,
+  // Strecken suchen auf dem neuen Wegenetz nav, die Wagen fahren solange auf den alten weiter
+  *plan(nav) {
+    const { W } = this,
       ps = W.paths.filter((p) => p.w >= 1.95 && p.pts.length > 50).sort((a, b) => b.w - a.w || b.pts.length - a.pts.length),
       R = [];
     for (const p of ps) {
-      const r = this.route(p, 1.95) || this.route(p, 1.95, 1.3) || this.route(p, 1.5) || this.route(p, 1.5, 1.3);
+      const r = this.route(nav, p, 1.95) || this.route(nav, p, 1.95, 1.3) || this.route(nav, p, 1.5) || this.route(nav, p, 1.5, 1.3);
       if (r) R.push(r);
+      yield;
     }
     // lange Gespanne nur dort, wo Platz zum Wenden ist; auf breiten Straßen fahren mehrere und begegnen sich
     const cap = R.map((r) => (r.two ? Math.min(3, Math.floor(r.n / 200)) || 1 : 1)),
@@ -345,13 +346,26 @@ export class Wheels {
         got[i] = R[j];
       });
     // zu enge Strecken teilen sich zwei Wagen nicht: nur einer auf einmal
-    got.forEach((r, i) => {
-      if (!r) return;
-      const more = got.some((q, j) => j < i && q === r);
-      this.zones([...new Set(got.filter(Boolean))]);
-      if (more && r.big > r.n * 0.5) got[i] = null;
-    });
-    this.zones([...new Set(got.filter(Boolean))]);
+    // das Messen ist teuer: nur wenn es gebraucht wird und sich die Strecken geändert haben
+    let mass = '';
+    const messen = () => {
+      const l = [...new Set(got.filter(Boolean))],
+        k = l.map((r) => R.indexOf(r)).join() + '.';
+      if (k !== mass) this.zones(l);
+      mass = k;
+    };
+    for (let i = 0; i < got.length; i++) {
+      const r = got[i];
+      if (!r || !got.some((q, j) => j < i && q === r)) continue;
+      messen();
+      if (r.big > r.n * 0.5) got[i] = null;
+      yield;
+    }
+    messen();
+    return got;
+  }
+  build(got) {
+    const { nav } = this;
     this.hold = new Map();
     nav.road ??= new Uint8Array(NN * NN);
     nav.road.fill(0);

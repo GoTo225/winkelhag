@@ -64,14 +64,26 @@ export class Nav {
     this.cache.set(n, l);
     return l;
   }
-  build() {
+  // Der neue Plan entsteht in Häppchen auf einem zweiten Satz Felder, nach jedem yield darf ein neues Bild kommen.
+  // Bis zum Tausch gilt für alle der alte Plan vollständig
+  *plan() {
+    const N = (this.neu ??= new Nav(this.W));
+    N.cache = this.cache;
+    yield* N.build();
+    return N;
+  }
+  tausch() {
+    const N = this.neu;
+    for (const k of ['c', 'solid', 'pi', 'pk', 'pd', 'd', 'wd', 'comp', 'wcomp', 'csize', 'wsize', 'lines', 'brk', 'fields']) [this[k], N[k]] = [N[k], this[k]];
+    this.v++;
+    this.Q = this.Q.filter((q) => (q.cb(null), false));
+    this.job = null;
+  }
+  *build() {
     const W = this.W,
       H = W.T,
       { c, solid, pi, pk, pd } = this,
       n = NN * NN;
-    this.v++;
-    this.Q = this.Q.filter((q) => (q.cb(null), false));
-    this.job = null;
     solid.fill(0);
     pi.fill(-1);
     pd.fill(99);
@@ -96,6 +108,7 @@ export class Nav {
           w[k] = e[k] < WL - 0.42 && r < 63 * 63 && !gestaut(cc(i), cc(j)) ? 200 : 0;
         }
     }
+    yield;
     c.set(this.g0);
     this.wd.set(this.w0);
     // Wege, auf Brücken mit eigener Höhe
@@ -126,10 +139,12 @@ export class Nav {
           b = this.brk[pi[k]][pk[k]];
         if (hyp(cc(k % NN), cc((k / NN) | 0)) < 66) c[k] = b && pd[k] > p.w / 2 - 0.3 ? 0 : 10;
       }
+    yield;
     const core = (k, m) => pi[k] >= 0 && pd[k] < ways[pi[k]].w / 2 - m;
     // Gebäude, Mauern, Felder, Einzelstücke, Bäume
     this.fields = [];
     for (const it of W.all) {
+      yield;
       const m = W.M.get(it.id);
       if (FOOT[it.t]) {
         const r = it.r || hyp(it.w, it.d) / 2,
@@ -188,6 +203,7 @@ export class Nav {
         this.fields.push({ it, gates });
       }
     }
+    yield;
     for (const t of W.nat.vis || []) {
       const R = (t.k === 'busch' ? 0.65 : t.k === 'fels' ? 0.85 : 0.42) * t.s;
       box(t.x - R, t.z - R, t.x + R, t.z + R, (k, x, z) => {
@@ -215,14 +231,18 @@ export class Nav {
         if (!core(k, 0.4)) solid[k] = 1;
       }
     }
+    yield;
     for (let k = 0; k < n; k++) if (solid[k]) c[k] = 0;
     // Brücken sperren das Wasser für Boote
     for (let k = 0; k < n; k++) if (pi[k] >= 0) this.wd[k] = 0;
     this.dist(this.d, c);
+    yield;
     this.dist(this.wd, this.wd);
+    yield;
     // dicht an Wänden etwas teurer, damit man nicht an Fassaden schrammt
     for (let k = 0; k < n; k++) if (c[k] && this.d[k] <= 3) c[k] += 6;
     this.label(this.comp, this.csize, c, 0);
+    yield;
     this.label(this.wcomp, this.wsize, this.wd, 7);
   }
   dist(d, src) {

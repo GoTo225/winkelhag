@@ -1,7 +1,7 @@
 // Baustelle: legt fest, in welcher Reihenfolge ein Bau entsteht, und stellt Rohbau, Gerüst, Material und Leute dazu.
 // Der Zeitplan steckt als aS in den Ecken (Beginn, Bewegung, Abgang), die Bewegung selbst rechnet bauP in shade.js.
 import * as T from 'three';
-import { G, Frame, M, K } from './geo.js';
+import { G, Frame, M, K, takt } from './geo.js';
 import { hex, vary, mixc, rng, lerp, clamp, inside, sample, TAU, hyp } from './util.js';
 import { roofY, hipE, endX, endZ } from './join.js';
 import { WL } from './shade.js';
@@ -225,7 +225,7 @@ export function stages(g, S) {
       out[i + 1] = m;
     }
   }
-  return new T.BufferAttribute(out, 2);
+  return takt(out, 2);
 }
 // Umbau: nur neue Teile bewegen sich, kurz und von unten nach oben. on(q) sagt, ob Fläche q neu ist
 export function quick(g, on, b, hi) {
@@ -243,7 +243,7 @@ export function quick(g, on, b, hi) {
       out[i + 1] = m;
     }
   }
-  return new T.BufferAttribute(out, 2);
+  return takt(out, 2);
 }
 // Bauplan, der sich zu jedem Teil merkt, wann es kommt und geht
 class Werk extends G {
@@ -268,7 +268,7 @@ class Werk extends G {
     this.L.forEach((w, q) => {
       for (let i = 0; i < 4; i++) o.set(w, q * 16 + i * 4);
     });
-    return new T.BufferAttribute(o, 4);
+    return takt(o, 4);
   }
 }
 // Rohbau und Gerüst. full: ganze Baustelle, sonst nur die leichte Hülle beim Ziehen. env: Umgebung aus world.js
