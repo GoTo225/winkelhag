@@ -716,13 +716,17 @@ const steinH = /*@__PURE__*/ Fn(
     // jeder vierte Stein trägt einen Bossen mit glattem Rand
     const bo = step(0.76, fract(s.mul(311.1))).mul(step(0.14, min(H.x, H.y))).toConst();
     const mi = smoothstep(0.05, 0.075, e).toConst();
-    return t
+    const h = t
       .mul(t)
       .oneMinus()
       .mul(0.034)
       .add(max(f, -0.05).mul(ru).mul(mix(1, mi.mul(1.3), bo)))
       .add(bo.mul(mi).mul(0.02))
-      .add(vn(p.mul(21).add(s.mul(97))).mul(ru).mul(k).mul(0.0045));
+      .toVar();
+    If(k.greaterThan(0), () => {
+      h.addAssign(vn(p.mul(21).add(s.mul(97))).mul(ru).mul(k).mul(0.0045));
+    });
+    return h;
   },
   { p: 'vec2', H: 'vec2', s: 'float', k: 'float', return: 'float' },
 );
@@ -738,11 +742,18 @@ const abplatz = /*@__PURE__*/ Fn(
     const y = h22(vec2(j, hs.mul(310).add(7))).toConst();
     const b = vec2(q.x.sub(j.add(0.5).add(y.y.sub(0.5).mul(0.4)).mul(2.9)), hoch.sub(0.65)).toConst();
     const d = min(select(z.x.lessThan(0.13), length(a.mul(vec2(1, 1.3))).sub(z.y.mul(0.22).add(0.34)), 9), select(y.x.lessThan(0.36), length(b.mul(vec2(0.75, 1.15))).sub(y.y.mul(0.2).add(0.42)), 9));
-    return d
-      .add(vn(q.mul(2.7)).sub(0.5).mul(0.34))
-      .add(vn(q.mul(8)).sub(0.5).mul(0.11))
-      .add(vn(q.mul(21)).sub(0.5).mul(0.03))
-      .add(alt.oneMinus().mul(9));
+    const o = d.add(alt.oneMinus().mul(9)).toVar();
+    // Rand ausfransen, nur wo er in der Nähe ist
+    If(o.lessThan(0.4), () => {
+      o.addAssign(
+        vn(q.mul(2.7))
+          .sub(0.5)
+          .mul(0.34)
+          .add(vn(q.mul(8)).sub(0.5).mul(0.11))
+          .add(vn(q.mul(21)).sub(0.5).mul(0.03)),
+      );
+    });
+    return o;
   },
   { q: 'vec2', hs: 'float', hoch: 'float', return: 'float' },
 );
@@ -810,13 +821,13 @@ const holzH = /*@__PURE__*/ Fn(
       .add(vn(vec2(q.x.mul(7).add(s.mul(31)), q.y.mul(110))).mul(0.35))
       .toConst();
     // Trockenriss, von einem Ende her
-    const y = l.y.mul(fract(s.mul(27.1)).mul(0.5).add(0.25)).add(vn(vec2(q.x.mul(5), s.mul(50))).sub(0.5).mul(0.02)).toConst();
     const L = l.x.mul(fract(s.mul(91.3)).mul(0.45)).toConst();
     const x = select(fract(s.mul(63.1)).lessThan(0.5), q.x, l.x.sub(q.x)).toConst();
-    const r = smoothstep(0.001, 0.005, abs(q.y.sub(y)))
-      .oneMinus()
-      .mul(smoothstep(L.mul(0.6), L, x).oneMinus())
-      .toConst();
+    const r = float(0).toVar();
+    If(x.lessThan(L), () => {
+      const y = l.y.mul(fract(s.mul(27.1)).mul(0.5).add(0.25)).add(vn(vec2(q.x.mul(5), s.mul(50))).sub(0.5).mul(0.02)).toConst();
+      r.assign(smoothstep(0.001, 0.005, abs(q.y.sub(y))).oneMinus().mul(smoothstep(L.mul(0.6), L, x).oneMinus()));
+    });
     return vec3(g, smoothstep(0.35, 0.75, k), r);
   },
   { q: 'vec2', l: 'vec2', s: 'float', return: 'vec3' },
@@ -1751,19 +1762,21 @@ const farbe = ({ leaf, decid }) =>
       dc.assign(mix(gl, vec3(0.022, 0.02, 0.019), w));
       gLit.assign(w.mul(0.93).oneMinus().mul(li));
       // Jede Scheibe sitzt ein wenig schief und spiegelt ein anderes Stück Himmel
-      const sn = normalize(
-        vWN
-          .add(tq.mul(ce.sub(0.5)).mul(0.13))
-          .add(vec3(0, fract(ce.mul(7.7)).sub(0.42).mul(0.13), 0)),
-      ).toConst();
-      const sr = v.sub(sn.mul(dot(v, sn)).mul(2)).toConst();
-      const fr = pow(dot(v, sn).negate().clamp().oneMinus(), 3).mul(0.7).add(0.15).toConst();
-      const hi = mix(uHor, uHim, smoothstep(0, 0.6, sr.y)).toVar();
-      hi.addAssign(uHor.mul(smoothstep(0.5, 0.75, vn(sr.xz.div(max(sr.y, 0).add(0.3)).mul(2.6)))).mul(0.5));
-      hi.assign(mix(uHor.mul(vec3(0.16, 0.22, 0.09)), hi, smoothstep(0, 0.05, sr.y.sub(vn(vec2(atan(sr.z, sr.x).mul(7), 2)).mul(0.16)).sub(0.03))));
-      hi.addAssign(vec3(1, 0.82, 0.5).mul(pow(max(dot(sr, uSonne), 0), 90)).mul(uNight.oneMinus()).mul(4));
-      // jede dritte Scheibe steht so, dass sie den Himmel zeigt
-      gHi.assign(hi.mul(fr).mul(step(0.66, fract(ce.mul(13.7))).mul(av.oneMinus()).mul(1.1).add(0.35)).mul(w.mul(0.9).oneMinus()).mul(nah.mul(0.7).add(0.3)).mul(min(uRel.mul(9), 1)));
+      If(uRel.greaterThan(0.9).or(nah.greaterThan(0.01)), () => {
+        const sn = normalize(
+          vWN
+            .add(tq.mul(ce.sub(0.5)).mul(0.13))
+            .add(vec3(0, fract(ce.mul(7.7)).sub(0.42).mul(0.13), 0)),
+        ).toConst();
+        const sr = v.sub(sn.mul(dot(v, sn)).mul(2)).toConst();
+        const fr = pow(dot(v, sn).negate().clamp().oneMinus(), 3).mul(0.7).add(0.15).toConst();
+        const hi = mix(uHor, uHim, smoothstep(0, 0.6, sr.y)).toVar();
+        hi.addAssign(uHor.mul(smoothstep(0.5, 0.75, vn(sr.xz.div(max(sr.y, 0).add(0.3)).mul(2.6)))).mul(0.5));
+        hi.assign(mix(uHor.mul(vec3(0.16, 0.22, 0.09)), hi, smoothstep(0, 0.05, sr.y.sub(vn(vec2(atan(sr.z, sr.x).mul(7), 2)).mul(0.16)).sub(0.03))));
+        hi.addAssign(vec3(1, 0.82, 0.5).mul(pow(max(dot(sr, uSonne), 0), 90)).mul(uNight.oneMinus()).mul(4));
+        // jede dritte Scheibe steht so, dass sie den Himmel zeigt
+        gHi.assign(hi.mul(fr).mul(step(0.66, fract(ce.mul(13.7))).mul(av.oneMinus()).mul(1.1).add(0.35)).mul(w.mul(0.9).oneMinus()).mul(nah.mul(0.7).add(0.3)).mul(min(uRel.mul(9), 1)));
+      });
     });
     if (!leaf)
       teil = teil.ElseIf(vK.greaterThan(0.5).and(vK.lessThan(1.5)).and(vM.greaterThan(99.5)).and(vM.lessThan(1023.5)), () => {
@@ -1846,7 +1859,9 @@ const farbe = ({ leaf, decid }) =>
       // Im Schatten kommt Licht nur von oben. Ein Hauch Himmel von der Sonnenseite zeigt auch dort die Form
       const w = normalize(vec3(uSonne.x, 0.55, uSonne.z)).toConst();
       const n = normalize(vWN.add(nR)).toConst();
-      dc.mulAssign(dot(n, w).sub(dot(vWN, w)).mul(0.6).add(1.02).clamp(0.55, 1.35));
+      If(dot(nR, nR).greaterThan(0), () => {
+        dc.mulAssign(dot(n, w).sub(dot(vWN, w)).mul(0.6).add(1.02).clamp(0.55, 1.35));
+      });
       bvN.addAssign(nR);
       // Nasse Wand glänzt flach gesehen, in Bahnen, und trocknet mit uWet
       If(vK.lessThan(0.5).and(uWet.greaterThan(0.01)), () => {
@@ -1910,23 +1925,39 @@ const relief = ({ dc, vR, vM, gu, gv, lu, lv, px, nR, nR0, wp }) => {
       qw = vec2(dot(vW, X).add(hs.mul(13)), vW.y.add(hs.mul(5))).toConst(),
       ex = vec2(e, 0),
       ey = vec2(0, e);
-    // Steigung in zwei Richtungen ergibt die Kippung
-    const kipp = (h, hx, hy, X, Y, k = nah) => nR.addAssign(X.mul(h.sub(hx).div(e).clamp(-1.1, 1.1)).add(Y.mul(h.sub(hy).div(e).clamp(-1.1, 1.1))).mul(k));
+    // Steigung ergibt die Kippung. f = Höhe am Ort q. Hoch tastet zweimal daneben ab, darunter reicht der Unterschied zum Nachbarpunkt
+    const kipp = (h, f, q, X, Y, k = nah) => {
+      const g = vec2(0).toVar();
+      If(uRel.greaterThan(0.9), () => {
+        g.assign(vec2(h.sub(f(q.add(ex).toConst())), h.sub(f(q.add(ey).toConst()))).div(e));
+      }).Else(() => {
+        const a = dFdx(q).toConst(),
+          b = dFdy(q).toConst(),
+          u = dFdx(h).toConst(),
+          v = dFdy(h).toConst(),
+          d = a.x.mul(b.y).sub(a.y.mul(b.x)).toConst();
+        g.assign(vec2(v.mul(a.y).sub(u.mul(b.y)), u.mul(b.x).sub(v.mul(a.x))).div(select(abs(d).lessThan(1e-9), 1e-9, d)));
+      });
+      g.assign(g.clamp(-1.1, 1.1));
+      nR.addAssign(X.mul(g.x).add(Y.mul(g.y)).mul(k));
+    };
     If(vM.greaterThan(1.5).and(vM.lessThan(2.5)), () => {
       const H = vec2(lu, lv).mul(0.5).toConst(),
         p = vQ.sub(0.5).mul(vec2(lu, lv)).toConst(),
-        fein = smoothstep(0.006, 0.016, px).oneMinus().toConst(),
+        fein = smoothstep(0.006, 0.016, px).oneMinus().mul(step(0.9, uRel)).toConst(),
         h = steinH(p, H, vR, fein).toConst();
       bvN.mulAssign(nah.oneMinus());
-      kipp(h, steinH(p.add(ex), H, vR, fein), steinH(p.add(ey), H, vR, fein), A, B, nah.mul(fein.mul(0.3).add(0.7)));
+      kipp(h, (p) => steinH(p, H, vR, fein), p, A, B, nah.mul(smoothstep(0.006, 0.016, px).mul(-0.3).add(1)));
       const tief = smoothstep(0.004, 0.036, h).oneMinus().toConst();
       nR0.assign(tief);
       dc.mulAssign(mix(1, mix(1.1, 0.66, tief), nah));
-      // Flechten in Gruppen, hell und trocken
-      const fl = smoothstep(0.6, 0.72, vn(wp.mul(0.8).add(30)))
-        .mul(smoothstep(0.56, 0.66, vn(wp.mul(7.5)).mul(0.7).add(vn(wp.mul(19)).mul(0.3))))
-        .toConst();
-      dc.assign(mix(dc, mix(vec3(0.5, 0.5, 0.4), vec3(0.55, 0.45, 0.2), step(0.7, vR)), fl.mul(0.5).mul(nah)));
+      If(uRel.greaterThan(0.9), () => {
+        // Flechten in Gruppen, hell und trocken
+        const fl = smoothstep(0.6, 0.72, vn(wp.mul(0.8).add(30)))
+          .mul(smoothstep(0.56, 0.66, vn(wp.mul(7.5)).mul(0.7).add(vn(wp.mul(19)).mul(0.3))))
+          .toConst();
+        dc.assign(mix(dc, mix(vec3(0.5, 0.5, 0.4), vec3(0.55, 0.45, 0.2), step(0.7, vR)), fl.mul(0.5).mul(nah)));
+      });
     })
       .ElseIf(vM.greaterThan(2.5).and(vM.lessThan(3.5)), () => {
         const quer = lu.greaterThan(lv).toConst(),
@@ -1944,7 +1975,7 @@ const relief = ({ dc, vR, vM, gu, gv, lu, lv, px, nR, nR0, wp }) => {
           },
           o = holzH(q, l, vR).toConst(),
           fein = smoothstep(0.006, 0.02, px).oneMinus().mul(nah).toConst();
-        kipp(h(o, q), h(holzH(q.add(ex), l, vR).toConst(), q.add(ex)), h(holzH(q.add(ey), l, vR).toConst(), q.add(ey)), select(quer, A, B), select(quer, B, A), fein);
+        kipp(h(o, q).toConst(), (q) => h(holzH(q, l, vR).toConst(), q), q, select(quer, A, B), select(quer, B, A), fein);
         dc.mulAssign(o.x.sub(0.5).mul(0.55).mul(fein).add(1));
         dc.mulAssign(mix(vec3(1), vec3(0.5, 0.42, 0.36), max(o.y.mul(0.8), o.z).mul(nah).mul(steht)));
         nR0.assign(o.z.mul(steht));
@@ -1958,7 +1989,7 @@ const relief = ({ dc, vR, vM, gu, gv, lu, lv, px, nR, nR0, wp }) => {
         const hoch = vW.y.sub(U.uHt.sample(wuv(vW.xz)).level(0).r).toConst(),
           un = select(vM.lessThan(4.5), hoch, -99).toConst(), // im Gefach keine Löcher
           h = putzH(qw, hs, un).toConst();
-        kipp(h.x, putzH(qw.add(ex), hs, un).x, putzH(qw.add(ey), hs, un).x, X, Y);
+        kipp(h.x, (q) => putzH(q, hs, un).x, qw, X, Y);
         dc.mulAssign(h.z.mul(0.45).mul(nah).oneMinus());
         If(vM.greaterThan(31.5), () => {
           // Gefach: liegt hinter den Balken, am Rand dunkler und zur Sonne hin im Schatten des Holzes
@@ -1977,7 +2008,7 @@ const relief = ({ dc, vR, vM, gu, gv, lu, lv, px, nR, nR0, wp }) => {
             u = vec3(0).toVar();
           If(fract(hs.mul(5.3)).lessThan(0.6), () => {
             u.assign(mauer(z, 0, mix(vec3(0.36, 0.17, 0.11), vec3(0.42, 0.27, 0.16), fract(hs.mul(3.1))), hs, px));
-            kipp(ziegH(z, 0), ziegH(z.add(ex), 0), ziegH(z.add(ey), 0), X, Y, loch);
+            kipp(ziegH(z, 0).toConst(), (q) => ziegH(q, 0), z, X, Y, loch);
           }).Else(() => {
             u.assign(bruch(z, vec3(0.4, 0.36, 0.29), px).rgb);
           });
@@ -1991,7 +2022,7 @@ const relief = ({ dc, vR, vM, gu, gv, lu, lv, px, nR, nR0, wp }) => {
       .ElseIf(vM.greaterThan(47.5).and(vM.lessThan(52.5)), () => {
         const b = floor(vM.sub(47.5)).toConst(),
           h = ziegH(qw, b).toConst();
-        kipp(h, ziegH(qw.add(ex), b), ziegH(qw.add(ey), b), X, Y);
+        kipp(h, (q) => ziegH(q, b), qw, X, Y);
         gSo.assign(smoothstep(0.002, 0.012, ziegH(qw.add(so.mul(0.008)), b).sub(h).sub(0.002)).mul(nah).mul(0.8).oneMinus());
         nR0.assign(smoothstep(0.002, 0.012, h).oneMinus());
         // Ton je Stein, dunkel gebrannte, dazu Bänder aus anderem Brand
@@ -2023,7 +2054,7 @@ const relief = ({ dc, vR, vM, gu, gv, lu, lv, px, nR, nR0, wp }) => {
       })
       .ElseIf(vM.greaterThan(52.5).and(vM.lessThan(53.5)), () => {
         const h = bruch(qw, vec3(1), px).a.toConst();
-        kipp(h, bruch(qw.add(ex), vec3(1), px).a, bruch(qw.add(ey), vec3(1), px).a, X, Y);
+        kipp(h, (q) => bruch(q, vec3(1), px).a, qw, X, Y);
         nR0.assign(smoothstep(0, 0.02, h).oneMinus());
       });
   });

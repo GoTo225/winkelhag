@@ -80,7 +80,7 @@ sonne(sky.l);
 // ---------- Einstellungen und Umgebung ----------
 const Q = {
   hoch: { px: 1.5, s: 4, g: 1, ao: true, dof: 1, ray: 1, rel: 1, sh: 4096, n: 2, w: 2, lod: 0.7, leaf: [80, 0.45] },
-  mittel: { px: 1, s: 4, g: 0.6, ao: true, dof: 1, rel: 0.7, sh: 2048, n: 4, w: 3, aoN: 9, lod: 0.9, leaf: [60, 0.35] },
+  mittel: { px: 1, s: 4, g: 0.6, ao: true, dof: 1, rel: 0.4, sh: 2048, n: 4, w: 3, aoN: 9, lod: 0.9, leaf: [60, 0.35] },
   flott: { px: 0.87, s: 4, g: 0.3, ao: false, dof: 0, sh: 2048, n: 8, w: 6, lod: 1.2, leaf: [36, 0.22] },
 };
 const E = { t: 16.6, run: false, season: 1, wx: 0, fest: false, q: 'hoch', ...store.get('env') };
