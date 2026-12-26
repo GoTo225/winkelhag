@@ -455,6 +455,7 @@ export class People {
     } else if (s.k === 'spielmann') {
       const c = pick(this.by.chat),
         e = this.nav.near(c.x + rr(-2, 2), c.z + rr(-2, 2), 3);
+      if (!e) return;
       s.e = e;
       s.x = e[0];
       s.z = e[1];
