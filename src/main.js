@@ -1432,7 +1432,7 @@ function frame(ms, once) {
   R.info.reset();
   lod.px = (tan / ter.refl.height) * 2; // im gekräuselten Wasser reicht grob
   zugleich = booting;
-  if (fr % curQ.w === 0 || once) mirror();
+  if (fr % curQ.w === curQ.w - 1 || once) mirror(); // versetzt, damit Schatten und Spiegelung nicht im selben Bild anfallen
   lod.px = tan / post.h;
   post.render(scene, cam, { foc: pho.foc(view.d), dof: pho.on ? pho.dof : curQ.dof * (once || view.d < 120 ? 1 : 0.4), night: U.uNight.value, ao: curQ.ao, aoN: curQ.aoN || 14, t: time, sky, rays: curQ.ray || 0 });
   zugleich = false;
