@@ -433,6 +433,13 @@ const seite = (A, B) => {
     return Math.abs(x) - A.L / 2 > Math.abs(z) - A.D / 2 ? (x > 0 ? 0 : 1) : z > 0 ? 2 : 3;
   },
   snug = (A, B) => (A.tight[seite(A, B)] = 1);
+// Giebel an Giebel mit wenig Unterschied im First: dort steht eine Brandmauer, der Ortgang endet an ihr (fuge.js)
+export const firstnah = (A, O) => Math.abs(A.y0 + A.ridge - O.y0 - O.ridge) <= 2.2;
+const brandig = (A, O, s) => {
+  if (!firstnah(A, O) || A.hips[s] || A.gx[s] > 0.3) return false;
+  const e = O.close.find((c) => c.O === A) || O.rel.find((c) => c.O === A);
+  return !!e && e.s >= 0 && e.s < 2 && !O.hips[e.s] && O.gx[e.s] < 0.3;
+};
 // Berührt A mit einer Wand den Nachbarn O? s wie P.tight, a..b = gemeinsames Stück längs der Wand
 export function kontakt(A, O) {
   let m = null;
@@ -678,7 +685,7 @@ export function cutter(P, g) {
     if (rf)
       for (const l of [P.rel, P.close])
         for (const { O, s } of l)
-          if (s >= 0 && (s < 2 ? (s ? -px : px) > endX(P, s) + 0.03 : (s > 2 ? -pz : pz) > endZ(P, s - 2) + 0.03) && (within(O, ...loc(O, x, z), y, 0.9, -0.15) || (l === P.close && s < 2 && !O.box && Math.abs(P.y0 + P.eave - O.y0 - O.eave) < 1.2 && grund(O, x, z, 0.9)))) return true;
+          if (s >= 0 && (s < 2 ? (s ? -px : px) > endX(P, s) + 0.03 : (s > 2 ? -pz : pz) > endZ(P, s - 2) + 0.03) && (within(O, ...loc(O, x, z), y, 0.9, -0.15) || (s < 2 && !O.box && ((l === P.close && Math.abs(P.y0 + P.eave - O.y0 - O.eave) < 1.2) || brandig(P, O, s)) && grund(O, x, z, 0.9)))) return true;
     for (const { O, less, flat, in: inn, tip } of P.rel) {
       if (tip?.length) {
         const [ax] = loc(P, x, z),

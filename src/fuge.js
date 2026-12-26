@@ -9,7 +9,7 @@ import { mini } from './props.js';
 import { creeper, laundry, bunting, sfr, lean, wing } from './build2.js';
 import { quick } from './site.js';
 import { WL } from './shade.js';
-import { roofY, solid, loc, grund, kontakt, paar, endX } from './join.js';
+import { roofY, solid, loc, grund, firstnah, kontakt, paar, endX } from './join.js';
 const { PAL, IRON, stoneC } = P;
 const BLEI = hex(0x3c4347),
   KUPFER = hex(0x66705f);
@@ -29,6 +29,7 @@ const stoffe = (A, O) => {
     mat: e.mat || 'stein',
     pc: e.pc || s.pc || PAL.plaster[0],
     rk: (s.rk === 'stroh' ? 'schindel' : s.rk) || 'ziegel',
+    dach: s.rc || PAL.ziegel[0],
     rc: (s.rk === 'stroh' ? PAL.schindel[1] : s.rc) || PAL.ziegel[0],
   };
 };
@@ -89,7 +90,7 @@ function auftauchen(A, O) {
 }
 // Wie weit steht die Wand auf Höhe y (Welt) vor dem Erdgeschoss?
 const vor = (A, j, y) => {
-  if (!A.lv || A.box || !j) return 0;
+  if (!A.lv || A.box || !j?.S) return 0; // runde Nachbarn haben keine Seite
   const l = A.lv.reduce((m, l) => (y - A.y0 > l.y - 0.02 ? l : m), A.lv[0]),
     a = j.S.art;
   return a > 1 ? (A.gz[a - 2] ? 0 : l.hd - A.D / 2) : A.gx[a] ? 0 : l.hw - A.L / 2;
@@ -463,7 +464,7 @@ class Naht {
     const offA = (y) => vor(this.A, j, y),
       offO = (y) => (o.S ? vor(this.O, o, y) : 0);
     // Die große Geste: Laube oder Hof füllt die Ecke. Eine von vier bleibt still
-    const gr = this.R(6, j.S.art, j.e + 1)(),
+    const gr = this.R(6, (j.S ?? o.S)?.art ?? 0, (j.e ?? 0) + 1)(),
       rechts = Math.abs(j.tx * o.tx + j.tz * o.tz) < 0.35;
     if (rechts && !this.O.line && !this.O.box) {
       if (gr < 0.2 && frei > 2.4 && this.hof(j, o, q)) return;
@@ -593,9 +594,8 @@ class Naht {
     const top = ps.reduce((m, p) => (p.c > m.c ? p : m)),
       ra = Math.max(...ps.map((p) => p.a)),
       rb = Math.max(...ps.map((p) => p.b)),
-      stufe = Math.abs(ra - rb),
       dT = Math.abs(oben(X) - oben(Y)),
-      art = stufe > 2.2 ? 'blech' : dT > 0.75 ? q.p(['kappe', 'treppe', 'treppe']) : q.p(['zwerch', 'zwerch', 'zwerch', 'kappe', 'treppe', 'kamin', 'ort']);
+      art = !firstnah(X, Y) ? 'blech' : dT > 0.75 ? q.p(['kappe', 'treppe', 'treppe']) : q.p(['zwerch', 'zwerch', 'zwerch', 'kappe', 'treppe', 'kamin', 'ort']);
     this.art.push('d' + art);
     if (art === 'blech') {
       const [L, H] = ra < rb ? [X, Y] : [Y, X];
@@ -702,6 +702,7 @@ class Naht {
       m = S.m,
       ri = L === k.X ? -1 : 1, // auf dieser Seite liegt das niedrige Dach
       c = q.p([BLEI, BLEI, mixc(BLEI, PAL.stone[0], 0.4)]),
+      dc = (L === this.A ? this.a : this.o).dach,
       y = (u, o) => {
         const p = m.at(u, 0, ri * o),
           [a, b] = loc(L, p[0], p[2]);
@@ -721,13 +722,16 @@ class Naht {
         w = lerp(a, e, (i + 1) / n),
         [y0, y1, z0, z1] = [y(u, 0.03), y(w, 0.03), y(u, 0.34), y(w, 0.34)];
       if (Math.min(y0, y1, z0, z1) < -1e8) continue;
-      if (!auf(u + 0.02, Math.max(y0, y1) + 0.1) || !auf(w - 0.02, Math.max(y0, y1) + 0.1)) continue;
-      da++;
       const t = Math.max(y0, y1) + 0.17,
         k2 = vary(q, c, 0.1),
         o = (d) => ri * d;
-      // auf dem Dach
-      g.hex8([m.at(u, y0 - 0.1, o(-0.05)), m.at(w, y1 - 0.1, o(-0.05)), m.at(w, y1 + 0.1, o(-0.05)), m.at(u, y0 + 0.1, o(-0.05)), m.at(u, z0 - 0.1, o(0.32)), m.at(w, z1 - 0.1, o(0.32)), m.at(w, z1 + 0.085, o(0.32)), m.at(u, z0 + 0.085, o(0.32))], k2);
+      // auf dem Dach: schmaler Bleistreifen, darunter ein Streifen Dach bis zu den ersten ganzen Ziegeln
+      const [x0, x1] = [y(u, 0.92), y(w, 0.92)],
+        lage = (a0, a1, b0, b1, d, h, c) => g.hex8([m.at(u, a0 - 0.1, o(-0.05)), m.at(w, a1 - 0.1, o(-0.05)), m.at(w, a1 + h, o(-0.05)), m.at(u, a0 + h, o(-0.05)), m.at(u, b0 - 0.1, o(d)), m.at(w, b1 - 0.1, o(d)), m.at(w, b1 + h, o(d)), m.at(u, b0 + h, o(d))], c);
+      if (Math.min(x0, x1) > -1e8) lage(y0, y1, x0, x1, 0.92, 0.085, vary(q, dc, 0.12));
+      if (!auf(u + 0.02, Math.max(y0, y1) + 0.1) || !auf(w - 0.02, Math.max(y0, y1) + 0.1)) continue;
+      da++;
+      lage(y0, y1, lerp(y0, z0, 0.55), lerp(y1, z1, 0.55), 0.2, 0.13, k2);
       // an der Wand
       g.hex8([m.at(u - 0.02, y0 - 0.05, o(-0.1)), m.at(w + 0.02, y1 - 0.05, o(-0.1)), m.at(w + 0.02, t, o(-0.1)), m.at(u - 0.02, t, o(-0.1)), m.at(u - 0.02, y0 - 0.05, o(vo + 0.05)), m.at(w + 0.02, y1 - 0.05, o(vo + 0.05)), m.at(w + 0.02, t, o(vo + 0.05)), m.at(u - 0.02, t, o(vo + 0.05))], k2);
     }
