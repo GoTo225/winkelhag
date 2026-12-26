@@ -8,6 +8,7 @@ import { cloth } from './build2.js';
 const { PAL, IRON, stoneC, FLOWERS, LEAF } = P;
 const EIS = hex(0xcfe4f2),
   KUPFER = hex(0x5f9484),
+  KUPFERBRAUN = hex(0x7a4c34),
   BLEI = hex(0x5c6266),
   NEST = hex(0x7a6148),
   SEIL = hex(0xbfa878),
@@ -29,7 +30,7 @@ export function stand(X, n, R, barn) {
     ark: r > 1 && q.is(0.5), // Blendbögen im Erdgeschoss
     lisene: r > 1 && X.mat === 'putz' && q.is(0.6),
     vorhang: q.is(0.7) ? vary(q, q.p(LEINEN), 0.08) : null,
-    rinne: r > 0 && X.rk !== 'stroh' && q.is(0.5) ? q.p([KUPFER, BLEI, X.tc]) : null,
+    rinne: r > 0 && X.rk !== 'stroh' && q.is(0.5) ? q.p([BLEI, KUPFERBRAUN, X.tc]) : null,
     ranke: q.p([0, 0, 1, 2, 3]), // Rosen, Wein, Waldrebe
     luke: n > 1 && X.mat !== 'putz' && q.is(0.28),
     nische: r > 0 && q.is(r > 1 ? 0.75 : 0.35),
@@ -39,6 +40,7 @@ export function stand(X, n, R, barn) {
     portal: r > 1 ? 1 + q.i(2) : 0,
     lt: mixc(X.sc, PAL.plaster[3], 0.36),
     mot: null, // das eine große Motiv, siehe motiv()
+    weg: [], // Abstand jeder Seite zum nächsten Weg
     sch: [], // Schauseiten: dort liegt der Schmuck
     hat: {},
     alt: [], // Öffnungen des Stockwerks darunter
@@ -76,11 +78,24 @@ export function planen(g, F, c) {
   }
   return late;
 }
+// Reihenfolge der Vorlieben, nur aus Haus und Zufallszahl
+function wunsch(F, X, q) {
+  const W = [
+    { kleb: 4, zwerch: 3, laube: 0.6 },
+    { erker: 4, laube: 1.8, kleb: 2.4, zwerch: 3, turm: X.mat === 'stein' ? 2 : 1 },
+    { erker: 4, laube: 2, turm: 4, zwerch: 1.4 },
+  ][F.r];
+  return Object.entries(W)
+    .map(([a, w]) => [a, q() ** (1 / w)])
+    .sort((a, b) => b[1] - a[1]);
+}
 // Das eine große Motiv des Hauses. Geprüft wird vor dem Bau, damit Fenster und Schmuck Platz lassen.
 // turm: Treppenturm vom Boden bis über die Traufe, laube: Galerie auf Pfosten oder Bogengang, erker: Standerker, reich mit Turmhelm,
 // kleb: Dach über dem Erdgeschoss, zwerch: Giebel, der die Traufe durchbricht
 export function motiv(F, { X, n, R, S0, PL, ctx, um, door, avoid, dach }) {
   const q = R(131),
+    // in engen Gassen bleibt vor dem Motiv noch Luft bis zum Haus gegenüber
+    weit = (s, us, o) => us.every((u) => [1, lv.at(-1).y + 1].every((v) => !ctx.hit(...S0[s].at(u, v, o)))),
     lv = PL.lv,
     J0 = (k) => lv[k].hw - PL.L / 2, // Auskragung in Stockwerk k
     frei = (s, us, w, v0, v1, o) => us.every((u) => [v0, (v0 + v1) / 2, v1 - 0.4].every((v) => [0.4, o].every((e) => um[s].frei(u, w, v, v + 0.4, e)))),
@@ -91,7 +106,7 @@ export function motiv(F, { X, n, R, S0, PL, ctx, um, door, avoid, dach }) {
         if (n < 2 || L < 4.2) return;
         for (const u of q.is(0.5) ? [1.2, L - 1.2, L / 2] : [L - 1.2, 1.2, L / 2]) {
           if (door?.s === s && Math.abs(door.u - u) < 2) continue;
-          if (!frei(s, [u - 0.9, u, u + 0.9], 0.3, 0.3, PL.eave + 1, 1.35 + J0(n - 1) * 0.4) || !boden(s, [u - 0.8, u, u + 0.8], 1.3, 0.8) || !boden(s, [u - 1, u, u + 1], 0.6, 0.8)) continue;
+          if (!weit(s, [u - 0.8, u + 0.8], 3) || !frei(s, [u - 0.9, u, u + 0.9], 0.3, 0.3, PL.eave + 1, 1.35 + J0(n - 1) * 0.4) || !boden(s, [u - 0.8, u, u + 0.8], 1.3, 0.8) || !boden(s, [u - 1, u, u + 1], 0.6, 0.8)) continue;
           avoid.push({ s, u, w: 2.3 });
           return { u, w: 2.3, k0: 0 };
         }
@@ -102,8 +117,8 @@ export function motiv(F, { X, n, R, S0, PL, ctx, um, door, avoid, dach }) {
         const D = 1.05,
           j = J0(1),
           us = [0.25, L * 0.3, L * 0.5, L * 0.7, L - 0.25];
-        if (!frei(s, us, 0.3, lv[1].y - 0.5, lv[1].y + 2.1, D + j)) return;
-        const po = us.every((u) => um[s].boden(u, D + j - 0.1, 0.6) && ctx.free(...[S0[s].at(u, 0, D + j)].flatMap((p) => [p[0], p[2]]), 0.1));
+        if (!weit(s, us, D + j + 1.7) || !frei(s, us, 0.3, lv[1].y - 0.5, lv[1].y + 2.1, D + j)) return;
+        const po = us.every((u) => um[s].boden(u, D + j - 0.1, 0.6) && ctx.free(...[S0[s].at(u, 0, D + j)].flatMap((p) => [p[0], p[2]]), 0.35));
         return { D: po ? D : 0.8, po, k0: 1, stein: po && X.gm === 'stein' && X.mat !== 'fach' };
       },
       erker(s) {
@@ -116,7 +131,7 @@ export function motiv(F, { X, n, R, S0, PL, ctx, um, door, avoid, dach }) {
           const i = (i0 + j) % nb,
             u = ((i + 0.5) * L) / nb;
           if (u < 1.02 || u > L - 1.02 || (k0 === 1 && door?.s === s && Math.abs(door.u - u) < 1.1 && lv[1].y < 2.7)) continue;
-          if (!frei(s, [u - 0.9, u, u + 0.9], 0.2, lv[k0].y, PL.eave, 1 + J0(n - 1))) continue;
+          if (!weit(s, [u], 2.2 + J0(n - 1)) || !frei(s, [u - 0.9, u, u + 0.9], 0.2, lv[k0].y, PL.eave, 1 + J0(n - 1))) continue;
           return { i, u, w: 2, k0, hoch: F.r > 1 || q.is(0.3), o: q.i(6) };
         }
       },
@@ -132,18 +147,13 @@ export function motiv(F, { X, n, R, S0, PL, ctx, um, door, avoid, dach }) {
         return { k0: 9 };
       },
     },
-    st = X.mat === 'stein',
-    W = [
-      { kleb: 4, zwerch: 3, laube: 1 },
-      { erker: 4, laube: 3, kleb: 2, zwerch: 3, turm: st ? 2 : 1 },
-      { erker: 4, laube: 3, turm: 4, zwerch: 1 },
-    ][F.r],
-    kand = Object.entries(W)
-      .map(([a, w]) => [a, q() ** (1 / w)])
-      .sort((a, b) => b[1] - a[1]);
-  for (const [art] of kand)
-    for (const s of [door?.s, 0, 1, 2, 3]) {
-      if (s === undefined || !F.sch[s]) continue;
+    // Nachbarn haben verschiedene Klassen (join.js), damit zwei gleiche Motive nie nebeneinander stehen
+    eigen = [['erker'], ['laube', 'zwerch'], ['turm', 'kleb']][PL.kl ?? 0],
+    kand = PL.naht?.length ? wunsch(F, X, q).filter(([a]) => eigen.includes(a)) : wunsch(F, X, q);
+  // Zuerst die Seite zur Straße, dann die Türseite, dann der Rest
+  const S = [0, 1, 2, 3].filter((s) => F.sch[s]).sort((a, b) => F.weg[a] - F.weg[b] || (b === door?.s) - (a === door?.s));
+  for (const s of S)
+    for (const [art] of kand) {
       const o = G[art](s);
       if (o) return (F.mot = { art, s, ...o });
     }
@@ -403,8 +413,14 @@ export function wand(g, F, c) {
     }
   }
   // Fenster
-  const FE = ops.filter((o) => o.fe);
-  FE.forEach((o, i) => {
+  const FE = ops.filter((o) => o.fe),
+    // Fensterpaare tragen einen gemeinsamen Sturz
+    paar = (o) => FE.find((p) => p !== o && p.w < 0.5 && o.w < 0.5 && Math.abs(p.u - o.u) < 0.9);
+  FE.forEach((o0, i) => {
+    let o = o0;
+    const p = paar(o);
+    if (p && p.u < o.u) return;
+    if (p) o = { ...o, u: (o.u + p.u) / 2, w: p.u - o.u + p.w, kiste: o.kiste || p.kiste };
     const T = o.v + o.h,
       art = F.sturz === 2 ? (i + k) % 2 : F.sturz;
     if ((stein || (glatt && (sw || F.r))) && !o.arch && art === 0 && T + 0.27 < h) {
@@ -440,7 +456,7 @@ export function wand(g, F, c) {
     }
     // Bettzeug lüftet auf der Fensterbank
     if (k && schau && !o.kiste && q.is(0.1)) decke(g, m, o, q);
-    else if (!o.kiste && q.is(0.15)) auf(g, m, o, q);
+    else if (!o.kiste && q.is(0.15)) auf(g, m, o0, q, F.hat);
   });
   if (m0 === 'fach') fach(g, F, c, Z, q, schau, FE);
   // Knaggen unter dem vorkragenden Stockwerk
@@ -504,10 +520,8 @@ export function wand(g, F, c) {
     let u = 0;
     const O = ziegel || glatt ? 0.012 : 0.1,
       B = Z.map((o) => ({ ...o, w: o.w + (o.la ? o.w : 0.3) }));
-    for (const b of bays.slice(0, -1)) {
-      u += b.w;
-      if (leer(B, L, u, 0.36, h - 0.85, h - 0.25)) anker(g, m, u, h - 0.56, O, F.anker);
-    }
+    const l = bays.slice(0, -1).map((b) => (u += b.w)).filter((u) => leer(B, L, u, 0.36, h - 0.85, h - 0.25));
+    if (l.length > 1) for (const u of l) anker(g, m, u, h - 0.56, O, F.anker);
   }
   // Strebepfeiler an ruhigen Steinwänden
   if (!k && stein && n > 1 && !schau && F.r && q.is(0.45)) {
@@ -608,8 +622,8 @@ function anker(g, m, u, v, o, art) {
     B(-0.2, -0.25, 0.2, 0.25, 0.06);
     B(0.2, -0.25, -0.2, 0.25, 0.06);
   } else {
-    g.arc(m, u, v + 0.125, 0.09, 0.15, -0.3, Math.PI * 1.45, 6, o - 0.02, o + 0.05, IRON);
-    g.arc(m, u, v - 0.115, 0.09, 0.15, -Math.PI * 1.3, Math.PI * 0.45, 6, o - 0.02, o + 0.05, IRON);
+    B(0, -0.32, 0, 0.32, 0.07);
+    for (const y of [-0.32, 0.32]) B(-0.09, y, 0.09, y, 0.06);
   }
   g.mk = mk;
 }
@@ -777,9 +791,9 @@ function decke(g, m, o, q) {
   cloth(g, (a, b) => m.at(o.u + (a - 0.5) * w, o.v + 0.035 - Math.max(0, b - 0.25) * H, b < 0.26 ? -0.05 + b * 1.1 : 0.225 + b * 0.02), 4, 4, (i) => (i % 2 ? c : d), p, (a, b) => clamp(b - 0.3) * 0.5);
 }
 // Was auf der Fensterbank steht: Topf, Krug oder eine Katze, deren Schwanz schwingt
-function auf(g, m, o, q) {
+function auf(g, m, o, q, hat) {
   const mk = g.mk,
-    t = q(),
+    t = hat.katze ? q() * 0.68 : q(), // höchstens eine Katze je Haus
     f = vorn(m, o.u + q.r(-0.25, 0.25) * o.w, o.v + 0.012, 0.1);
   g.mk = 0;
   if (t < 0.5) {
@@ -794,6 +808,7 @@ function auf(g, m, o, q) {
     g.cyl(f, 0, 0.09, 0, 0.085, 0.045, 0.1, 7, c);
     g.cyl(f, 0, 0.19, 0, 0.045, 0.055, 0.04, 7, c);
   } else {
+    hat.katze = 1;
     const c = q.p([hex(0xb8752e), hex(0x2d2a2a), hex(0x8d8578), hex(0xe4dccd), hex(0x6a5a48)]),
       e = f.sub(0, 0, 0, q.p([1.2, -1.2, 0.4]));
     g.sphere(e.p(0, 0.09, -0.02), 0.085, 0.1, 0.085, c, 0, 7, 5);
@@ -967,7 +982,7 @@ export function tuer(g, F, c) {
   g.mk = mk;
 }
 // Traufe: Rinne mit Fallrohr, Schwalbennester, im Winter Eiszapfen. at(u): Höhe der Dachkante, H: Höhe der Wand
-export function traufe(g, F, { m, s, L, ov, at, R, H, frei, belegt, boden, rk }) {
+export function traufe(g, F, { m, s, L, ov, at, R, H, frei, belegt, boden, rk, lv, tief }) {
   const q = R(127, s),
     r0 = g.r,
     mk = g.mk,
@@ -995,9 +1010,25 @@ export function traufe(g, F, { m, s, L, ov, at, R, H, frei, belegt, boden, rk })
           c = vary(q, F.rinne, 0.05),
           O = 0.24;
         g.tube(m.at(u, v, ov + 0.03), m.at(u, v - 0.42, O), 0.05, c, 6);
-        g.tube(m.at(u, v - 0.4, O), m.at(u, 0.28, O), 0.05, c, 6);
-        g.tube(m.at(u, 0.3, O), m.at(u, 0.14, O + 0.2), 0.055, c, 6);
-        for (let y = 0.7; y < v - 0.6; y += 1.35) g.hx(m, u - 0.075, u + 0.075, y, y + 0.05, 0, O + 0.065, IRON);
+        // unter jeder Auskragung knickt das Rohr zur Wand zurück
+        let o = O,
+          e = v - 0.4;
+        const schelle = (a, b) => {
+          for (let y = a + 0.5; y < b - 0.2; y += 1.35) g.hx(m, u - 0.075, u + 0.075, y, y + 0.05, o - O, o + 0.065, IRON);
+        };
+        for (let k = lv.length - 1; k > 0; k--) {
+          const d = tief(k) - tief(k - 1);
+          if (d < 0.05) continue;
+          const y = lv[k].y - 0.12;
+          g.tube(m.at(u, e, o), m.at(u, y, o), 0.05, c, 6);
+          schelle(y, e);
+          g.tube(m.at(u, y + 0.03, o), m.at(u, y - d * 0.8, o - d), 0.05, c, 6);
+          o -= d;
+          e = y - d * 0.8 + 0.03;
+        }
+        g.tube(m.at(u, e, o), m.at(u, 0.28, o), 0.05, c, 6);
+        g.tube(m.at(u, 0.3, o), m.at(u, 0.14, o + 0.2), 0.055, c, 6);
+        schelle(0.2, e);
         break;
       }
   }

@@ -87,6 +87,7 @@ export function look(it, v = it.ls?.[0] === it.seed ? it.ls[1] : 0) {
   if (fach && !inf) s.orn = W.p([0, 0, 0, 0, 1, 1, 2, 3, 4, 5, 6]);
   if (inf) s.tw = Math.max(s.tw, 0.19);
   s.to = inf ? 0.13 : 0.1; // so weit steht das Holz vor dem Gefach
+  if (s.jet && Math.min(it.w, it.d) < 4.7) s.jet = 0.32; // kleine Häuser kragen wenig aus
   if (s.jet && it.h > 2 && rng(s.js, 25).is(0.4)) s.jet = Math.min(s.jet, 0.34); // zwei Auskragungen übereinander
   s.p = it.pitch || (barn ? q.r(0.85, 1.05) : rk === 'stroh' ? q.r(1.1, 1.4) : q.r(0.95, 1.5));
   s.hip = it.hip != null ? it.hip : q.p([0, 0, 0, 0.5, 0.5, 1]);
@@ -560,7 +561,12 @@ export function joins(items, y0of, h) {
         p.naht.push(O);
       }
   }
-  for (const p of P) p.sig = [p.y0, p.p, p.ruhig, p.swap, p.hips, p.gx, p.gz, p.ext, p.tight, p.s.fh, p.s.js, Object.values(p.s).filter((v) => typeof v !== 'function')].join();
+  // Klasse der Fassade: jedes Haus nimmt die erste, die kein älterer Nachbar hat
+  for (const p of P) {
+    const z = p.it.seed % 3;
+    p.kl = [z, (z + 1) % 3, (z + 2) % 3].find((k) => !p.naht.some((O) => O.kl === k && !O.box && O.it.id < p.it.id)) ?? z;
+  }
+  for (const p of P) p.sig = [p.kl, p.y0, p.p, p.ruhig, p.swap, p.hips, p.gx, p.gz, p.ext, p.tight, p.s.fh, p.s.js, Object.values(p.s).filter((v) => typeof v !== 'function')].join();
   for (const p of P) {
     p.key = p.sig + p.rel.concat(p.close, p.naht.slice(new Set(p.rel.concat(p.close).map((r) => r.O)).size).map((O) => ({ O }))).map((r) => JSON.stringify(r.O.it) + (r.O.sig || '')).join();
     out.set(p.it.id, p);

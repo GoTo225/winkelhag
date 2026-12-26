@@ -211,6 +211,7 @@ export function house(it, ctx) {
   S0.forEach((m, s) => {
     const p = m.at(m.L / 2, 0, 1.5),
       w = ctx.nearPath(p[0], p[2]);
+    F.weg[s] = w ? Math.round(w.d * 2) : 99;
     F.sch[s] = !barn && !gs[s] && (door?.s === s || (w && w.d < w.p.w / 2 + 5.5));
   });
   const umfeld = (m, s) => {
@@ -704,7 +705,7 @@ export function house(it, ctx) {
     const m = rectSides(f, hw, hd, 0)[s],
       um = umfeld(m, s),
       e = s ? -1 : 1;
-    FA.traufe(g, F, { ...um, m, s, L: 2 * hw, ov: PL.ov, H: y, R, rk, at: (u) => RF.at(e * (u - hw), e * (hd + PL.ov)), frei: (u, ...a) => !((mot.art === 'turm' || mot.art === 'erker') && mot.s === s && Math.abs(u - (hw - L / 2) - mot.u) < 1.35) && !(mot.art === 'laube' && n === 2 && mot.s === s) && !(mot.art === 'zwerch' && mot.s === s && Math.abs(u - hw) < hw * 0.9) && !(anbau && anbau.s === s && Math.abs(anbau.u - u) < anbau.w / 2 + 0.3) && um.frei(u, ...a) });
+    FA.traufe(g, F, { ...um, m, s, L: 2 * hw, ov: PL.ov, H: y, R, rk, lv: PL.lv, tief: (k) => PL.lv[k].hd, at: (u) => RF.at(e * (u - hw), e * (hd + PL.ov)), frei: (u, ...a) => !((mot.art === 'turm' || mot.art === 'erker') && mot.s === s && Math.abs(u - (hw - L / 2) - mot.u) < 1.35) && !(mot.art === 'laube' && n === 2 && mot.s === s) && !(mot.art === 'zwerch' && mot.s === s && Math.abs(u - hw) < hw * 0.9) && !(anbau && anbau.s === s && Math.abs(anbau.u - u) < anbau.w / 2 + 0.3) && um.frei(u, ...a) });
   }
   if (wheel >= 0) {
     const m = S0[wheel],
