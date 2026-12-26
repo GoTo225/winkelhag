@@ -1521,7 +1521,8 @@ const fern = Fn(
 );
 // Werkstoffe (vM, siehe M in geo.js). vQ läuft auf jedem Viereck von 0 bis 1, die Ableitungen geben daraus Meter.
 const farbe = ({ leaf, decid }) =>
-  Fn(() => {
+  Fn((bd) => {
+    const tief = !leaf && !bd.renderer.backend.isWebGLBackend; // WebGL 2 übersetzt sonst doppelt so lang
     const DECID = float(decid),
       vK = vS.x,
       vR = vS.y,
@@ -1647,7 +1648,7 @@ const farbe = ({ leaf, decid }) =>
         art.ElseIf(vM.greaterThan(31.5).and(vM.lessThan(99.5)), () => {
           dc.assign(muster(floor(vM.add(0.5)), dc, floor(vR.mul(256).add(0.02)).div(256), lu, lv, px, vW, vWN, vCen));
         });
-      if (!leaf) relief({ dc, vR, vM, gu, gv, lu, lv, px, nR, nR0, wp });
+      if (tief) relief({ dc, vR, vM, gu, gv, lu, lv, px, nR, nR0, wp });
     }).ElseIf(vK.greaterThan(0.5).and(vK.lessThan(1.5)).and(vM.greaterThan(19.5)).and(vM.lessThan(22.5)), () => {
       // Bleiglas: Scheiben mit eigener Farbe, dazwischen dunkle Ruten. Der Angelpunkt ist die Fenstermitte.
       const tq = normalize(vec3(vWN.z, 0, vWN.x.negate()).add(0.00001)).toConst();
@@ -1679,7 +1680,7 @@ const farbe = ({ leaf, decid }) =>
         .oneMinus()
         .toConst();
       const sz = vec2(length(vec2(dFdx(q.x), dFdy(q.x))).div(max(length(vec2(qX.x, qY.x)), 1e-6)), length(vec2(dFdx(q.y), dFdy(q.y))).div(max(length(vec2(qX.y, qY.y)), 1e-6))).toConst();
-      If(nah.greaterThan(0.01), () => {
+      if (tief) If(nah.greaterThan(0.01), () => {
         const s1 = fract(vR.mul(53.1)).toConst();
         const s2 = fract(vR.mul(91.7)).toConst();
         const tx = select(ri.x.lessThan(0), -1, 1).mul(max(sz.x.mul(0.5).add(0.5), 1.25))
@@ -1762,7 +1763,7 @@ const farbe = ({ leaf, decid }) =>
       dc.assign(mix(gl, vec3(0.022, 0.02, 0.019), w));
       gLit.assign(w.mul(0.93).oneMinus().mul(li));
       // Jede Scheibe sitzt ein wenig schief und spiegelt ein anderes Stück Himmel
-      If(uRel.greaterThan(0.9).or(nah.greaterThan(0.01)), () => {
+      if (tief) If(uRel.greaterThan(0.9).or(nah.greaterThan(0.01)), () => {
         const sn = normalize(
           vWN
             .add(tq.mul(ce.sub(0.5)).mul(0.13))
@@ -1855,7 +1856,7 @@ const farbe = ({ leaf, decid }) =>
       dc.assign(mix(dc, dc.mul(vec3(0.62, 0.66, 0.42)), mo.mul(0.75)));
       dc.mulAssign(uWet.mul(nR0.mul(0.2).add(0.32)).oneMinus());
     });
-    if (!leaf) {
+    if (tief) {
       // Im Schatten kommt Licht nur von oben. Ein Hauch Himmel von der Sonnenseite zeigt auch dort die Form
       const w = normalize(vec3(uSonne.x, 0.55, uSonne.z)).toConst();
       const n = normalize(vWN.add(nR)).toConst();
