@@ -72,8 +72,11 @@ export function waren(W, scene, life) {
     dt = 0,
     env = {},
     spawn = 0,
-    erst = true,
-    fehler = 0;
+    bild = 0,
+    fern = false,
+    rest = 0,
+    takt = 0, // Sekunden bis zur nächsten Durchsicht der Höfe
+    erst = true;
   const nav = life.nav,
     deck = new Map(); // Schiff → Stapel an Bord, fährt mit
   // ---------- Figuren und Dinge ----------
@@ -194,6 +197,7 @@ export function waren(W, scene, life) {
     }
     yield;
     C.build();
+    for (const r of [...figs, ...stapelRigs]) r.F = C.F.find((f) => f.b === r.b);
   }
   // ---------- Boden ----------
   // auf dem Kai zählt das Pflaster, sonst das Wegenetz
@@ -202,7 +206,9 @@ export function waren(W, scene, life) {
       const q = lot(B.F, x, z);
       if (q.o > -0.3 && q.o < B.kw && q.s > -0.2 && q.s < B.F.L + 0.2) return B.ky + 0.025;
     }
-    return nav.y(x, z);
+    const y = nav.y(x, z);
+    // an der Kante des Anlegers zählt der Steg, nicht der Grund daneben
+    return B?.steh && y < B.steh - 0.8 ? B.steh : y;
   };
   // ---------- Stapel ----------
   const nimmRig = (k) => {
@@ -213,6 +219,7 @@ export function waren(W, scene, life) {
   const gibRig = (l) => {
     if (!l?.rig) return;
     C.hide(l.rig.b, l.rig.m);
+    l.rig.F.still = false;
     l.rig.frei = true;
     l.rig = null;
   };
@@ -239,6 +246,7 @@ export function waren(W, scene, life) {
   const zeigStapel = (l) => {
     if (!l?.rig || !(l.neu || l.st)) return;
     l.neu = false;
+    l.rig.F.still = false;
     for (let i = 0; i < l.rig.m; i++) {
       if (i >= l.n) {
         C.hide(l.rig.b + i);
@@ -408,6 +416,7 @@ export function waren(W, scene, life) {
     if (!e || nav.csize[nav.comp[e[2]]] < 60) return null;
     B.comp = nav.comp[e[2]];
     [B.x, B.z] = e;
+    if (!B.F) B.steh = nav.y(B.x, B.z);
     B.haus = torZu(B);
     return B;
   };
@@ -558,6 +567,7 @@ export function waren(W, scene, life) {
   };
   const kranAn = (B) => {
     const st = B.st;
+    B.kranVersuch = st; // die Suche nach Platz ist teuer: je Schiff nur einmal
     if (!st || B.kran || !(st.L > 6.5) || !B.haus) return;
     const m = W.M.get(B.kai);
     let l = m?.out?.krane || [];
@@ -632,6 +642,7 @@ export function waren(W, scene, life) {
     k.K.soll = null;
     k.K.voll = true;
     B.kran = null;
+    for (const h of hoefe) h.kranVersuch = null; // jetzt ist er für andere frei
   };
   function* kranfahrt(B) {
     const k = B.kran,
@@ -772,6 +783,8 @@ export function waren(W, scene, life) {
       steht = 0,
       durch = 0,
       rund = 1,
+      blick = 0,
+      quer = 0,
       off = 0,
       zv = nav.v;
     const p = [0, 0];
@@ -785,7 +798,10 @@ export function waren(W, scene, life) {
       if (durch > 0) durch -= dt;
       else {
         ort(Math.min(L, d + vor), c);
-        const q = L - d > 0.5 ? imWeg(w, c[0], c[1]) : 0;
+        // steht er frei, reicht ein Blick voraus alle paar Bilder
+        if ((blick -= dt) < 0 || quer) quer = L - d > 0.5 ? imWeg(w, c[0], c[1]) : 0;
+        if (blick < 0) blick = 0.08;
+        const q = quer;
         if (q) {
           steht += dt;
           ziel = 0;
@@ -1146,7 +1162,6 @@ export function waren(W, scene, life) {
     const { B } = w,
       p = (B.paar = { a: w, b: null, da: 0, fertig: false, von, nach, v: 0, lu: 0 });
     w.job = [von, nach, 1, 1];
-    const i = von.haus ? 0 : von.n - 1;
     if (von.haus) {
       if (!(yield* hinein(w))) return (B.paar = null), false;
     } else {
@@ -1158,7 +1173,6 @@ export function waren(W, scene, life) {
       if (!(yield* geh(w, s.x, s.z))) return los(w, von), (B.paar = null), false;
       yield* drehe(w, s.a + Math.PI / 2);
     }
-    void i;
     // auf den zweiten warten, winken
     for (let e = 0; p.da < 1; e += dt) {
       if (e > 14) {
@@ -1619,7 +1633,12 @@ export function waren(W, scene, life) {
         w.v = p.v;
         w.rw = e > 0;
       }
-      const y = hoch(B, w.x, w.z);
+      if (w.neu || (w.x - w.hx) ** 2 + (w.z - w.hz) ** 2 > 0.002) {
+        w.hy = hoch(B, w.x, w.z);
+        w.hx = w.x;
+        w.hz = w.z;
+      }
+      const y = w.hy;
       w.y = w.neu || Math.abs(y - w.y) > 1.2 ? y : lerp(w.y, y, 1 - Math.exp(-dt * 12));
     }
     if (w.drin && !w.paar) {
@@ -1701,7 +1720,7 @@ export function waren(W, scene, life) {
     greif(C, w.b, w.s, e, GRIFF, k);
   };
   function zeigLast(w, k, art) {
-    for (let j = 0; j < ARTEN.length; j++) if (ARTEN[j] !== k && !(w.paar && ARTEN[j] === 'kiste')) C.hide(w.b + BONES + j);
+    for (let j = 0; j < ARTEN.length; j++) if (ARTEN[j] !== k && !(w.paar && ARTEN[j] === 'kiste') && C.M[(w.b + BONES + j) * 12 + 7]) C.hide(w.b + BONES + j);
     if (w.sc < 1) {
       C.hide(w.b + BONES, ARTEN.length);
       return;
@@ -1934,7 +1953,7 @@ export function waren(W, scene, life) {
             schiffAn(B, st);
             if (B.st) break;
           }
-      if (B.st && B.pile && !B.kran) kranAn(B);
+      if (B.st && B.pile && !B.kran && B.kranVersuch !== B.st) kranAn(B);
     }
     for (const [id, l] of deck)
       if (F.M.get(id) !== l.st || !W.get(id)) {
@@ -1967,6 +1986,7 @@ export function waren(W, scene, life) {
         return;
       }
       if (bau) return;
+      takt = 0;
       this.neu(orte, soll);
     },
     neu(orte, soll) {
@@ -1987,6 +2007,7 @@ export function waren(W, scene, life) {
           continue;
         }
         B.comp = nav.comp[e[2]];
+        B.kranVersuch = null;
         const p = B.pile;
         sperrR(p.x, p.z, p.a, 1.05, 0.33);
         if (B.kiste) sperrR(B.kiste.x, B.kiste.z, B.kiste.a, 0.4, 0.25);
@@ -2037,6 +2058,13 @@ export function waren(W, scene, life) {
       t = t_;
       dt = Math.min(dt_, 0.1);
       env = env_;
+      // Ist kein Hof in der Nähe der Kamera, reicht jedes zweite Bild mit doppeltem Schritt
+      if (fern && !rest) {
+        rest = dt;
+        return;
+      }
+      dt = Math.min(dt + rest, 0.12);
+      rest = 0;
       if (bau) {
         if (!bau.next().done) return;
         bau = null;
@@ -2050,13 +2078,23 @@ export function waren(W, scene, life) {
         return;
       }
       C.mesh.visible = true;
-      for (const B of hoefe.slice())
-        if (sigil(B) !== B.sig) {
-          aufloesen(B);
-          hoefe.splice(hoefe.indexOf(B), 1);
+      // Ob Kai, Speicher, Schiff und Kran noch da sind, reicht ein paarmal je Sekunde
+      takt -= dt;
+      const sicht = takt < 0;
+      if (sicht) {
+        takt = 0.12;
+        for (const B of hoefe.slice())
+          if (sigil(B) !== B.sig) {
+            aufloesen(B);
+            hoefe.splice(hoefe.indexOf(B), 1);
+          }
+        pruefe();
+        verteile();
+        for (const B of hoefe) {
+          const K = B.kran?.K;
+          if (K && !(W.M.get(B.kai)?.out?.krane?.includes(K) || W.items.some((i) => i.t === 'hafenkran' && W.M.get(i.id)?.out?.krane?.includes(K)))) kranAb(B);
         }
-      pruefe();
-      verteile();
+      }
       // Leute einstellen, nach dem Laden stehen sie gleich da
       spawn -= dt;
       if (spawn < 0) {
@@ -2065,7 +2103,7 @@ export function waren(W, scene, life) {
         for (const B of hoefe) {
           for (let i = 0; i < B.want; i++)
             if (!figs.some((w) => w.B === B && w.rang === i && !w.aus)) {
-              stelleEin(B, i, erst || B.frisch);
+              stelleEin(B, i, erst);
               neu++;
               if (!erst) break;
             }
@@ -2077,12 +2115,8 @@ export function waren(W, scene, life) {
       for (const B of hoefe) {
         if (B.st) B.st.halt = B.anBord > 0 || !!B.steg;
         if (B.kran) {
-          const K = B.kran.K;
-          if (!(W.M.get(B.kai)?.out?.krane?.includes(K) || W.items.some((i) => i.t === 'hafenkran' && W.M.get(i.id)?.out?.krane?.includes(K)))) kranAb(B);
-          else {
-            B.kran.prog ??= kranfahrt(B);
-            B.kran.prog.next();
-          }
+          B.kran.prog ??= kranfahrt(B);
+          B.kran.prog.next();
         }
         // alles erledigt: nach einer Weile geht es andersherum
         if (B.want && !figs.some((w) => w.B === B && w.job)) {
@@ -2093,8 +2127,29 @@ export function waren(W, scene, life) {
           }
         }
       }
+      // Wer weit weg ist, rückt nur jedes zweite Bild weiter, dafür doppelt so weit. Außerhalb des Bilds jedes vierte
+      const db = dt,
+        cam = life.cam;
+      bild = (bild + 1) & 3;
+      for (const B of hoefe) B.nah = !cam || (B.x - cam.position.x) ** 2 + (B.z - cam.position.z) ** 2 + cam.position.y ** 2 < 700;
+      fern = hoefe.every((B) => !B.nah);
+      const K = cam?.matrixWorld.elements,
+        [cx, cy, cz] = cam ? cam.position : [0, 0, 0];
+      figs.forEach((w, i) => {
+        w.du = w.frei ? 0 : (w.dran ? 0 : w.du || 0) + db;
+        w.dran = true;
+        if (w.frei || !cam || w.neu || fern) return;
+        const v = w.paar?.a || w, // zwei an einer Kiste gehen im selben Takt
+          x = v.x - cx,
+          y = v.y - cy,
+          z = v.z - cz,
+          d = hyp(x, y, z),
+          n = d > 4 && x * K[8] + y * K[9] + z * K[10] > -0.7 * d ? 3 : d < 16 && (v.v > 0.04 || v.last || v.paar || v.schiff || v.bk > 0) ? 0 : 1; // wer nur steht, braucht auch nicht jedes
+        w.dran = (((v === w ? i : figs.indexOf(v)) ^ bild) & n) === 0;
+      });
       for (const w of figs) {
-        if (w.frei) continue;
+        if (w.frei || !w.dran) continue;
+        dt = w.du;
         // Schiff fort, während jemand an Bord ist
         if (w.schiff && !w.aus && w.B.st !== w.schiff) weg(w);
         if (w.rad && !w.aus && (!w.B.kran || (!w.B.want && !w.B.kran.faehrt))) weg(w);
@@ -2112,9 +2167,12 @@ export function waren(W, scene, life) {
           }
         }
       }
+      dt = db;
       const mehr = (life.people.mehr ??= []);
       mehr.length = 0;
+      const halb = (B) => !fern && !B.nah && bild & 1;
       for (const B of hoefe) {
+        if (halb(B)) continue;
         zeigStapel(B.pile);
         if (B.kiste) zeigStapel(B.kiste);
         if (B.kran) {
@@ -2150,17 +2208,28 @@ export function waren(W, scene, life) {
         }
       }
       for (; s < tritte.length; s++) C.hide(tritte[s]);
-      for (const w of figs) if (!w.frei) zeig(w);
+      for (const w of figs)
+        if (!w.frei && w.dran) {
+          dt = w.du;
+          zeig(w);
+        }
+      dt = db;
       for (const w of figs) {
         if (w.frei) continue;
-        if (w.paar) paarHand(w);
+        if (w.paar && w.dran) paarHand(w);
         if (!w.drin && !w.schiff && !w.rad) mehr.push(w);
       }
+      for (const w of figs) {
+        const fort = w.frei || w.fort;
+        w.F.still = fort ? w.leer : !w.dran;
+        w.leer = fort;
+      }
       C.flush();
+      for (const r of stapelRigs) r.F.still = true;
     },
     // für Prüfungen
     get stand() {
-      return { hoefe, figs, deck, C, fehler };
+      return { hoefe, figs, deck, C };
     },
   };
 }

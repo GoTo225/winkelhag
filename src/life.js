@@ -113,6 +113,7 @@ export class Life {
     this.cost = this.cost * 0.98 + (performance.now() - now) * 0.02;
   }
   tick(t, dt, cam, tgt, env, act) {
+    this.cam = cam;
     this.crowd(t, dt, env);
     this.breath(dt, cam, env);
     this.fx.tick(t, dt, cam, tgt, env, act);
