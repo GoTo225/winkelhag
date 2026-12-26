@@ -1,7 +1,7 @@
 // Speicher der Hansezeit: Giebel zum Wasser, Ladeluken übereinander, Winde im Giebel. Jedes Haus würfelt seinen Schmuck,
 // alles Wichtige lässt sich festlegen: h Stockwerke, mat Wände, gi Giebel, wc Ziegelfarbe, kb Winde, er Erker, tu Türmchen, wt Wassertor
 import { WL } from './shade.js';
-import { rng, vary, lerp, clamp, TAU, mixc, hex } from './util.js';
+import { rng, vary, lerp, clamp, TAU, mixc, hex, hyp } from './util.js';
 import { wallMap, phase } from './geo.js';
 import * as H from './harbor-parts.js';
 const { P, PAL, IRON, GOLD, mini, G, Frame, K, M, bar, ROPE, holz, steinig } = H;
@@ -293,15 +293,17 @@ function winde(g, f, X, zo, v, it, ctx, unten, stopp, dachC) {
   const kup = r.is(0.35);
   P.gableRoof(g, f.sub(0, 0, zo + ov / 2 - 0.02, -Math.PI / 2), { L: ov + 0.3, D: 0.56, y: v + 0.36, p: 1.05, ov: 0.22, ox: 0.1, kind: kup ? 'schiefer' : X.rk, col: kup ? KUPFER : dachC, mat: 'holz', pc: PAL.wood[1], tc, seed: it.seed + 1, winr: 0 });
   g.arc({ at: (a, b, d) => p(d, v - 0.24 + b, ov - 0.16 + a) }, 0, 0, 0.03, 0.17, 0, TAU, 10, -0.05, 0.05, IRON);
+  let haken = 0;
   const top = p(0, v - 0.38, ov - 0.02),
     art = [mini.crate, mini.sack, mini.barrel][r.i(3)],
     last = (g, F) => {
       const n = g.out.obst?.length;
+      g.box(F, 0, 0.98, 0, 0.09, 0.14, 0.09, IRON); // zuerst der Haken, siehe setDrawRange
+      haken = g.n * 6;
       art(g, F, r);
       if (art === mini.sack) art(g, F.sub(0.22, 0.02, 0.1, 1), r);
       if (n !== undefined) g.out.obst.length = n;
       for (const x of [-0.24, 0.24]) g.tube(F.p(x, 0.05, x * 0.6), F.p(0, 1, 0), 0.014, ROPE, 3);
-      g.box(F, 0, 0.98, 0, 0.09, 0.14, 0.09, IRON);
     },
     y0 = f.y + unten,
     hoch = stopp.map((s) => f.y + s);
@@ -323,6 +325,13 @@ function winde(g, f, X, zo, v, it, ctx, unten, stopp, dachC) {
         k = Math.floor((t + ph) / T) % hoch.length,
         q = u < 0.18 ? 0 : u < 0.46 ? e((u - 0.18) / 0.28) : u < 0.62 ? 1 : u < 0.9 ? e(1 - (u - 0.62) / 0.28) : 0;
       return lerp(y0, hoch[k], q);
+    },
+    // Ware nur auf einem Weg: hinauf und durch die Luke hinein, jede dritte Fahrt von oben herab. Liefert, wie weit sie zur Luke schwingt, oder -1 ohne Ware
+    ware = (t) => {
+      const w = (t + ph) / T,
+        u = w % 1,
+        ab = Math.floor(w) % 3 === 2;
+      return ab ? (u > 0.52 && u < 0.97 ? 1 - e(clamp((u - 0.54) / 0.08)) : -1) : u > 0.09 && u < 0.56 ? e(clamp((u - 0.46) / 0.09)) : -1;
     };
   last(L, new Frame());
   S.tube([0, -1, 0], [0, 0, 0], 0.02, ROPE, 4);
@@ -333,8 +342,11 @@ function winde(g, f, X, zo, v, it, ctx, unten, stopp, dachC) {
       p: [top[0], lage(0), top[2]],
       r: f.r,
       f: (me, t, dt, v) => {
-        me.position.set(top[0] + v.x + 0.03 * Math.sin(t * 1.3 + ph), lage(t) + v.y, top[2] + v.z);
-        me.rotation.y = f.r + 0.35 * Math.sin(t * 0.5 + ph);
+        const s = ware(t),
+          z = Math.max(0, s) * 1.15; // zur Hauswand hin
+        me.position.set(top[0] + v.x + 0.03 * Math.sin(t * 1.3 + ph) - f.s * z, lage(t) + v.y, top[2] + v.z - f.c * z);
+        me.rotation.y = f.r + 0.35 * Math.sin(t * 0.5 + ph) * (1 - Math.max(0, s));
+        me.geometry.setDrawRange(0, s < 0 ? haken : Infinity);
       },
     },
     {
@@ -344,8 +356,11 @@ function winde(g, f, X, zo, v, it, ctx, unten, stopp, dachC) {
       r: 0,
       f: (me, t, dt, v) => {
         me.castShadow = false;
+        const z = Math.max(0, ware(t)) * 1.15,
+          h = top[1] - lage(t) - 1;
         me.position.set(top[0] + v.x, top[1] + v.y, top[2] + v.z);
-        me.scale.y = Math.max(0.05, top[1] - lage(t) - 1);
+        me.rotation.set(Math.atan2(z, Math.max(0.05, h)), f.r, 0);
+        me.scale.y = Math.max(0.05, hyp(h, z));
       },
     },
   );
@@ -653,6 +668,9 @@ export function speicher(it, ctx) {
   if (ks.is(0.7)) P.chimney(g, f, (ks.i(2) ? 1 : -1) * W2 * 0.45, te + Hd * 0.35, -D * ks.r(0.08, 0.3), Hd * 0.65 + 0.7, r, X.bc);
   const d = f.p(0, 0, -D / 2 - 0.7);
   g.out.door = [d[0], d[1], d[2]];
+  // Tore, durch die Ware geht: vorn zum Kai, hinten zur Straße
+  g.out.tore = [{ p: f.p(0, 0, -D / 2), a: f.r + Math.PI, w: 1.05, h: 2.05, arch: true }];
+  if (!wand[0].nass) g.out.tore.unshift({ p: f.p(0, 0, D / 2), a: f.r, w: 1.4, h: 2.15, arch: true });
   g.out.top = ctx.y0 + te + Hd + 1;
   return g;
 }

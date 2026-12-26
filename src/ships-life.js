@@ -16,7 +16,8 @@ const RN = Math.random,
   sanft = (t) => ((t = clamp(t)), t * t * (3 - 2 * t)),
   TEMPO = { boot: 0.95, fischer: 1.15, faehre: 0.85, kahn: 0.95, lang: 1.9, kogge: 1.45, karavelle: 1.7 },
   HOLZ = hex(0xb48a55),
-  Z = new Frame();
+  Z = new Frame(),
+  U_ = [0, 0, 0];
 export const rund = (p) => p?.length > 3 && hyp(p[0][0] - p.at(-1)[0], p[0][1] - p.at(-1)[1]) < 4;
 const auf = (P, s) => {
   // Punkt auf einem Weg mit Metern als Maß, an den Enden geradeaus weiter
@@ -239,7 +240,7 @@ export class Flotte {
             st.ziel = [st.x, st.z, st.a];
           } else st.b = st.en[st.d]?.b || null;
           st.st = st.P ? 'warte' : 'liegt';
-          st.wait = st.b ? rr(14, 24) : rr(5, 10);
+          st.wait = st.b ? rr(14, 24) + (this.docks?.has(st.b.id) ? 18 : 0) : rr(5, 10); // wo Arbeiter warten, bleibt es länger
         };
         e ? this.gleit(st, Array.isArray(e) ? e : [e.x, e.z, e.a], 'anlegen', fest) : fest();
         // so herum anlegen, wie es ankommt
@@ -264,7 +265,7 @@ export class Flotte {
       }
     } else if (st.st === 'warte') {
       if (!eis) st.wait -= dt;
-      if (st.wait < 0 && this.W.ready(st.id)) {
+      if (st.wait < (st.halt ? -20 : 0) && this.W.ready(st.id)) {
         if (st.auf) st.d = 1 - st.d;
         st.auf = true;
         st.b = null;
@@ -849,13 +850,30 @@ export class Flotte {
     this.misch(w, dt);
     pose(C, { b: w.b, x: p[0], y: p[1], z: p[2], a: w.a, s: w.s * Math.max(0.01, w.sc) }, w.q, env.cold);
   }
+  // Punkt auf der Kaikante neben Schiffslänge z, o landeinwärts, v seitlich verschoben
+  kante(st, z, y, o, v = 0) {
+    const b = st.b,
+      p = this.pt(st, [0, 0, z], U_),
+      u = (p[0] - b.x) * Math.sin(b.a) + (p[2] - b.z) * Math.cos(b.a),
+      m = clamp(u + v, -b.len / 2 + 0.2, b.len / 2 - 0.2);
+    return [b.x + Math.sin(b.a) * m - b.nx * o, y, b.z + Math.cos(b.a) * m - b.nz * o];
+  }
+  // Steg zum Kai: Bordkante nach V, liefert den Fuß auf dem Kai. st.lade legt der Hafen fest, siehe harbor-waren.js
+  gang(st, V) {
+    const b = st.b,
+      H = st.H,
+      e = b.nx * Math.cos(st.a) - b.nz * Math.sin(st.a) > 0 ? -1 : 1, // Seite zum Kai
+      z = st.lade?.z ?? (st.k === 'kogge' || st.k === 'karavelle' ? 0.24 : 0.1) * H.L * 0.5;
+    this.pt(st, H.p(e, (z * 2) / H.L, 1, -0.12), V);
+    V[1] += 0.06;
+    return this.kante(st, z, b.y + 0.05, 0.55, st.lade?.v || 0);
+  }
   takel(t, dt, env) {
     const { C, W } = this;
     let r = 0,
       l = 0,
       g = 0;
-    const V = [0, 0, 0],
-      U_ = [0, 0, 0];
+    const V = [0, 0, 0];
     for (const st of this.M.values()) {
       if (!st.mesh || st.trocken || !W.ready(st.id) || W.draft.has(st.id)) continue;
       const k = st.L / st.Lq,
@@ -878,24 +896,14 @@ export class Flotte {
       if (st.b && (st.st === 'liegt' || st.st === 'warte')) {
         const b = st.b,
           H = st.H,
-          e = b.nx * Math.cos(st.a) - b.nz * Math.sin(st.a) > 0 ? -1 : 1, // Seite zum Kai
-          kante = (z, y, o) => {
-            // Punkt auf der Kante neben Schiffslänge z
-            const p = this.pt(st, [0, 0, z], U_),
-              u = (p[0] - b.x) * Math.sin(b.a) + (p[2] - b.z) * Math.cos(b.a),
-              m = clamp(u, -b.len / 2 + 0.2, b.len / 2 - 0.2);
-            return [b.x + Math.sin(b.a) * m - b.nx * o, y, b.z + Math.cos(b.a) * m - b.nz * o];
-          };
+          e = b.nx * Math.cos(st.a) - b.nz * Math.sin(st.a) > 0 ? -1 : 1; // Seite zum Kai
         for (const q of [-0.8, -0.35, 0.35, 0.8]) {
           if (l >= this.lein.length || (st.L < 6 && Math.abs(q) < 0.5)) continue;
           this.pt(st, H.p(e, q, 0.98), V);
-          this.streck(this.lein[l++], V, kante((q * H.L) / 2 + (Math.abs(q) > 0.5 ? Math.sign(q) * 0.9 : -Math.sign(q) * 1.2), b.y + 0.12, 0.12), [0, 1, 0]);
+          this.streck(this.lein[l++], V, this.kante(st, (q * H.L) / 2 + (Math.abs(q) > 0.5 ? Math.sign(q) * 0.9 : -Math.sign(q) * 1.2), b.y + 0.12, 0.12), [0, 1, 0]);
         }
         if (st.L > 5.5 && g < this.steg.length) {
-          const z = (st.k === 'kogge' || st.k === 'karavelle' ? 0.24 : 0.1) * H.L * 0.5;
-          this.pt(st, H.p(e, (z * 2) / H.L, 1, -0.12), V);
-          V[1] += 0.06;
-          const p = kante(z, b.y + 0.05, 0.55);
+          const p = this.gang(st, V);
           this.streck(this.steg[g++], V, p, [0, 1, 0]);
         }
       } else if (!st.b && !st.P && st.L > 4 && l < this.lein.length) {
