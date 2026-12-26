@@ -122,6 +122,8 @@ export class Sky {
     this.lo = c(0);
     this.hi = c(0);
     this.sun = new T.Vector3();
+    U.uHim.value = this.top; // spiegelt sich in den Fenstern
+    U.uHor.value = this.hor;
     this.dir = new T.Vector3();
     this.u = {
       uTop: uni(this.top),

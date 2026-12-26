@@ -14,6 +14,7 @@ Das Spiel zeichnet mit WebGPU (three.js 0.188, `WebGPURenderer`). Alle Shader si
 - `src/lod.js` lässt aus der Ferne weg, was man nicht sieht. `src/ruhe.js` frischt Ruhendes nicht in jedem Bild auf
 - `src/post.js`, `src/ruhe.js` und `src/main.js` (Programme beim Laden nebeneinander übersetzen) greifen in das Innere von three.js 0.188 ein. Fehlt dort etwas, nehmen sie den normalen Weg. Nach einem Update von three.js alle drei prüfen
 - Neue Werkstoffe beim Laden einmal mitzeichnen, sonst ruckelt ihr erster Auftritt (Beispiel: `vor` in `src/fx.js`)
+- Tiefe der Wände: `relief` in `src/shade.js` macht aus Höhen in Metern Kippung, Schatten und Farbe. Wie weit sie reicht, steht als `rel` je Stufe in `Q` (`src/main.js`), flott und WebGL 2 haben keine. Neue Höhen immer über `kipp` anschließen, dann stehen sie nur einmal im Programm
 - `mat2` und `mat3` aus reinen Zahlen liest TSL zeilenweise, GLSL spaltenweise
 
 ## Dateien
