@@ -48,7 +48,7 @@ The game renders with WebGPU (three.js 0.188, `WebGPURenderer`). All shaders are
 
 **Buildings**
 
-How to add one, with rules and a check script: [`.claude/skills/add-building/SKILL.md`](../.claude/skills/add-building/SKILL.md).
+How to add one, with rules and checks: [`.claude/skills/add-building/SKILL.md`](../.claude/skills/add-building/SKILL.md).
 
 - `src/house.js`: houses. `src/between.js`: connections between houses. `src/join.js`: houses that have grown together
 - `src/lines.js`: paths, bridges, walls, gates. `src/props.js`: decorations and fields
@@ -74,3 +74,7 @@ How to add one, with rules and a check script: [`.claude/skills/add-building/SKI
 ## Saving
 
 Maps are saved automatically in the browser profile (IndexedDB) and can also be saved as files. Saved games are in the same tables, marked with `art: 'stand'` and `von` (the map they belong to). Add `#neu` to the address for a fresh start that doesn't touch any saved map.
+
+## Testing
+
+The scripts in `tools/` drive the installed Chrome or Edge with a throwaway profile and need no packages. `node tools/test.mjs` plays through the whole game, `tools/browser.mjs` is the shared driver. The skills in `.claude/skills/` describe how to add a building, release a version and find a stutter.

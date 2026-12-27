@@ -46,10 +46,10 @@ Done when every box is ticked or deliberately skipped, and you can say why.
 ### 4. Check it in the game
 
 ```
-node .claude/skills/add-building/check.mjs '{"t":"kapelle","w":5,"d":7,"h":2}'
+node tools/building.mjs '{"t":"kapelle","w":5,"d":7,"h":2}'
 ```
 
-Takes one to two minutes, longer with `--webgl`, and uses its own browser profile, so the player's maps are safe. Add `--webgl` for the fallback renderer, `--port` to run two at once, `--out` for the picture folder. End it only by letting it finish: killing Chrome from outside looks like a crash of the game.
+Takes one to two minutes, longer with `--webgl`, and uses its own browser profile, so the player's maps are safe. Add `--webgl` for the fallback renderer, `--out` for the picture folder. Two can run at the same time. Let it finish by itself: a browser killed from outside looks like a crash of the game.
 
 It checks determinism, numbers, registration, translations and the building site, and takes nine pictures. **Look at every picture:**
 

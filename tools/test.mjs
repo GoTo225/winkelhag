@@ -1,0 +1,446 @@
+// Plays the game like a person and checks the result.
+//   node tools/test.mjs                 everything
+//   node tools/test.mjs tools saves     only these tests
+//   --village   also start from a copy of the player's own maps
+//   --jobs 2    browsers at the same time    --out DIR   pictures    --root DIR   another working copy
+import { spawn } from 'node:child_process';
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join, resolve } from 'node:path';
+import { ROOT, open, wait } from './browser.mjs';
+
+const args = process.argv.slice(2),
+  opt = (n, d) => {
+    const i = args.indexOf(n);
+    return i < 0 ? d : args.splice(i, 2)[1];
+  },
+  flag = (n) => args.includes(n) && !!args.splice(args.indexOf(n), 1),
+  jobs = +opt('--jobs', 2),
+  root = resolve(opt('--root', ROOT)),
+  out = resolve(opt('--out', join(tmpdir(), 'winkelhag-test-pictures'))),
+  village = flag('--village');
+
+const same = async (p, ok, name) => {
+    const a = await p.items();
+    await p.wait(1500); // saving happens shortly after the last change
+    await p.reload();
+    await ok(name + ': same after reload', async () => a === (await p.items()));
+  },
+  undoRedo = async (p, ok, name, n = 1) => {
+    const a = await p.items();
+    for (let i = 0; i < n; i++) await p.key('Control+z'), await p.wait(500);
+    const b = await p.items();
+    for (let i = 0; i < n; i++) await p.key('Control+y'), await p.wait(500);
+    await ok(name + ': undo changes, redo restores', async () => a !== b && a === (await p.items()));
+  },
+  putAway = async (p) => {
+    await p.key('Escape');
+    await p.key('Escape');
+  },
+  // Terrain and items as one number, without ids
+  sum = (p) =>
+    p.run(() => {
+      let h = 7;
+      for (const v of __g.ter.G) h = (Math.imul(h, 31) + Math.round(v * 400)) | 0;
+      for (const c of JSON.stringify(__g.W.items.map(({ id, ...o }) => o))) h = (Math.imul(h, 31) + c.charCodeAt(0)) | 0;
+      return [__g.W.items.length, __g.ter.G.length, h].join();
+    });
+
+// Each test: options for the browser, then (page, ok). ok(what, passed, detail) notes a result.
+// passed may be a function: it is asked again for a few seconds, because a busy computer answers late
+const TESTS = {
+  // Every tool of every menu, read from the game, so new ones are covered without a change here
+  tools: [
+    {},
+    async (p, ok) => {
+      const groups = await p.run(() => __g.TOOLS.filter((g) => g.list?.length).map((g, i) => ({ i: __g.TOOLS.indexOf(g), name: g.name, list: g.list.map((t) => t.name) })));
+      let built = 0;
+      for (const g of groups) {
+        await p.meadow(70);
+        const dead = [];
+        for (let t = 0; t < g.list.length; t++) {
+          await p.run((i) => __g.setTool(__g.TOOLS[i]), g.i);
+          await p.press(`#sub button[data-i="${t}"]`);
+          const before = await p.items(),
+            ground = await sum(p),
+            x = 380 + (t % 5) * 200,
+            y = 230 + (Math.floor(t / 5) % 4) * 105;
+          await p.drag([[x, y], [x + 50, y + 25], [x + 110, y + 50]], 5);
+          if (before === (await p.items()) && ground === (await sum(p))) {
+            // some tools need a free spot or another gesture, a fresh map gives them the room
+            await p.meadow(70);
+            await p.run((i) => __g.setTool(__g.TOOLS[i]), g.i);
+            await p.press(`#sub button[data-i="${t}"]`);
+            const a = (await p.items()) + (await sum(p));
+            await p.drag([[600, 330], [800, 430], [1000, 480]], 8);
+            if (a === (await p.items()) + (await sum(p))) dead.push(g.list[t]);
+          }
+          built++;
+        }
+        await putAway(p);
+        await p.until(() => !__g.W.queue.length, 'building ' + g.name, 60);
+        const errors = (await p.run(() => __g.W.errors)) || [];
+        await ok(`${g.name}: ${g.list.length} tools build something`, !dead.length && !errors.length, [...dead, ...errors].join('; '));
+        await p.shot('tools-' + g.i);
+        await same(p, ok, g.name);
+      }
+      await ok('tools found', built > 40, built);
+    },
+  ],
+  edit: [
+    {},
+    async (p, ok) => {
+      await p.meadow(50);
+      await p.tool('Häuser', 'Haus');
+      await p.drag([[700, 380], [860, 480]]);
+      await putAway(p);
+      await p.run(() => __g.select(__g.W.items.find((i) => i.t === 'house')));
+      await p.wait(500);
+      const h = await p.run(() => {
+        const r = document.querySelector('#handles button[title="Höhe ändern"]').getBoundingClientRect();
+        return [r.x + r.width / 2, r.y + r.height / 2, __g.sel.h];
+      });
+      await p.drag([[h[0], h[1]], [h[0], h[1] - 110]]);
+      await ok('height handle adds floors', async () => (await p.run(() => __g.sel.h)) > h[2]);
+      const r = await p.run(() => __g.sel.rot || 0);
+      await p.key(',');
+      await ok('comma rotates', async () => r !== (await p.run(() => __g.sel.rot || 0)));
+      let a = await p.items();
+      await p.press('#sel button[data-a="dice"]');
+      await ok('reroll changes the building', async () => a !== (await p.items()));
+      a = await p.items();
+      await p.press('#sel button', 'Kopie');
+      await p.click(450, 300);
+      await p.wait(600);
+      await ok('copy adds one', async () => (await p.count()).house === 2);
+      await p.key('Control+z');
+      await p.wait(400);
+      if (a !== (await p.items())) await p.key('Control+z'), await p.wait(400);
+      await ok('undo removes the copy', async () => a === (await p.items()));
+      await putAway(p);
+      await p.run(() => __g.select(__g.W.items.find((i) => i.t === 'house')));
+      await p.wait(300);
+      await p.press('#sel button[data-a="del"]');
+      await ok('remove', async () => !(await p.count()).house);
+      await undoRedo(p, ok, 'remove');
+      await p.key('Control+z');
+      await same(p, ok, 'edited map');
+    },
+  ],
+  surroundings: [
+    {},
+    async (p, ok) => {
+      await p.meadow(100);
+      await p.tool('Land', 'Fluss');
+      await p.drag([[480, 350], [800, 372], [1120, 345]]);
+      await p.tool('Wege', 'Pflasterstraße');
+      await p.drag([[800, 640], [803, 470], [800, 372], [790, 200]]);
+      await p.tool('Stadtmauer', 'Stadtmauer');
+      await p.drag([[520, 520], [800, 535], [1080, 515]]);
+      await p.tool('Häuser', 'Fachwerkzeile');
+      await p.drag([[840, 440], [1040, 435]]);
+      await putAway(p);
+      await undoRedo(p, ok, 'four steps', 4);
+      await p.wait(9000);
+      const c = await p.count();
+      await ok('river, road, wall and houses', c.river && c.path && c.fort && c.house > 1, JSON.stringify(c));
+      await ok('houses in a row connect', await p.run(() => __g.W.items.filter((i) => i.t === 'house').some((i) => __g.W.J.get(i.id)?.key)));
+      await ok('no building errors', !(await p.run(() => __g.W.errors))?.length);
+      await p.look({ d: 60, a: 0.4, e: 0.5 });
+      await p.wait(1000);
+      await p.shot('surroundings');
+      await same(p, ok, 'connected village');
+    },
+  ],
+  mouse: [
+    {},
+    async (p, ok) => {
+      await p.meadow(60);
+      const goal = () => p.run(() => ['x', 'z', 'a', 'e'].map((k) => __g.goal[k])),
+        diff = async (f) => {
+          const a = await goal();
+          await f();
+          return (await goal()).map((v, i) => v - a[i]);
+        },
+        away = (d) => Math.hypot(d[0], d[1]);
+      await p.move(800, 450);
+      let d = await diff(() => p.drag([[800, 450], [900, 480]], 5, 'middle'));
+      await ok('wheel button rotates and tilts', Math.abs(d[2]) > 0.1 && Math.abs(d[3]) > 0.02 && away(d) < 0.01, d);
+      const under = (x, y) => p.run((x, y) => ((q) => [q.x, q.z])(__g.inp.ground({ clientX: x, clientY: y })), x, y),
+        a = await under(700, 400);
+      d = await diff(() => p.drag([[700, 400], [900, 520]], 8, 'right'));
+      await p.wait(900);
+      const b = await under(900, 520);
+      await ok('right drag keeps the ground under the mouse', away(d) > 2 && Math.hypot(a[0] - b[0], a[1] - b[1]) < 1, [a, b]);
+      for (const [n, x, y] of [['left', 3, 450], ['right', 1596, 450], ['top', 800, 3], ['bottom', 800, 896]]) {
+        d = await diff(async () => (await p.move(x, y), await p.wait(900), await p.move(800, 450)));
+        await ok(`${n} edge moves the map`, away(d) > 0.3, d);
+      }
+      await p.tool('Wege');
+      await p.click(700, 300, 'right');
+      await ok('right click puts the tool away', (await p.run(() => document.querySelector('#bar [aria-pressed=true]').textContent.trim())) === 'Auswählen');
+    },
+  ],
+  saves: [
+    {},
+    async (p, ok) => {
+      await p.meadow();
+      await p.tool('Häuser', 'Haus');
+      await p.drag([[600, 400], [720, 480]]);
+      await p.wait(1500);
+      const A = await p.items();
+      await p.key('Control+s');
+      await p.wait(1000);
+      await ok('saving is confirmed', async () => /gesichert/.test(await p.hint()));
+      await p.drag([[900, 400], [1020, 480]]);
+      await p.wait(1500);
+      const B = await p.items();
+      await ok('second house', A !== B);
+      await p.press('#b-save');
+      await p.wait(500);
+      await p.reloads(() => p.press('#dorf li [data-a=lade]'), 1500);
+      await ok('loading restores the saved state', async () => A === (await p.items()));
+      await p.press('#b-save');
+      await p.wait(500);
+      await p.shot('saves');
+      await p.reloads(() => p.run(() => [...document.querySelectorAll('#dorf li')].find((l) => /Vor dem/.test(l.textContent)).querySelector('[data-a=lade]').click()), 1500);
+      await ok('the state before loading is kept', async () => B === (await p.items()));
+      await same(p, ok, 'after loading twice');
+    },
+  ],
+  maps: [
+    {},
+    async (p, ok) => {
+      const code = 'halbinsel-normal-viele-4711';
+      await ok('code is shown', (await p.newMap(code, 'One')).includes(code));
+      const a = await sum(p);
+      await p.newMap('peninsula-normal-many-4711', 'Two');
+      await ok('same code, same map, in both languages', a === (await sum(p)), a);
+      const word = await p.newMap('Some words', 'Word');
+      await ok('any word becomes a code', /-\d+$/.test(word), word);
+      await p.newMap('fluss-gross-wenige-99', 'Wide');
+      const w = await sum(p);
+      await ok('large map', w.split(',')[1] === '332929', w);
+      await p.key('Control+s');
+      await p.wait(1000);
+      const go = async (name) => {
+        await p.press('#b-dorf');
+        await p.wait(500);
+        return p.visit(() => p.run((n) => [...document.querySelectorAll('#dorf li')].find((l) => l.querySelector('b')?.textContent === n).querySelector('.pic').click(), name), name);
+      };
+      await ok('switching to another size reloads', await go('Two'));
+      await ok('normal map unchanged', a === (await sum(p)));
+      await ok('and back', (await go('Wide')) && w === (await sum(p)));
+      await ok('stays after reload', (await p.reload(), w === (await sum(p))));
+    },
+  ],
+  villages: [
+    {},
+    async (p, ok) => {
+      for (const seed of [82, 57, 101]) {
+        await p.run((s) => void __g.newVillage(s), seed);
+        await p.wait(500);
+        await p.loaded();
+        await p.wait(3000);
+        const n = JSON.parse(await p.items()).length,
+          errors = await p.run(() => __g.W.errors);
+        await ok(`random village ${seed}`, n > 100 && !errors?.length, `${n} items ${errors || ''}`);
+        await p.shot('village-' + seed);
+        await same(p, ok, 'village ' + seed);
+      }
+      await p.newMap('dorf-gross-82', 'Big');
+      await p.wait(3000);
+      await ok('large random village', JSON.parse(await p.items()).length > 500 && !(await p.run(() => __g.W.errors))?.length);
+      await p.look({ x: 0, z: 0, d: 190, e: 0.8 });
+      await p.wait(4000);
+      await p.shot('village-large');
+    },
+  ],
+  english: [
+    { lang: 'en', path: '?sprachtest', guide: true },
+    async (p, ok) => {
+      await ok('starts in the browser language', (await p.run(() => document.documentElement.lang)) === 'en');
+      const groups = await p.run(() => __g.TOOLS.length);
+      for (let i = 0; i < groups; i++) await p.run((i) => __g.setTool(__g.TOOLS[i]), i), await p.wait(200);
+      await p.run((n) => void __g.newVillage(n), 82);
+      await p.wait(500);
+      await p.loaded();
+      // side panel for every kind of thing in the village
+      await p.run(async () => {
+        const seen = new Set();
+        for (const i of __g.W.items)
+          if (!seen.has(i.t)) {
+            seen.add(i.t);
+            __g.select(i);
+            await new Promise((r) => setTimeout(r, 60));
+          }
+        __g.select(null);
+      });
+      for (const b of ['#b-help', '#b-new', '#b-save', '#b-dorf']) {
+        await p.press(b);
+        await p.wait(400);
+        await p.shot('english' + b.slice(2));
+        await p.key('Escape');
+        await p.wait(200);
+      }
+      const missing = await p.run(() => [...window.__sprache.fehlt]);
+      await ok('every text is translated', !missing.length, missing.join(' | '));
+    },
+  ],
+  layout: [
+    {},
+    async (p, ok) => {
+      for (const [w, h] of [[1600, 900], [1280, 720], [900, 700], [390, 780]]) {
+        await p.size(w, h);
+        await p.wait(300);
+        const wrong = await p.run(async () => {
+          const l = [];
+          for (const g of __g.TOOLS) {
+            __g.setTool(g);
+            await new Promise((r) => setTimeout(r, 60));
+            for (const s of ['#top', '#sys', '#bar', '#sub', '#env']) {
+              const e = document.querySelector(s),
+                r = e.getBoundingClientRect();
+              if (e.offsetParent && r.width && (r.left < -1 || r.right > innerWidth + 1 || r.top < -1 || r.bottom > innerHeight + 1)) l.push(`${s} with ${g.name}`);
+            }
+          }
+          return l;
+        });
+        await ok(`nothing outside the window at ${w} x ${h}`, !wrong.length, wrong.slice(0, 4).join(', '));
+        await p.shot('layout-' + w);
+      }
+      await p.size(1600, 900);
+      const empty = () => p.run(() => [...document.querySelectorAll('#sub button:not(.sn) .ic')].filter((e) => !e.innerHTML).length);
+      const n = await p.run(() => __g.TOOLS.length),
+        bare = [];
+      for (let i = 0; i < n; i++) {
+        await p.run((i) => __g.setTool(__g.TOOLS[i]), i);
+        for (const end = Date.now() + 40000; (await empty()) && Date.now() < end; ) await p.wait(200);
+        if (await empty()) bare.push(i);
+      }
+      await ok('every tool has a picture', !bare.length, 'groups ' + bare);
+    },
+  ],
+  fullscreen: [
+    {},
+    async (p, ok) => {
+      const on = () => p.run(() => !!document.fullscreenElement);
+      await p.press('#b-voll');
+      await p.wait(800);
+      await ok('button turns it on', on);
+      await p.tool('Häuser');
+      await p.key('Escape');
+      await p.wait(300);
+      await ok('Escape stays in the game', await on());
+      await p.press('#b-voll');
+      await p.wait(800);
+      await ok('button turns it off', async () => !(await on()));
+    },
+  ],
+  webgl: [
+    { path: '#webgl', ready: 240 },
+    async (p, ok) => {
+      await ok('uses WebGL 2', await p.run(() => !__g.R.backend.isWebGPUBackend));
+      await p.run((n) => void __g.newVillage(n), 82);
+      await p.wait(500);
+      await p.loaded();
+      await p.tool('Häuser', 'Haus');
+      const n = JSON.parse(await p.items()).length;
+      await p.look({ x: 40, z: 30, d: 50, e: 0.9 });
+      await p.drag([[700, 400], [800, 470]]);
+      await p.wait(3000);
+      await ok('building works', JSON.parse(await p.items()).length !== n && !(await p.run(() => __g.W.errors))?.length);
+      await p.shot('webgl');
+    },
+  ],
+  village: [
+    { village: true, ready: 240 },
+    async (p, ok) => {
+      const a = await p.items();
+      await ok('the player\'s map opens', JSON.parse(a).length > 0 && !(await p.run(() => __g.W.errors))?.length, JSON.parse(a).length + ' items');
+      await p.wait(5000);
+      await p.shot('own-map');
+      await p.reload();
+      await ok('same after reload', a === (await p.items()));
+      const id = await p.run(() => document.title.replace(' · Winkelhag', ''));
+      await p.key('Control+s');
+      await p.wait(1500);
+      await p.newMap('kueste-normal-wenige-5', 'Test coast');
+      await p.press('#b-dorf');
+      await p.wait(600);
+      await p.visit(() => p.run((n) => [...document.querySelectorAll('#dorf li')].find((l) => l.querySelector('b')?.textContent === n).querySelector('.pic').click(), id), id);
+      await ok('same after visiting another map', a === (await p.items()));
+    },
+  ],
+};
+
+// ---------- Without a browser ----------
+const check = (text) =>
+    new Promise((r) => {
+      const c = spawn(process.execPath, ['--input-type=module', '--check'], { stdio: ['pipe', 'ignore', 'pipe'] });
+      let e = '';
+      c.stderr.on('data', (d) => (e += d));
+      c.on('exit', (code) => r(code ? e.match(/\w*Error.*/)?.[0] || 'not valid' : ''));
+      c.stdin.end(text);
+    }),
+  files = async () => {
+    const bad = [],
+      todo = ['src', 'tools'].flatMap((d) => (existsSync(join(root, d)) ? readdirSync(join(root, d)) : []).filter((f) => /\.m?js$/.test(f)).map((f) => d + '/' + f)),
+      one = async () => {
+        for (let f; (f = todo.shift()); ) {
+          const text = readFileSync(join(root, f), 'utf8'),
+            e = await check(text);
+          if (e) bad.push(`${f}: ${e}`);
+          if (f.startsWith('src') && /https?:\/\/(?!127\.0\.0\.1|www\.w3\.org)/.test(text.replace(/^\s*\/\/.*$/gm, ''))) bad.push(`${f}: loads something from the internet`);
+        }
+      };
+    await Promise.all(Array.from({ length: 8 }, one));
+    return bad;
+  };
+
+const names = args.length ? args : ['files', ...Object.keys(TESTS).filter((n) => n !== 'village'), ...(village ? ['village'] : [])],
+  unknown = names.filter((n) => n !== 'files' && !TESTS[n]);
+if (unknown.length) {
+  console.log('Unknown:', unknown.join(', '), '\nTests: files,', Object.keys(TESTS).join(', '));
+  process.exit(2);
+}
+let failed = 0;
+const report = (name, rows, t0) => {
+  const bad = rows.filter((r) => !r[1]);
+  failed += bad.length;
+  console.log(`${bad.length ? 'FAILED' : 'passed'}  ${name}  (${rows.length} checks, ${Math.round((Date.now() - t0) / 1000)} s)`);
+  for (const [what, , detail] of bad) console.log(`        ${what}${detail !== undefined && detail !== '' ? ': ' + String(detail).slice(0, 600) : ''}`);
+};
+if (names.includes('files')) {
+  const t0 = Date.now(),
+    bad = await files();
+  report('files', [['every module is valid and works offline', !bad.length, bad.join('\n        ')]], t0);
+}
+const todo = names.filter((n) => n !== 'files'),
+  worker = async () => {
+    for (let name; (name = todo.shift()); ) {
+      const [o, test] = TESTS[name],
+        rows = [],
+        t0 = Date.now();
+      let p;
+      try {
+        p = await open({ root, out: join(out, name), ...o });
+        await test(p, async (what, passed, detail) => {
+          let r = passed;
+          if (typeof passed === 'function') for (const end = Date.now() + 8000; !(r = await passed()) && Date.now() < end; ) await wait(150);
+          rows.push([what, !!r, detail]);
+        });
+        await wait(300);
+      } catch (e) {
+        rows.push(['ran to the end', false, e.message]);
+        await p?.shot('failed').catch(() => {});
+      } finally {
+        if (p?.errors.length) rows.push(['no errors in the browser', false, [...new Set(p.errors)].slice(0, 5).join('\n        ')]);
+        await p?.close();
+      }
+      report(name, rows, t0);
+    }
+  };
+await Promise.all(Array.from({ length: jobs }, worker));
+console.log(failed ? `\n${failed} checks FAILED` : '\nEverything passed', '\nPictures:', out);
+process.exit(failed ? 1 : 0);

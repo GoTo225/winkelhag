@@ -1,79 +1,17 @@
-// Checks one building type in the real game. No packages needed: drives the installed Chrome or Edge directly.
-//   node .claude/skills/add-building/check.mjs '{"t":"kapelle","w":5,"d":7,"h":2}' [--out DIR] [--port 4870] [--webgl]
-// Prints a report, writes pictures, exits with 1 if a check fails.
-import { spawn } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+// Checks one building type in the real game and takes nine pictures.
+//   node tools/building.mjs '{"t":"kapelle","w":5,"d":7,"h":2}' [--webgl] [--out DIR]
 import { tmpdir } from 'node:os';
-import { dirname, join, resolve } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { join, resolve } from 'node:path';
+import { open, wait } from './browser.mjs';
 
-const arg = (n, d) => (process.argv.includes(n) ? process.argv[process.argv.indexOf(n) + 1] : d),
-  root = resolve(dirname(fileURLToPath(import.meta.url)), '../../..'),
-  item = JSON.parse(process.argv[2]),
-  port = +arg('--port', 4870),
+const item = JSON.parse(process.argv[2]),
   webgl = process.argv.includes('--webgl'),
-  out = resolve(arg('--out', join(tmpdir(), 'winkelhag-check', item.t))),
-  exe = ['C:/Program Files/Google/Chrome/Application/chrome.exe', 'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe', 'C:/Program Files/Microsoft/Edge/Application/msedge.exe'].find(existsSync),
-  wait = (ms) => new Promise((r) => setTimeout(r, ms)),
+  out = resolve(process.argv.includes('--out') ? process.argv[process.argv.indexOf('--out') + 1] : join(tmpdir(), 'winkelhag-building', item.t)),
   bad = [];
-if (!exe) throw new Error('Chrome or Edge not found');
-mkdirSync(out, { recursive: true });
-const profile = mkdtempSync(join(tmpdir(), 'winkelhag-profile-')), // never the player's own profile
-  server = spawn(process.execPath, [join(root, 'server.mjs'), '--no-open'], { env: { ...process.env, PORT: port }, stdio: 'ignore' }),
-  browser = spawn(exe, ['--headless=new', `--user-data-dir=${profile}`, '--remote-debugging-port=0', '--window-size=1600,900', '--force_high_performance_gpu', '--enable-gpu', '--ignore-gpu-blocklist', '--no-first-run', '--no-default-browser-check', 'about:blank'], { stdio: 'ignore' });
-let ws, quit;
+let p;
 try {
-  const file = join(profile, 'DevToolsActivePort');
-  for (let i = 0; i < 100 && !existsSync(file); i++) await wait(100);
-  await wait(200);
-  const dev = `http://127.0.0.1:${readFileSync(file, 'utf8').split('\n')[0]}`,
-    page = (await (await fetch(dev + '/json')).json()).find((t) => t.type === 'page');
-  ws = new WebSocket(page.webSocketDebuggerUrl);
-  await new Promise((r, x) => ((ws.onopen = r), (ws.onerror = x)));
-  let id = 0;
-  const open = new Map();
-  ws.onmessage = ({ data }) => {
-    const m = JSON.parse(data);
-    if (m.id) {
-      open.get(m.id)(m);
-      open.delete(m.id);
-    } else if (m.method === 'Runtime.exceptionThrown') bad.push('page error: ' + (m.params.exceptionDetails.exception?.description || m.params.exceptionDetails.text).slice(0, 400));
-    else if (m.method === 'Runtime.consoleAPICalled' && ['error', 'warning'].includes(m.params.type)) {
-      const s = m.params.args.map((a) => a.value ?? a.description).join(' ');
-      if (/Ohne Übersetzung|Bau|Rohbau|Bildchen/.test(s) || m.params.type === 'error') bad.push(s.slice(0, 400));
-    }
-  };
-  const cdp = (method, params = {}) =>
-      new Promise((r, x) => {
-        open.set(++id, (m) => (m.error ? x(new Error(method + ': ' + m.error.message)) : r(m.result)));
-        ws.send(JSON.stringify({ id, method, params }));
-      }),
-    run = async (f, ...a) => {
-      const r = await cdp('Runtime.evaluate', { expression: `(${f})(...${JSON.stringify(a)})`, awaitPromise: true, returnByValue: true });
-      if (r.exceptionDetails) throw new Error(r.exceptionDetails.exception?.description || r.exceptionDetails.text);
-      return r.result.value;
-    },
-    until = async (f, what, s = 60) => {
-      for (const end = Date.now() + s * 1000; Date.now() < end; await wait(150)) if (await run(f).catch(() => false)) return;
-      throw new Error('timed out: ' + what);
-    },
-    shot = async (name) => writeFileSync(join(out, name + '.png'), Buffer.from((await cdp('Page.captureScreenshot', { format: 'png' })).data, 'base64')),
-    look = (v, e) =>
-      run(
-        (v, e) => {
-          Object.assign(__g.goal, v);
-          Object.assign(__g.view, v);
-          Object.assign(__g.E, e);
-        },
-        v,
-        e,
-      );
-  quit = () => cdp('Browser.close').catch(() => {});
-  await cdp('Runtime.enable');
-  await cdp('Page.enable');
-  await cdp('Emulation.setDeviceMetricsOverride', { width: 1600, height: 900, deviceScaleFactor: 1, mobile: false });
-  await cdp('Page.navigate', { url: `http://127.0.0.1:${port}/?lang=en&sprachtest${webgl ? '#webgl' : '#neu'}` });
-  await until(() => window.__g?.ready(), 'game did not load', 120);
+  p = await open({ lang: 'en', out, path: '?sprachtest' + (webgl ? '#webgl' : '#neu'), ready: webgl ? 240 : 120 });
+  const { run, until, shot, look } = p;
 
   // 1. Plan alone: same seed twice, valid numbers, size, light version
   const plan = await run(async (item) => {
@@ -190,7 +128,7 @@ try {
     W.site([it.id]);
   });
   for (const [n, part] of [['7-site-early', 0.3], ['8-site-late', 0.75]]) {
-    await until(`() => { const s = [...__g.W.sites.values()][0]; return !s || (s.S && s.t > s.T * ${part}); }`, 'building site', 30);
+    await until((part) => ((s) => !s || (s.S && s.t > s.T * part))([...__g.W.sites.values()][0]), 'building site', 30, part);
     await shot(n);
   }
   await until(() => ![...__g.W.sites.values()].some((s) => !s.done), 'site did not finish', 40);
@@ -212,23 +150,14 @@ try {
     bad.push('no tool in any menu builds this type');
   await wait(3500);
   await shot('9-panel');
+  for (const t of await run(() => [...window.__sprache.fehlt])) bad.push('no English for: ' + t);
   for (const e of (await run(() => __g.W.errors)) || []) bad.push('build error: ' + e);
   console.log('Backend:', await run(() => (__g.R.backend.isWebGPUBackend ? 'WebGPU' : 'WebGL 2')), '\nPictures:', out);
 } catch (e) {
   bad.push(e.message);
 } finally {
-  const gone = new Promise((r) => browser.once('exit', r));
-  quit?.(); // lets the browser end its helper processes, a plain kill leaves them holding the profile
-  await Promise.race([gone, wait(5000)]);
-  ws?.close();
-  browser.kill();
-  server.kill();
-  await wait(500);
-  try {
-    rmSync(profile, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
-  } catch {
-    console.log('Temporary profile left at', profile);
-  }
+  if (p) bad.push(...p.errors);
+  await p?.close();
 }
 console.log(bad.length ? 'FAILED\n- ' + [...new Set(bad)].join('\n- ') : 'PASSED');
 process.exit(bad.length ? 1 : 0);
