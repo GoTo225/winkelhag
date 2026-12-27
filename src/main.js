@@ -10,7 +10,8 @@ import { Life } from './life.js';
 import { Sound } from './audio.js';
 import { village } from './gen.js';
 import { vollbild } from './vollbild.js';
-import { KARTEN, WALD, anlegen, skizze } from './karten.js';
+import { KARTEN, WALD, GROSS, anlegen, skizze, code, lies, echt, wuerfel } from './karten.js';
+import { stufeVon } from './mass.js';
 import { treeG, TREES } from './nature.js';
 import { BAU, TURM, HELM, CHOR, FORM, GLAS, MOTIV } from './church.js';
 import { magic } from './magic.js';
@@ -161,8 +162,9 @@ const pack = () => {
 const unpack = (d, soft) => {
   const b = Uint8Array.from(atob(d.h), (c) => c.charCodeAt(0)),
     a = new Int16Array(b.buffer);
-  if (a.length !== N * N) throw Error('Datei passt nicht');
-  return { i: JSON.stringify(checkItems(d.items, soft)), h: Float32Array.from(a, (v) => v / 400) };
+  const gr = stufeVon(a.length);
+  if (gr < 0) throw Error('Datei passt nicht');
+  return { gr, i: JSON.stringify(checkItems(d.items, soft)), h: Float32Array.from(a, (v) => v / 400) };
 };
 const save = () => {
   if (commit()) vil.dirt();
@@ -1230,7 +1232,8 @@ const show = (s, seed, v, first) => {
   if (inp.act || inp.hd) inp.cancel();
   select(null);
   try {
-    if (seed?.art) {
+    if (seed?.art === 'dorf') build(seed.seed);
+    else if (seed?.art) {
       put(null);
       const d = anlegen(W, seed);
       W.tv++;
@@ -1252,58 +1255,77 @@ const show = (s, seed, v, first) => {
   fut = [];
   btns();
 };
-// ---------- Neue Karte: Landschaft, Wald und Name wählen ----------
+// ---------- Neue Karte: Landschaft, Größe, Wald, Seed und Name wählen ----------
 const neueKarte = () => {
-  let art = 'wiese',
-    wald = null,
-    name = '';
-  const s0 = {};
-  for (const k in KARTEN) s0[k] = (Math.random() * 1e6) | 0;
-  const w = () => wald ?? KARTEN[art].wald;
+  const k = { art: 'fluss', gr: 1, wald: null, seed: wuerfel() },
+    plan = (art = k.art) => ({ art, gr: k.gr, seed: k.seed, wald: k.wald ?? KARTEN[art].wald ?? 1 });
   dlg.onclose = null;
-  const malen = () => {
-    dlg.querySelectorAll('.lk button').forEach((b) => {
-      b.setAttribute('aria-pressed', b.dataset.k === art);
-      const v = b.dataset.k === art ? w() : (KARTEN[b.dataset.k].wald ?? 0),
-        z = s0[b.dataset.k] + '/' + v;
-      if (b.dataset.z !== z) skizze(b.querySelector('canvas'), { art: b.dataset.k, seed: s0[b.dataset.k], wald: v });
-      b.dataset.z = z;
-    });
-    const fest = art === 'dorf';
-    dlg.querySelectorAll('.wd button').forEach((b, i) => {
-      b.setAttribute('aria-pressed', !fest && i === w());
+  let lauf = 0;
+  const malen = (tippt) => {
+    const nr = ++lauf,
+      q = [];
+    for (const b of dlg.querySelectorAll('.lk button')) {
+      const o = plan(b.dataset.k),
+        z = code(o);
+      b.setAttribute('aria-pressed', o.art === k.art);
+      if (b.dataset.z !== z) q[o.art === k.art ? 'unshift' : 'push']([b, o, z]);
+    }
+    // eine Skizze je Bild, dann bleibt der Dialog flott
+    const weiter = () => {
+      const e = nr === lauf && dlg.open && q.shift();
+      if (!e) return;
+      skizze(e[0].querySelector('canvas'), e[1]);
+      e[0].dataset.z = e[2];
+      requestAnimationFrame(weiter);
+    };
+    weiter();
+    const fest = k.art === 'dorf' || k.art === 'zufall';
+    dlg.querySelectorAll('#kwald button').forEach((b, i) => {
+      b.setAttribute('aria-pressed', !fest && i === plan().wald);
       b.disabled = fest;
     });
+    dlg.querySelectorAll('#kgross button').forEach((b, i) => b.setAttribute('aria-pressed', i === k.gr));
+    if (!tippt) $('#kseed').value = k.seed;
+    $('#kcode').textContent = code(echt(plan()));
   };
+  const reihe = (id, name, l) => `<div><small>${name}</small><div class="wd" id="${id}">${l.map((n) => `<button>${n}</button>`).join('')}</div></div>`;
   dlg.innerHTML = `<h2>Neue Karte</h2><p>Such dir eine Landschaft aus. Deine jetzige Karte bleibt gesichert.</p>
 <div class="lk">${Object.entries(KARTEN)
     .map(([k, o]) => `<button data-k="${k}"><canvas width="176" height="116" aria-hidden="true"></canvas><b>${o.n}</b><small>${o.t}</small></button>`)
     .join('')}</div>
-<div class="nk"><div><small>Bäume</small><div class="wd">${WALD.map((n) => `<button>${n}</button>`).join('')}</div></div>
+<div class="nk">${reihe('kgross', 'Größe', GROSS)}${reihe('kwald', 'Bäume', WALD)}
+<label class="sd"><small>Seed oder Kartencode</small><span><input type="text" id="kseed" maxlength="60" autocomplete="off" spellcheck="false"><button id="wuerfel" title="Neu würfeln" aria-label="Neu würfeln">${ic('dice')}</button></span></label>
 <label><small>Name</small><input type="text" id="kname" maxlength="40" placeholder="Wird sonst ausgesucht" autocomplete="off"></label></div>
-<button class="ok" id="ok">Karte anlegen</button> <button class="ok no" id="wuerfel">Anders würfeln</button> <button class="ok no" id="no">Abbrechen</button>`;
+<p class="kc">Gleicher Code, gleiche Karte: <code id="kcode"></code></p>
+<button class="ok" id="ok">Karte anlegen</button> <button class="ok no" id="no">Abbrechen</button>`;
   dlg.querySelector('.lk').onclick = (e) => {
     const b = e.target.closest('button');
     if (!b) return;
-    art = b.dataset.k;
+    k.art = b.dataset.k;
     malen();
   };
-  dlg.querySelector('.wd').onclick = (e) => {
-    const i = [...dlg.querySelectorAll('.wd button')].indexOf(e.target);
-    if (i < 0) return;
-    wald = i;
+  for (const [id, w] of [['kwald', 'wald'], ['kgross', 'gr']])
+    $('#' + id).onclick = (e) => {
+      const i = [...$('#' + id).children].indexOf(e.target);
+      if (i < 0) return;
+      k[w] = i;
+      malen();
+    };
+  $('#wuerfel').onclick = (e) => {
+    e.preventDefault();
+    k.seed = wuerfel();
     malen();
   };
-  $('#wuerfel').onclick = () => {
-    s0[art] = (Math.random() * 1e6) | 0;
-    malen();
+  $('#kseed').oninput = (e) => {
+    Object.assign(k, lies(e.target.value));
+    malen(true);
   };
   $('#no').onclick = () => dlg.close();
-  $('#kname').onkeydown = (e) => e.key === 'Enter' && $('#ok').click();
+  dlg.querySelectorAll('.nk input').forEach((i) => (i.onkeydown = (e) => e.key === 'Enter' && $('#ok').click()));
   $('#ok').onclick = () => {
-    name = $('#kname').value.trim();
+    const name = $('#kname').value.trim();
     dlg.close();
-    vil.fresh({ name: name || undefined, seed: art === 'dorf' ? s0.dorf : { art, seed: s0[art], wald: w() } });
+    vil.fresh({ name: name || undefined, karte: echt(plan()) });
   };
   if (!dlg.open) dlg.showModal();
   dlg.scrollTop = 0;

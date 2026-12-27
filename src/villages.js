@@ -1,5 +1,7 @@
 // Karten und Spielstände: Dialog mit Bildchen, automatisches Sichern der offenen Karte, Dateien, zwei Fenster
 import { Saves } from './saves.js';
+import { STUFE, stufeVon } from './mass.js';
+import { code } from './karten.js';
 const $ = (s) => document.querySelector(s);
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 const NAMES =
@@ -29,8 +31,27 @@ export function villages(c) {
     warned = 0;
   const seq = (f) => (line = line.then(f, f));
   const title = () => (document.title = cur.name === 'Winkelhag' ? 'Winkelhag' : cur.name + ' · Winkelhag');
+  // Wie groß ist die Karte in diesem Inhalt? Steckt in der Länge der Höhen (je 2 Byte, als Text 4 Zeichen für 3)
+  const gross = (d) => (typeof d?.h === 'string' ? stufeVon(((d.h.length / 4) * 3 - (d.h.match(/=*$/)[0].length || 0)) / 2) : -1);
+  // Karten anderer Größe brauchen ein frisch geladenes Spiel. auftrag: was danach zu tun ist
+  const umzug = (gr, auftrag) => {
+    try {
+      sessionStorage.setItem('winkelhag.gross', gr);
+      if (auftrag) sessionStorage.setItem('winkelhag.auftrag', JSON.stringify(auftrag));
+      localStorage.setItem('winkelhag.gross', gr);
+    } catch {
+      return hint('Dafür braucht das Spiel Speicher im Browser, der ist gerade gesperrt.');
+    }
+    history.replaceState(null, '', location.pathname);
+    weg = true;
+    location.reload();
+    return true;
+  };
+  let weg = false; // Seite lädt gleich neu, nichts mehr anfassen
   const remember = () => {
     try {
+      sessionStorage.setItem('winkelhag.gross', STUFE);
+      localStorage.setItem('winkelhag.gross', STUFE);
       sessionStorage.setItem('winkelhag.offen', cur.id);
     } catch {}
     store.set('offen', cur.id);
@@ -116,7 +137,7 @@ export function villages(c) {
       dirty = false;
       if (bild && performance.now() - thLast > 8000) thumb();
       try {
-        me.rev = await S.put({ id: me.id, name: me.name, thumb: me.thumb, view: { ...c.view }, n: c.count() }, c.pack(), me.rev);
+        me.rev = await S.put({ id: me.id, ...(me.karte && { karte: me.karte }), name: me.name, thumb: me.thumb, view: { ...c.view }, n: c.count() }, c.pack(), me.rev);
         remember();
         if (S.blocked) full();
         if (performance.now() - thLast > 50) thumbLater();
@@ -167,14 +188,19 @@ export function villages(c) {
     banner('');
     title();
   };
-  // neues Dorf: seed = Zufallsdorf, null = leere Wiese, state = Inhalt aus Datei oder Kopie
-  const fresh = async ({ name, seed = null, state = null, view }) => {
-    if (!(await leave())) return false;
+  // neue Karte: karte = Landschaft mit Seed, null = leere Wiese, state = Inhalt aus Datei oder Kopie
+  const fresh = async ({ name, karte = null, state = null, view }) => {
+    if (weg || !(await leave())) return false;
+    if (karte && karte.gr !== STUFE) {
+      if (S.blocked) hint('Karten anderer Größe gehen erst, wenn der Speicher wieder da ist.');
+      else umzug(karte.gr, { name, karte });
+      return false;
+    }
     const id = uid();
     name = await freeName(name);
     await S.lock(id);
-    c.show(state, seed, view);
-    start({ id, name });
+    c.show(state, karte, view);
+    start({ id, name, karte });
     box.close();
     await flush(true);
     thumbLater();
@@ -191,7 +217,7 @@ export function villages(c) {
       fresh({ name: i.name + ' gerettet', state: part }),
     );
   };
-  const openId = async (id, how = 'ask') => {
+  const openId = async (id, how = 'ask', auftrag) => {
     if (id === cur.id && cur.own) return box.close();
     const i = await S.one('info', id);
     if (!i) return hint('Dieses Dorf gibt es nicht mehr.');
@@ -200,11 +226,20 @@ export function villages(c) {
         'Schon offen',
         `${esc(i.name)} ist in einem anderen Fenster offen. Dort wird dann nicht weiter gesichert.`,
         'Hier weiterbauen',
-        () => openId(id, 'take'),
+        () => openId(id, 'take', auftrag),
       );
     if (!(await leave())) return;
     if (how === 'take') await S.take(id);
-    const d = await S.one('dorf', id);
+    const d = await S.one('dorf', id),
+      gr = gross(d);
+    if (gr >= 0 && gr !== STUFE) {
+      if (S.blocked) return hint('Karten anderer Größe gehen erst, wenn der Speicher wieder da ist.');
+      store.set('offen', id);
+      try {
+        sessionStorage.setItem('winkelhag.offen', id);
+      } catch {}
+      return umzug(gr, auftrag);
+    }
     let s;
     try {
       s = c.unpack(d);
@@ -222,7 +257,7 @@ export function villages(c) {
       await S.claim(before.id, 300);
       return broken(i, d);
     }
-    start({ id, name: i.name, rev: (await S.one('info', id)).rev, thumb: i.thumb });
+    start({ id, name: i.name, rev: (await S.one('info', id)).rev, thumb: i.thumb, karte: i.karte });
     remember();
     box.close();
     thumbLater();
@@ -262,6 +297,19 @@ export function villages(c) {
       return hint('Diese Datei ist kein Dorf aus Winkelhag oder sie ist beschädigt.');
     }
     const n = typeof d.name === 'string' && d.name.trim() ? d.name.trim().slice(0, 40) : f.name.replace(/\.json$/i, '').replace(/^winkelhag[ -]*/i, '').slice(0, 40);
+    const karte = d.karte && typeof d.karte === 'object' ? d.karte : null;
+    if (s.gr !== STUFE) {
+      // andere Größe: erst ablegen, dann von dort öffnen
+      try {
+        if (S.blocked) throw 0;
+        const id = uid();
+        await S.put({ id, name: await freeName(n || 'Dorf'), ...(karte && { karte }), thumb: '', view: d.view, n: d.items.length }, { v: 1, items: JSON.parse(s.i), h: d.h }, 0);
+        return openId(id);
+      } catch (e) {
+        warned = 0;
+        return full(e);
+      }
+    }
     if (await fresh({ name: n || 'Dorf', state: s, view: d.view })) hint('Dorf geöffnet: ' + cur.name);
   };
   addEventListener('dragover', (e) => e.preventDefault());
@@ -306,7 +354,8 @@ export function villages(c) {
       return ask('Das geht leider nicht', 'Dieser Spielstand ist beschädigt und lässt sich nicht öffnen.', 'Gut', () => {}, null);
     }
     if (i.von !== cur.id) {
-      await openId(i.von);
+      await openId(i.von, 'ask', { laden: id });
+      if (weg) return;
       if (i.von !== cur.id) return;
     }
     if (!cur.own) return hint('Diese Karte ist in einem anderen Fenster offen. Bau erst hier weiter, dann kannst du laden.');
@@ -361,7 +410,7 @@ ${S.blocked ? '<p class="warn">Dein Browser lässt hier kein Sichern zu. Sicher 
           n = esc(i.name);
         return `<li data-id="${esc(i.id)}"${on ? ' class="on"' : ''}><button class="pic" data-a="open" aria-label="${n} öffnen">${i.thumb ? `<img src="${esc(i.thumb)}" alt="">` : '<span></span>'}</button>
 ${ren === i.id ? `<form><input type="text" maxlength="40" value="${n}" aria-label="Name"><button data-a="ok">Fertig</button></form>` : `<b>${n}</b>`}
-<small>${on ? 'Gerade offen' : busy.has(i.id) ? 'In anderem Fenster offen' : when(i.changed)}${zahl[i.id] ? ` · ${zahl[i.id]} ${zahl[i.id] === 1 ? 'Spielstand' : 'Spielstände'}` : ''}</small>
+<small>${on ? 'Gerade offen' : busy.has(i.id) ? 'In anderem Fenster offen' : when(i.changed)}${zahl[i.id] ? ` · ${zahl[i.id]} ${zahl[i.id] === 1 ? 'Spielstand' : 'Spielstände'}` : ''}</small>${i.karte?.art ? `<button class="code" data-a="code" title="Kartencode kopieren">${esc(code(i.karte))}</button>` : ''}
 <div class="tl">${t('st', 'save', 'Spielstände')}${t('ren', 'pen', 'Umbenennen')}${t('dup', 'copy', 'Kopie anlegen')}${t('save', 'datei', 'Als Datei sichern')}${t('del', 'del', 'Löschen')}</div></li>`;
       })
       .join('')}</ul>`;
@@ -400,7 +449,7 @@ ${ren === i.id ? `<form><input type="text" maxlength="40" value="${n}" aria-labe
     box.querySelector(`li[data-id="${id}"] [data-a=ren]`)?.focus();
   };
   const contents = async (id) => {
-    if (id === cur.id) return { d: c.pack(), i: { name: cur.name, view: { ...c.view }, thumb: cur.thumb } };
+    if (id === cur.id) return { d: c.pack(), i: { name: cur.name, view: { ...c.view }, thumb: cur.thumb, karte: cur.karte } };
     return { d: await S.one('dorf', id), i: await S.one('info', id) };
   };
   box.onclick = async (e) => {
@@ -413,6 +462,13 @@ ${ren === i.id ? `<form><input type="text" maxlength="40" value="${n}" aria-labe
     if (a === 'neu') {
       box.close();
       return c.neueKarte();
+    }
+    if (a === 'code') {
+      const t = b.textContent;
+      return navigator.clipboard?.writeText(t).then(
+        () => hint(`Kartencode kopiert: ${t}`),
+        () => hint(`Kartencode: ${t}`),
+      );
     }
     if (a === 'st') {
       von = id;
@@ -444,7 +500,7 @@ ${ren === i.id ? `<form><input type="text" maxlength="40" value="${n}" aria-labe
       const { d, i } = await contents(id);
       if (!d) return;
       const { id: _, ...raw } = d;
-      return file(i.name, { ...raw, name: i.name, view: i.view });
+      return file(i.name, { ...raw, name: i.name, view: i.view, karte: i.karte });
     }
     if (a === 'dup') {
       const { d, i } = await contents(id);
@@ -452,7 +508,7 @@ ${ren === i.id ? `<form><input type="text" maxlength="40" value="${n}" aria-labe
       try {
         // Beschädigtes wird Zeichen für Zeichen mitkopiert, nichts geht verloren
         const { id: _, ...raw } = d;
-        await S.put({ id: uid(), name: await freeName('Kopie von ' + i.name), thumb: i.thumb, view: i.view, n: raw.items?.length || 0 }, raw, 0);
+        await S.put({ id: uid(), name: await freeName('Kopie von ' + i.name), ...(i.karte && { karte: i.karte }), thumb: i.thumb, view: i.view, n: raw.items?.length || 0 }, raw, 0);
       } catch (x) {
         warned = 0;
         full(x);
@@ -462,9 +518,9 @@ ${ren === i.id ? `<form><input type="text" maxlength="40" value="${n}" aria-labe
     if (a === 'del') {
       if ((await S.busy()).has(id)) return hint('Dieses Dorf ist in einem anderen Fenster offen. Schließ es dort zuerst.');
       const n = b.closest('li').querySelector('b')?.textContent || 'Dieses Dorf';
-      const st = await S.staende(id);
-      ask(`${esc(n)} löschen?`, st.length ? `Die Karte und ${st.length === 1 ? 'ihr Spielstand sind' : `ihre ${st.length} Spielstände sind`} dann für immer weg.` : 'Die Karte ist dann für immer weg.', 'Löschen', async () => {
-        for (const i of st) await S.del(i.id).catch(full);
+      const sta = await S.staende(id);
+      ask(`${esc(n)} löschen?`, sta.length ? `Die Karte und ${sta.length === 1 ? 'ihr Spielstand sind' : `ihre ${sta.length} Spielstände sind`} dann für immer weg.` : 'Die Karte ist dann für immer weg.', 'Löschen', async () => {
+        for (const i of sta) await S.del(i.id).catch(full);
         if (id !== cur.id) {
           await S.del(id).catch(full);
           return draw();
@@ -479,7 +535,7 @@ ${ren === i.id ? `<form><input type="text" maxlength="40" value="${n}" aria-labe
           busy = await S.busy();
         for (const i of l) if (!busy.has(i.id)) {
           await openId(i.id);
-          if (cur.id === i.id) return;
+          if (weg || cur.id === i.id) return;
           break;
         }
         await fresh({});
@@ -517,6 +573,21 @@ ${ren === i.id ? `<form><input type="text" maxlength="40" value="${n}" aria-labe
     } catch (e) {
       full(e);
     }
+    let auf = null;
+    try {
+      auf = JSON.parse(sessionStorage.getItem('winkelhag.auftrag'));
+      sessionStorage.removeItem('winkelhag.auftrag');
+    } catch {}
+    if (auf?.karte?.gr === STUFE && !S.blocked) {
+      const id = uid();
+      await S.lock(id);
+      c.show(null, auf.karte, null, true);
+      start({ id, name: await freeName(auf.name), karte: auf.karte });
+      await flush(true);
+      c.after(thumbLater);
+      return 'dorf';
+    }
+    if (auf?.laden) c.after(() => laden(auf.laden));
     if (!force) {
       let l = [];
       for (let n = 0; n < 3; n++)
@@ -539,8 +610,17 @@ ${ren === i.id ? `<form><input type="text" maxlength="40" value="${n}" aria-labe
         let d;
         try {
           d = await S.one('dorf', i.id);
+          const gr = gross(d);
+          // falsche Größe geladen: einmal richtig neu, nie im Kreis
+          if (gr >= 0 && gr !== STUFE && sessionStorage.getItem('winkelhag.runde') !== i.id) {
+            sessionStorage.setItem('winkelhag.runde', i.id);
+            sessionStorage.setItem('winkelhag.offen', i.id);
+            umzug(gr, auf);
+            await new Promise(() => {});
+          }
+          sessionStorage.removeItem('winkelhag.runde');
           c.show(c.unpack(d), null, viewOf(i), true);
-          start({ id: i.id, name: i.name, rev: i.rev, thumb: i.thumb, own });
+          start({ id: i.id, name: i.name, rev: i.rev, thumb: i.thumb, karte: i.karte, own });
           if (own) remember();
           else {
             lost();
