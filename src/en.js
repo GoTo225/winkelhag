@@ -1146,6 +1146,11 @@ export const WORTE = {
   Bienenturm: 'Bee tower',
   Bienenwagen: 'Bee wagon',
   Bienenhaus: 'Bee house',
+  Hopfendarre: 'Hop kiln',
+  'Runder Turm': 'Round tower',
+  'Zwei Türme': 'Two towers',
+  'Eckiger Turm': 'Square tower',
+  Turmreihe: 'Row of towers',
   // Ende weite.js
 
   // wunder.js: Spiel und Wunder: Falknerei, Turnierplatz, Heckenlabyrinth, Gauklerlager, Stelzenhaus, Pilzhaus
