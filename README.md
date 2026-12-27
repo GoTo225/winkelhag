@@ -45,7 +45,7 @@ Villagers, animals, wagons and boats go about their day. You choose the time of 
 
 ### A new map whenever you like
 
-Generate landscapes from an empty meadow to a finished village. Each map has a fixed size: normal (about 140 m across), large (290 m) or huge (430 m). Every map has a code that brings it back or lets you share it.
+Generate landscapes from an empty meadow to a finished village. Each map has a fixed size. The area you can build on is a circle about 120 m (normal), 260 m (large) or 410 m (huge) across. Every map has a code that brings it back or lets you share it.
 
 ---
 
