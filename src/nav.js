@@ -247,7 +247,8 @@ export class Nav {
     this.label(this.comp, this.csize, c, 0);
     yield;
     this.label(this.wcomp, this.wsize, this.wd, SEICHT - 1);
-    this.tore = tore(W, this);
+    yield;
+    this.tore = yield* tore(W, this);
     const up = this.wsize.map((_, i) => i),
       root = (i) => (up[i] === i ? i : root(up[i]));
     for (const t of this.tore) up[root(this.wcomp[this.k(...t.e[0])])] = root(this.wcomp[this.k(...t.e[1])]);

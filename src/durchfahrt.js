@@ -24,10 +24,11 @@ export function oeffnung(g, m, a, b, B, unter) {
 // Welche Öffnungen taugen? nav: Raster mit fertigem Wasserabstand wd und tiefem Grund w0.
 // Ergebnis je Tor: Mitte x, z, Richtung nx, nz, Höhe h und auf beiden Seiten eine Stelle e[0], e[1], an der Boote ansetzen.
 // s, v dazu: wie weit draußen und wie weit neben der Achse sie liegt, denn der Fluss läuft oft schräg unter der Brücke durch
-export function tore(W, nav) {
+export function* tore(W, nav) {
   const T = [];
   for (const p of W.paths)
     for (const o of W.M.get(p.id)?.out?.durch || []) {
+      yield; // jede Brücke in einem eigenen Häppchen
       let best = null;
       const aus = o.B + 0.6;
       for (const [x, z, h] of o.l) {
