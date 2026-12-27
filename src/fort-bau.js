@@ -707,7 +707,7 @@ function anbauten(Q, inn, L, runs, arches, P0, gr, ctx, rot) {
       else P.plaster(g, s, s.L, 0, h, [], q2.pc, r);
       if (art === 'fach') P.timber(g, s, s.L, h, side ? [{ w: s.L, u: s.L / 2, blank: true }] : [{ w: s.L / 2, u: s.L * 0.27, blank: true }, { w: s.L / 2, u: s.L * 0.75, sill: 0.8 }], q2.tc, r, st);
       if (side) continue;
-      P.door(g, s, s.L * 0.27, r, { w: 0.85, h: 1.8, frame: q2.tc, paint: r.is(0.6) ? r.p(PAL.paint) : undefined, arch: r.is(0.3), step: false });
+      P.door(g, s, s.L * 0.27, r, { w: 0.85, h: 1.8, frame: q2.tc, paint: r.is(0.6) ? r.p(PAL.paint) : q2.tc, arch: r.is(0.3), step: false });
       P.win(g, s, s.L * 0.75, 0.88, 0.7, 0.8, r, { frame: q2.tc, paint: r.is(0.5) ? r.p(PAL.paint) : null, box: r.is(0.5) });
       if (zwei) for (const e of [0.27, 0.75]) P.win(g, s, s.L * e, 2.55, 0.6, 0.75, r, { frame: q2.tc, box: r.is(0.3) });
     }

@@ -732,7 +732,7 @@ const strap = (g, m, a, b, v, o) => {
   g.hx(m, Math.min(a, b), Math.max(a, b), v - 0.03, v + 0.03, o - 0.02, o + 0.018, IRON);
   g.arc(m, b, v, 0, 0.065, 0, TAU, 4, o - 0.02, o + 0.018, IRON);
 };
-export function door(g, m0, u, r, { w = 1.05, h = 2.05, paint, frame, arch = true, stoneC: sc = PAL.stone[0], porch = 0, roofC, v = 0, step = true, deep = 0, goth = 0, leaf = 0, year = 0 } = {}) {
+export function door(g, m0, u, r, { w = 1.05, h = 2.05, paint = PAL.wood[1], frame = PAL.timber[0], arch = true, stoneC: sc = PAL.stone[0], porch = 0, roofC, v = 0, step = true, deep = 0, goth = 0, leaf = 0, year = 0 } = {}) {
   const m = deep ? m0 : { ...m0, at: (a, b, o) => m0.at(a, b, o > 0 ? o + 0.075 : o) },
     mk = g.mk,
     n = w > 1.3 ? 6 : 4,

@@ -1,6 +1,7 @@
 // Plays the game like a person and checks the result.
 //   node tools/test.mjs                 everything
 //   node tools/test.mjs tools saves     only these tests
+//   node tools/test.mjs tools --group Hafen     one menu, by its German name
 //   --village   also start from a copy of the player's own maps
 //   --jobs 2    browsers at the same time    --out DIR   pictures    --root DIR   another working copy
 import { spawn } from 'node:child_process';
@@ -18,6 +19,7 @@ const args = process.argv.slice(2),
   jobs = +opt('--jobs', 2),
   root = resolve(opt('--root', ROOT)),
   out = resolve(opt('--out', join(tmpdir(), 'winkelhag-test-pictures'))),
+  group = opt('--group'),
   village = flag('--village');
 
 const same = async (p, ok, name) => {
@@ -46,6 +48,9 @@ const same = async (p, ok, name) => {
       return [__g.W.items.length, __g.ter.G.length, h].join();
     });
 
+// Places to try a tool that needs water: a grid over the whole picture
+const COAST = [240, 340, 440, 540, 640].flatMap((y) => [420, 720, 1020].map((x) => [x, y]));
+
 // Each test: options for the browser, then (page, ok). ok(what, passed, detail) notes a result.
 // passed may be a function: it is asked again for a few seconds, because a busy computer answers late
 const TESTS = {
@@ -55,9 +60,10 @@ const TESTS = {
     async (p, ok) => {
       const groups = await p.run(() => __g.TOOLS.filter((g) => g.list?.length).map((g, i) => ({ i: __g.TOOLS.indexOf(g), name: g.name, list: g.list.map((t) => t.name) })));
       let built = 0;
-      for (const g of groups) {
+      for (const g of groups.filter((g) => !group || g.name === group)) {
         await p.meadow(70);
         const dead = [];
+        let coast = false;
         for (let t = 0; t < g.list.length; t++) {
           await p.run((i) => __g.setTool(__g.TOOLS[i]), g.i);
           await p.press(`#sub button[data-i="${t}"]`);
@@ -67,24 +73,29 @@ const TESTS = {
             y = 230 + (Math.floor(t / 5) % 4) * 105;
           await p.drag([[x, y], [x + 50, y + 25], [x + 110, y + 50]], 5);
           if (before === (await p.items()) && ground === (await sum(p))) {
-            // some tools need a free spot or another gesture, a fresh map gives them the room
-            await p.meadow(70);
+            // some tools need water, a shore or more room: try a few places on a coast
+            if (!coast) await p.newMap('kueste-normal-ohne-7'), await p.look({ x: 0, z: 0, d: 150, a: 0, e: 1.2 }, { t: 15 }), await p.wait(500);
+            coast = true;
             await p.run((i) => __g.setTool(__g.TOOLS[i]), g.i);
             await p.press(`#sub button[data-i="${t}"]`);
             const a = (await p.items()) + (await sum(p));
-            await p.drag([[600, 330], [800, 430], [1000, 480]], 8);
-            if (a === (await p.items()) + (await sum(p))) dead.push(g.list[t]);
+            let done = false;
+            for (const [x, y] of COAST) {
+              await p.drag([[x, y], [x + 60, y + 8], [x + 130, y + 12]], 6);
+              if ((done = a !== (await p.items()) + (await sum(p)))) break;
+            }
+            if (!done) dead.push(g.list[t]);
           }
           built++;
         }
         await putAway(p);
         await p.until(() => !__g.W.queue.length, 'building ' + g.name, 60);
         const errors = (await p.run(() => __g.W.errors)) || [];
-        await ok(`${g.name}: ${g.list.length} tools build something`, !dead.length && !errors.length, [...dead, ...errors].join('; '));
+        await ok(`${g.name}: ${g.list.length} tools build something`, !dead.length && !errors.length, [...new Set([...dead, ...errors])].join('; '));
         await p.shot('tools-' + g.i);
         await same(p, ok, g.name);
       }
-      await ok('tools found', built > 40, built);
+      await ok('tools found', built > (group ? 0 : 40), built);
     },
   ],
   edit: [
