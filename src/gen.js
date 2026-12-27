@@ -88,7 +88,8 @@ export function village(W, seed) {
     sq.push([Math.cos(a) * 4.3, Math.sin(a) * 4.3 * sqz]);
   }
   put({ t: 'path', pts: sq, w: 6.4, cob: 1 });
-  put({ t: 'deco', k: r.p(['fountain', 'well', 'fountain']), x: 0, z: 0, rot: r() * 6 });
+  // in der Mitte: Brunnen, Denkmal oder Linde
+  put(r.is(0.35) ? { t: 'deco', k: r.p(['fountain', 'well']), x: 0, z: 0, rot: r() * 6 } : { h: 1, x: 0, z: 0, rot: r() * 6, ...r.p([{ t: 'zBrunnen', r: 2.3 }, { t: 'zBrunnen', r: 2.6 }, { t: 'zLinde', r: 2.4 }, { t: 'zDenkmal' }]) });
   const RS = I.filter((i) => i.t === 'path').map((p) => ({ p, s: sample(p.pts, 0.8) }));
   // Nächster Wegpunkt und Ausrichtung mit der Vorderseite dorthin
   const face = (x, z) => {
@@ -189,16 +190,19 @@ export function village(W, seed) {
       if (D < R0 || D > R1) continue;
       const b = { ...o, x: s.x + nx * off, z: s.z + nz * off, rot: Math.atan2(-nx, -nz) };
       if (castle && hyp(b.x - cs[0], b.z - cs[1]) < 13 + hyp(o.w, o.d) / 2) continue;
+      if (b.r) delete b.w, delete b.d;
       if (clear(b, m)) return put(b);
     }
   };
-  if (r.is(0.7))
+  // am Markt steht mal die Halle, mal das Rathaus, manchmal beides
+  const amMarkt = r.p([['market'], ['rathaus'], ['rathaus', 'market'], ['zunfthaus', 'market'], ['zunfthaus'], []]);
+  for (const t of amMarkt)
     for (let i = 0; i < 60; i++) {
       const a = r() * TAU,
-        w = r.r(7.5, 10),
-        d = r.r(4.8, 6),
+        w = t === 'zunfthaus' ? r.r(5.5, 7) : t === 'rathaus' ? r.r(9.5, 11.5) : r.r(7.5, 10),
+        d = t === 'market' ? r.r(4.8, 6) : r.r(7, 8),
         R = 7.9 + d / 2,
-        b = { t: 'market', x: Math.cos(a) * R, z: Math.sin(a) * R, w, d, rot: Math.atan2(-Math.cos(a), -Math.sin(a)), h: r.p([1, 1, 2, 2, 3]) };
+        b = { t, x: Math.cos(a) * R, z: Math.sin(a) * R, w, d, rot: Math.atan2(-Math.cos(a), -Math.sin(a)), h: r.p([1, 1, 2, 2, 3]) };
       if (clear(b, 0.4)) {
         put(b);
         break;
@@ -207,6 +211,47 @@ export function village(W, seed) {
   special({ t: 'inn', w: r.r(10, 13), d: r.r(9, 11), h: 2 + r.i(2) }, 11, 27, 0.5);
   special({ t: 'smithy', w: r.r(5.6, 8), d: r.r(4.8, 6), h: r.p([1, 1, 2]) }, 13, 32, 0.9);
   if (r.is(0.4)) special({ t: 'abbey', w: r.r(14, 17), d: r.r(13, 15.5), h: 1 + r.i(3) }, 27, 47, 1.6, 1);
+  // Handwerk, Hof und Verwunschenes: jedes Dorf bekommt andere
+  const einige = (l, n) => l.map((o) => [r(), o]).sort((a, b) => a[0] - b[0]).slice(0, n).map((q) => q[1]);
+  for (const o of einige(
+    [
+      { t: 'toepfer', w: 7.5, d: 7.5, h: 1 },
+      { t: 'faerber', w: 8.5, d: 8, h: 2 },
+      { t: 'gerber', w: 8, d: 7.5, h: 2 },
+      { t: 'wagner', w: 8.5, d: 7, h: 1 },
+      { t: 'badehaus', w: 8, d: 7, h: 1 },
+      { t: 'schule', w: 8.5, d: 7, h: 1 },
+      { t: 'uhrturm', w: 4.2, d: 4.2, h: 3 },
+      { t: 'backhaus', w: 4.2, d: 5, h: 1 },
+    ],
+    2,
+  ))
+    special(o, 13, 34, 0.9);
+  for (const o of einige(
+    [
+      { t: 'gutshof', w: r.r(15, 18), d: r.r(13, 15), h: 2 },
+      { t: 'stallkoppel', tier: r.p(['pferd', 'kuh']), w: 13, d: 11, h: 1 },
+      { t: 'kelter', w: 7.5, d: 5.6, h: 1 },
+      { t: 'saege', w: 10, d: 7, h: 1 },
+      { t: 'wmuehle', w: 8.5, d: 6.5, h: 2 },
+      { t: 'kornhaus', w: 10, d: 8, h: 1 },
+      { t: 'obstwiese', w: 11, d: 9, h: 1 },
+    ],
+    2,
+  ))
+    special(o, 25, 47, 1.4, 0.9);
+  for (const o of einige(
+    [
+      { t: 'kapelle', w: 4.2, d: 6, h: 2 },
+      { t: 'rundkap', r: 2.3, d: 4.6, w: 4.6, h: 2 },
+      { t: 'hexenhaus', w: 5.2, d: 4.6, h: 1 },
+      { t: 'einsiedel', w: 6.5, d: 5.6, h: 2 },
+      { t: 'koehler', w: 7.5, d: 6.5, h: 2 },
+      { t: 'bauerngarten', w: 7.5, d: 6.5, h: 1 },
+    ],
+    2,
+  ))
+    special(o, 28, 50, 1.6, 0.9);
   // Stadtmauer: zwei Arme von der Burg aus, Wege bekommen von selbst ein Tor
   const townWall = castle && r.is(0.6),
     wallH = r.r(2.6, 3.4);
@@ -360,10 +405,11 @@ export function village(W, seed) {
     }
   }
   // Kleinteile
+  const zier = (o) => o.t === 'deco' || /^z[A-Z]/.test(o.t);
   const freeP = (x, z, m) =>
     T.h(x, z) > WL + 0.2 &&
     !I.some(
-      (o) => ((FOOT[o.t] || o.t === 'field') && inside(o, x, z, m)) || ((o.t === 'deco' || o.t === 'tree') && hyp(o.x - x, o.z - z) < m + 0.6) ||
+      (o) => ((FOOT[o.t] || o.t === 'field') && inside(o, x, z, m)) || ((zier(o) || o.t === 'tree') && hyp(o.x - x, o.z - z) < m + 0.6) ||
         (o.t === 'jetty' && o.pts.some((p) => hyp(p[0] - x, p[1] - z) < 3)),
     ) &&
     !walls.some((w) => w.some((p) => hyp(p.x - x, p.z - z) < 1 + m)) &&
@@ -373,12 +419,12 @@ export function village(W, seed) {
       R = r.r(4.9, 6.1),
       x = Math.cos(a) * R,
       z = Math.sin(a) * R;
-    if (!I.some((o) => (FOOT[o.t] && inside(o, x, z, 1.5)) || (o.t === 'deco' && hyp(o.x - x, o.z - z) < 3.6))) {
-      put({ t: 'deco', k: r.p(['stall', 'stall', 'stall', 'cart']), x, z, rot: Math.atan2(-x, -z) });
+    if (!I.some((o) => (FOOT[o.t] && inside(o, x, z, 1.5)) || (zier(o) && hyp(o.x - x, o.z - z) < 3.6))) {
+      put({ ...r.p([{ t: 'deco', k: 'stall' }, { t: 'zStand', h: 1 }, { t: 'zStand', h: 1 }, { t: 'zStand', h: 1 }, { t: 'zBlumen', h: 1 }, { t: 'deco', k: 'cart' }]), x, z, rot: Math.atan2(-x, -z) });
       n++;
     }
   }
-  for (const k of ['cart', 'hay', 'bees', 'shrine', 'sign', 'fire', 'hay', 'cart'])
+  for (const k of ['cart', 'hay', 'bees', 'shrine', 'sign', 'fire', ...einige(['hay', 'cart', 'zSitz', 'zLeine', 'zHolz', 'zZieh', 'zWasch', 'zTauben', 'zLampe', 'zBlumen'], 5)])
     for (let i = 0; i < 30; i++) {
       const R = r.p(RS.slice(0, 5)),
         s = r.p(R.s),
@@ -386,7 +432,7 @@ export function village(W, seed) {
         x = s.x - s.tz * o,
         z = s.z + s.tx * o;
       if (hyp(x, z) < 50 && freeP(x, z, 1.1)) {
-        put({ t: 'deco', k, x, z, rot: r() * 6 });
+        put(k[0] === 'z' ? { t: k, h: 1, x, z, rot: Math.atan2(s.x - x, s.z - z) } : { t: 'deco', k, x, z, rot: r() * 6 });
         break;
       }
     }
