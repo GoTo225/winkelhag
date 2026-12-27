@@ -2,7 +2,7 @@
 // Der Zeitplan steckt als aS in den Ecken (Beginn, Bewegung, Abgang), die Bewegung selbst rechnet bauP in shade.js.
 import * as T from 'three';
 import { G, Frame, M, K, takt } from './geo.js';
-import { hex, vary, mixc, rng, lerp, clamp, inside, sample, TAU, hyp } from './util.js';
+import { hex, vary, mixc, rng, lerp, clamp, inside, sample, TAU, hyp, FELD } from './util.js';
 import { roofY, hipE, endX, endZ } from './join.js';
 import { WL } from './shade.js';
 import { PAL, FLOWERS } from './parts.js';
@@ -35,7 +35,7 @@ const ti = (t) => clamp(Math.round((t + 20) * 250), 1, 65535),
 // Alle Ziegelarten; und Bemaltes, das erst auf die fertige Wand darf
 const ziegel = (m) => m >= M.tile && m <= M.pfanne,
   farbe = (m) => (m >= M.zier && m < M.verband) || (m >= M.fries && m < M.schuppe);
-export const FELD = {}; // art: (it, S) => Teil des Grundstücks, an dem Gerüst und Leute stehen
+export { FELD };
 export const AFTER = 2.6; // so lange bleibt der Richtkranz nach dem letzten Handgriff
 // Eckdaten eines Baus. P = Bauplan aus join.js, sonst grob nach Höhe
 export function plan(it, P, c, top) {
