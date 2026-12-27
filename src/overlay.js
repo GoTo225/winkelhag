@@ -2,7 +2,7 @@
 import { umriss } from './square.js';
 import * as T from 'three';
 import { WL } from './shade.js';
-import { half, sample, TAU } from './util.js';
+import { half, sample, TAU, KLEIN } from './util.js';
 import { Frame } from './geo.js';
 import { FREI } from './extra.js';
 const KINDS = ['over', 'gone', 'fill', 'ghost', 'high', 'sel', 'dock'];
@@ -95,7 +95,7 @@ export class Overlay {
     this.shape('fill', it, 0);
     this.shape('ghost', it, 0);
     const f = new Frame(it.x, 0, it.z, it.rot || 0);
-    if (it.w || it.t === 'deco') {
+    if (it.w || it.t === 'deco' || KLEIN[it.t] === 1) {
       const b = it.w ? it.d / 2 : 1.1,
         a = [f.p(-0.6, 0, b + 0.35), f.p(0, 0, b + 1.05), f.p(0.6, 0, b + 0.35)];
       this.line('ghost', a.map((p) => [p[0], p[2]]));
