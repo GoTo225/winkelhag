@@ -1309,3 +1309,7 @@ body.photo > *:not(#c, #photo, #frame, #hint, dialog) {
     grid-template-columns: 1fr 1fr;
   }
 }
+#b-voll[aria-pressed='true'] {
+  background: var(--beam);
+  color: #fff;
+}

@@ -9,6 +9,7 @@ import { ruhe, ruhig } from './ruhe.js';
 import { Life } from './life.js';
 import { Sound } from './audio.js';
 import { village } from './gen.js';
+import { vollbild } from './vollbild.js';
 import { KARTEN, WALD, anlegen, skizze } from './karten.js';
 import { treeG, TREES } from './nature.js';
 import { BAU, TURM, HELM, CHOR, FORM, GLAS, MOTIV } from './church.js';
@@ -645,10 +646,11 @@ const SYS = [
       store.set('env', E);
     },
   ],
-  ['voll', 'Vollbild an oder aus', () => (document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen().catch(() => hint('Vollbild geht hier nicht.')))],
+  ['voll', 'Vollbild (F11)', () => voll.wechsel()],
   ['snd', 'Ton an oder aus (M)', () => sound()],
   ['help', 'Hilfe (H)', () => help()],
 ];
+const voll = vollbild({ E, hint, merken: () => store.set('env', E), zeig: (an) => $('#b-voll').setAttribute('aria-pressed', an) });
 $('#sys').innerHTML = SYS.map(([k, t], i) => `<button data-i="${i}" id="b-${k}" title="${t}" aria-label="${t}">${ic(k)}</button>`).join('');
 $('#sys').onclick = (e) => {
   const b = e.target.closest('button');
@@ -757,6 +759,7 @@ const help = () => {
     ['Strg+S', 'Spielstand sichern'],
     ['N, O', 'Neue Karte, alle Karten'],
     ['F, M', 'Fotomodus, Ton'],
+    ['F11', 'Vollbild. Esc lange halten beendet es auch'],
   ])}</section></div><h4>Probier das aus</h4><p>Zieh unter Land einen Fluss quer über eine Straße: Die Brücke baut sich von selbst. Klick ihn später an, um seinen Lauf und seine Breite zu ändern. Hügel ziehst du mit gedrückter Maus aus dem Boden. Das Mausrad ändert dabei die Größe. Brücken über Täler gibt es unter Wege.</p><p>Zieh einen Weg durch ein Haus, durch eine Burgmauer und über einen Fluss. Stell ein Haus ans Wasser. Setz Häuser dicht an eine Straße, dann ziehen Bäcker, Schmied oder Wirt ein. Doppelklick auf einen Punkt entfernt ihn aus der Linie.</p><button class="ok" id="ok">Losbauen</button> <button class="ok no" id="tour">Erste Schritte zeigen</button> <button class="ok no" id="rand"></button>`;
   dlg.showModal();
   dlg.scrollTop = 0;

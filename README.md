@@ -38,7 +38,7 @@ Das Spiel zeichnet mit WebGPU (three.js 0.188, `WebGPURenderer`). Alle Shader si
 - `src/gen.js` Zufallsdorf, `src/life.js` Wetter, Rauch und der Takt fürs Leben im Dorf, `src/shade.js` und `src/post.js` Aussehen
 - `src/people.js` und `src/figure.js` Leute, `src/beasts.js` Tiere, `src/wheels.js` Wagen und Boote, `src/festival.js` Dorffest, `src/nav.js` Wege zu Fuß, `src/rig.js` Gelenke, `src/audio.js` Klang
 - `src/input.js` Maus, Finger, Tasten, `src/row.js` Häuserzeilen, `src/snap.js` Einrasten und Andocken, `src/handles.js` Griffe, `src/overlay.js` Umrisse
-- `src/villages.js` und `src/saves.js` Karten und Spielstände, `src/karten.js` Landschaften für neue Karten samt Skizze (alles gewöhnliche Dinge: Fluss, See, Hügel, Meer, Bäume), `src/guide.js` erste Schritte, `src/photo.js` Fotomodus
+- `src/villages.js` und `src/saves.js` Karten und Spielstände, `src/karten.js` Landschaften für neue Karten samt Skizze (alles gewöhnliche Dinge: Fluss, See, Hügel, Meer, Bäume), `src/guide.js` erste Schritte, `src/photo.js` Fotomodus, `src/vollbild.js` randloses Vollbild (F11, wird gemerkt)
 - Karten werden automatisch im Browserprofil (IndexedDB) gesichert, zusätzlich gehen sie als Datei. Spielstände liegen in denselben Tabellen mit `art: 'stand'` und `von` (Karte). `#neu` in der Adresse startet frisch und rührt kein gesichertes Dorf an.
 - `src/build2.js` Kloster, Gasthof, Schmiede, Markthalle, Ruine, Steg, `src/between.js` Verbindungen zwischen Häusern, `src/join.js` zusammengewachsene Häuser
 - `src/werk.js` Handwerk: Menü, Auswahl und Gischt. Gebaut wird in `src/werk-wasser.js` (Wassermühle, Sägemühle), `src/werk-hof.js` (Töpferei, Färberei, Gerberei) und `src/werk-wald.js` (Köhlerei, Wagnerei), gemeinsame Bausteine in `src/werk-teile.js`
