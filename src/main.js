@@ -565,6 +565,9 @@ function barUI() {
   ).join('');
 }
 function subUI() {
+  const n = tool.list?.length || 0;
+  $('#sub').classList.toggle('viel', n > 15);
+  $('#sub').style.setProperty('--n', Math.ceil((n + 1) / 2));
   $('#sub').innerHTML =
     (tool.list || []).map((e, i) => `<button data-i="${i}" aria-pressed="${e === cur()}">${pic(e)}<span>${e.name}</span></button>`).join('') +
     (tool.size && ['land', 'spray', 'hill'].includes(cur()?.kind)

@@ -212,6 +212,24 @@ svg {
   gap: 2px;
   padding: 6px;
 }
+/* viele Werkzeuge: zwei Reihen statt einer abgeschnittenen */
+@media (min-width: 1001px) and (min-height: 700px) {
+  #dock #sub.viel {
+    display: grid;
+    grid-template-columns: repeat(var(--n), auto);
+    justify-content: center;
+    gap: 0 2px;
+  }
+  #sub.viel button {
+    font-size: 14px;
+    padding: 2px 5px 3px;
+  }
+  #sub.viel img,
+  #sub.viel .ic {
+    width: 50px;
+    height: 42px;
+  }
+}
 #sub:empty {
   display: none;
 }
