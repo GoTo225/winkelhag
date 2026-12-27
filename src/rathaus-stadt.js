@@ -8,6 +8,7 @@ import { erker } from './fassade.js';
 import * as B2 from './build2.js';
 import { ladeluke, ladewinde } from './speicher-haus.js';
 import * as T from './rathaus-teile.js';
+import { flaeche, seitenschmuck, hangsockel } from './rathaus-front.js';
 const { PAL, GOLD, IRON, stoneC, DARK } = P,
   { ab, vor, holz, stein, sims, LEIN, DUNKEL } = T,
   WASSER = hex(0x3f8f96),
@@ -16,9 +17,15 @@ const { PAL, GOLD, IRON, stoneC, DARK } = P,
   HAAR = [hex(0x4a2c1a), hex(0xc98a3a), hex(0x2a2422), hex(0xa8502a), hex(0xd8d0c4)],
   GRUEN = [hex(0x4f7a34), hex(0x6f8f4a), hex(0x3f6a2c)];
 // ---------- gemeinsam ----------
-// Baukörper mit Sockel und Geschossen. hs: Höhen, mats: Wandart je Geschoss, fen(i, s): Fenster, n(i, s, L): Anzahl, extra(i, s, m, v): Öffnungen
-function koerper(g, O, F, W, D, hs, mats, st, R, ctx, { fen, n, extra = () => [], zu, jet = 0, ecken = 1, gesims = 1, sockel = 1 } = {}) {
-  if (sockel) B2.sockel(g, F, W, D, ctx.ymin, O.y0, st.sc, R(200));
+// Baukörper mit Sockel und Geschossen. hs: Höhen, mats: Wandart je Geschoss, fen(i, s): Fenster, extra(i, s, m, v): Öffnungen,
+// typen: erlaubte Fensterreihen, hang: Schmuck am hohen Sockel, seite(s): Schmuck an der Seitenwand
+function koerper(g, O, F, W, D, hs, mats, st, R, ctx, { fen, extra = () => [], zu, jet = 0, ecken = 1, gesims = 1, typen, hang = () => true, seite = (s) => s % 2 } = {}) {
+  B2.sockel(g, F, W, D, ctx.ymin, O.y0, st.sc, R(200));
+  const S0 = rectSides(F, W / 2, D / 2, 0),
+    auf = S0.map((m, s) => extra(0, s, m, 0).filter((e) => e.tuer)),
+    ops0 = [];
+  hangsockel(g, F, W, D, O, ctx, st, (...a) => R(203, ...a), (s, u, b) => !hang(s) || auf[s].some((e) => Math.abs(e.u - u) < e.w / 2 + b + 0.55) || zu?.(0, s, u, b, S0[s]));
+  g.typ = {};
   let y = 0,
     w = W / 2,
     d = D / 2,
@@ -39,10 +46,17 @@ function koerper(g, O, F, W, D, hs, mats, st, R, ctx, { fen, n, extra = () => []
         }
       });
     S.forEach((m, s) => {
-      T.geschoss(g, m, m.L, y, h, { mat: mats[i], st: fach ? { ...st, gf: st.tc } : { ...st, gf: st.lt }, r: R(202, i, s), ctx, n: n(i, s, m.L), fen: fen(i, s), extra: extra(i, s, m, y), zu: zu && ((u, b) => zu(i, s, u, b, m)), ecken });
+      const ex = extra(i, s, m, y),
+        l = flaeche(g, m, m.L, y, h, { R: (...a) => R(204, ...a), i, s, mat: mats[i], st: fach ? { ...st, gf: st.tc } : { ...st, gf: st.lt }, r: R(202, i, s), ctx, fen: fen(i, s), typen, extra: ex, zu: zu && ((u, b) => zu(i, s, u, b, m)), ecken });
+      if (!i) ops0[s] = [...l, ...ex];
       if (!fach && i && gesims) sims(g, m, y, 0, m.L, 0.14, st.lt, r);
     });
     y += h;
+  });
+  S0.forEach((m, s) => {
+    if (!seite(s) || mats[0] === 'fach') return;
+    for (let u = 0.25; zu && u < m.L; u += 0.5) if (zu(0, s, u, 0.5, m)) ops0[s].push({ u, w: 0.5, v: 0, h: 3 });
+    seitenschmuck(g, m, ops0[s], hs[0], O, ctx, st, (...a) => R(205, s, ...a));
   });
   return { S, y, w, d, W: 2 * w, D: 2 * d };
 }
@@ -51,7 +65,7 @@ function dach(g, F, B, st, it, R, { p, quer = 0, hip = 0, ov = 0.4, ox = 0.36, m
   const RFF = F.sub(0, 0, 0, quer ? -Math.PI / 2 : 0),
     rl = quer ? B.D : B.W,
     rd = quer ? B.w : B.d,
-    RF = B2.roof(g, RFF, { L: rl, D: rd, y: B.y, p, ov, ox, kind: st.rk, col: st.rc, mat, pc: mat === 'stein' ? st.sc : st.pc, tc: st.tc, hip, seed: it.seed, winr: winr ?? (rd > 2 ? 1 : 0), ends, gw, gable: 5, style: st.bs, sag: sag ?? R(210).r(0, 0.12), X: { ...st.X, st: st.mat === 'ziegel' ? st.zs : st.q0, clad: 0, jk: 0 } });
+    RF = T.satteldach(g, RFF, { L: rl, D: rd, y: B.y, p, ov, ox, kind: st.rk, col: st.rc, mat, pc: mat === 'stein' ? st.sc : st.pc, tc: st.tc, hip, seed: it.seed, winr: winr ?? (rd > 2 ? 1 : 0), ends, gw, gable: 5, style: st.bs, sag: sag ?? R(210).r(0, 0.12), X: { ...st.X, st: st.mat === 'ziegel' ? st.zs : st.q0, clad: 0, jk: 0 } });
   return { ...RF, RFF, rl, rd, p, quer };
 }
 function tuer(g, O, m, u, w, h, st, r, { matS = 1, stufe = 1, hell = 1, paint = st.pt } = {}) {
@@ -75,7 +89,7 @@ function schlepp(g, D, x, s, z, w, h, st, r, ctx) {
   const b = (u, o) => [m.at(u, yb - 0.25, o), m.at(u, yb + h + (-o) * p2, o)],
     [a, c, d, i] = [b(0, -t), b(w, -t), b(w, 0), b(0, 0)];
   holz(g, () => g.hex8([a[0], c[0], c[1], a[1], i[0], d[0], d[1], i[1]], st.wc));
-  B2.lean(g, e, -0.16, w + 0.16, yb + h + p2 * t + 0.03, yb + h - p2 * 0.22 + 0.03, t + 0.22, st, r, {});
+  T.schleppdach(g, e, -0.16, w + 0.16, yb + h + p2 * t + 0.03, yb + h - p2 * 0.22 + 0.03, t + 0.22, st, r, {});
   const k = r.i(4),
     q = w - 0.16;
   g.hx(m, 0.08, w - 0.08, yb + 0.06, yb + h - 0.08, 0, 0.02, DUNKEL);
@@ -133,22 +147,24 @@ function wendel(g, O, F, rad, TH, st, R, ctx, { mat = st.mat, frei = () => true,
         P.door(g, m, o.u, r, { w: o.w - 0.08, h: o.h, v: 0.03, paint: st.pt, frame: st.tc, stoneC: st.lt, step: false });
         T.relief(g, vor(m, 0.04), L / 2, 2.72, clamp(L * 0.36, 0.3, 0.5), zeichen, st, r);
         fuss = T.stufen(g, m, o.u, o.w + 0.1, 0.03, 0.05, O, st, r);
-      } else P.win(g, m, o.u, o.v, o.w, o.h, r, { kind: 'arch', frame: st.lt, deep: 0.14, mull: 0, cols: 1 });
+      } else T.fenster(g, m, o.u, o.v, o.w, o.h, r, { kind: 'arch', frame: st.lt, deep: 0.14, mull: 0, cols: 1 });
     sims(g, m, TH - 0.06, 0, L, 0.17, st.lt, r, 0.2);
   });
   const h = rad * 2 * kegel;
-  P.coneRoof(g, F.sub(0, 0, 0), TH + 0.05, (rad + 0.3) * 1.04, h, st.rk === 'stroh' ? 'schindel' : st.rk, st.rc, r, { fl: 0.08, poly: 8, flag: fahne ? st.pt : null });
+  T.kegeldach(g, F.sub(0, 0, 0), TH + 0.05, (rad + 0.3) * 1.04, h, st.rk === 'stroh' ? 'schindel' : st.rk, st.rc, r, { fl: 0.08, poly: 8, flag: fahne ? st.pt : null });
   return { top: TH + h + 1, fuss };
 }
 // Kragsteine und hölzerner Umgang um einen Turm
-function umgang(g, F, W, y, st, r, tief = 0.75) {
+function umgang(g, F, W, y, st, r, tief = 0.75, uhr = 0) {
   rectSides(F, W / 2, W / 2, 0).forEach((m) => {
     holz(g, () => {
       const n = Math.max(2, Math.round(m.L / 0.75));
       for (let i = 0; i <= n; i++) {
         const u = clamp((i * m.L) / n, 0.1, m.L - 0.1);
         g.hx(m, u - 0.07, u + 0.07, y - 0.2, y, -0.1, tief, vary(r, st.tc, 0.12));
-        g.hq(m, u - 0.05, u + 0.05, u - 0.05, u + 0.05, y - 0.85, y - 0.2, -0.02, 0.08, st.tc, 0, tief * 0.8);
+        // über der Uhr nur kurze Streben, damit das Zifferblatt frei bleibt
+        const l = Math.abs(u - m.L / 2) < uhr ? 0.34 : 0.85;
+        g.hq(m, u - 0.05, u + 0.05, u - 0.05, u + 0.05, y - l, y - 0.2, -0.02, 0.08, st.tc, 0, tief * (l < 0.5 ? 0.35 : 0.8));
       }
       for (let i = 0; i < 3; i++) g.hx(m, -tief, m.L + tief, y, y + 0.06, 0.02 + (i * tief) / 3, ((i + 1) * tief) / 3, vary(r, st.wc, 0.14));
       for (const v of [0.45, 0.92]) g.hx(m, -tief, m.L + tief, y + v, y + v + 0.09, tief - 0.1, tief - 0.01, vary(r, st.tc, 0.1));
@@ -180,7 +196,8 @@ export function uhrturm(it, ctx) {
     bw = clamp(TT * 0.5, 1.2, 2.6),
     tw = clamp(TT * 0.34, 0.85, 1.4),
     bh = clamp(TT * 0.7, 1.7, 2.8),
-    zu = clamp(TT * 0.29, 0.34, 1.05) * 2.6 + 0.35 + bh, // Uhr und Glockenstube
+    gang = form === 'fach' || (form === 'tor' && R(8).is(0.35)) ? clamp(TT * 0.17, 0.45, 0.75) : 0, // hölzerner Umgang
+    zu = clamp(TT * 0.29, 0.34, 1.05) * 2.6 + 0.35 + bh + gang * 0.8, // Uhr und Glockenstube
     tor = dg ? 2.25 + bw * 0.6 : 2.75, // so hoch reicht der Eingang, die Uhr bleibt darüber
     TH = Math.max(3.2 + TT * 0.55 + n * 2.1 + (form === 'schlank' ? 1.2 : 0), zu + tor),
     schild = TH - zu > tor + 0.75; // Platz für ein Wappen
@@ -189,7 +206,7 @@ export function uhrturm(it, ctx) {
     const E = P.mkArch(bw, R(7).is(0.4) ? bw * 0.25 : 0),
       hb = 1.75 + E.rise,
       op = () => [{ u: TT / 2, v: -1.2, w: bw, h: hb + 1.2, half: (y) => E.half(Math.max(0, y - 1.75 - 1.2)) }];
-    top = T.turm(g, F, TT, { TH, bh, mat, st, R: (...a) => R(20, ...a), ctx, art: kunst, fuss: 0, offen: (s) => (s % 2 ? [] : op()), fahne: 1 });
+    top = T.turm(g, F, TT, { TH, bh, mat, st, R: (...a) => R(20, ...a), ctx, tiefer: gang * 0.8, art: kunst, fuss: 0, offen: (s) => (s % 2 ? [] : op()), fahne: 1 });
     rectSides(F, TT / 2, TT / 2, 0).forEach((m, s) => {
       P.stone(g, vor(m, 0.09), m.L, O.tief - 0.5, 0.4, s % 2 ? [] : [{ u: TT / 2, v: 0, w: bw, h: 1 }], st.sc, R(21, s), { t: 0.4, row: 0.34, len: 0.62 });
       if (s % 2) return;
@@ -217,16 +234,17 @@ export function uhrturm(it, ctx) {
     fuss = T.stufen(g, mz[0], TT / 2, bw, 0.03, 0.08, O, st, R(24), { wange: 0 });
     T.stufen(g, mz[2], TT / 2, bw, 0.03, 0.08, O, st, R(25), { wange: 0 });
   } else {
-    top = T.turm(g, F, TT, { TH, bh, mat, st, R: (...a) => R(20, ...a), ctx, art: kunst, fuss: -O.tief, tuer: tw, fahne: 1, frei: (s, v) => s || v > 3.5 });
+    top = T.turm(g, F, TT, { TH, bh, mat, st, R: (...a) => R(20, ...a), ctx, tiefer: gang * 0.8, art: kunst, fuss: -O.tief, tuer: tw, fahne: 1, frei: (s, v) => s || v > 3.5 });
     const m = rectSides(F, TT / 2, TT / 2, 0)[0];
     P.door(g, m, TT / 2, R(26), { w: tw - 0.08, h: 2.25, v: 0.05, paint: st.pt, frame: st.tc, stoneC: st.lt, step: false });
     fuss = T.stufen(g, m, TT / 2, tw + 0.35, 0.03, 0.1, O, st, R(27));
     if (TT > 3) for (const e of [-1, 1]) P.lantern(g, vor(m, 0.08), TT / 2 + e * (tw / 2 + 0.4), 1.9, r);
     if (schild) T.wappen(g, vor(m, 0.09), TT / 2, 2.95, 0.5, R(28));
   }
+  hangsockel(g, F, TT, TT, O, ctx, st, (...a) => R(38, ...a), (s) => !s || (dg && s === 2));
   // Umgang unter der Glockenstube, Strebepfeiler oder Kletterpflanzen
   const ys = TH - bh;
-  if (form === 'fach' || (form === 'tor' && R(8).is(0.35))) umgang(g, F, TT, ys + 0.1, st, R(9), clamp(TT * 0.17, 0.45, 0.75));
+  if (gang) umgang(g, F, TT, ys + 0.1, st, R(9), gang, clamp(TT * 0.29, 0.34, 1.05) * 1.4);
   if (form === 'stein' && TT > 2.8)
     rectSides(F, TT / 2, TT / 2, 0).forEach((m, s) => {
       for (const u of [0.24, m.L - 0.24]) if (!ctx.hit(...m.at(u, 1, 0.5))) P.pier(g, m, u, 0.46, TH * 0.42, st.lt, R(10, s, u | 0), 0.42, O.tief - 0.4);
@@ -256,7 +274,6 @@ export function uhrturm(it, ctx) {
       st2 = { ...st, mat: hs.length > 1 && fa ? 'fach' : mat },
       vs = quer ? (R(32).is(0.5) ? 1 : 3) : 0,
       B = koerper(g, O, H, W, T2, hs, ms, st2, (...a) => R(33, ...a), ctx, {
-        n: (i, s, l) => Math.round(l / 1.7),
         fen: () => ({ w: 0.75, h: 1.1, v: 0.95, box: 0.4, paint: 0.5, vorhang: 0.4 }),
         extra: (i, s, m) => (i || s !== vs ? [] : [{ u: m.L / 2, v: 0.02, w: 1, h: 2.05, arch: true, tuer: 1 }]),
         zu: (i, s) => s === an,
@@ -345,7 +362,7 @@ function holzwand(g, m, u0, u1, h, st, r) {
   holz(g, () => {
     for (const u of [u0 - 0.04, u1 + 0.04]) g.hx(m, u - 0.05, u + 0.05, -0.4, h + 0.35, 0.5, 0.62, st.tc);
   });
-  B2.lean(g, m, u0 - 0.2, u1 + 0.2, h + 0.72, h + 0.36, 0.85, st, r, {});
+  T.schleppdach(g, m, u0 - 0.2, u1 + 0.2, h + 0.72, h + 0.36, 0.85, st, r, {});
 }
 // Ziegelofen mit großem Kessel und rundem Schlot
 function ofen(g, O, F, rad, top, st, R, ctx) {
@@ -367,11 +384,11 @@ function ofen(g, O, F, rad, top, st, R, ctx) {
       g.out.lamps.push([p[0], p[2], 4, p[1]]);
     }
   });
-  P.coneRoof(g, F, y1, (rad + 0.18) * 1.04, (top - y1) * 0.75, st.rk === 'stroh' ? 'schindel' : st.rk, st.rc, r, { poly: 8, fl: 0.2 });
+  T.kegeldach(g, F, y1, (rad + 0.18) * 1.04, (top - y1) * 0.75, st.rk === 'stroh' ? 'schindel' : st.rk, st.rc, r, { poly: 8, fl: 0.2 });
   P.chimney(g, F, 0, y1 + (top - y1) * 0.3, 0, (top - y1) * 0.7, r, st.bc);
 }
 export function badehaus(it, ctx) {
-  const O = T.ort(it, ctx, 82),
+  const O = T.ort(it, ctx, 82, true),
     { g, R, f, L, D, y0 } = O,
     q = R(1),
     n = clamp(it.h || 1, 1, 3),
@@ -391,7 +408,8 @@ export function badehaus(it, ctx) {
     tu = clamp(W * R(6).p([0.5, 0.3, 0.7]), 1, W - 1);
   const B = koerper(g, O, F, W, T2, hs, ms, st, (...a) => R(7, ...a), ctx, {
     jet: n > 1 ? 0.1 : 0,
-    n: (i, s, l) => Math.round(l / (i ? 1.6 : 1.9)),
+    hang: (s) => s !== 0,
+    seite: () => false,
     fen: (i, s) => ({ w: 0.8, h: i ? 1.1 : 1.0, v: i ? 0.9 : 1.25, box: s || !i ? 0 : 0.5, paint: 0.4, vorhang: 0.8, mull: 0 }),
     extra: (i, s, m) => (i || (s !== 0 && s !== 2) ? [] : [{ u: s ? m.L / 2 : tu, v: 0.02, w: 1.1, h: 2.1, arch: ms[0] !== 'fach', tuer: 1 }]),
     zu: (i, s, u) => form === 'ofen' && s === (sx > 0 ? 1 : 3) && i === 0,
@@ -399,7 +417,7 @@ export function badehaus(it, ctx) {
   const S0 = rectSides(F, W / 2, T2 / 2, 0),
     DA = dach(g, F, B, { ...st, mat }, it, (...a) => R(8, ...a), { p: R(9).r(1.0, 1.35), mat: fach || mat === 'holz' ? 'fach' : mat === 'putz' ? 'putz' : 'stein', hip: R(10).p([0, 0.5, 1, 0]) });
   tuer(g, O, S0[0], tu, 1.1, 2.1, st, R(11), { matS: ms[0] !== 'fach', stufe: 0 });
-  if (!ctx.hit(...S0[2].at(W / 2, 1, 0.6))) tuer(g, O, S0[2], W / 2, 1.1, 2.1, st, R(12), { matS: ms[0] !== 'fach', hell: 0, paint: st.wc });
+  const hinten = !ctx.hit(...S0[2].at(W / 2, 1, 0.6)) && tuer(g, O, S0[2], W / 2, 1.1, 2.1, st, R(12), { matS: ms[0] !== 'fach', hell: 0, paint: st.wc });
   // ---- Hof ----
   const z0 = -D / 2 + T2 + 0.1,
     z1 = D / 2 - 0.1,
@@ -422,7 +440,7 @@ export function badehaus(it, ctx) {
       u0 = 0.05,
       u1 = ma.L - 0.05,
       ho = Math.min(B.y - 0.15, n > 1 ? hs[0] - 0.05 : B.y - 0.12);
-    B2.lean(g, ma, u0 - 0.15, u1 + 0.15, Math.max(ho, hl + 0.25), hl - 0.12, lt + 0.3, st, R(15), {});
+    T.schleppdach(g, ma, u0 - 0.15, u1 + 0.15, Math.max(ho, hl + 0.25), hl - 0.12, lt + 0.3, st, R(15), {});
     const np = Math.max(2, Math.round((u1 - u0) / 2.3));
     holz(g, () => {
       g.hx(ma, u0, u1, hl - 0.24, hl, lt - 0.22, lt - 0.02, vary(r, st.tc, 0.1));
@@ -533,6 +551,7 @@ export function badehaus(it, ctx) {
   // Zaun oder Wäscheleine vorn, Eingang auf der Türseite
   const gu = clamp(tx - x0, 0.9, mv.L - 0.9);
   fuss = T.stufen(g, mv, gu, 1.5, 0.03, 0.05, O, st, R(22), { wange: 0 });
+  hangsockel(g, H, x1 - x0, z1 - z0, O, ctx, st, (...a) => R(35, ...a), (s, u, b) => s === 2 || (!s && Math.abs(u - gu) < b + 1.4));
   if (form !== 'becken' ? R(23).is(0.6) && form === 'ofen' : R(23).is(0.7)) {
     const c = form === 'becken' ? 0 : 1;
     for (const [a, b] of [[0.1, gu - 0.95], [gu + 0.95, mv.L - 0.1]]) {
@@ -568,13 +587,13 @@ export function badehaus(it, ctx) {
   }
   // Badeschild mit Zuber
   T.ausleger(g, S0[0], clamp(tu + (tu > W / 2 ? -1 : 1) * 1.15, 0.3, W - 0.3), form === 'becken' ? 2.55 : 2.3, 'zuber', st, r, 0.95);
-  if (DA.rd > 2.3 && (n > 1 || R(31).is(0.4))) for (const s of [1, -1]) for (let i = 0, N = Math.floor(DA.rl / 3); i < N; i++) if (R(32, i, s + 1).is(0.7)) B2.gaube(g, DA.RFF, DA, ((i + 0.5) / N - 0.5) * (DA.rl - 1.8) * s, s, DA.rd, st, R(33, i, s + 1), ctx);
+  if (DA.rd > 2.3 && (n > 1 || R(31).is(0.4))) for (const s of [1, -1]) for (let i = 0, N = Math.floor(DA.rl / 3); i < N; i++) if (R(32, i, s + 1).is(0.7)) T.gaube(g, DA.RFF, DA, ((i + 0.5) / N - 0.5) * (DA.rl - 1.8) * s, s, DA.rd, st, R(33, i, s + 1), ctx);
   // Dachreiter als Dampfabzug
   if (R(34).is(0.6)) {
     const e = DA.RFF.sub(DA.rl * 0.12 * -sx, 0, 0),
       w = clamp(DA.rd * 0.3, 0.42, 0.7),
       yb = DA.ridge - 0.35;
-    B2.zelt(g, e, w + 0.22, yb + 1.05, w * 1.3, st, r, 1, 0.1);
+    T.zeltdach(g, e, w + 0.22, yb + 1.05, w * 1.3, st, r, 1, 0.1);
     for (const m of rectSides(e, w, w, 0))
       holz(g, () => {
         for (const u of [0.06, m.L - 0.06]) g.hx(m, u - 0.06, u + 0.06, yb - 0.4, yb + 1.05, -0.12, 0, st.tc);
@@ -583,7 +602,8 @@ export function badehaus(it, ctx) {
     g.box(e, 0, yb - 0.4, 0, 2 * w - 0.3, 1.4, 2 * w - 0.3, DUNKEL);
     dampf(g, e.p(w + 0.15, yb + 0.95, 0));
   }
-  g.out.door = fuss;
+  // führen die Stufen vorn ins Wasser, kommen die Leute von hinten
+  g.out.door = hinten && fuss[1] < WL && hinten[1] > WL ? hinten : fuss;
   g.out.top = y0 + (form === 'ofen' ? DA.ridge + 2.6 : DA.ridge + 1.3);
   return g;
 }
@@ -638,8 +658,8 @@ export function kornhaus(it, ctx) {
     jet,
     zu: (i, s, u, b, m) => !i && (pf(s, m.L).some((x) => Math.abs(x - u) < b / 2 + 0.5) || (s === 0 && tore.some((t) => Math.abs(u - t) < gw / 2 + 1.5 && (u > t) === (t <= W / 2)))),
     // viele kleine Luken in dichten Reihen
-    n: (i, s, l) => Math.round(l / (i ? 1.22 : 2.1)),
-    fen: (i) => (i ? { w: 0.55, h: 0.72, v: 0.72, mull: 0, cols: 1, paint: 0.85, kind: fach ? 'rect' : 'arch' } : { w: 0.5, h: 0.85, v: 1.45, mull: 0, cols: 1, kind: 'arch' }),
+    typen: ['einzel', 'paar', 'klein', 'gross'],
+    fen: (i) => (i ? { dicht: 0.62, w: 0.55, h: 0.72, v: 0.72, mull: 0, cols: 1, paint: 0.85, kind: fach ? 'rect' : 'arch' } : { w: 0.5, h: 0.85, v: 1.45, mull: 0, cols: 1, kind: 'arch' }),
     extra: (i, s, m, v) => {
       if (i) return (s === 0 || (s === 2 && i % 2)) && laden ? (s ? [m.L / 2] : tore).map((u) => ({ u: u + (m.L - W) / 2 * (s ? 0 : 1), v: v + 0.12, w: 1.36, h: Math.min(1.6, hs[i] - 0.3), luke: 1 })) : [];
       return s === 0 ? tore.map((u) => ({ u, v: 0.02, w: gw, h: gh, arch: true, tuer: 1 })) : s === 2 ? [{ u: m.L / 2, v: 0.02, w: Math.min(gw, 2.2), h: 2.5, arch: true, tuer: 1 }] : [];
@@ -715,7 +735,7 @@ export function kornhaus(it, ctx) {
     for (const s of [1, -1])
       for (let i = 0, N = Math.floor(DA.rl / 3.2); i < N; i++) {
         const x = ((i + 0.5) / N - 0.5) * (DA.rl - 2.5);
-        if (DA.rd > 2.3 && (quer || s < 0 || !zk.some(([a, w]) => Math.abs(a - x) < w + 1))) B2.gaube(g, DA.RFF, DA, x * s, s, DA.rd, st, R(19, i, s + 1), ctx);
+        if (DA.rd > 2.3 && (quer || s < 0 || !zk.some(([a, w]) => Math.abs(a - x) < w + 1))) T.gaube(g, DA.RFF, DA, x * s, s, DA.rd, st, R(19, i, s + 1), ctx);
       }
   if (it.ne ?? R(20).is(0.45)) nest(g, DA, DA.re * 0.55 * (R(21).is(0.5) ? 1 : -1), R(22));
   for (const e of [-1, 1]) if (schau) B2.spitze(g, DA.RFF, e * (DA.rl / 2 + 0.05), top - 0.2, 0, r, st);
@@ -779,7 +799,7 @@ export function schule(it, ctx) {
       Lb = D - wt - 0.2,
       rad = clamp(wt * 0.3, 0.9, 1.6),
       ue = (s, u, m) => s === 0 && (sx > 0 ? u > m.L - wt : u < wt),
-      op = { n: (i, s, l) => Math.round(l / 1.75), fen: hoch };
+      op = { fen: hoch };
     const a = koerper(g, O, A, L - 0.2, wt, hs, ms, st, (...x) => R(5, ...x), ctx, { ...op, zu: (i, s, u, b, m) => ue(s, u, m), extra: (i, s, m) => (i || s !== 2 ? [] : [{ u: m.L / 2, v: 0.02, w: 1, h: 2.1, arch: true, tuer: 1 }]) }),
       b = koerper(g, O, Bf, wt, Lb, hs, ms, { ...st }, (...x) => R(6, ...x), ctx, { ...op, zu: (i, s) => s === 2 }),
       p = R(7).r(1.05, 1.4),
@@ -808,8 +828,8 @@ export function schule(it, ctx) {
       const z = f.p(bx, 0, bz + 1.2);
       mini.bench(g, new Frame(z[0], ctx.h(z[0], z[2]), z[2], f.r), r);
     }
-    for (let i = 0, N = Math.floor(DA.rl / 2.8); i < N; i++) if (R(15, i).is(0.8)) B2.gaube(g, DA.RFF, DA, -((i + 0.5) / N - 0.5) * (DA.rl - 1.6), -1, DA.rd, st, R(16, i), ctx);
-    for (let i = 0, N = Math.floor((Lb - 0.5) / 2.4); i < N; i++) B2.gaube(g, DB.RFF, DB, DB.rl / 2 - 1.4 - i * 2.4, -1, DB.rd, st, R(17, i), ctx);
+    for (let i = 0, N = Math.floor(DA.rl / 2.8); i < N; i++) if (R(15, i).is(0.8)) T.gaube(g, DA.RFF, DA, -((i + 0.5) / N - 0.5) * (DA.rl - 1.6), -1, DA.rd, st, R(16, i), ctx);
+    for (let i = 0, N = Math.floor((Lb - 0.5) / 2.4); i < N; i++) T.gaube(g, DB.RFF, DB, DB.rl / 2 - 1.4 - i * 2.4, -1, DB.rd, st, R(17, i), ctx);
     kamin(g, DA, -sx * DA.rl * 0.3, -DA.rd * 0.3, 0.7, R, st);
   } else {
     const bib = form === 'bib',
@@ -818,12 +838,10 @@ export function schule(it, ctx) {
       W = L - 0.2 - (bib ? tr * 0.9 : 0),
       T2 = D - 0.2 - (bib ? tr * 0.75 : 0.5),
       F = f.sub(bib ? -sx * tr * 0.45 : 0, 0, bib ? -tr * 0.37 : -0.25),
-      nv = Math.max(2, Math.round(W / 1.9)) | (bib ? 0 : 1),
       tu = bib ? null : W / 2,
       eck = (s, u, m) => bib && ((s === 0 && (sx > 0 ? u > m.L - tr * 1.35 : u < tr * 1.35)) || (s === (sx > 0 ? 1 : 3) && (sx > 0 ? u < tr * 1.35 : u > m.L - tr * 1.35))),
       B = koerper(g, O, F, W, T2, hs, ms, st, (...x) => R(5, ...x), ctx, {
         jet: 0,
-        n: (i, s, l) => (s === 0 ? nv : Math.round(l / 1.9)),
         fen: hoch,
         zu: (i, s, u, b, m) => eck(s, u, m),
         extra: (i, s, m, v) => {
@@ -872,7 +890,7 @@ export function schule(it, ctx) {
         const x = ((i + 0.5) / N - 0.5) * (DA.rl - 1.8);
         if (!quer && s > 0 && (Math.abs(x + (bib ? sx * tr * 0.5 : 0)) < W * 0.17 + 1 || (bib && x * sx > W / 2 - tr * 2 - 0.6))) continue;
         if (quer && bib && s * sx >= 0 && x > DA.rl / 2 - tr * 2.4) continue;
-        if (R(30, i, s + 1).is(0.8)) B2.gaube(g, DA.RFF, DA, x * s, s, DA.rd, st, R(31, i, s + 1), ctx);
+        if (R(30, i, s + 1).is(0.8)) T.gaube(g, DA.RFF, DA, x * s, s, DA.rd, st, R(31, i, s + 1), ctx);
       }
     kamin(g, DA, -sx * DA.rl * 0.32, -DA.rd * 0.3, 0.7, R, st);
     // vor dem Haus: Bänke, Bücherstapel, Kübel

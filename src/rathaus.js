@@ -12,6 +12,7 @@ const GIEBEL = [[null, 'Zufall'], ['treppe', 'Treppe'], ['volute', 'Schnecken'],
 export const RATHAUS = {
   build: { rathaus, zunfthaus, uhrturm, badehaus, kornhaus, schule },
   names: { rathaus: 'Rathaus', zunfthaus: 'Zunfthaus', uhrturm: 'Uhrturm', badehaus: 'Badehaus', kornhaus: 'Kornhaus', schule: 'Schule' },
+  leicht: { rathaus: 1, zunfthaus: 1, uhrturm: 1, badehaus: 1, kornhaus: 1, schule: 1 },
   hoch: {
     rathaus: (b) => 3.4 + b.h * 2.8 + Math.min(b.w, b.d) * 0.6,
     zunfthaus: (b) => 3.1 + b.h * 2.6 + Math.min(b.w, b.d) * 0.6,

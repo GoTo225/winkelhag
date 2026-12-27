@@ -19,7 +19,7 @@ const WIND = 0.65,
   NIX = new T.Vector3();
 import { LAND, verbaut, nasseGraeben } from './land.js';
 import { segD } from './fort-plan.js';
-import { BUILD, TEILE, MALEN, FREI, HOCH } from './extra.js';
+import { BUILD, TEILE, MALEN, FREI, HOCH, LEICHT } from './extra.js';
 import { tend, HAFEN } from './harbor-plan.js';
 import { pflege } from './speicher-plan.js';
 import { male, aufPlatz } from './square.js';
@@ -143,7 +143,11 @@ export class World {
   voll(id) {
     this.lite.delete(id);
     for (const v of this.virt.values()) if (v.of === id) this.hot.push(bb(v));
+    if (LEICHT[this.get(id)?.t]) this.hot.push(bb(this.get(id)));
     this.sync();
+  }
+  leicht(it) {
+    return this.lite.has(it.of) || (!!LEICHT[it.t] && this.lite.has(it.id));
   }
   // Steht das Haus fertig da?
   ready(id) {
@@ -335,6 +339,12 @@ export class World {
         return { id: it.id, key: k, w: it.w, it, b: B.get(it.id), pts: pathHeights(it, (x, z) => this.T.h(x, z)) };
       });
     if (act && TEILE[act.t]) this.lite.set(act.id, this.lite.get(act.id) === Infinity ? Infinity : performance.now());
+    // Große Bauten: erst wenn Schlag auf Schlag Änderungen kommen, wird gezogen
+    if (act && LEICHT[act.t]) {
+      const t = performance.now();
+      if (this.zug?.it === act && t - this.zug.t < 250) this.lite.set(act.id, t);
+      this.zug = { it: act, t };
+    }
     this.virt = new Map();
     for (const it of this.items)
       if (TEILE[it.t] && (!it.pts || it.pts.length > 1)) for (const p of TEILE[it.t](it, this)) this.virt.set(p.id, p), this.byId.set(p.id, p);
@@ -386,7 +396,7 @@ export class World {
       else
         for (let i = 0; i <= 4; i++)
           for (let j = 0; j <= 4; j++) hh += this.T.h(b[0] + ((b[2] - b[0]) * i) / 4, b[1] + ((b[3] - b[1]) * j) / 4).toFixed(1);
-      const sig = J.get(it.id) + nb.map((o) => J.get(o.id)).join() + (this.draft.has(it.id) ? 'roh' : this.lite.has(it.of) ? 'leicht' : ''),
+      const sig = J.get(it.id) + nb.map((o) => J.get(o.id)).join() + (this.draft.has(it.id) ? 'roh' : this.leicht(it) ? 'leicht' : ''),
         key = sig + hh + (this.J.get(it.id)?.key ?? ''),
         m = this.M.get(it.id);
       // Steht das Gelände wieder still, kommt neu, was unterwegs gebaut wurde: sonst hinge die Form von der Zahl der Bilder ab
@@ -473,7 +483,7 @@ export class World {
       ps = this.paths.filter((p) => (p.id === it.id ? false : nb.some((o) => o.id === p.id))),
       ws = nb.filter((o) => (o.t === 'wall' && o.pts.length > 1) || o.of).map((o) => (o.pts ? { pts: sample(o.pts, 0.7), it: o } : { pts: [o], it: { th: o.r || o.w / 2 } }));
     const c = this.ctx(it, bs, ws, ps);
-    c.lo = this.lite.has(it.of);
+    c.lo = this.leicht(it);
     if (it.t === 'path') {
       c.self = this.paths.find((p) => p.id === it.id)?.pts;
       if (!c.self) return;

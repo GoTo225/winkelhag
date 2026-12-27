@@ -8,6 +8,7 @@ import * as B2 from './build2.js';
 import { loch, glasfenster } from './church.js';
 import { ladeluke, ladewinde, eisenanker } from './speicher-haus.js';
 import * as T from './rathaus-teile.js';
+import { flaeche, felder, pilaster, fries, balkon, auslage, WAREN, STOFF, seitenschmuck, hangsockel } from './rathaus-front.js';
 const { PAL, GOLD, IRON, stoneC } = P,
   { ab, vor, holz, stein, sims, LEIN, DUNKEL } = T;
 // Fußboden, Balkendecke und Laternen einer offenen Laube zwischen x0..x1 und z0..z1
@@ -117,13 +118,16 @@ export function rathaus(it, ctx) {
       a = s === 1 && laubig ? dl : 0,
       b = s === 3 && laubig ? Db - dl : m.L,
       hint = s === 2 ? [{ u: m.L * 0.5, v: 0.02, w: 1.05, h: 2.1, arch: true, tuer: 1 }] : [];
-    T.geschoss(g, ab(m, a), b - a, 0, HE, { mat: mE, st: stE, r: R(16, s), ctx, n: Math.round((b - a) / 2.3), fen: { w: 0.7, h: 1.05, v: 1.15, mull: 0 }, extra: hint, zu: (u) => inTurm(s, u + a) });
+    const ms = ab(m, a),
+      ops = flaeche(g, { ...ms, L: b - a }, b - a, 0, HE, { R: (...x) => R(70, ...x), s, mat: mE, st: stE, r: R(16, s), ctx, fen: { w: 0.7, h: 1.05, v: 1.15, mull: 0 }, typen: ['einzel', 'paar', 'gross', 'rund'], extra: hint, zu: (u) => inTurm(s, u + a) });
+    if (s % 2 && !(TT && s === (sx > 0 ? 1 : 3))) seitenschmuck(g, { ...ms, L: b - a }, ops, HE, O, ctx, st, (...x) => R(71, s, ...x));
     if (hint.length && !ctx.hit(...m.at(m.L / 2, 1, 0.6))) {
       P.door(g, m, m.L / 2, R(17), { w: 0.95, h: 2.05, paint: st.wc, frame: st.tc, stoneC: st.lt, step: false, v: 0.03 });
       T.stufen(g, m, m.L / 2, 1.2, 0, 0.05, O, st, r);
     }
   }
   g.box(F, 0, HE - 0.02, 0, Lb - 0.1, 0.1, Db - 0.1, st.wc);
+  hangsockel(g, F, Lb, Db, O, ctx, st, (...x) => R(73, ...x), (s, u, b) => (!s && (lz || !laubig ? lz || Math.abs(u - a0 - LA / 2) < 1.6 + b : Math.abs(u - a0 - LA / 2) < bw * 1.6 + b)) || inTurm(s, u) || (s === 2 && Math.abs(u - Lb / 2) < 1.2 + b));
   // ---- Obergeschosse ----
   const fach = st.mat === 'fach',
     jet = fach && !TT ? 0.2 : 0,
@@ -161,7 +165,10 @@ export function rathaus(it, ctx) {
       const rats = vorn && saal && !fach && lz !== 2 && l > 6 && R(21).is(0.6) ? loch(l / 2, y + 0.7, Math.min(1.9, bw - 0.4), h - 1.05, 0.42) : null;
       if (rats) ex.push(rats);
       const fen = saal && s !== 2 ? { w: fach ? 0.86 : Math.min(1.25, (vorn ? bw : 2.2) - 0.75), h: 2.05, v: 0.78, kind: fach ? 'rect' : R(22).p(['gothic', 'arch', 'gothic']), mull: 1, box: fach && vorn ? 0.4 : 0, paint: 0, lead: M.raute, vorhang: fach ? 0.15 : 0 } : { w: 0.8, h: 1.25, v: 0.9, box: vorn ? 0.45 : 0.1, paint: R(23).is(0.6) ? 0.9 : 0, mull: 0, vorhang: 0.4 };
-      T.geschoss(g, mm, l, y, h, { mat: st.mat, st, r: k, ctx, n: fach ? Math.round(l / (saal && vorn ? 1.25 : 1.6)) : vorn ? (saal ? nb : Math.round(l / 1.75)) : Math.round(l / 2.3), fen, extra: ex, zu: (u) => inTurm(s, u + a) || (fach && saal && Math.floor((u / l) * Math.round(l / (vorn ? 1.25 : 1.6))) % takt === takt - 1) });
+      const zz = (u) => inTurm(s, u + a) || (fach && saal && Math.floor((u / l) * Math.round(l / (vorn ? 1.25 : 1.6))) % takt === takt - 1);
+      // Der Saal vorn hat seinen festen Takt, alles andere wechselt
+      if (!vorn || !saal) flaeche(g, mm, l, y, h, { R: (...x) => R(72, ...x), i: i + 1, s, mat: st.mat, st, r: k, ctx, fen, extra: ex, zu: vorn || !saal ? (u) => inTurm(s, u + a) : zz, typen: saal ? ['einzel', 'paar', 'gross'] : undefined });
+      else T.geschoss(g, mm, l, y, h, { mat: st.mat, st, r: k, ctx, n: fach ? Math.round(l / (saal && vorn ? 1.25 : 1.6)) : vorn ? (saal ? nb : Math.round(l / 1.75)) : Math.round(l / 2.3), fen, extra: ex, zu: zz });
       if (rats) glasfenster(g, mm, rats, R(24), { fr: st.lt, form: 'mass', pal: R(25).i(5), mot: R(25, 1).i(3), n: 3 });
       if (ex[0]?.tuer) P.door(g, mm, ex[0].u, R(26), { w: 1.05, h: 2.15, v: y + 0.03, paint: st.pt, frame: st.tc, arch: !fach, stoneC: st.lt, step: false });
       if (!fach) sims(g, mm, y, 0, l, 0.17, st.lt, k);
@@ -225,7 +232,7 @@ export function rathaus(it, ctx) {
       holz(g, () => g.box(e, k * (b - 0.14), v1 + hs2, -0.06, 0.2, 0.2, 1.36, st.tc));
     }
     holz(g, () => g.box(e, 0, v1 + hs2, 0.52, 2 * b, 0.2, 0.2, st.tc));
-    B2.roof(g, e.sub(0, 0, -0.04, -Math.PI / 2), { L: 1.36, D: b, y: v1 + hs2 + 0.18, p: 1.05, ov: 0.24, ox: 0.16, kind: st.rk, col: st.rc, mat: 'putz', pc: st.pc, tc: st.tc, winr: 0, ends: [1, 0], gable: 5, seed: 5 });
+    T.satteldach(g, e.sub(0, 0, -0.04, -Math.PI / 2), { L: 1.36, D: b, y: v1 + hs2 + 0.18, p: 1.05, ov: 0.24, ox: 0.16, kind: st.rk, col: st.rc, mat: 'putz', pc: st.pc, tc: st.tc, winr: 0, ends: [1, 0], gable: 5, seed: 5 });
     T.wappen(g, vor(m, 1.42), ut, v1 + hs2 + 0.62, 0.42, R(35));
     B2.spitze(g, e, 0, v1 + hs2 + 0.2 + (b + 0.24) * 1.05, 0.6, r, st);
     haenger(g, e.p(0, v1 + hs2 + 0.05, 0.1), r);
@@ -247,12 +254,12 @@ export function rathaus(it, ctx) {
     enden = schau && (quer || R(41).is(0.5)),
     RFF = F.sub(0, 0, 0, quer ? -Math.PI / 2 : 0),
     hip = !enden && !quer ? R(42).p([0.5, 1, 0]) : !schau && quer ? R(42).p([0, 0.5, 0]) : 0,
-    RF = B2.roof(g, RFF, {
+    RF = T.satteldach(g, RFF, {
       L: rl - (enden ? 0.4 : 0),
       D: rd,
       y,
       p,
-      ov: 0.38,
+      ov: TT ? 0.2 : 0.38, // die Traufe bleibt hinter der Turmfront
       ox: enden ? 0 : 0.34,
       kind: st.rk,
       col: st.rc,
@@ -280,7 +287,7 @@ export function rathaus(it, ctx) {
     const m = vor(fr, 0.07),
       v = y + 0.55,
       nf = Math.max(1, Math.floor((rd * 1.15) / 1.0));
-    for (let i = 0; i < nf; i++) P.win(g, m, m.L / 2 + ((i + 0.5) / nf - 0.5) * rd * 1.2, v, 0.66, 0.95, r, { frame: st.tc, box: i % 2 === 0, lead: M.raute });
+    for (let i = 0; i < nf; i++) T.fenster(g, m, m.L / 2 + ((i + 0.5) / nf - 0.5) * rd * 1.2, v, 0.66, 0.95, r, { frame: st.tc, box: i % 2 === 0, lead: M.raute });
     if (!TT) T.uhrwerk(g, m, m.L / 2, y + Math.min(2.35, Hd * 0.55), clamp(rd * 0.2, 0.42, 0.75), ctx, st);
   }
   if (!fach) for (const s of quer ? [1, 3] : [0, 2]) sims(g, s ? Sx[s] : ab(Sx[s], a0), y - 0.52, 0, s ? Sx[s].L : LA, 0.14, st.lt, r, 0.18);
@@ -325,7 +332,7 @@ export function rathaus(it, ctx) {
         const x = ((i + 0.5) / N - 0.5) * (rl - 2),
           vorn = !quer && s > 0;
         if (vorn && (form === 'doppel' || Math.abs(x + (form === 'turm' ? sx * TT * 0.45 : 0)) < Lb * 0.2 + 0.8 || (TT && x * sx > rl / 2 - TT - 0.8))) continue;
-        if (GA.is(0.8)) B2.gaube(g, RFF, RF, x * s, s, rd, G2, R(56, i, s + 1), ctx);
+        if (GA.is(0.8)) T.gaube(g, RFF, RF, x * s, s, rd, G2, R(56, i, s + 1), ctx);
       }
   const kx = rl * 0.31 * (R(57).is(0.5) ? 1 : -1),
     kz = -rd * 0.3,
@@ -352,38 +359,6 @@ export function rathaus(it, ctx) {
 }
 // ---------- Zunfthaus ----------
 export const ZUNFT = { brezel: 'Bäcker', schere: 'Schneider', stiefel: 'Schuster', krug: 'Brauer', fisch: 'Fischer', hammer: 'Schmiede', waage: 'Kaufleute', schluessel: 'Schlosser' };
-const STOFF = [hex(0xc23b2e), hex(0x2f6d8f), hex(0xd9a233), hex(0x55803a), hex(0x7a4a86)];
-// Auslage unter gestreiftem Tuch
-function auslage(g, m, u, w, art, st, r) {
-  const c = r.p(STOFF);
-  B2.cloth(g, (a, b) => m.at(u + (a - 0.5) * w * (1 + b * 0.06), 2.5 - b * 0.55 - (b > 0.86 ? 0.12 : 0), 0.05 + Math.min(b, 0.87) * 1.15), 10, 4, (i) => (i % 2 ? c : LEIN), m.at(u, 2.5, 0.05), (a, b) => Math.max(0, b - 0.7) * 1.2);
-  for (const e of [-1, 1]) g.tube(m.at(u + e * w * 0.48, 1.75, 0), m.at(u + e * w * 0.5, 2.04, 1.02), 0.022, IRON, 4);
-  holz(g, () => {
-    g.hx(m, u - w / 2, u + w / 2, 0.82, 0.92, 0, 0.62, vary(r, st.wc, 0.1));
-    for (const e of [-1, 0, 1]) g.beam(vor(m, 0), u + e * w * 0.4, 0.3, u + e * w * 0.4, 0.84, 0.09, 0.02, 0.5, st.tc);
-  });
-  const n = Math.floor(w / 0.32),
-    D = (i) => m.at(u - w / 2 + ((i + 0.5) * w) / n, 0.93, 0.33);
-  for (let i = 0; i < n; i++) {
-    const p = D(i),
-      f = new Frame(p[0], p[1], p[2], B2.at(m, u).r + r.r(-0.3, 0.3)),
-      k = vary(r, r.p(STOFF), 0.12);
-    if (art === 'brezel') for (let j = 0; j < 3; j++) g.sphere(f.p(r.r(-0.08, 0.08), 0.05 + (j > 1 ? 0.09 : 0), (j % 2) * 0.2 - 0.1), 0.13, 0.075, 0.09, vary(r, hex(0xc98842), 0.15), 0, 7, 4);
-    else if (art === 'schere') g.tube(f.p(0, 0.09, -0.22), f.p(0, 0.09, 0.22), 0.1, k, 7);
-    else if (art === 'stiefel') {
-      g.box(f, 0, 0, 0.05, 0.1, 0.1, 0.26, vary(r, PAL.wood[1], 0.2));
-      g.box(f, 0, 0.05, -0.04, 0.1, 0.24, 0.11, vary(r, PAL.wood[1], 0.2));
-    } else if (art === 'krug') g.cyl(f, 0, 0, 0, 0.1, 0.075, 0.24, 8, vary(r, r.p([PAL.ziegel[2], hex(0x4d7f8a), hex(0xd8cfb8)]), 0.12));
-    else if (art === 'fisch') for (const z of [-0.12, 0.1]) g.sphere(f.p(0, 0.05, z), 0.05, 0.045, 0.16, vary(r, hex(0xaebcc4), 0.12), 0, 6, 4);
-    else if (art === 'hammer' || art === 'schluessel') {
-      g.cyl(f, 0, 0, 0, 0.12, 0.14, 0.12, 8, vary(r, hex(0x8a8d92), 0.15));
-      g.arc({ at: (x, y, o) => f.p(x, 0.2 + y, o) }, 0, 0, 0.09, 0.115, 0, Math.PI, 5, -0.01, 0.01, IRON);
-    } else {
-      g.cyl(f, 0, 0, 0, 0.13, 0.15, 0.1, 8, vary(r, hex(0xb98d50), 0.1));
-      g.cyl(f, 0, 0.08, 0, 0.12, 0.02, 0.1, 8, vary(r, r.p([hex(0xd98a2b), hex(0xa8412a), hex(0xc9b037)]), 0.1));
-    }
-  }
-}
 export function zunfthaus(it, ctx) {
   const O = T.ort(it, ctx, 72),
     { g, R, f, L, D, y0 } = O,
@@ -395,57 +370,113 @@ export function zunfthaus(it, ctx) {
     zu = it.zu || R(3).p(art === 'kauf' ? ['waage', 'krug', 'fisch', 'waage'] : Object.keys(ZUNFT)),
     fach = mat === 'fach',
     quer = L > D * 1.3,
+    breit = L > 8.6, // so breite Fronten werden gegliedert
     r = R(4),
+    pr = breit && quer && !fach && (it.er ?? 0) === 0 && R(50).is(0.72) ? 0.5 : 0, // Mittelbau springt vor
     HE = 3.1,
     jet = fach ? 0.24 : 0,
     // Vorkragung muss im Grundriss bleiben
     hw = L / 2 - (fach ? Math.min(0.3, jet * n * 0.4) : 0.05),
-    hd = D / 2 - (fach ? jet * n * 0.5 : 0.08),
-    F = f.sub(0, 0, fach ? -jet * n * 0.32 : 0),
+    hd = (D - pr) / 2 - (fach ? jet * n * 0.5 : 0.08),
+    F = f.sub(0, 0, fach ? -jet * n * 0.32 : -pr / 2),
     stE = fach ? { ...st, mat: 'stein', gf: st.lt } : st,
     mE = stE.mat,
     hoch = art === 'kauf' ? 2.45 : art === 'stein' ? 2.95 : 2.6;
   B2.sockel(g, F, 2 * hw, 2 * hd, ctx.ymin, y0, st.sc, R(5));
-  // ---- Erdgeschoss: Tor in der Mitte oder seitlich, daneben Bogenläden mit Auslage ----
+  // ---- Erdgeschoss: Tor in der Mitte oder seitlich, daneben ungleiche Bogenläden mit Auslage ----
   const S = rectSides(F, hw, hd, 0),
     W = 2 * hw,
-    nb = Math.max(2, Math.round(W / 2.5)) | (art === 'kauf' && W > 6 ? 1 : 0),
-    bw = W / nb,
-    ti = art === 'kauf' ? nb >> 1 : R(6).i(nb),
-    ops = [];
+    rw = pr ? clamp(W * R(51).r(0.27, 0.33), 2.9, 5.2) : 0, // Breite des Mittelbaus
+    xa = (W - rw) / 2,
+    nb = Math.max(2, Math.round((W - rw) / 2.5) + (rw ? 1 : 0)) | (rw || (art === 'kauf' && W > 6) ? 1 : 0),
+    ti = rw || art === 'kauf' ? nb >> 1 : R(6).i(nb),
+    // Grenzen der Läden
+    gr = (() => {
+      const q = R(52),
+        en = W / nb < 2.1,
+        g = [...Array(nb)].map((_, i) => (i === ti ? 1.05 : en ? q.r(0.92, 1.1) : q.p([0.75, 0.9, 1.1, 1.35]))),
+        halb = (l, x0, x1) => {
+          const t = l.reduce((a, b) => a + b, 0);
+          let x = x0;
+          return l.map((v) => (x += (v / t) * (x1 - x0)));
+        };
+      return rw ? [0, ...halb(g.slice(0, ti), 0, xa), xa + rw, ...halb(g.slice(ti + 1), xa + rw, W)] : [0, ...halb(g, 0, W)];
+    })(),
+    m0 = (i) => (rw && i === ti ? vor(S[0], pr) : S[0]),
+    ops = [],
+    mische = (l, q) => l.map((x) => [q(), x]).sort((a, b) => a[0] - b[0]).map((x) => x[1]),
+    ware = [zu, ...mische((art === 'kauf' || breit ? WAREN : [zu]).filter((w) => w !== zu), R(53))],
+    tuch = mische(STOFF, R(54)),
+    baut = mische([0, 1, 2, 3], R(55));
   for (let i = 0; i < nb; i++) {
-    const w = Math.min(bw - 0.75, i === ti ? (art === 'kauf' ? 2.1 : 1.35) : 1.7);
-    ops.push({ u: (i + 0.5) * bw, v: i === ti ? 0.02 : 0.72, w, h: i === ti ? 2.5 : 1.85, arch: true, ti: i === ti });
+    const l = gr[i + 1] - gr[i],
+      u = (gr[i] + gr[i + 1]) / 2;
+    if (i === ti) {
+      const w = Math.min(l - 0.75, art === 'kauf' ? 2.1 : 1.35);
+      ops.push({ u, v: 0.02, w, h: 2.5, arch: true, ti: 1, i });
+      if (l - w > 2) for (const e of [-1, 1]) ops.push({ u: u + e * (w / 2 + (l - w) / 4 + 0.08), v: 1.0, w: 0.52, h: 1.3, arch: true, i, eng: 1 });
+    } else if (l > 3.15 && R(56, i).is(0.65)) {
+      // Laden mit eigener schmaler Tür
+      const e = i < ti ? -1 : 1;
+      ops.push({ u: u + e * (l / 2 - 0.85), v: 0.02, w: 0.9, h: 2.1, arch: true, neben: 1, i });
+      ops.push({ u: u - e * 0.62, v: 0.72, w: Math.min(1.7, l - 2.05), h: 1.85, arch: true, i, stand: 1 });
+    } else if (nb > 4 && l > 2.1 && R(57, i).is(0.3)) for (const e of [-1, 1]) ops.push({ u: u + e * 0.5, v: 0.85, w: 0.6, h: 1.55, arch: true, i, paar: e });
+    else ops.push({ u, v: 0.72, w: Math.min(l - 0.75, R(58, i).p([1.45, 1.7, 1.9])), h: R(58, i, 1).p([1.75, 1.85]), arch: true, i, stand: 1 });
   }
-  const stein2 = R(7).is(0.5);
-  T.wand(g, S[0], W, 0, HE, mE, ops, stE, R(8));
-  for (const u of [0, W]) P.quoins(g, S[0], u, u ? -1 : 1, 0, HE - 0.1, st.lt, r, { o1: 0.12, w: [0.34, 0.52] });
-  if (art === 'stein') for (let v = 0.35; v < HE - 0.3; v += 0.42) stein(g, () => { for (let i = 0; i <= nb; i++) g.hx(S[0], clamp(i * bw - 0.33, 0, W), clamp(i * bw + 0.33, 0, W), v, v + 0.36, -0.02, 0.1, stoneC(r, st.lt, 0.5)); });
+  const stein2 = R(7).is(0.5),
+    teile = rw ? [[0, xa, S[0]], [xa, xa + rw, vor(S[0], pr)], [xa + rw, W, S[0]]] : [[0, W, S[0]]];
+  // Wände neben dem Vorsprung
+  const wange = (y0, y1, mat, st, w2, d2, k) => {
+    for (const e of rw ? [-1, 1] : []) {
+      const x = (e * rw) / 2,
+        m = e > 0 ? wallMap(F, x, d2 + pr, x, d2, 0) : wallMap(F, x, d2, x, d2 + pr, 0);
+      T.wand(g, m, pr, y0, y1, mat, [], st, R(59, k, e + 1));
+      if (y0) sims(g, m, y0, 0, pr, 0.16, st.lt, r, 0.18);
+    }
+  };
+  for (const [k, [a, b, m]] of teile.entries()) {
+    T.wand(g, ab(m, a), b - a, 0, HE, mE, ops.filter((o) => o.u > a && o.u < b).map((o) => ({ ...o, u: o.u - a })), stE, R(8, k));
+    for (const u of [0, b - a]) if (rw ? k === 1 || (k ? u : !u) : 1) P.quoins(g, ab(m, a), u, u ? -1 : 1, 0, HE - 0.1, st.lt, r, { o1: 0.12, w: [0.34, 0.52] });
+  }
+  wange(0, HE, mE, stE, hw, hd, 9);
+  if (rw) B2.sockel(g, F.sub(0, 0, hd + pr / 2 - 0.05), rw, pr + 0.1, ctx.ymin, y0, st.sc, R(60));
+  if (art === 'stein') for (let v = 0.35; v < HE - 0.3; v += 0.42) stein(g, () => { for (const [i, x] of gr.entries()) if (!rw || (i !== ti && i !== ti + 1)) g.hx(S[0], clamp(x - 0.3, 0, W), clamp(x + 0.3, 0, W), v, v + 0.36, -0.02, 0.1, stoneC(r, st.lt, 0.5)); });
+  else if (breit) for (const [i, x] of gr.entries()) if (i && i < nb && (!rw || (i !== ti && i !== ti + 1))) pilaster(g, S[0], x, 0, HE, st, r, 1, 0.3);
   phase(() => {
+    let nr = 0;
     for (const o of ops) {
-      if (o.ti) {
-        P.door(g, S[0], o.u, R(9), { w: o.w - 0.08, h: o.h, v: 0.03, paint: st.pt, frame: st.tc, stoneC: st.lt, step: false });
-        for (const e of [-1, 1]) P.lantern(g, S[0], o.u + e * (o.w / 2 + 0.36), 1.85, r);
-        relief2(o.u, o.v + o.h + 0.38);
+      const m = m0(o.i);
+      if (o.ti || o.neben) {
+        P.door(g, m, o.u, R(9, o.i), { w: o.w - 0.08, h: o.h, v: 0.03, paint: o.ti ? st.pt : st.pt2, frame: st.tc, stoneC: st.lt, step: false });
+        for (const e of o.ti ? [-1, 1] : []) P.lantern(g, m, o.u + e * (o.w / 2 + 0.36), 1.85, r);
+        if (o.ti) relief2(o.u, o.v + o.h + 0.38);
       } else {
-        P.win(g, S[0], o.u, o.v, o.w, o.h, r, { kind: 'arch', frame: st.lt, deep: 0.16, mull: 1, lead: M.blei });
-        if (bw > 1.9) auslage(g, vor(S[0], 0.1), o.u, o.w + 0.3, zu, st, R(10, o.u * 9));
+        T.fenster(g, m, o.u, o.v, o.w, o.h, r, { kind: 'arch', frame: st.lt, deep: 0.16, mull: o.w > 1 ? 1 : 0, lead: M.blei, cols: o.w > 1 ? 2 : 1, box: !o.stand && !o.eng });
+        if (o.stand && gr[o.i + 1] - gr[o.i] > 1.9) {
+          auslage(g, vor(m, 0.1), o.u, o.w + R(61, o.i).r(0.1, 0.5), ware[nr % ware.length], st, R(10, o.i), baut[nr % 4], tuch[nr % tuch.length]);
+          nr++;
+        }
+        if (o.paar > 0) T.wappen(g, vor(m, 0.1), o.u - 0.5, 2.78, 0.34, R(62, o.i));
       }
     }
   }, 1)(g);
   function relief2(u, v) {
-    if (v < HE - 0.12) T.wappen(g, vor(S[0], 0.12), u, v - 0.1, 0.3, r);
+    if (v < HE - 0.12) T.wappen(g, vor(m0(ti), 0.12), u, v - 0.1, 0.3, r);
   }
   for (const s of [1, 2, 3]) {
     const m = S[s],
       tor = s === 2 ? [{ u: m.L / 2, v: 0.02, w: art === 'kauf' ? 2 : 1.05, h: art === 'kauf' ? 2.5 : 2.1, arch: true, tuer: 1 }] : [];
-    T.geschoss(g, m, m.L, 0, HE, { mat: mE, st: stE, r: R(11, s), ctx, n: Math.round(m.L / 2.2), fen: { w: 0.7, h: 1.1, v: 1.1, mull: 0 }, extra: tor });
+    const l = flaeche(g, m, m.L, 0, HE, { R: (...x) => R(63, ...x), s, mat: mE, st: stE, r: R(11, s), ctx, fen: { w: 0.7, h: 1.1, v: 1.1, mull: 0 }, typen: ['einzel', 'paar', 'rund', 'gross'], extra: tor });
+    if (s % 2) seitenschmuck(g, m, l, HE, O, ctx, st, (...x) => R(64, s, ...x));
     if (tor.length) {
       P.door(g, m, m.L / 2, R(12), { w: tor[0].w - 0.08, h: tor[0].h, v: 0.03, paint: st.wc, frame: st.tc, stoneC: st.lt, step: false });
       T.stufen(g, m, m.L / 2, tor[0].w + 0.1, 0.03, 0.05, O, st, r);
     }
   }
-  const fuss = T.stufen(g, S[0], ops[ti].u, ops[ti].w + 0.2, 0.03, 0.05, O, st, R(13));
+  const tuer = ops.find((o) => o.ti),
+    fuss = T.stufen(g, m0(ti), tuer.u, tuer.w + 0.2, 0.03, 0.05, O, st, R(13));
+  for (const o of ops) if (o.neben) T.stufen(g, S[0], o.u, o.w + 0.1, 0.03, 0.05, O, st, R(13, o.i));
+  hangsockel(g, F, W, 2 * hd, O, ctx, st, (...x) => R(65, ...x), (s, u, b) => (!s && (ops.some((o) => (o.ti || o.neben) && Math.abs(o.u - u) < o.w / 2 + b + 0.5) || (rw && Math.abs(u - W / 2) < rw / 2 + b))) || (s === 2 && Math.abs(u - W / 2) < 1.6 + b));
   // ---- Obergeschosse ----
   let y = HE,
     w2 = hw,
@@ -453,10 +484,14 @@ export function zunfthaus(it, ctx) {
     Sx = S;
   const ach = Math.max(2, Math.round(W / (art === 'stein' ? 1.9 : 1.55))) | (art === 'kauf' ? 1 : 0),
     luken = art === 'kauf' && !(it.kb === 0),
+    altan = breit && !fach && (n > 1 || !luken) && R(66).is(luken ? 0.55 : 0.85), // Balkon über dem Tor
     stopp = [],
-    erk = art !== 'kauf' && n > 1 && (it.er ?? R(14).is(0.65)) && W > 4.4,
-    eu = quer ? W * R(15).p([0.25, 0.5, 0.75]) : W / 2,
     eh = Math.min(2, n - 1) || 1,
+    // Erker: einer in der Mitte oder seitlich, an breiten Fronten zwei ungleiche an den Ecken
+    ERK = breit && quer
+      ? (rw ? [] : [[1.5, eh], [W - 1.5, R(14).is(0.5) && n > 1 ? 1 : eh]])
+      : art !== 'kauf' && n > 1 && (it.er ?? R(14).is(0.65)) && W > 4.4 ? [[quer ? W * R(15).p([0.25, 0.5, 0.75]) : W / 2, eh]] : [],
+    erk = ERK.length,
     mus = R(16).i(6),
     xs = { ...st.X, orn: art === 'fach' ? 1 + R(17).i(6) : st.X.orn };
   for (let i = 0; i < n; i++) {
@@ -482,22 +517,45 @@ export function zunfthaus(it, ctx) {
       const k = R(20, i, s),
         vorn = s === 0,
         ex = [];
-      if (luken && (vorn || (s === 2 && i % 2))) {
+      if (vorn && altan && !i) ex.push({ u: m.L / 2, v: y + 0.02, w: 1.1, h: 2.1, arch: !fach, tuer: 1 });
+      else if (luken && (vorn ? !breit || (i + altan) % 2 === 0 : s === 2 && i % 2)) {
         ex.push({ u: m.L / 2, v: y + 0.14, w: 1.44, h: Math.min(1.7, h - 0.4), luke: 1 });
         if (vorn) stopp.push(y + 0.1);
       }
-      if (vorn && erk && i < eh) ex.push({ u: eu + w2 - hw, v: y, w: 1.7, h, zu: 1 });
+      if (vorn) for (const [eu, e] of ERK) if (i < e) ex.push({ u: eu + w2 - hw, v: y, w: 1.7, h, zu: 1 });
       if (vorn && !quer && art === 'stein' && !erk && i === 0 && ach % 2 === 0) ex.push({ u: m.L / 2, v: y, w: 0.5, h, zu: 1, fig: 1 });
       const nn = vorn ? ach : Math.max(1, Math.round(m.L / 2)),
         fen = { w: art === 'stein' ? 1.0 : fach ? 0.88 : 0.74, h: h - (art === 'kauf' ? 1.25 : 1.2), v: fach ? 0.95 : 0.8, kind: fach || (art === 'stein' && stein2) ? 'rect' : 'arch', mull: art === 'stein' ? 1 : 0, box: vorn && art !== 'kauf' ? 0.35 : 0, paint: fach ? 0 : art === 'kauf' ? 0.8 : 0, vorhang: art === 'kauf' ? 0 : 0.45, lead: i % 2 ? M.raute : M.blei };
-      T.geschoss(g, m, m.L, y, h, { mat, st: { ...st, X: xs }, r: k, ctx, n: nn, fen, extra: ex });
+      const m1 = rw && vorn ? vor(m, pr) : m,
+        mitte = rw ? [(m.L - rw) / 2, (m.L + rw) / 2] : [],
+        aussen = rw && mitte[0] > 4.4 ? mitte[0] * R(67).r(0.42, 0.58) : 0,
+        cuts = rw && vorn ? [0, ...(aussen ? [aussen] : []), ...mitte, ...(aussen ? [m.L - aussen] : []), m.L] : null,
+        gross = vorn && breit;
+      // unter der Traufe enden Fenster und Figuren früher
+      const knapp = i === n - 1 && (quer ? s % 2 === 0 : s % 2) ? 0.28 : 0;
+      fen.h -= knapp;
+      // Nischenfiguren in den Flügeln
+      if (gross && !fach && i === Math.min(1, n - 1)) for (const t of rw ? [mitte[0] / 2, m.L - mitte[0] / 2] : [m.L * 0.31, m.L * 0.69]) if (!cuts || !aussen) if (!ex.some((e) => Math.abs(e.u - t) < e.w / 2 + 0.8)) ex.push({ u: t, v: y, w: 0.62, h, zu: 1, fig: 1 });
+      if (vorn && !breit) T.geschoss(g, m, m.L, y, h, { mat, st: { ...st, X: xs }, r: k, ctx, n: nn, fen, extra: ex });
+      else flaeche(g, m, m.L, y, h, { R: (...x) => R(68, ...x), i: i + 1, s, cuts, ms: rw && vorn ? { [aussen ? 2 : 1]: m1 } : null, mat, st: { ...st, X: xs }, r: k, ctx, fen, extra: ex });
+      if (gross) wange(y, y + h, mat, st, w2, d2, i);
+      if (gross && !fach) {
+        const c = (cuts || felder(m.L, ex, R(300, 0))).slice(1, -1),
+          art = R(69).i(3);
+        for (const u of c) if (!mitte.some((x) => Math.abs(x - u) < 0.3) && !ex.some((e) => Math.abs(e.u - u) < e.w / 2 + 0.3)) pilaster(g, m, u, y, h, st, r, (art + i) % 3, 0.26);
+        // ein gemaltes Band unter den Fenstern eines Geschosses
+        if (i === (n > 1 ? 1 : 0) && fen.v > 0.6) for (const [a, b] of rw ? [[0.6, mitte[0] - 0.12], [mitte[1] + 0.12, m.L - 0.6]] : [[0.6, m.L / 2 - 1], [m.L / 2 + 1, m.L - 0.6]]) if (!ERK.length || i >= eh) fries(g, m, a, b, y + 0.2, st, mus + i);
+      }
       for (const o of ex) {
-        if (o.luke) phase(() => ladeluke(g, m, o.u, o.v + 0.02, 0.62, o.h - 0.1, { tc: st.tc, lu: st.pt }, k, k.is(0.45)), 1)(g);
-        else if (o.fig) T.figur(g, m, o.u, y + 0.95, 1.25, st, R(21));
+        if (o.tuer) {
+          P.door(g, m1, o.u, R(26), { w: 1.02, h: 2.05, v: y + 0.03, paint: st.pt, frame: st.tc, arch: !fach, stoneC: st.lt, step: false });
+          balkon(g, m1, o.u, rw ? Math.min(rw - 0.5, 3) : 2.6, y + 0.02, st, R(27), R(27, 1).i(3));
+        } else if (o.luke) phase(() => ladeluke(g, m1, o.u, o.v + 0.02, 0.62, o.h - 0.1, { tc: st.tc, lu: st.pt }, k, k.is(0.45)), 1)(g);
+        else if (o.fig) T.figur(g, m, o.u, y + (i === n - 1 && quer ? 0.68 : 0.95), i === n - 1 && quer ? 1.05 : 1.25, st, R(21, o.u | 0));
       }
       if (!fach) {
-        sims(g, m, y, 0, m.L, vorn ? 0.19 : 0.13, st.lt, k, 0.18);
-        if (vorn && art === 'stein')
+        for (const [a, b, z] of rw && vorn ? [[0, mitte[0], m], [...mitte, m1], [mitte[1], m.L, m]] : [[0, m.L, m]]) sims(g, z, y, a, b, vorn ? 0.19 : 0.13, st.lt, k, 0.18);
+        if (vorn && art === 'stein' && !breit)
           // Pilaster zwischen den Achsen
           stein(g, () => {
             for (let j = 0; j <= nn; j++) {
@@ -513,9 +571,9 @@ export function zunfthaus(it, ctx) {
         if (art === 'kauf' && vorn && i < 2) for (const e of [-1, 1]) eisenanker(g, m, m.L / 2 + e * (m.L / 2 - 0.25), y + h * 0.42, 'SXYI'[R(22).i(4)], 0.32);
       }
     });
-    if (erk && i < eh) {
+    for (const [k, [eu, eh]] of ERK.entries()) if (i < eh) {
       const m = ab(Sx[0], 0, y);
-      erker(g, m, eu + w2 - hw, h, 0.92, R(23), { pc: st.pc, tc: st.tc, pt: st.pt, rk: st.rk === 'stroh' ? 'schindel' : st.rk, rc: st.rc, lead: M.raute, lt: st.lt, stein: !fach, bc: mat === 'ziegel' ? st.bc : null, vorhang: LEIN, hoch: R(24).is(0.35) && i === eh - 1 && eh === n }, i === 0, i === eh - 1, xs.orn ? xs.orn - 1 : R(25).i(6));
+      erker(g, m, eu + w2 - hw, h, 0.92, R(23, k), { pc: st.pc, tc: st.tc, pt: st.pt, rk: st.rk === 'stroh' ? 'schindel' : st.rk, rc: st.rc, lead: M.raute, lt: st.lt, stein: !fach, bc: mat === 'ziegel' ? st.bc : null, vorhang: LEIN, hoch: (R(24).is(0.35) || (k && breit)) && i === eh - 1 && eh === n }, i === 0, i === eh - 1, xs.orn ? xs.orn - 1 : R(25, k).i(6));
     }
     y += h;
   }
@@ -527,7 +585,7 @@ export function zunfthaus(it, ctx) {
     rl = quer ? 2 * w2 : 2 * d2,
     rd = quer ? d2 : w2,
     Hd = p * rd,
-    RF = B2.roof(g, RFF, {
+    RF = T.satteldach(g, RFF, {
       L: rl - (schau ? 0.4 : 0),
       D: rd,
       y,
@@ -560,40 +618,41 @@ export function zunfthaus(it, ctx) {
       vk = Math.min(y + 2.5, y + Hd * 0.6);
     } else if (fach) {
       const nf = Math.max(1, Math.floor(rd * 1.1));
-      for (let i = 0; i < nf; i++) P.win(g, m, m.L / 2 + ((i + 0.5) / nf - 0.5) * rd * 1.1, y + 0.6, 0.64, 0.95, r, { frame: st.tc, paint: nf < 3 ? st.pt : null, sf: st.lade, box: 1, lead: M.raute });
+      for (let i = 0; i < nf; i++) T.fenster(g, m, m.L / 2 + ((i + 0.5) / nf - 0.5) * rd * 1.1, y + 0.6, 0.64, 0.95, r, { frame: st.tc, paint: nf < 3 ? st.pt : null, sf: st.lade, box: 1, lead: M.raute });
     }
     if (fach) T.relief(g, vor(Sx[0], 0.03), Sx[0].L / 2, y + (kran ? Hd * 0.76 : Math.min(Hd * 0.62, 2.55)), clamp(rd * 0.3, 0.55, 0.85), zu, st, r);
   } else {
-    const nz = W > 11 ? 2 : 1;
+    const nz = W > 11 && !rw ? 2 : 1;
     for (let i = 0; i < nz; i++) {
       const x = nz > 1 ? (i - 0.5) * W * 0.5 : 0,
-        w = clamp(W * 0.17, 1.3, 2.4),
+        w = rw ? rw / 2 : clamp(W * 0.17, 1.3, 2.4) * (i ? 0.78 : 1),
         kr = kran && (nz === 1 || !i || art === 'kauf'),
-        z = T.zwerch(g, F, x, d2, w, y, 0.9, p * 1.08, { ...st, X: xs }, (...a) => R(35, i, ...a), { art: ga, ctx, tiefe: d2 + 0.1, luke: kr && nz === 1 ? 1 : 0, win: 0 });
+        zf = d2 + pr,
+        z = T.zwerch(g, F, x, zf, w, y, i ? 0.55 : 0.9, p * 1.08, { ...st, X: xs }, (...a) => R(35, i, ...a), { art: ga, ctx, tiefe: zf + 0.1, luke: kr && nz === 1 ? 1 : 0, win: 0 });
       top = Math.max(top, z.top);
       if (kr && nz === 1) {
-        ladeluke(g, vor(wallMap(F, x - w, d2, x + w, d2, 0), fach ? 0.06 : 0), w, y + 0.35, 0.52, 1.45, { tc: st.tc, lu: st.pt }, r, true);
+        ladeluke(g, vor(wallMap(F, x - w, zf, x + w, zf, 0), fach ? 0.06 : 0), w, y + 0.35, 0.52, 1.45, { tc: st.tc, lu: st.pt }, r, true);
         stopp.push(y + 0.3);
         vk = Math.min(y + 2.35, y + 0.9 + p * w * 0.62);
-      } else T.relief(g, vor(wallMap(F, x - w, d2, x + w, d2, 0), 0.03), w, y + 0.44, 0.58, zu, st, r);
+      } else T.relief(g, vor(wallMap(F, x - w, zf, x + w, zf, 0), 0.03), w, y + (i ? 0.3 : 0.44), i ? 0.45 : 0.58, i ? 'krone' : zu, st, r);
     }
   }
   if (kran && vk && (stopp.length || fach)) {
-    const m = d2 + (fach ? 0.05 : 0);
-    phase(() => ladewinde(g, F, { R: (...a) => R(40, ...a), tc: st.tc, rk: st.rk === 'stroh' ? 'schindel' : st.rk }, m, vk, { seed: it.seed, kb: erk && !quer ? 2 : it.kb === 2 ? 2 : 1 }, ctx, erk && !quer ? y - 0.6 : 0.35 + O.gy(S[0].at(W / 2, 0, 1.5)), stopp, st.rk === 'stroh' ? PAL.schindel[1] : st.rc), 2)(g);
+    const m = d2 + pr + (fach ? 0.05 : 0);
+    phase(() => ladewinde(g, F, { R: (...a) => R(40, ...a), tc: st.tc, rk: st.rk === 'stroh' ? 'schindel' : st.rk }, m, vk, { seed: it.seed, kb: erk && !quer ? 2 : it.kb === 2 ? 2 : 1 }, ctx, erk && !quer ? y - 0.6 : altan ? HE + 0.6 : 0.35 + O.gy(S[0].at(W / 2, 0, 1.5)), stopp, st.rk === 'stroh' ? PAL.schindel[1] : st.rc), 2)(g);
   }
   // ---- Zeichen, Fahnen, Kamin ----
-  T.ausleger(g, S[0], clamp(ops[ti].u + (ti ? -1 : 1) * (bw / 2), 0.35, W - 0.35), HE - 0.32, zu, st, r, 1.3 + (fach ? 0.25 : 0));
+  T.ausleger(g, S[0], rw ? xa - 0.35 : clamp(ti ? gr[ti] : gr[1], 0.35, W - 0.35), HE - 0.32, zu, st, r, 1.3 + (fach ? 0.25 : 0));
   if (schau && !quer) B2.flag(g, F, 0, top - 0.25, d2 - 0.15, st.pt, R(41), { h: 1.6, l: 1.25, w: 0.6 });
   else B2.spitze(g, RFF, rl / 2 + 0.3, RF.ridge + 0.1, 0, R(41), st);
-  if (art === 'stein' || R(42).is(0.4)) for (const t of [0.1, 0.9]) if (!erk || Math.abs(t * W - eu) > 1.6) T.fahne(g, Sx[0], Sx[0].L * t, HE + hoch + 0.35, st.pt, st.pt2, R(43), { l: 1.25, h: 1.5 });
+  if (art === 'stein' || R(42).is(0.4)) for (const t of rw ? [(xa - 0.55) / W, 1 - (xa - 0.55) / W] : [0.1, 0.9]) if (!ERK.some(([eu]) => Math.abs(t * W - eu) < 1.6)) T.fahne(g, Sx[0], Sx[0].L * t, HE + hoch + 0.35, st.pt, st.pt2, R(43), { l: 1.25, h: 1.5 });
   const kx = -rl * 0.2,
     kz = rd * 0.32 * (R(44).is(0.5) ? 1 : -1),
     ky = RF.at(kx, kz) - 0.4;
   P.chimney(g, RFF, kx, ky, kz, RF.ridge - ky + 0.6, R(45), mat === 'ziegel' ? st.bc : st.sc);
-  if (rl > 5.5) for (const s of [1, -1]) for (let i = 0, N = Math.floor(rl / 3); i < N; i++) if ((!quer || s < 0) && R(46, i, s + 1).is(0.7)) B2.gaube(g, RFF, RF, ((i + 0.5) / N - 0.5) * (rl - 1.6) * s, s, rd, st, R(47, i, s + 1), ctx);
+  if (rl > 5.5) for (const s of [1, -1]) for (let i = 0, N = Math.floor(rl / 3); i < N; i++) if ((!quer || s < 0 || (rw && Math.abs(((i + 0.5) / N - 0.5) * (rl - 1.6)) > rw / 2 + 1.1)) && R(46, i, s + 1).is(0.7)) T.gaube(g, RFF, RF, ((i + 0.5) / N - 0.5) * (rl - 1.6) * s, s, rd, st, R(47, i, s + 1), ctx);
   if (art === 'kauf') {
-    const p = S[0].at(clamp(ops[ti].u + 1.9, 0.8, W - 0.4), 0, 0.75);
+    const p = S[0].at(clamp(tuer.u + (rw ? rw / 2 + 0.5 : 1.9), 0.8, W - 0.4), 0, 0.75);
     if (ctx.free(p[0], p[2], 0.4)) {
       const e = new Frame(p[0], ctx.h(p[0], p[2]), p[2], f.r);
       mini.crate(g, e, r);
