@@ -89,6 +89,6 @@ In the game's own browser profile at `%LOCALAPPDATA%\Winkelhag`. Don't delete th
 
 ## Technology
 
-WebGPU with three.js, all shaders written in TSL, plain JavaScript modules without a build step. All models and textures are created in code. More in [docs/TECHNIK.md](docs/TECHNIK.md) (in German).
+WebGPU with three.js, all shaders written in TSL, plain JavaScript modules without a build step. All models and textures are created in code. More in [docs/TECHNICAL.md](docs/TECHNICAL.md).
 
 three.js (MIT) and the fonts Grenze Gotisch and Alegreya Sans (OFL) are in `vendor/`.
