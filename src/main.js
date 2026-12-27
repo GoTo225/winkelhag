@@ -1188,6 +1188,7 @@ const reroll = () => {
     save();
   };
 const MIN = { house: 2.8, barn: 3.5, keep: 4, church: 4, field: 2.5, abbey: 10, inn: 8, smithy: 4, ruin: 3, market: 4, wmuehle: 5.4, saege: 4.4, toepfer: 4.4, faerber: 4.6, gerber: 4.6, koehler: 5.4, wagner: 4.4, backhaus: 3, kelter: 5, heuschober: 2.6, rathaus: 6, zunfthaus: 4.4, uhrturm: 3, badehaus: 5, kornhaus: 5.5, schule: 5, zBuehne: 4, mine: 8, bruch: 8, zoll: 4.6 };
+Object.assign(MIN, { apotheke: 5, bibliothek: 6, spital: 8, theater: 6.5 });
 const cursor = new T.Mesh(
   new T.RingGeometry(0.94, 1, 64).rotateX(-Math.PI / 2),
   new T.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.75, depthTest: false }),
