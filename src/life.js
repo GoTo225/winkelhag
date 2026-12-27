@@ -89,7 +89,7 @@ export class Life {
     // angefangene Plan nicht mehr. Das Ergebnis hängt nicht von der Zahl der Bilder ab. Beim Laden darf es länger dauern
     if (this.werk && this.need) this.werk = null;
     if (this.werk) {
-      const ms = this.people.ready ? 6 : 40;
+      const ms = this.people.ready ? 4 : 40;
       let z;
       do z = this.werk.next();
       while (!z.done && performance.now() - now < ms);

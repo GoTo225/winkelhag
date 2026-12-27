@@ -14,6 +14,37 @@ const Z0 = new Frame(),
     d %= TAU;
     return d > Math.PI ? d - TAU : d < -Math.PI ? d + TAU : d;
   };
+// Höchster Punkt eines Modells senkrecht über x, z, unterhalb von top. Lotrecht geht das viel schneller als mit einem Raycaster
+function lot(m, x, top, z) {
+  const P = m.geometry.attributes.position?.array,
+    I = m.geometry.index?.array;
+  if (!P || !I) return null;
+  x -= m.position.x;
+  z -= m.position.z;
+  top -= m.position.y;
+  let y = -Infinity;
+  for (let i = 0; i < I.length; i += 3) {
+    const a = I[i] * 3,
+      b = I[i + 1] * 3,
+      c = I[i + 2] * 3,
+      ax = P[a] - x,
+      bx = P[b] - x,
+      cx = P[c] - x;
+    if ((ax > 0 && bx > 0 && cx > 0) || (ax < 0 && bx < 0 && cx < 0)) continue;
+    const az = P[a + 2] - z,
+      bz = P[b + 2] - z,
+      cz = P[c + 2] - z;
+    if ((az > 0 && bz > 0 && cz > 0) || (az < 0 && bz < 0 && cz < 0)) continue;
+    const u = bx * cz - cx * bz,
+      v = cx * az - ax * cz,
+      w = ax * bz - bx * az,
+      s = u + v + w;
+    if (!s || (u < 0 || v < 0 || w < 0) && (u > 0 || v > 0 || w > 0)) continue;
+    const h = (P[a + 1] * u + P[b + 1] * v + P[c + 1] * w) / s;
+    if (h <= top && h > y) y = h;
+  }
+  return y > -Infinity ? y + m.position.y : null;
+}
 // Vierbeiner: 0 Körper 1 Hals und Kopf 2 Schwanz 3.. je Bein oben und unten (HL VL HR VR)
 export const QB = 11,
   BB = 6;
@@ -411,7 +442,6 @@ export class Beasts {
       }
       return { b: C.add(g, 3), t: -rr(1, 9), x: 0, z: 0, a: 0, h: 0.5 };
     });
-    this.ray = new T.Raycaster();
     this.jobs = [];
     this.perch = new Map();
   }
@@ -620,9 +650,8 @@ export class Beasts {
           if (!m.mesh) return; // Haus wurde inzwischen umgebaut
           for (let q = 0; q < 2 && j < Math.min(cand.length, 26); q++, j++) {
             const [x, z] = cand[j];
-            this.ray.set(new T.Vector3(x, top, z), new T.Vector3(0, -1, 0));
-            const h = m.mesh.geometry.attributes.position ? this.ray.intersectObject(m.mesh, false)[0] : null;
-            hit.push(h ? [x, h.point.y, z] : null);
+            const y = lot(m.mesh, x, top, z);
+            hit.push(y === null ? null : [x, y, z]);
           }
           if (j < Math.min(cand.length, 26)) return void this.jobs.unshift(run);
           // längstes Stück ohne Sprung

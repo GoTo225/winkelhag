@@ -210,7 +210,12 @@ export class World {
     for (const p of this.paths) {
       if (p.id === self || x < p.b[0] - m || x > p.b[2] + m || z < p.b[1] - m || z > p.b[3] + m) continue;
       const w = p.w / 2 + m;
-      for (const q of p.pts) if (hyp(q.x - x, q.z - z) < w) return true;
+      for (const q of p.pts) {
+        // erst grob ohne Wurzel
+        const a = q.x - x,
+          b = q.z - z;
+        if (a < w && a > -w && b < w && b > -w && hyp(a, b) < w) return true;
+      }
     }
     return false;
   }
@@ -419,7 +424,9 @@ export class World {
     }
     this.queue = this.queue.filter((q) => alive.has(q.it.id));
     if (this.faden) this.queue.length ? this.faden.lage() : (this.faden.steht = false);
-    if (full) this.nat.sync(this, this.now);
+    this.eben = this.hand;
+    if (full && this.hand) this.nat.spaet = true;
+    else if (full) this.nat.sync(this, this.now);
     this.masks();
   }
   // Wege samt Höhen und die Teile zusammengesetzter Dinge, auch im Nebenfaden
@@ -435,7 +442,7 @@ export class World {
       });
     this.virt = new Map();
     for (const it of this.items)
-      if (TEILE[it.t] && (!it.pts || it.pts.length > 1)) for (const p of TEILE[it.t](it, this)) this.virt.set(p.id, p), this.byId.set(p.id, p);
+      if (TEILE[it.t] && (!it.pts || it.pts.length > 1)) for (const p of TEILE[it.t](it, this)) if (!p.pts || p.pts.length > 1) this.virt.set(p.id, p), this.byId.set(p.id, p); // eine Auffahrt aus einem Punkt ist keine
     // Wege, die zu einem Ganzen gehören (Auffahrt zur Festung)
     for (const it of this.virt.values())
       if (it.t === 'path') {
@@ -754,10 +761,14 @@ export class World {
       if (t0 - t > 260 && t < Infinity && !(this.hand && this.zug?.id === id)) {
         this.voll(id);
       }
-    // Bodenmasken höchstens alle 50 ms neu malen
-    if (this.maskDirty && t0 - (this.maskT || 0) > 50) this.paint();
+    // Bodenmasken höchstens alle 50 ms neu malen, beim Ziehen seltener
+    // und nicht im selben Bild wie ein Abgleich, so bleibt beim Ziehen jedes Bild kurz
+    const ruhig = !this.eben || t0 - this.nebT > 200;
+    this.eben = false;
+    if (ruhig) this.nebT = t0;
+    if (ruhig && this.maskDirty && t0 - (this.maskT || 0) > (this.hand ? 90 : 50)) this.paint();
     // auf großen Karten beim Ziehen nicht in jedem Bild
-    if (this.dirty && !this.queue.length && !(STUFE && this.hand && t0 - this.zwT < 160)) {
+    else if (ruhig && this.dirty && !this.queue.length && !(STUFE && this.hand && t0 - this.zwT < 160)) {
       this.dirty = false;
       this.zwT = t0;
       this.btw.sync();
@@ -791,6 +802,10 @@ export class World {
     if (this.fuge.tick(now)) mv = true;
     this.warm(now);
     this.crew.tick(now, dt);
+    if (ruhig && this.nat.spaet && (!this.hand || t0 - (this.natT || 0) > 120)) {
+      this.natT = t0;
+      this.nat.sync(this, now);
+    }
     if (this.nat.until > now - 0.1) {
       this.nat.tick(now);
       mv = true;

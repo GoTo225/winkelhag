@@ -26,6 +26,14 @@ The game renders with WebGPU (three.js 0.188, `WebGPURenderer`). All shaders are
 - On large maps, grass and small plants only check groups of 64 from visible tiles (`auswahl` in `src/gras.js`, `waehle` in `src/plants.js`). Terrain, the canopy image and shadow trees only recompute the part that changed or is visible
 - A compute pass may use at most eight buffers
 
+## Building without stutter
+
+- `src/faden.js` and `src/faden-welt.js`: a web worker runs the building plans and the scaffolding. It keeps a copy of the world (items, terrain heights, squares) that `sync` in `src/world.js` updates with the changes. The main thread only puts the finished arrays into the scene
+- The worker returns the neighborhood it saw. If it differs, the main thread builds the item itself, so the finished building never depends on timing. The main thread also takes over while the worker loads, after an error in it, for `FREI` items such as ships and for parts that move on their own (`teil`)
+- Workers have no import map. Files in `src/` therefore import three.js by path: `../vendor/three.webgpu.js` and `../vendor/three.tsl.js`, never `three` or `three/tsl`
+- A building plan may only use the item, `ctx` and what the worker knows. New global state that plans read has to be sent along in `lage`. What a plan leaves in `out` must be plain data
+- While someone drags, ground masks, trees and the gaps between houses are updated in a different frame than `sync`
+
 ## Files
 
 **Core**

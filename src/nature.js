@@ -604,6 +604,7 @@ export class Nature {
     for (const k in map) map[k].visible = map[k].count > 0;
   }
   sync(w, now) {
+    this.spaet = false;
     this.coast();
     this.vis = [];
     this.own = [];
@@ -630,7 +631,9 @@ export class Nature {
     if (this.born.size > 2000 + this.own.length) for (const id of this.born.keys()) if (!w.get(id)) this.born.delete(id);
     const k = STUFE ? 0 : this.own.map((t) => [t.k, t.x, t.z, t.s].join()).join();
     if (STUFE) this.floor();
+    else if ((this.spaet = k !== this.fk && w.hand && this.fk && performance.now() - this.ft < 300)); // beim Ziehen seltener, world.tick holt es nach
     else if (k !== this.fk) {
+      this.ft = performance.now();
       this.fk = k;
       this.floor();
     }

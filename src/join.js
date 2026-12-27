@@ -570,7 +570,8 @@ export function joins(items, y0of, h) {
         const d = depth(A, O);
         if (d > -REACH) relate(A, O, d);
       }
-    for (const O of W) if (O.line.some((q) => hyp(q.x - A.it.x, q.z - A.it.z) < rad(A.it) + 1.7)) (grow(A, O), (A.stadt ??= []).push(O));
+    const nah = rad(A.it) + 1.7;
+    for (const O of W) if (O.line.some((q) => Math.abs(q.x - A.it.x) < nah && Math.abs(q.z - A.it.z) < nah && hyp(q.x - A.it.x, q.z - A.it.z) < nah)) (grow(A, O), (A.stadt ??= []).push(O));
     for (const i of [0, 1]) if (A.gx[i]) A.hips[i] = 0;
     // Wand an Wand: kein Walm zum gleich hohen oder höheren Nachbarn, die Giebel stehen aneinander
     for (const { O, s } of A.close.concat(A.rel)) if (s >= 0 && s < 2 && A.hips[s] && O.y0 + O.ridge > A.y0 + A.eave && lang(A, O, s)) A.hips[s] = 0;
