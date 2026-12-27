@@ -41,7 +41,7 @@ if (commits.length)
     const n = added.filter((l) => new RegExp(`(?<![a-zäöüß])${esc(w)}(?![a-zäöüß])`, 'i').test(l)).length;
     if (n) bad.push(`a personal word (${w.slice(0, 2)}…) appears in ${n} added lines`);
   }
-const mails = [...new Set(added.join('\n').match(/[\w.+-]+@[\w-]+\.[a-z]{2,}/gi) || [])].filter((m) => m !== MAIL && !m.startsWith('git@'));
+const mails = [...new Set(added.join('\n').match(/[\w.+-]+@[\w-]+(?:\.[\w-]+)*\.[a-z]{2,}/gi) || [])].filter((m) => m !== MAIL && !m.startsWith('git@'));
 if (mails.length) bad.push('mail addresses in the changes: ' + mails.length);
 
 console.log(`${branch}: ${commits.length} new commits`);

@@ -35,9 +35,11 @@ export async function open({ root = ROOT, path = '', lang = 'de', out = null, vi
   );
   let ws,
     id = 0;
-  const cdp = (method, params = {}) =>
+  const cdp = (method, params = {}, seconds = 120) =>
       new Promise((r, x) => {
-        calls.set(++id, (m) => (m.error ? x(new Error(method + ': ' + m.error.message)) : r(m.result)));
+        const n = ++id,
+          t = setTimeout(() => (calls.delete(n), x(new Error(`the browser did not answer ${method} within ${seconds} s`))), seconds * 1000);
+        calls.set(n, (m) => (clearTimeout(t), m.error ? x(new Error(method + ': ' + m.error.message)) : r(m.result)));
         ws.send(JSON.stringify({ id, method, params }));
       }),
     event = (name, ms) =>
@@ -260,7 +262,14 @@ export async function open({ root = ROOT, path = '', lang = 'de', out = null, vi
       await cdp('Page.addScriptToEvaluateOnNewDocument', {
         source: `try{localStorage['winkelhag.sprache']??='"${lang}"';${guide ? '' : "localStorage['winkelhag.guide']??='true'"}}catch{}`,
       });
-    await page.go(path);
+    // on a busy computer a fresh browser sometimes never answers its first page: ask once more
+    await cdp('Page.navigate', { url: HOME + path }, 20).catch(async (e) => {
+      console.log('Opening the page again:', e.message);
+      await cdp('Page.stopLoading', {}, 5).catch(() => {});
+      await cdp('Page.navigate', { url: HOME + path }, 30);
+    });
+    await loaded();
+    await wait(600);
   } catch (e) {
     await close();
     throw e;
