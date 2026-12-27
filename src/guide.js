@@ -1,5 +1,6 @@
 // Erste Schritte: kleine Aufgaben, die merken, wenn sie erledigt sind
 import { inside, hyp, half } from './util.js';
+import { MEHR, FACH, PLAY } from './mass.js';
 import { WL } from './shade.js';
 import { streetAt } from './snap.js';
 const $ = (s) => document.querySelector(s);
@@ -70,7 +71,7 @@ export function guide(c) {
   // Ansicht über eine freie Wiese setzen, sonst fehlt der Platz zum Üben
   const meadow = () => {
     const room = (x, z) => {
-      let d = 60 - hyp(x, z);
+      let d = PLAY - hyp(x, z);
       for (const o of W.items) {
         if (o.pts) for (const p of o.pts) d = Math.min(d, hyp(p[0] - x, p[1] - z) - (o.w || 1) / 2);
         else if (o.t !== 'flower') d = Math.min(d, hyp(o.x - x, o.z - z) - (o.w ? Math.max(...half(o)) : 0) + (o.t === 'tree' ? 5 : 0));
@@ -80,8 +81,9 @@ export function guide(c) {
     };
     if (room(c.goal.x, c.goal.z) > 9) return;
     let b = { d: 0 };
-    for (let x = -48; x <= 48; x += 4)
-      for (let z = -48; z <= 48; z += 4) {
+    const M = 48 + MEHR;
+    for (let x = -M; x <= M; x += 4 * FACH)
+      for (let z = -M; z <= M; z += 4 * FACH) {
         const d = Math.min(12, room(x, z)) - hyp(x, z) * 0.02;
         if (d > b.d) b = { d, x, z };
       }

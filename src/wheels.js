@@ -3,6 +3,7 @@ import { Frame, K } from './geo.js';
 import { Rig, ik } from './rig.js';
 import { WL } from './shade.js';
 import { hex, vary, rng, lerp, clamp, TAU, hyp, smooth } from './util.js';
+import { STUFE, FACH } from './mass.js';
 import { PAL, IRON } from './parts.js';
 import { quad, pose4, K4, QB } from './beasts.js';
 import { Q, stand, pose, HAND } from './figure.js';
@@ -202,15 +203,16 @@ export class Wheels {
       { c: hex(0xcfc4b4), m: hex(0xf0e9dc) },
       { c: hex(0x3a2a22), m: hex(0x1c1512) },
     ];
-    this.cars = ['karren', 'heu', 'plane', 'faesser'].map((kind, i) => {
+    // auf großen Karten mehr Wagen und Boote
+    this.cars = ['karren', 'heu', 'plane', 'faesser', 'karren', 'plane', 'heu', 'karren'].slice(0, 4 + 2 * STUFE).map((kind, i) => {
       const w = wagon(kind, i * 7 + 301),
         k = w.k,
         an = quad(k.pull, i * 5 + 320, k.pull === 'pferd' ? HC[i % 3] : { c: i % 2 ? hex(0x9a5a34) : hex(0xb98a5e) });
       return { ...w, b: C.add(w.g, 6), hb: C.add(an.g, QB), man: crew[i], on: false, ph: Math.random(), v: 0, stop: 0, roll: 0, o: Math.random() * 40, tempo: k.pull === 'ochse' ? 0.75 : rr(1.0, 1.25), x: 0, z: 0, a: 0 };
     });
-    this.boats = ['ruder', 'kahn', 'fischer', 'ruder'].map((kind, i) => {
+    this.boats = ['ruder', 'kahn', 'fischer', 'ruder', 'kahn', 'ruder', 'fischer', 'ruder'].slice(0, 4 + 2 * STUFE).map((kind, i) => {
       const b = boat(kind, i * 9 + 341);
-      return { ...b, b: C.add(b.g, 3), man: crew[4 + i], on: false, x: 0, z: 0, a: 0, v: 0, t: 0, o: Math.random() * 40, st: 'neu' };
+      return { ...b, b: C.add(b.g, 3), man: crew[this.cars.length + i], on: false, x: 0, z: 0, a: 0, v: 0, t: 0, o: Math.random() * 40, st: 'neu' };
     });
   }
   // Fahrspur eines Wegs: rechts halten, Hindernissen ausweichen, an beiden Enden eine Wendeschleife, das Ganze geschlossen
@@ -336,7 +338,7 @@ export class Wheels {
       yield;
     }
     // lange Gespanne nur dort, wo Platz zum Wenden ist; auf breiten Straßen fahren mehrere und begegnen sich
-    const cap = R.map((r) => (r.two ? Math.min(3, Math.floor(r.n / 200)) || 1 : 1)),
+    const cap = R.map((r) => (r.two ? Math.min(3 * FACH, Math.floor(r.n / 200)) || 1 : 1)),
       got = this.cars.map(() => null);
     for (const pass of [0, 1])
       this.cars.forEach((c, i) => {
@@ -349,25 +351,23 @@ export class Wheels {
     // zu enge Strecken teilen sich zwei Wagen nicht: nur einer auf einmal
     // das Messen ist teuer: nur wenn es gebraucht wird und sich die Strecken geändert haben
     let mass = '';
-    const messen = () => {
+    const self = this;
+    const messen = function* () {
       const l = [...new Set(got.filter(Boolean))],
         k = l.map((r) => R.indexOf(r)).join() + '.';
-      if (k !== mass) this.zones(l);
+      if (k !== mass) yield* self.zones(l);
       mass = k;
     };
     for (let i = 0; i < got.length; i++) {
       const r = got[i];
       if (!r || !got.some((q, j) => j < i && q === r)) continue;
-      messen();
+      yield* messen();
       if (r.big > r.n * 0.5) got[i] = null;
       yield;
     }
-    messen();
-    return got;
-  }
-  build(got) {
-    const { nav } = this;
-    this.hold = new Map();
+    yield* messen();
+    yield;
+    // Fahrbahnen und Wasser für die Boote gleich mit in den neuen Plan
     nav.road ??= new Uint8Array(NN * NN);
     nav.road.fill(0);
     for (const r of new Set(got))
@@ -378,6 +378,16 @@ export class Wheels {
         }
     // Fußgänger halten sich lieber am Rand
     for (let k = 0; k < NN * NN; k++) if (nav.road[k] && nav.c[k]) nav.c[k] += 5;
+    yield;
+    // Boote: nur Wasser mit genug Breite, Brücken und andere Boote sind Grenzen
+    const sea = [];
+    for (let k = 0; k < NN * NN; k += 3) if (nav.wd[k] >= 10 && nav.wgr[nav.wcomp[k]] > 260) sea.push(k);
+    this.meer = sea;
+    return got;
+  }
+  build(got) {
+    const { nav } = this;
+    this.hold = new Map();
     this.cars.forEach((c, i) => {
       const r = got[i];
       if (!r) {
@@ -412,9 +422,7 @@ export class Wheels {
       }
       this.reset(c);
     });
-    // Boote: nur Wasser mit genug Breite, Brücken und andere Boote sind Grenzen
-    this.sea = [];
-    for (let k = 0; k < NN * NN; k += 3) if (nav.wd[k] >= 10 && nav.wgr[nav.wcomp[k]] > 260) this.sea.push(k);
+    this.sea = this.meer;
     const want = Math.min(this.boats.length, Math.max(Math.floor(this.sea.length / 60), nav.tore.length && this.sea.length > 30 ? 2 : 0));
     this.boats.forEach((b, i) => {
       if (i >= want) return this.offB(b);
@@ -467,7 +475,7 @@ export class Wheels {
     return o;
   }
   // Strecken, auf denen sich zwei Gespanne berühren würden, über alle Spuren hinweg zusammengefasst
-  zones(rs) {
+  *zones(rs) {
     const D = 1.5,
       G = new Map(),
       key = (x, z) => Math.floor(x / D) * 4096 + Math.floor(z / D),
@@ -487,6 +495,7 @@ export class Wheels {
       });
     }
     for (let a = 0; a < all.length; a++) {
+      if (a % 500 === 499) yield;
       const A = all[a];
       for (let i = -1; i < 2; i++)
         for (let j = -1; j < 2; j++)

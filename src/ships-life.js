@@ -3,6 +3,7 @@ import * as T from 'three';
 import { Discard, Fn, If, attribute, cameraProjectionMatrix, cameraViewMatrix, clamp as cl, distance, mix, positionGeometry, smoothstep, varyingProperty, vec2, vec3, vec4 } from 'three/tsl';
 import { U, WL, vn } from './shade.js';
 import { hex, clamp, lerp, smooth, hyp, TAU, rng } from './util.js';
+import { MEHR } from './mass.js';
 import { Frame } from './geo.js';
 import { Rig, Cast } from './rig.js';
 import { figure, pose, stand, gait, Q, QN, BONES } from './figure.js';
@@ -459,7 +460,7 @@ export class Flotte {
       const w = [];
       for (let i = 0; i < 48; i++) {
         const a = (i / 48) * TAU;
-        if ([95, 125, 155].every((r) => seaAt(Math.sin(a) * r, Math.cos(a) * r) > 26)) w.push(a);
+        if ([95, 125, 155].every((r) => seaAt(Math.sin(a) * (r + MEHR), Math.cos(a) * (r + MEHR)) > 26)) w.push(a);
       }
       if (w.length < 5) return;
       const r = rng(sea.nr * 7 + 3, 5);
@@ -470,7 +471,7 @@ export class Flotte {
         m.add(new T.Mesh(s.geo, this.W.mat));
         m.rotation.order = 'YXZ';
         this.scene.add(m);
-        this.fern.push({ m, a: w[Math.floor(((i + 0.5) / 4) * w.length)], r: 96 + i * 17 + r() * 8, o: r() * 99, v: (i % 2 ? 1 : -1) * r.r(0.5, 0.9), d: Math.min(0.5, w.length * 0.018) });
+        this.fern.push({ m, a: w[Math.floor(((i + 0.5) / 4) * w.length)], r: 96 + MEHR + i * 17 + r() * 8, o: r() * 99, v: (i % 2 ? 1 : -1) * r.r(0.5, 0.9), d: Math.min(0.5, w.length * 0.018) });
       });
     }
     for (const f of this.fern || []) {

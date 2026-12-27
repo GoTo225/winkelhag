@@ -125,6 +125,9 @@ export const FELD = {}; // art: (it, S) => Teil des Grundstücks, an dem Gerüst
 export const KLEIN = {};
 export const half = (b) => (b.r ? [b.r, b.r] : [b.w / 2, b.d / 2]);
 export function inside(b, x, z, m = 0) {
+  // weit weg: gar nicht erst drehen
+  const e = b.r ? b.r + m + 0.01 : (b.w + b.d) / 2 + 2 * m + 0.01;
+  if (Math.abs(x - b.x) > e || Math.abs(z - b.z) > e) return false;
   const [lx, lz] = local(b, x, z);
   if (b.r) return hyp(lx, lz) < b.r + m;
   return Math.abs(lx) < b.w / 2 + m && Math.abs(lz) < b.d / 2 + m;

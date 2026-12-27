@@ -119,7 +119,31 @@ export class Between {
       want = new Map();
     this.ways = [];
     this.yards = [];
-    const near = (x, z, R) => all.filter((o) => (o.pts ? o.pts.some((p, i) => i && segD(o.pts[i - 1], p, x, z) < R + 1) : hyp(o.x - x, o.z - z) < R + (o.r && FOOT[o.t] ? o.r : o.w ? hyp(o.w, o.d) / 2 : 0)));
+    // Linien mit Kasten, alles andere in Fächern von 40 Metern: so wird nur Nahes genau geprüft, in alter Reihenfolge
+    const lang = [],
+      F = new Map(),
+      fach = (x, z) => Math.floor(x / 40) * 4096 + Math.floor(z / 40);
+    all.forEach((o, i) => {
+      if (o.pts) {
+        let a = 1e9,
+          b = 1e9,
+          c = -1e9,
+          d = -1e9;
+        for (const p of o.pts) (a = Math.min(a, p[0])), (b = Math.min(b, p[1])), (c = Math.max(c, p[0])), (d = Math.max(d, p[1]));
+        lang.push([i, a, b, c, d]);
+      } else if (o.r > 14) lang.push([i, o.x - o.r, o.z - o.r, o.x + o.r, o.z + o.r]);
+      else {
+        const k = fach(o.x, o.z);
+        F.has(k) ? F.get(k).push(i) : F.set(k, [i]);
+      }
+    });
+    const nahe = (x, z, R) => {
+      const l = [];
+      for (const [i, a, b, c, d] of lang) if (x > a - R - 1 && x < c + R + 1 && z > b - R - 1 && z < d + R + 1) l.push(i);
+      for (let u = -1; u < 2; u++) for (let v = -1; v < 2; v++) for (const i of F.get(fach(x + u * 40, z + v * 40)) || []) if (Math.abs(all[i].x - x) < R + 18 && Math.abs(all[i].z - z) < R + 18) l.push(i);
+      return l.sort((a, b) => a - b).map((i) => all[i]);
+    };
+    const near = (x, z, R) => nahe(x, z, R).filter((o) => (o.pts ? o.pts.some((p, i) => i && segD(o.pts[i - 1], p, x, z) < R + 1) : hyp(o.x - x, o.z - z) < R + (o.r && FOOT[o.t] ? o.r : o.w ? hyp(o.w, o.d) / 2 : 0)));
     const cnt = new Map(),
       J = new Map(all.map((o) => [o, JSON.stringify(o)])),
       C = new Map(),
@@ -136,6 +160,7 @@ export class Between {
         let [A, B] = [bs[i], bs[j]];
         if (A.r) [A, B] = [B, A];
         if (A.r) continue;
+        if (Math.abs(A.x - B.x) > 24) continue;
         const D = hyp(A.x - B.x, A.z - B.z);
         if (D > 24 || D > hyp(...half(A)) + hyp(...half(B)) + 6.2) continue;
         if ((cnt.get(A) || 0) > 2 || (cnt.get(B) || 0) > 2) continue;

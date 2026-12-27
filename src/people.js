@@ -2,6 +2,7 @@
 import { Frame } from './geo.js';
 import { U, WL } from './shade.js';
 import { rng, lerp, clamp, TAU, hyp, FOOT, inside, local, sample } from './util.js';
+import { STUFE, FACH, MEHR } from './mass.js';
 import { figure, BONES, OUTFITS, Props, Q, QN, stand, gait, pose, HAND } from './figure.js';
 import { cc, NN } from './nav.js';
 import { mini } from './props.js';
@@ -67,8 +68,11 @@ const LIKE = {
   kind: { spiel: 9, reifen: 1.5, bruecke: 0.7, brunnen: 0.5 },
 };
 const EVE = { tisch: 9, feuer: 8, chat: 3.5, bummel: 1.5, bruecke: 1, bank: 2 };
+const naechster = (l, s, at) => l.reduce((b, p) => (!b || hyp(at(p).x - s.x, at(p).z - s.z) < hyp(at(b).x - s.x, at(b).z - s.z) ? p : b), null);
+const WEIT = 45, // auf großen Karten sucht man sich etwas in diesem Umkreis
+  VIELE = 54 + 26 * STUFE; // so viele sind höchstens unterwegs, zum Fest noch ein paar mehr
 export class People {
-  constructor(C, W, nav, n = 62) {
+  constructor(C, W, nav, n = VIELE + 8) {
     this.C = C;
     this.W = W;
     this.nav = nav;
@@ -79,8 +83,8 @@ export class People {
       this.pool.push(this.mk(f, kind, C.add(f.g, BONES)));
     }
     // Kutscher und Ruderer sitzen fest auf ihrem Platz
-    this.crew = [...Array(8)].map((_, i) => {
-      const k = ['bauer', 'hemd', 'alt', 'herr', 'hemd', 'bauer', 'alt', 'magd'][i],
+    this.crew = [...Array(8 + 4 * STUFE)].map((_, i) => {
+      const k = ['bauer', 'hemd', 'alt', 'herr', 'hemd', 'bauer', 'alt', 'magd'][i % 8],
         f = figure(i * 53 + 900, k);
       return this.mk(f, k, C.add(f.g, BONES));
     });
@@ -229,7 +233,7 @@ export class People {
               x = s.x - s.tz * o,
               z = s.z + s.tx * o,
               k = nav.k(x, z);
-            if (nav.d[k] >= 6 && !nav.road?.[k] && hyp(x, z) < 45) wide.push([x, z, s]);
+            if (nav.d[k] >= 6 && !nav.road?.[k] && hyp(x, z) < 45 + MEHR) wide.push([x, z, s]);
           }
         }
       });
@@ -241,7 +245,7 @@ export class People {
         }
     });
     const R = rng(W.items.length, 9);
-    for (let i = 0, n = 0; i < 60 && n < 9 && wide.length; i++) {
+    for (let i = 0, n = 0; i < 60 * FACH && n < 9 + 8 * STUFE && wide.length; i++) {
       const c = R.p(wide);
       if (S.some((s) => s.k !== 'markt' && hyp(s.x - c[0], s.z - c[1]) < (s.k === 'chat' ? 7 : 1.6))) continue;
       const m = 2 + R.i(3),
@@ -255,9 +259,9 @@ export class People {
       }
       n++;
     }
-    for (let i = 0, n = 0; i < 500 && n < 5; i++) {
-      const x = rr(-50, 50),
-        z = rr(-50, 50),
+    for (let i = 0, n = 0; i < 500 * FACH * FACH && n < 5 + 5 * STUFE; i++) {
+      const x = rr(-50 - MEHR, 50 + MEHR),
+        z = rr(-50 - MEHR, 50 + MEHR),
         k = nav.k(x, z);
       if (nav.wd[k] < 3 || nav.wd[k] > 5) continue;
       const e = nav.near(x, z, 4);
@@ -268,7 +272,7 @@ export class People {
     }
     // Spielwiesen
     this.games = [];
-    for (let i = 0; i < 90 && this.games.length < 3; i++) {
+    for (let i = 0; i < 90 * FACH && this.games.length < 3 * FACH; i++) {
       const c = this.doors.length ? pick(this.doors) : null;
       if (!c) break;
       const a = Math.random() * TAU,
@@ -290,7 +294,7 @@ export class People {
         const e = nav.near(q.x + rr(-0.7, 0.7) * q.r, q.z + rr(-0.7, 0.7) * q.r, 2);
         if (e) this.wander.push(e);
       }
-    W.paths.forEach((p) => p.pts.forEach((s, i) => i % 6 === 3 && nav.free(s.x, s.z) && hyp(s.x, s.z) < 52 && this.wander.push([s.x, s.z])));
+    W.paths.forEach((p) => p.pts.forEach((s, i) => i % 6 === 3 && nav.free(s.x, s.z) && hyp(s.x, s.z) < 52 + MEHR && this.wander.push([s.x, s.z])));
     if (!this.wander.length) for (const d of this.doors) for (let i = 0; i < 4; i++) {
       const e = nav.near(d.x + rr(-9, 9), d.z + rr(-9, 9), 3);
       if (e) this.wander.push(e);
@@ -336,9 +340,26 @@ export class People {
     for (const p of this.L) if (p.job && !st.includes(p.job)) p.job = st.find((s) => s.id === p.job.id) || null;
     for (const s of st)
       if (!this.L.some((p) => p.job === s)) {
-        const p = this.L.find((p) => !p.job && !p.kid && !['wache', 'moench', 'gaukler'].includes(p.kind));
+        const kann = (p) => !p.job && !p.kid && !['wache', 'moench', 'gaukler'].includes(p.kind),
+          p = STUFE ? naechster(this.L.filter((p) => kann(p) && p.home), s, (p) => p.home) : this.L.find(kann);
         if (p) p.job = s;
       }
+  }
+  // Auf großen Karten: was in der Nähe von p liegt, sonst alles
+  nah(l, p) {
+    if (!STUFE || !l) return l;
+    const n = l.filter((s) => hyp(s.x - p.x, s.z - p.z) < WEIT);
+    return n.length ? n : l;
+  }
+  // Ziel zum Schlendern
+  bummeln(p) {
+    const W = this.wander;
+    if (STUFE)
+      for (let i = 0; i < 40; i++) {
+        const w = pick(W);
+        if (hyp(w[0] - p.x, w[1] - p.z) < WEIT) return w;
+      }
+    return pick(W);
   }
   free(p) {
     if (p.sp) {
@@ -385,7 +406,8 @@ export class People {
     const h = this.h,
       eve = h > 17.6 || h < 4;
     if (this.asleep(p, h) || (this.wet > 0.5 && Math.random() < 0.55 && !p.watch && !this.fest)) return { k: 'heim' };
-    if (this.fest) {
+    // zum Fest gehen alle, die nicht am anderen Ende der Karte wohnen
+    if (this.fest && (!STUFE || hyp(this.fest.c.x - p.x, this.fest.c.z - p.z) < 90)) {
       const l = this.fest.spots.filter((s) => !s.u && (s.kid === undefined || s.kid === p.kid));
       if (l.length && Math.random() < (p.kid ? 0.6 : 0.95)) {
         let b = l[0];
@@ -393,7 +415,7 @@ export class People {
         for (const s of l) if (v(s) > v(b)) b = s;
         return b;
       }
-    } else if (p.job && h > 7.4 && h < 18.6 && !p.job.u) return p.job;
+    } else if (!this.fest && p.job && h > 7.4 && h < 18.6 && !p.job.u) return p.job;
     if (p.watch && (h > 20 || h < 6)) return { k: 'runde' };
     const L = this.fest ? { chat: 4, bummel: 3, tisch: 5, feuer: 2, spiel: p.kid ? 9 : 0, spielmann: p.kind === 'gaukler' ? 6 : 0 } : eve ? { ...EVE, ...(p.kid ? { spiel: h < 20 ? 5 : 0, tisch: 1 } : {}), ...(p.kind === 'gaukler' ? { spielmann: 5 } : {}), ...(p.kind === 'wache' ? { posten: 5, runde: 6 } : {}) } : LIKE[p.kind] || LIKE.kleid,
       noon = h > 11.7 && h < 13.2,
@@ -412,12 +434,12 @@ export class People {
       if (k === 'bummel' || k === 'runde' || k === 'lesen' || k === 'karre' || k === 'reifen') {
         if (this.wander.length) put(k, w);
       } else if (k === 'spiel') {
-        const g = this.games.filter((g) => g.kids.length < (g.k === 'ball' ? 3 : 6));
+        const g = this.games.filter((g) => g.kids.length < (g.k === 'ball' ? 3 : 6) && (!STUFE || hyp(g.x - p.x, g.z - p.z) < 70));
         if (g.length) put(k, w, { k: 'spiel', g: g.reduce((a, b) => (hyp(a.x - p.x, a.z - p.z) < hyp(b.x - p.x, b.z - p.z) ? a : b)) });
       } else if (k === 'spielmann') {
         if (this.by.chat) put(k, w);
       } else {
-        const l = this.by[k]?.filter((s) => !s.u);
+        const l = this.nah(this.by[k]?.filter((s) => !s.u), p);
         if (l?.length) {
           // zum Reden dorthin, wo schon jemand steht
           let s = pick(l);
@@ -430,7 +452,7 @@ export class People {
         }
       }
     }
-    if (noon) for (const s of (this.by.tisch || []).filter((s) => !s.u).slice(0, 3)) put('tisch', 2.5, s);
+    if (noon) for (const s of this.nah((this.by.tisch || []).filter((s) => !s.u), p).slice(0, 3)) put('tisch', 2.5, s);
     if (!sum) return this.wander.length ? { k: 'bummel' } : { k: 'heim' };
     const x = Math.random() * sum;
     return c.find((e) => e[0] >= x)[1];
@@ -453,7 +475,7 @@ export class People {
       s.x = e[0];
       s.z = e[1];
     } else if (s.k === 'spielmann') {
-      const c = pick(this.by.chat),
+      const c = pick(this.nah(this.by.chat, p)),
         e = this.nav.near(c.x + rr(-2, 2), c.z + rr(-2, 2), 3);
       if (!e) return;
       s.e = e;
@@ -461,8 +483,8 @@ export class People {
       s.z = e[1];
       s.a = Math.atan2(-e[0], -e[1]);
     } else if (!s.id) {
-      let w = pick(this.wander);
-      for (let i = 0; i < 5 && hyp(w[0] - p.x, w[1] - p.z) < 9; i++) w = pick(this.wander);
+      let w = this.bummeln(p);
+      for (let i = 0; i < 5 && hyp(w[0] - p.x, w[1] - p.z) < 9; i++) w = this.bummeln(p);
       s.e = this.nav.near(w[0], w[1], 2) || [p.x, p.z];
       s.x = s.e[0];
       s.z = s.e[1];
@@ -486,7 +508,7 @@ export class People {
       return;
     }
     if (['bummel', 'runde', 'lesen', 'karre', 'reifen'].includes(s.k)) {
-      const w = pick(this.wander);
+      const w = this.bummeln(p);
       p.x = w[0];
       p.z = w[1];
       p.a = Math.random() * TAU;
@@ -640,7 +662,7 @@ export class People {
     this.h = h;
     if (jump) this.jt = t + 0.25;
     if (!this.ready) return;
-    const want = this.fest ? this.pool.length * (this.want ? 1 : 0) : Math.min(this.want, 54);
+    const want = this.fest ? this.pool.length * (this.want ? 1 : 0) : Math.min(this.want, VIELE);
     while (this.L.length > want) {
       const p = this.L.pop();
       this.gone(p);
@@ -746,6 +768,12 @@ export class People {
           p.t0 = rr(1.5, 6);
           if (!p.home || this.asleep(p, this.h) || (this.wet > 0.5 && !p.watch && Math.random() < 0.8 && !this.fest)) break;
           this.free(p);
+          // mehr Türen als Leute: ab und zu zieht einer dorthin um, wo gerade zugeschaut wird
+          if (STUFE && this.L.length >= VIELE && Math.random() < 0.35) {
+            const e = U.uEye.value,
+              l = this.doors.filter((d) => hyp(d.x - e.x, d.z - e.z) < 90);
+            if (l.length) p.home = pick(l);
+          }
           const d = p.home;
           p.st = 'tuer';
           p.dir = 1;

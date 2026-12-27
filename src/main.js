@@ -1,6 +1,7 @@
 import * as T from 'three';
 import { U, WL, pieceMat, sonne } from './shade.js';
 import { Terrain, PLAY, N } from './terrain.js';
+import { STUFE } from './mass.js';
 import { World, buildAny, freeCtx } from './world.js';
 import { Sky } from './sky.js';
 import { Post } from './post.js';
@@ -96,13 +97,36 @@ const view = { x: 0, z: 0, y: 1, d: 62, a: 0.7, e: 0.52 },
 let hist = [],
   fut = [],
   pend = null; // Stand vor der laufenden Handlung
-const snap = () => ({ i: JSON.stringify(W.items), h: ter.G.slice() });
+// Höhen in Stücken: was sich nicht geändert hat, teilen sich alle Stände. STK durch 3 teilbar, siehe pack
+const STK = 6144;
+let stuecke = [];
+const hoehen = () => {
+  const G = ter.G,
+    l = [];
+  for (let a = 0, k = 0; a < G.length; a += STK, k++) {
+    const o = stuecke[k],
+      e = Math.min(G.length, a + STK);
+    let i = a;
+    if (o) while (i < e && o[i - a] === G[i]) i++;
+    l.push(o && i === e ? o : G.slice(a, e));
+  }
+  return (stuecke = l);
+};
+const gleich = (a, b) => a.every((v, i) => v === b[i] || v.every((x, j) => x === b[i][j]));
+const ganz = (h) => {
+  if (!Array.isArray(h)) return h;
+  stuecke = h;
+  const G = new Float32Array(N * N);
+  h.forEach((v, k) => G.set(v, k * STK));
+  return G;
+};
+const snap = () => ({ i: JSON.stringify(W.items), h: hoehen() });
 // Handlung abschließen. Hat sich nichts geändert, entsteht kein Schritt
 const commit = () => {
   if (!pend) return true;
   const p = pend;
   pend = null;
-  if (p.i === JSON.stringify(W.items) && p.h.every((v, i) => v === ter.G[i])) return false;
+  if (p.i === JSON.stringify(W.items) && gleich(p.h, hoehen())) return false;
   hist.push(p);
   if (hist.length > 60) hist.shift();
   fut = [];
@@ -127,8 +151,11 @@ const apply = (s) => {
     return n;
   });
   W.id = Math.max(W.id, 1, ...W.items.map((i) => i.id + 1));
-  if (!s.h.every((v, i) => v === ter.G[i])) ter.load(s.h, true);
-  W.tv++;
+  const glatt = gleich(s.h, hoehen());
+  if (!glatt) ter.load(ganz(s.h), true);
+  // auf großen Karten nur vergleichen, was sich geändert hat, wenn das Gelände gleich bleibt
+  if (glatt && STUFE) W.lv++;
+  else W.tv++;
   pickAll(g.map((i) => W.get(i)).filter(Boolean));
   W.ruhig();
 };
@@ -151,14 +178,17 @@ const step = (from, to) => {
   },
   undo = () => step(hist, fut),
   redo = () => step(fut, hist);
-const pack = () => {
-  const a = new Int16Array(ter.G.length);
-  ter.G.forEach((v, i) => (a[i] = Math.round(v * 400)));
+const texte = new WeakMap(); // Stück -> Text. Jedes Stück hat ein Vielfaches von 3 Bytes, darum passen die Texte aneinander
+const text = (h) => {
+  let t = texte.get(h);
+  if (t) return t;
+  const b = new Uint8Array(Int16Array.from(h, (v) => Math.round(v * 400)).buffer);
   let s = '';
-  const b = new Uint8Array(a.buffer);
   for (let i = 0; i < b.length; i += 8192) s += String.fromCharCode(...b.subarray(i, i + 8192));
-  return { v: 1, items: W.items, h: btoa(s) };
+  texte.set(h, (t = btoa(s)));
+  return t;
 };
+const pack = () => ({ v: 1, items: W.items, h: hoehen().map(text).join('') });
 const unpack = (d, soft) => {
   const b = Uint8Array.from(atob(d.h), (c) => c.charCodeAt(0)),
     a = new Int16Array(b.buffer);
@@ -1098,7 +1128,7 @@ const reroll = () => {
         });
       },
       bad = (l) =>
-        l.some((c) => (c.pts || [[c.x, c.z]]).some((p) => hyp(p[0], p[1]) > 60)) ||
+        l.some((c) => (c.pts || [[c.x, c.z]]).some((p) => hyp(p[0], p[1]) > PLAY)) ||
         (one && FOOT[sel.t] && W.items.some((o) => FOOT[o.t] && (inside(o, l[0].x, l[0].z, 1) || inside(l[0], o.x, o.z, 1))));
     let l = [
       [m, 0],
@@ -1222,7 +1252,7 @@ const show = (s, seed, v, first) => {
     if (s) {
       W.items = JSON.parse(s.i);
       W.id = Math.max(1, ...W.items.map((i) => i.id + 1));
-      ter.load(s.h);
+      ter.load(ganz(s.h));
     } else ter.reset();
     ter.mold(W.items, true);
     ter.update();

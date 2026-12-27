@@ -5,6 +5,7 @@ import { Rig } from './rig.js';
 import { himmelslaternen, feuerwerk, festStoff } from './festival-shade.js';
 import { WL } from './shade.js';
 import { hex, vary, mixc, rng, lerp, clamp, TAU, hyp, inside, FOOT } from './util.js';
+import { MEHR } from './mass.js';
 import { cc } from './nav.js';
 import { mini } from './props.js';
 import { topOf } from './world.js';
@@ -56,7 +57,7 @@ export class Festival {
     const { W, nav } = this,
       foot = W.items.filter((i) => FOOT[i.t]),
       C = [];
-    for (const p of W.paths) if (p.w >= 1.9) p.pts.forEach((s, i) => i % 4 === 0 && hyp(s.x, s.z) < 46 && C.push([s.x, s.z]));
+    for (const p of W.paths) if (p.w >= 1.9) p.pts.forEach((s, i) => i % 4 === 0 && hyp(s.x, s.z) < 46 + MEHR && C.push([s.x, s.z]));
     for (const i of W.items) if (i.t === 'deco' && (i.k === 'fountain' || i.k === 'well')) C.push([i.x, i.z, i]);
     for (const i of W.items) if (i.t === 'platz' && i.r > 5) C.push([i.x, i.z, i]);
     if (!C.length) for (const f of foot) for (let i = 0; i < 8; i++) C.push([f.x + Math.sin(i * 0.8) * 9, f.z + Math.cos(i * 0.8) * 9]);

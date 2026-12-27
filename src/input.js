@@ -3,6 +3,7 @@ import { ell } from './join.js';
 import * as T from 'three';
 import { WL } from './shade.js';
 import { PLAY } from './terrain.js';
+import { MEHR } from './mass.js';
 import { Frame } from './geo.js';
 import { clamp, lerp, hyp, TAU, FOOT, KLEIN, inside, local, sample } from './util.js';
 import { align, dock, stretch, corner, wallEnd } from './snap.js';
@@ -43,7 +44,7 @@ export function input(c) {
     const o = rc.ray.origin,
       d = rc.ray.direction;
     let a = 0;
-    for (let t = 1; t < 420; t += Math.max(0.35, t * 0.012)) {
+    for (let t = 1; t < 420 + MEHR * 3; t += Math.max(0.35, t * 0.012)) {
       const x = o.x + d.x * t,
         z = o.z + d.z * t,
         y = o.y + d.y * t;

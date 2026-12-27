@@ -1,5 +1,6 @@
 // Häuserzeilen: aus einer gezogenen Linie wird eine Reihe zusammengewachsener Häuser. Rechnet nur, baut nichts.
 import { rng, hyp, clamp, inside, sample, FOOT } from './util.js';
+import { MEHR } from './mass.js';
 import { WL } from './shade.js';
 import * as J from './join.js';
 export const STREET = 0.55, // Abstand Hauswand zu Wegrand
@@ -97,7 +98,7 @@ function fits(W, it, mine, own, done) {
     b = it.d / 2 - 0.5,
     P = [];
   for (const u of [-1, 0, 1]) for (const v of [-1, -0.3, 0.4, 1]) P.push(at(u * a, v * b));
-  if (P.some((p) => hyp(p[0], p[1]) > 64)) return false;
+  if (P.some((p) => hyp(p[0], p[1]) > 64 + MEHR)) return false;
   for (const p of [at(0, 0), at(-a, b), at(a, b)]) if (T.h(p[0], p[1]) < WL - 0.15) return false;
   const near = (o) => hyp(o.x - it.x, o.z - it.z) < 24;
   for (const o of W.items)

@@ -31,7 +31,7 @@ Das Spiel zeichnet mit WebGPU (three.js 0.188, `WebGPURenderer`). Alle Shader si
 - `src/house.js` Gebäude, `src/lines.js` Wege, Brücken, Mauern, Tore, `src/props.js` Deko und Felder, `src/nature.js` Bäume, `src/plants.js` Blumen, Schilf, Felsen, `src/fx.js` Rauch und Partikel, `src/birds.js` Vögel, `src/sky.js` und `src/post.js` Licht und Bildwirkung
 - `src/world.js` erkennt, was sich in der Nachbarschaft ändert, und baut nur das neu
 - `src/site.js` Baustelle: Bauablauf, Gerüst, Kran, Richtkranz. `src/crew.js` Bauleute, Staub und Hammerschläge
-- `src/gen.js` Zufallsdorf, `src/life.js` Wetter, Rauch und der Takt fürs Leben im Dorf, `src/shade.js` und `src/post.js` Aussehen
+- `src/gen.js` Zufallsdorf (auf großen Karten mit `src/weiler.js`: Weiler, Höfe und Wald bis zum Rand), `src/life.js` Wetter, Rauch und der Takt fürs Leben im Dorf, `src/shade.js` und `src/post.js` Aussehen
 - `src/people.js` und `src/figure.js` Leute, `src/beasts.js` Tiere, `src/wheels.js` Wagen und Boote, `src/festival.js` Dorffest, `src/nav.js` Wege zu Fuß, `src/rig.js` Gelenke, `src/audio.js` Klang
 - `src/input.js` Maus, Finger, Tasten, `src/row.js` Häuserzeilen, `src/snap.js` Einrasten und Andocken, `src/handles.js` Griffe, `src/overlay.js` Umrisse
 - `src/villages.js` und `src/saves.js` Karten und Spielstände, `src/karten.js` Landschaften für neue Karten samt Skizze und Kartencode (alles gewöhnliche Dinge: Fluss, See, Hügel, Meer, Bäume), `src/guide.js` erste Schritte, `src/photo.js` Fotomodus, `src/vollbild.js` randloses Vollbild (F11, wird gemerkt)

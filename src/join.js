@@ -485,7 +485,12 @@ export function joins(items, y0of, h) {
       .filter((i) => i.t === 'wall' && (i.kind || 'mauer') === 'mauer' && i.pts.length > 1 && i.h > 1.9)
       .map((i) => ({ it: i, line: sample(i.pts, 0.35), T: i.h >= 3.4 ? 0.42 : 0.22 })),
     P = [],
-    rad = (i) => (i.w ? hyp(i.w, i.d) / 2 : i.r),
+    RA = new Map(),
+    rad = (i) => {
+      let r = RA.get(i);
+      if (r === undefined) RA.set(i, (r = i.w ? hyp(i.w, i.d) / 2 : i.r));
+      return r;
+    },
     pairs = [],
     out = new Map();
   H.forEach((it, i) => {
@@ -493,6 +498,7 @@ export function joins(items, y0of, h) {
     let p = plan(it, look(it), 0);
     for (let j = 0; j < i; j++) {
       const O = P[j];
+      if (Math.abs(it.x - O.it.x) > 40) continue; // weiter reicht kein Haus
       if (hyp(it.x - O.it.x, it.z - O.it.z) > rad(it) + rad(O.it) + REACH) continue;
       const d = depth(p, O);
       if (d > -REACH) nb.push({ O, d });

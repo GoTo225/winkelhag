@@ -4,6 +4,7 @@ import { Frame } from './geo.js';
 import { Rig } from './rig.js';
 import { WL } from './shade.js';
 import { hex, vary, mixc, rng, lerp, clamp, TAU, hyp } from './util.js';
+import { STUFE, FACH, MEHR, PLAY } from './mass.js';
 import { cc, NN } from './nav.js';
 const Z0 = new Frame(),
   D = hex(0x1a1512),
@@ -367,6 +368,8 @@ export function pose4(C, b, k, x, y, z, a, s, ph, amp, o) {
     C.sub(b + 4 + i * 2, b + 3 + i * 2, 0, -k.u, 0, 0, kn, 0, 1);
   }
 }
+// Größe einer Herde. Auf großen Karten gibt es je Art mehrere, FACH an der Zahl
+const HERDE = { schaf: 14, ziege: 4, kuh: 5, schwein: 6, reh: 7, ente: 12, schwan: 5 };
 export class Beasts {
   constructor(C, W, nav) {
     this.C = C;
@@ -383,16 +386,16 @@ export class Beasts {
         return o;
       });
     };
-    add('schaf', 14, (i) => ({ ...quad('schaf', i + 3, { black: i % 6 === 4, s: i % 5 === 3 ? 0.58 : 0.92 + (i % 4) * 0.06 }), x: { kid: i % 5 === 3 } }));
-    add('ziege', 4, (i) => quad('ziege', i + 40, { s: i === 3 ? 0.6 : 0.95 + i * 0.05 }));
-    add('kuh', 5, (i) => quad('kuh', i * 7 + 61, { s: i === 4 ? 0.62 : 0.94 + (i % 3) * 0.05 }));
-    add('schwein', 6, (i) => quad('schwein', i + 80, { s: i > 2 ? 0.48 : 1 + i * 0.07 }));
-    add('hund', 6, (i) => quad('hund', i * 3 + 90, { s: [1, 1.25, 0.72, 1.1, 0.85, 1.35][i] }));
-    add('katze', 7, (i) => quad('katze', i * 3 + 120, { s: 1.2 + (i % 3) * 0.1 }));
-    add('reh', 7, (i) => quad('reh', i + 140, { stag: i === 0 || i === 4, fawn: i === 3 || i === 6, s: i === 3 || i === 6 ? 0.62 : i === 0 ? 1.18 : 1 }));
-    add('huhn', 15, (i) => ({ ...bird('huhn', i + 160, { cock: i === 0 || i === 9, chick: i % 5 === 4 }), x: { kid: i % 5 === 4 } }));
-    add('ente', 12, (i) => ({ ...bird('ente', i + 180, { drake: i % 5 === 1, chick: i % 5 > 1 && i < 10 }), x: { kid: i % 5 > 1 && i < 10 } }));
-    add('schwan', 5, (i) => ({ ...bird('schwan', i + 200, { chick: i > 1 }), x: { kid: i > 1 } }));
+    add('schaf', 14 * FACH, (i) => ({ ...quad('schaf', i + 3, { black: i % 6 === 4, s: i % 5 === 3 ? 0.58 : 0.92 + (i % 4) * 0.06 }), x: { kid: i % 5 === 3 } }));
+    add('ziege', 4 * FACH, (i) => quad('ziege', i + 40, { s: i % 4 === 3 ? 0.6 : 0.95 + (i % 4) * 0.05 }));
+    add('kuh', 5 * FACH, (i) => quad('kuh', i * 7 + 61, { s: i % 5 === 4 ? 0.62 : 0.94 + (i % 3) * 0.05 }));
+    add('schwein', 6 * FACH, (i) => quad('schwein', i + 80, { s: i % 6 > 2 ? 0.48 : 1 + (i % 6) * 0.07 }));
+    add('hund', 6 + 3 * STUFE, (i) => quad('hund', i * 3 + 90, { s: [1, 1.25, 0.72, 1.1, 0.85, 1.35][i % 6] }));
+    add('katze', 7 + 4 * STUFE, (i) => quad('katze', i * 3 + 120, { s: 1.2 + (i % 3) * 0.1 }));
+    add('reh', 7 * FACH, (n, i = n % 7) => quad('reh', n + 140, { stag: i === 0 || i === 4, fawn: i === 3 || i === 6, s: i === 3 || i === 6 ? 0.62 : i === 0 ? 1.18 : 1 }));
+    add('huhn', 15 + 10 * STUFE, (i) => ({ ...bird('huhn', i + 160, { cock: i % 15 === 0 || i % 15 === 9, chick: i % 5 === 4 }), x: { kid: i % 5 === 4 } }));
+    add('ente', 12 * FACH, (n, i = n % 12) => ({ ...bird('ente', n + 180, { drake: i % 5 === 1, chick: i % 5 > 1 && i < 10 }), x: { kid: i % 5 > 1 && i < 10 } }));
+    add('schwan', 5 * FACH, (i) => ({ ...bird('schwan', i + 200, { chick: i % 5 > 1 }), x: { kid: i % 5 > 1 } }));
     // Fische mit Ring auf dem Wasser
     this.fish = [...Array(3)].map((_, i) => {
       const g = new Rig(220 + i),
@@ -432,27 +435,42 @@ export class Beasts {
       ziege: homes > 3 ? 4 : 0,
       kuh: barns.length ? Math.min(5, barns.length * 2) : 0,
       schwein: homes > 5 ? 6 : barns.length ? 4 : 0,
-      hund: Math.min(6, Math.floor(homes / 5)),
-      katze: Math.min(7, Math.ceil(homes / 3)),
-      reh: 7,
-      huhn: homes ? Math.min(15, 2 + homes) : 0,
+      hund: Math.min(this.pool.hund.length, Math.floor(homes / 5)),
+      katze: Math.min(this.pool.katze.length, Math.ceil(homes / 3)),
+      reh: 7 * FACH,
+      huhn: homes ? Math.min(this.pool.huhn.length, 2 + homes) : 0,
       ente: big > 30 ? 12 : 0,
       schwan: this.deep.length > 25 ? 5 : 0,
     };
+    // je 25 weitere Häuser oder reichlich mehr Wasser eine weitere Herde
+    if (STUFE) {
+      const m = 1 + Math.min(STUFE, Math.floor(homes / 25)),
+        n = 1 + Math.min(STUFE, Math.floor(big / 900));
+      for (const k of ['schaf', 'ziege', 'schwein']) if (want[k] === HERDE[k]) want[k] *= m;
+      want.kuh = Math.min(5 * FACH, barns.length * 2);
+      want.ente *= n;
+      want.schwan *= n;
+    }
     // Herdenmitten: offene Wiese mit Abstand zu Häusern
     this.herd ??= {};
     const open = (x, z, m) => nav.d[nav.k(x, z)] >= m && nav.pi[nav.k(x, z)] < 0 && nav.c[nav.k(x, z)] < 80;
-    const find = (key, f, R, min) => {
-      const h = this.herd[key];
+    const find = (art, f, R, min) => Array.from({ length: FACH }, (_, i) => (want[art] > i * HERDE[art] ? such(art, i, f, R, min) : null));
+    const such = (art, nr, f, R, min) => {
+      const key = art + (nr || ''),
+        h = this.herd[key];
       if (h && open(h.x, h.z, Math.min(min, 6)) && h.it === undefined) return h;
       let best = null,
         bs = -1;
       for (let i = 0; i < 160; i++) {
         const [x, z] = f();
-        if (hyp(x, z) > 60 || !open(x, z, min)) continue;
+        if (hyp(x, z) > PLAY || !open(x, z, min)) continue;
         let s = 0;
         for (let j = 0; j < 16; j++) s += open(x + Math.sin(j * 2.4) * R * Math.sqrt(j / 16), z + Math.cos(j * 2.4) * R * Math.sqrt(j / 16), 3);
-        if (key === 'reh') for (const b of hs) s -= hyp(b.x - x, b.z - z) < 13 ? 8 : 0;
+        if (nr) for (let j = 0; j < nr; j++) {
+          const o = this.herd[art + (j || '')]; // die andere Herde weidet woanders
+          if (o && hyp(o.x - x, o.z - z) < 40) s -= 9;
+        }
+        if (art === 'reh') for (const b of hs) s -= hyp(b.x - x, b.z - z) < 13 ? 8 : 0;
         if (s > bs) {
           bs = s;
           best = { x, z, R };
@@ -472,12 +490,13 @@ export class Beasts {
       return [b.x + Math.sin(w) * R, b.z + Math.cos(w) * R];
     };
     const C = {
-      schaf: find('schaf', far(14, 50), 6.5, 6),
+      schaf: find('schaf', far(14, 50 + MEHR), 6.5, 6),
       ziege: find('ziege', byB(hs), 4, 5),
       kuh: find('kuh', byB(barns), 6, 7),
       schwein: find('schwein', byB(barns.length ? barns : hs), 3.5, 5),
-      reh: find('reh', far(49, 59), 6, 6),
+      reh: find('reh', far(49 + MEHR * 0.6, 59 + MEHR), 6, 6),
     };
+    const zu = (k, i) => C[k]?.[(i / HERDE[k]) | 0];
     this.want = want;
     this.hens = hs;
     this.dogs = people;
@@ -488,11 +507,14 @@ export class Beasts {
         if (ok && b.on) {
           if (k === 'ente' || k === 'schwan') ok = nav.wd[nav.k(b.x, b.z)] >= 4;
           else if (k === 'katze') ok = !b.pl ? !b.none && nav.free(b.x, b.z) : (this.perch.get(b.pl.id)?.key === W.M.get(b.pl.id)?.key && !!W.M.get(b.pl.id));
-          else if (k !== 'hund') ok = nav.free(b.x, b.z) && (!C[k] || hyp(b.x - C[k].x, b.z - C[k].z) < C[k].R + 5);
+          else if (k !== 'hund') {
+            const h = zu(k, i);
+            ok = nav.free(b.x, b.z) && (!h || hyp(b.x - h.x, b.z - h.z) < h.R + 5);
+          }
           if (!ok) b.on = false;
         }
         if (i >= n) b.on = false;
-        else if (!b.on) this.spawn(b, i, C[k]);
+        else if (!b.on) this.spawn(b, i, zu(k, i));
         if (!b.on) this.C.hide(b.b, b.b4 ? QB : BB);
       });
     }
@@ -519,7 +541,8 @@ export class Beasts {
         }
         if (nav.wd[nav.k(x, z)] < (k === 'schwan' ? 5 : 4)) continue;
       } else if (k === 'hund') {
-        const p = this.dogs?.L.filter((p) => !p.kid || i % 3 === 0)[i * 5 + 2];
+        const l = this.dogs?.L.filter((p) => !p.kid || i % 3 === 0),
+          p = l?.[STUFE ? (i * 5 + 2) % (l.length || 1) : i * 5 + 2];
         if (!p) return;
         b.own = p;
         b.tr = [];
@@ -886,7 +909,8 @@ export class Beasts {
       C = this.C,
       sw = b.k === 'schwan',
       S = sw ? 2.1 : 1,
-      m = b.kid ? this.lead(b) : sw && b !== this.pool.schwan[0] ? this.pool.schwan[0] : null,
+      erst = sw && this.pool.schwan[((this.pool.schwan.indexOf(b) / 5) | 0) * 5],
+      m = b.kid ? this.lead(b) : sw && b !== erst ? erst : null,
       min = sw ? 5 : 4;
     b.t -= dt;
     if (b.t < 0) {

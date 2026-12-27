@@ -3,6 +3,7 @@ import * as T from 'three';
 import { takt, G, Frame } from './geo.js';
 import { pieceMat, bauU, SIZE, WL, U } from './shade.js';
 import { hyp, inside, half, FOOT, KLEIN, LEICHT, sample, rng, clamp, TAU, hex, local } from './util.js';
+import { STUFE } from './mass.js';
 import { joins, solid, stamp } from './join.js';
 import { house, tower, keep, mill } from './house.js';
 import { church } from './church.js';
@@ -106,6 +107,7 @@ export class World {
     this.virt = new Map(); // Teile zusammengesetzter Dinge (Stadtmauer), stehen nicht in items
     this.lite = new Map(); // deren Ganzes wird gerade gezogen: Teile vorerst in leichter Fassung
     this.id = 1;
+    this.zwT = -1e9; // wann zuletzt die Zwischenräume drankamen
     this.tv = 0; // Gelände überall neu
     this.lv = 0; // Gelände irgendwo zur Ruhe gekommen, für Leute und Tiere
     this.pv = new Map();
@@ -683,8 +685,10 @@ export class World {
       }
     // Bodenmasken höchstens alle 50 ms neu malen
     if (this.maskDirty && t0 - (this.maskT || 0) > 50) this.paint();
-    if (this.dirty && !this.queue.length) {
+    // auf großen Karten beim Ziehen nicht in jedem Bild
+    if (this.dirty && !this.queue.length && !(STUFE && this.hand && t0 - this.zwT < 160)) {
       this.dirty = false;
+      this.zwT = t0;
       this.btw.sync();
       this.fuge.lief = true;
       this.masks();
