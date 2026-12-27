@@ -35,5 +35,6 @@ Das Spiel zeichnet mit WebGPU (three.js 0.188, `WebGPURenderer`). Alle Shader si
 - `src/villages.js` und `src/saves.js` mehrere Dörfer, `src/guide.js` erste Schritte, `src/photo.js` Fotomodus
 - Dörfer werden automatisch im Browserprofil (IndexedDB) gesichert, zusätzlich gehen sie als Datei. `#neu` in der Adresse startet frisch und rührt kein gesichertes Dorf an.
 - `src/build2.js` Kloster, Gasthof, Schmiede, Markthalle, Ruine, Steg, `src/between.js` Verbindungen zwischen Häusern, `src/join.js` zusammengewachsene Häuser
+- `src/werk.js` Handwerk: Menü, Auswahl und Gischt. Gebaut wird in `src/werk-wasser.js` (Wassermühle, Sägemühle), `src/werk-hof.js` (Töpferei, Färberei, Gerberei) und `src/werk-wald.js` (Köhlerei, Wagnerei), gemeinsame Bausteine in `src/werk-teile.js`
 
 three.js (MIT) und die Schriften Grenze Gotisch und Alegreya Sans (OFL) liegen in `vendor/`.
