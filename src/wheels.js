@@ -218,7 +218,7 @@ export class Wheels {
   // Fahrspur eines Wegs: rechts halten, Hindernissen ausweichen, an beiden Enden eine Wendeschleife, das Ganze geschlossen
   route(nav, p, R, lazy = 0.55) {
     const n = p.pts.length,
-      br = nav.brk[this.W.paths.indexOf(p)],
+      br = nav.brk[this.W.paths.indexOf(p)] || [], // ein eben gebauter Weg ist im Netz noch nicht drin
       clr = (x, z, m = 5) => nav.d[nav.k(x, z)] >= m && nav.c[nav.k(x, z)] < 80,
       lane = (dir) => {
         const o = [];
