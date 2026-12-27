@@ -2,11 +2,12 @@
 // Der Zeitplan steckt als aS in den Ecken (Beginn, Bewegung, Abgang), die Bewegung selbst rechnet bauP in shade.js.
 import * as T from 'three';
 import { G, Frame, M, K, takt } from './geo.js';
-import { hex, vary, mixc, rng, lerp, clamp, inside, sample, TAU, hyp } from './util.js';
+import { hex, vary, mixc, rng, lerp, clamp, inside, sample, TAU, hyp, FELD } from './util.js';
 import { roofY, hipE, endX, endZ } from './join.js';
 import { WL } from './shade.js';
 import { PAL, FLOWERS } from './parts.js';
 import { mini } from './props.js';
+import { OFFEN } from './extra.js';
 // Bewegungen: siehe bauP
 const STEIN = 1,
   WAND = 2,
@@ -34,13 +35,13 @@ const ti = (t) => clamp(Math.round((t + 20) * 250), 1, 65535),
 // Alle Ziegelarten; und Bemaltes, das erst auf die fertige Wand darf
 const ziegel = (m) => m >= M.tile && m <= M.pfanne,
   farbe = (m) => (m >= M.zier && m < M.verband) || (m >= M.fries && m < M.schuppe);
-export const FELD = {}; // art: (it, S) => Teil des Grundstücks, an dem Gerüst und Leute stehen
+export { FELD };
 export const AFTER = 2.6; // so lange bleibt der Richtkranz nach dem letzten Handgriff
 // Eckdaten eines Baus. P = Bauplan aus join.js, sonst grob nach Höhe
 export function plan(it, P, c, top) {
-  if (it.pts || it.t === 'platz') {
-    // ein Platz wird im Kreis gepflastert
-    const l = sample(it.pts || [...Array(13)].map((_, i) => [it.x + Math.sin(i * 0.5236) * it.r * 0.6, it.z + Math.cos(i * 0.5236) * it.r * 0.6]), 0.5),
+  if (it.pts || it.t === 'platz' || OFFEN[it.t] === 2) {
+    // ein Platz wird im Kreis gepflastert, ein Friedhof an seiner Mauer entlang
+    const l = sample(it.pts || (it.w && [[-1, 1], [1, 1], [1, -1], [-1, -1], [-1, 1]].map(([a, b]) => ((q) => [q[0], q[2]])(new Frame(it.x, 0, it.z, it.rot || 0).p((a * it.w) / 2, 0, (b * it.d) / 2)))) || [...Array(13)].map((_, i) => [it.x + Math.sin(i * 0.5236) * it.r * 0.6, it.z + Math.cos(i * 0.5236) * it.r * 0.6]), 0.5),
       L = l.at(-1).s;
     return { it, pts: l, L, T: Math.min(3.6, 0.8 + L * 0.09), y0: 0, f: new Frame(), hw: 1, hd: 1, top: 1 };
   }

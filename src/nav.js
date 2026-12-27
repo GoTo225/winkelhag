@@ -2,7 +2,7 @@
 import { rectSides, Frame } from './geo.js';
 import { WL } from './shade.js';
 import { gestaut } from './land.js';
-import { hyp, clamp, half, FOOT, inside, sample } from './util.js';
+import { hyp, clamp, half, FOOT, KLEIN, inside, sample } from './util.js';
 export const CS = 0.5,
   NN = 268,
   O = (-NN * CS) / 2;
@@ -153,7 +153,7 @@ export class Nav {
           if (inside(it, x, z, 0.34) && !(pass && core(k, 0.25))) solid[k] = 1;
         });
       }
-      if (m && (FOOT[it.t] || it.t === 'wall')) for (const k of this.shape(m)) if (!core(k, it.t === 'wall' ? 0.3 : 0.55)) solid[k] = 1;
+      if (m && (FOOT[it.t] || KLEIN[it.t] || it.t === 'wall')) for (const k of this.shape(m)) if (!core(k, it.t === 'wall' ? 0.3 : 0.55)) solid[k] = 1;
       if (it.t === 'wall' && it.pts.length > 1) {
         const w = it.kind === 'mauer' || !it.kind ? 0.75 : 0.55;
         for (const s of sample(it.pts, 0.4))

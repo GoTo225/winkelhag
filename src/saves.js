@@ -19,6 +19,7 @@ export class Saves {
     this.mem = { info: new Map(), dorf: new Map(), meta: new Map() };
     this.held = null;
     this.onlost = () => {};
+    this.onda = () => {};
     this.onask = async () => {};
     try {
       this.ch = new BroadcastChannel('winkelhag');
@@ -42,6 +43,7 @@ export class Saves {
         r.onsuccess = () => {
           clearTimeout(t);
           a(r.result);
+          if (this.blocked) this.spaet(r.result);
         };
         r.onerror = () => {
           clearTimeout(t);
@@ -53,6 +55,20 @@ export class Saves {
       this.blocked = true;
     }
     return !this.blocked;
+  }
+  // Die Ablage antwortet doch noch: was bis dahin nur im Fenster lag, kommt hinein
+  async spaet(db) {
+    try {
+      const t = db.transaction(['info', 'dorf', 'meta'], 'readwrite');
+      for (const n of ['info', 'dorf', 'meta']) for (const v of this.mem[n].values()) t.objectStore(n).put(v);
+      this.db = db; // ab jetzt warten neue Zugriffe auf diese Buchung
+      await fin(t);
+      db.onversionchange = () => db.close();
+      this.blocked = false;
+      this.onda();
+    } catch {
+      this.db = null;
+    }
   }
   async one(store, id) {
     return this.db ? rq(this.db.transaction(store).objectStore(store).get(id)) : this.mem[store].get(id);

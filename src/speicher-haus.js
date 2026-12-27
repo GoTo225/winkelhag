@@ -674,3 +674,4 @@ export function speicher(it, ctx) {
   g.out.top = ctx.y0 + te + Hd + 1;
   return g;
 }
+export { umriss, fries as ziegelfries, luke as ladeluke, winde as ladewinde, anker as eisenanker };

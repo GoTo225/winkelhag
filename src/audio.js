@@ -222,7 +222,7 @@ export class Sound {
           Z = z + Math.cos(a) * q;
         if (nav.wd[nav.k(X, Z)] > 2) w = Math.min(w, q);
       }
-      for (const i of life.W.items) if (i.t === 'deco' && i.k === 'fountain') w = Math.min(w, hyp(i.x - x, i.z - z) + 2);
+      for (const i of life.W.items) if ((i.t === 'deco' && i.k === 'fountain') || i.t === 'zBrunnen') w = Math.min(w, hyp(i.x - x, i.z - z) + 2);
       N.w = w > 15 ? 0 : up / (1 + (w / 5) ** 2);
       let n = 0;
       for (const p of life.people.L) if (p.st !== 'heim' && hyp(p.x - x, p.z - z) < 13) n += p.moving ? 0.5 : 1;

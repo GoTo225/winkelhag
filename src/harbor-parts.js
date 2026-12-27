@@ -229,7 +229,7 @@ const krone = (g, y0, x1, y1, r, tc) => {
   bar(g, f.p(0, y0 - 0.75, -0.75), f.p(0, y0 + 0.02, -0.75), 0.13, 0.13, tc);
 };
 // Drehkran mit zwei Treträdern. big = 1 am Kai, 0.72 klein auf Stegen
-export function kran(g, f, seed, { pic = false, big = 1, tc = null, dach = null } = {}) {
+export function kran(g, f, seed, { pic = false, big = 1, tc = null, dach = null, last: block = null } = {}) {
   const r = rng(seed, 401),
     k = big,
     T = tc || r.p([PAL.timber[1], PAL.timber[3], PAL.timber[0]]),
@@ -320,7 +320,9 @@ export function kran(g, f, seed, { pic = false, big = 1, tc = null, dach = null 
   const haken = last.n * 6, // nur der Haken, ohne Ware
     art = ['kiste', 'fass', 'sack'][q.i(3)],
     hw = MASS[art].h;
-  stueck(last, art, q, L.sub(0, hw / 2, 0));
+  // im Steinbruch hängt ein behauener Block am Haken
+  if (block) steinig(last, () => last.box(L, 0, 0, 0, 0.62, 0.44, 0.48, block));
+  else stueck(last, art, q, L.sub(0, hw / 2, 0));
   for (const x of [-0.26, 0.26]) for (const z of [-0.2, 0.2]) last.tube([x, 0.02, z], [0, 0.74, 0], 0.014, ROPE, 3);
   // Seil von der Rolle zum Haken, wird auf Länge gezogen
   const seil_ = new G(3);
@@ -355,7 +357,7 @@ export function kran(g, f, seed, { pic = false, big = 1, tc = null, dach = null 
   const own = { a: ruh.a, wob: 0 };
   // Griff für die Hafenarbeiter: soll {a, y} führt den Kran, sonst dreht er von selbst. voll: hängt Ware am Haken?
   const Kr = { x: f.x, z: f.z, y: f.y, yr: f.y + y0, r: f.r, k, R: TX * k, art, soll: null, voll: true, a: now.a, u: tip(), w: 0, roll: 0, oben: y1 };
-  (g.out.krane ??= []).push(Kr);
+  if (!block) (g.out.krane ??= []).push(Kr);
   const step = (t, dt) => {
     if (own.t === t) return;
     own.t = t;

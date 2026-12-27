@@ -214,7 +214,7 @@ export const SQUARE = {
       chips('mid', MITTE, 'In der Mitte');
       chips('sh', [[null, 'Gewachsen'], ['rund', 'Rund'], ['eck', 'Eckig']], 'Form');
     },
-    path: (it, { chips }) => it.cob !== 0 && chips('pf', PFLASTER.filter((p) => p[0] !== 5).map(([v, n]) => [v || null, n]), 'Muster'),
+    path: (it, { chips }) => it.cob !== 0 && !it.ba && chips('pf', PFLASTER.filter((p) => p[0] !== 5).map(([v, n]) => [v || null, n]), 'Muster'),
   },
   handles: {},
   kinds: (S, c, h) => {

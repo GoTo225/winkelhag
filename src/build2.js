@@ -540,7 +540,7 @@ function clutter(g, ctx, m, r, list, { avoid = [], y0 = 0, n = 3, o = 0.55 } = {
     if (r.is(0.5) && k !== 'bench' && k !== 'logs') mini[r.p(['barrel', 'crate', 'sack', 'pot'])](g, e.sub(0.66, 0, 0.06, r()), r);
   }
 }
-function bell(g, p, s) {
+export function bell(g, p, s) {
   const i = g.P.length / 3,
     f = new Frame(p[0], p[1], p[2]);
   g.cyl(f, 0, -0.62 * s, 0, 0.3 * s, 0.24 * s, 0.1 * s, 9, BRONZE, 0, false);
@@ -2719,3 +2719,4 @@ export function netWall(g, m, u0, u1, v, h, r) {
   for (let j = 1; j <= k; j++) for (let i = 0; i < n; i++) ln(i / n, j / k, (i + 1) / n, j / k, 1);
   for (let i = 0; i <= n; i += 2) g.sphere(P1(i / n, 0.02), 0.05, 0.045, 0.05, hex(0xd9772c), 0, 5, 4);
 }
+export { arcade as bogengang, bell as glocke, dormer as gaube, flat as ebene, base as sockel, finial as spitze, clutter as kram, pyramid as zelt, gableFill as giebelzu };
