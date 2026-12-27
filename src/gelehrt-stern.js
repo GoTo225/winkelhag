@@ -167,6 +167,7 @@ function trommel(g, f, R0, R1, v0, H, st, r, mat, { fen = [], tuer = 0, y0, ctx,
       B.wand(g, m, v0, H, [], st, mat, r);
       for (const w of fen) if (Math.abs(w.a * eck - i) < 0.01) P.win(g, m, m.L / 2, w.v, Math.min(w.w, m.L * 0.62), w.h, r, { frame: st.lt, ...w.o });
       if (tuer && i === 0) tuer(m, m.L / 2);
+      if (i === 0 && m.L < 1.9) continue; // die Tür braucht den Platz
       if (!g.leicht) P.quoins(g, m, 0, 1, v0, H - 0.1, st.lt, r, { o1: 0.1, h: 0.42 });
       if (!g.leicht) P.quoins(g, m, m.L, -1, v0, H - 0.1, st.lt, r, { o1: 0.1, h: 0.42 });
     }
@@ -243,7 +244,7 @@ export function sternwarte(it, ctx) {
     mat = it.mat || R(4).p(['putz', 'stein', 'putz', 'feld', 'ziegel']),
     c = (KUPPELTON[it.kt] || R(5).p(Object.values(KUPPELTON)))[1],
     art = R(6).p([3, 0, 1, 3]),
-    tuer = (g2) => (m, u) => T.eingang(g2, ctx, m, u, st, r, { w: 1.05, h: 2.1, y0, porch: R(7).p([0, 3]), licht: 1 });
+    tuer = (g2) => (m, u) => T.eingang(g2, ctx, m, u, st, r, { w: clamp(A * 0.6, 0.72, 1.05), h: A < 1.7 ? 1.85 : 2.1, y0, porch: A < 1.7 ? 0 : R(7).p([0, 3]), licht: A < 1.7 ? 0 : 1 });
   let top;
   const plan = (f, RR, y, s) => {
     gesims(g, f, RR, y - 0.12, st, r, { h: 0.26, o: 0.16, n: 18 });
@@ -268,7 +269,7 @@ export function sternwarte(it, ctx) {
       R1 = R0 * 0.8,
       H = 3.2 + n * 1.9,
       sg = R(11).is(0.5) ? 1 : -1,
-      um = clamp(H / (A * 3.1), 0.62, 1.7), // Umdrehungen der Treppe
+      um = clamp(H / (A * 3.1), 0.62, Math.min(1.7, H / 3)), // Umdrehungen der Treppe
       sa = 0.13;
     wendel(g, F, (v) => lerp(R0, R1, v / H), H, b, sg, sa, um, st, r, ctx);
     trommel(g, F, R0, R1, lo, H, st, r, mat, {

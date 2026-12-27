@@ -110,8 +110,8 @@ function rundbau(A, it, ctx, R0) {
   T.rundboden(g, F, Ri + 0.1, 0.05, SAND, r);
   const yr = ringdach(g, F, n, R0, Ri, H, R(11).r(0.75, 1), st, r, [...Array(n).keys()]);
   // Bühne im Hof
-  const W = clamp(Ri * 1.15, 2.2, 5.4),
-    zt = clamp(Ri * 0.75, 1.3, 3.4),
+  const W = clamp(Ri * 1.15, 2.2, 7),
+    zt = clamp(Ri * 0.75, 1.3, 4),
     bf = F.sub(0, 1.05, -Ri * 0.93 + zt);
   holz(g, () => {
     g.box(bf, 0, -0.12, -zt / 2, W, 0.14, zt, vary(r, st.wc, 0.06));
@@ -427,7 +427,7 @@ function wanderbuehne(A, it, ctx, w, d) {
     mini.barrel(g, f.sub(0.2, 0, 1.0), r);
     maske(g, { at: (a, b, o) => f.p(a, 0.78 + b, 0.1 + o) }, 0.2, true, GOLD);
   }
-  return { top: Math.max(fi + 1.7, mh + 1) };
+  return { top: Math.max(fi + 1.05 + 1.65, mh + 1) };
 }
 export function theater(it, ctx) {
   const A = T.anfang(it, ctx, 753, ['stroh', 'schindel', 'ziegel', 'schiefer']),
