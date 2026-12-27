@@ -46,6 +46,8 @@ The game renders with WebGPU (three.js 0.188, `WebGPURenderer`). All shaders are
 
 **Buildings**
 
+How to add one, with rules and a check script: [`.claude/skills/add-building/SKILL.md`](../.claude/skills/add-building/SKILL.md).
+
 - `src/house.js`: houses. `src/between.js`: connections between houses. `src/join.js`: houses that have grown together
 - `src/lines.js`: paths, bridges, walls, gates. `src/props.js`: decorations and fields
 - `src/build2.js`: abbey, inn, smithy, market hall, ruin, jetty

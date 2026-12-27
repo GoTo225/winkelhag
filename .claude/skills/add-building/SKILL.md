@@ -1,0 +1,111 @@
+---
+name: add-building
+description: Add a building type to Winkelhag, or rework an existing one. Use when a new house, workshop, landmark or farm building should appear in the menu, or when a building gets new variants, looks wrong, or does not react to its neighbors.
+---
+
+# Add a building
+
+A building is a **plan**: a pure function `(it, ctx) => G` that turns an item from the save file into geometry. The world calls it again whenever the item, its neighbors or the ground change. Same input, same building, always.
+
+Player texts and comments in the code are German, documentation is English.
+
+## Steps
+
+### 1. Pick the area and a model to follow
+
+Read the header of `src/extra.js`: it lists every hook an area can provide. Then find the existing building closest in size and shape and read its whole plan.
+
+| Area | Menu group | Good model |
+|---|---|---|
+| `src/kapelle.js` | `bes` Landmarks | `kapelle`: door to the path, variants, light |
+| `src/werk.js` | `werk` Crafts | `wagner` (simple), `wmuehle` (reacts to water, moving wheel) |
+| `src/hof.js` | `hof` Farm | `backhaus` (small), `kelter` |
+| `src/umland.js` | varies | `wacht` (round footprint), `zoll` (light version) |
+
+A new area is one file exporting such an object, added to `EXTRA` in `src/extra.js`.
+
+Done when you can name the area, the model, and what makes the new building recognizable from far away (its silhouette).
+
+### 2. Write the plan
+
+Build the silhouette first (footprint, walls, roof), register it (step 3), look at it (step 4), then add detail. Use the shared parts in `src/parts.js` for walls, windows, doors and roofs, so the building matches the village.
+
+Done when every rule under [Rules for plans](#rules-for-plans) holds.
+
+### 3. Register it
+
+- [ ] `build`, `names`, `menu` (with `bild`), `hoch` in the area object
+- [ ] `panel`: one row of chips per variant the player may choose, first chip `[null, 'Zufall']`
+- [ ] `FOOT` for a building, or `KLEIN` for an ornament (both in `src/util.js`). Without one of them, neighbors build through it
+- [ ] English for every new text in `src/en.js`
+- [ ] The building in the README or `docs/TECHNICAL.md` if they list its area
+- [ ] Optional: `src/gen.js` and `src/weiler.js`, so random villages use it. This changes what existing map codes produce, so ask the user first
+
+Done when every box is ticked or deliberately skipped, and you can say why.
+
+### 4. Check it in the game
+
+```
+node .claude/skills/add-building/check.mjs '{"t":"kapelle","w":5,"d":7,"h":2}'
+```
+
+Takes one to two minutes, longer with `--webgl`, and uses its own browser profile, so the player's maps are safe. Add `--webgl` for the fallback renderer, `--port` to run two at once, `--out` for the picture folder. End it only by letting it finish: killing Chrome from outside looks like a crash of the game.
+
+It checks determinism, numbers, registration, translations and the building site, and takes nine pictures. **Look at every picture:**
+
+| Picture | Look for |
+|---|---|
+| `1-variants` | Eight seeds: clearly different buildings, all recognizable as the same type |
+| `2-front`, `3-back` | No gaps, no floating parts, no flicker where surfaces overlap, a back worth looking at |
+| `4-night` | Lit windows, lamps where there are lanterns |
+| `5-far` | Silhouette still readable |
+| `6-neighbors` | Door to the path, nothing sticking into the houses beside it, foundation closed on the slope and at the water |
+| `7-site-early`, `8-site-late` | Scaffolding fits around the building, parts appear bottom to top |
+| `9-panel` | English labels, sensible choices |
+
+Done when the script prints `PASSED` for WebGPU and `--webgl`, for the smallest and the largest size the player can drag, and you have found nothing to fix in the pictures.
+
+## Rules for plans
+
+### Randomness
+
+- Every random choice comes from `rng(it.seed, area number, stream)`. Give each feature its own stream, like `R(42)` in `src/kapelle.js`. Then a new detail leaves all other choices, and every existing building, as they were.
+- A player choice replaces the random one: `it.form ?? R(3).p([...])`.
+
+### Saved maps
+
+Items are the save format. `t` and field names stay forever. A new field is optional, and a missing one means "random", so old maps load unchanged.
+
+### Ground and neighbors
+
+- Origin is `new Frame(it.x, ctx.y0, it.z, it.rot || 0)`. `ctx.y0` is the floor level, above the highest ground most of the time. Take walls or a base down to `ctx.ymin`, use `ctx.h(x, z)` for single posts and steps.
+- `ctx.nearPath(x, z)` gives the closest path for the door. Both `ctx.nearPath` and lists such as `ctx.bs` can be empty: the menu picture is built with `freeCtx` from `src/world.js`.
+- Before placing barrels, fences and other small things outside the footprint, ask `ctx.free(x, z)`.
+- `ctx.wet` says that there is water beside the building.
+
+### What the plan reports in `g.out`
+
+All positions are in world coordinates.
+
+- `top`: height of the highest point, required
+- `door`: a point just in front of the door. Villagers use it
+- `lamps`: `[x, z, radius, y]`, `smoke`: `[x, y, z]`, `fire`: `[x, y, z, 0]`
+- `anim`: moving parts with their own mesh, for example `{ k: 'teil', g, p, r, f }`
+
+### Fields the side panel adds by itself
+
+Every type in `FOOT` gets chips for roof (`it.roof`), roof color (`it.rc`) and plaster color (`it.wc`), both colors counted from 1. The plan honors them, or you add the type to the exceptions beside `FOOT[b]` in `src/main.js`. The height handle changes `it.h` (floors) unless the type is in `flach`.
+
+### Weight
+
+| | Triangles | Time per plan |
+|---|---|---|
+| Small (dovecote, bakehouse) | 5,000 to 10,000 | up to 10 ms |
+| Normal (chapel, workshop) | 14,000 to 25,000 | 15 to 25 ms |
+| Large (town hall, granary) | 28,000 to 40,000 | 30 to 50 ms |
+
+A plan runs in one go and delays that frame, so spend triangles where the player looks. From about 25,000 on, add the type to `LEICHT` and leave out detail when `ctx.lo` is set; `Spar` in `src/umland-spar.js` does much of this. New materials are drawn once while loading, see "Graphics" in `docs/TECHNICAL.md`.
+
+### Import order
+
+Areas are loaded in a circle with `src/site.js` and `src/world.js`. Take shared tables (`FOOT`, `KLEIN`, `LEICHT`, `FELD`) from `src/util.js`. `FELD` tells the building site which part of a large plot the scaffolding surrounds.
