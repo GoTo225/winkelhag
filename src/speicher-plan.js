@@ -2,12 +2,13 @@
 // Alles hängt an festen Strecken vom Anfang her, darum bleibt beim Ziehen stehen, was schon steht.
 import { WL } from './shade.js';
 import { rng, clamp, hyp, lerp, smooth, sample, inside, FOOT } from './util.js';
+import { MEHR as WEITER } from './mass.js';
 import { PRESS, natur, kante, auf, lot } from './harbor-ground.js';
 import { HAFEN, MEHR, NASS } from './harbor-plan.js';
 export const TIEFE = 11.3, // so tief sind die Speicher höchstens
   GASSE = 2.8,
   FLACH = TIEFE + GASSE + 2.2, // ebener Grund hinter der Kante
-  RAND = 62;
+  RAND = 62 + WEITER;
 const rund = (v) => Math.round(v * 100) / 100,
   REACH = 8;
 export const breit = (it) => it.w || 7,
@@ -212,7 +213,7 @@ function wege(it, F) {
     pt = (s, q) => ((p) => [rund(p.x), rund(p.z)])(auf(F, s, q)),
     K = it.ufer ? 0 : 2.6,
     pf = it.pf ?? 1 + (it.seed % 2),
-    weg = (key, pts, w = GASSE) => pts.every((p) => hyp(p[0], p[1]) < 68) && l.push({ key, o: { t: 'path', w, pts, pf } });
+    weg = (key, pts, w = GASSE) => pts.every((p) => hyp(p[0], p[1]) < 68 + WEITER) && l.push({ key, o: { t: 'path', w, pts, pf } });
   for (const e of seiten(it)) {
     const p = [];
     for (let s = -K; s < F.L + K - 2; s += 5) p.push(pt(s, e * o));

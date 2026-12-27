@@ -1,6 +1,7 @@
 // Speicherstadt: ein Zug ergibt ein Fleet mit Speichern auf beiden Seiten. Werkzeuge, Auswahl und Griffe.
 // speicher-plan.js stellt auf und formt den Grund, speicher-haus.js baut die Häuser, speicher-fleet.js das Wasser dazwischen
 import { FOOT, clamp, hyp, rng } from './util.js';
+import { MEHR } from './mass.js';
 import { auf } from './harbor-ground.js';
 import { kaiW } from './harbor-build.js';
 import { ufer, linieVon, stueck, kaiAn } from './harbor.js';
@@ -15,7 +16,7 @@ const KURZ = 13, // kürzer wird kein Fleet
 const SEIL = 8;
 function schnur(l, p) {
   const R = Math.hypot(p.x, p.z),
-    k = R > 58 ? 58 / R : 1,
+    k = R > 58 + MEHR ? (58 + MEHR) / R : 1,
     [x, z] = [p.x * k, p.z * k],
     rd = (v) => Math.round(v * 100) / 100;
   // zurückgezogen: Punkte hinter der Maus wieder aufnehmen

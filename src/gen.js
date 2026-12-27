@@ -2,6 +2,8 @@
 import { rng, hyp, sample, inside, half, TAU, FOOT, clamp, fbm, lerp } from './util.js';
 import { WL } from './shade.js';
 import { Frame } from './geo.js';
+import { STUFE, FACH, MEHR, PLAY } from './mass.js';
+import { planen, bauen } from './weiler.js';
 export function village(W, seed) {
   const r = rng(seed, 5),
     T = W.T,
@@ -40,7 +42,7 @@ export function village(W, seed) {
       n = dir(o),
       t = [-n[1], n[0]],
       q = [];
-    for (let i = -8; i <= 8; i++) {
+    for (let i = -8 - MEHR / 9; i <= 8 + MEHR / 9; i++) {
       const u = i * 9,
         w = off + Math.sin(i * 0.55 + seed) * 5 + Math.abs(i) * 0.8;
       q.push([n[0] * w + t[0] * u, n[1] * w + t[1] * u]);
@@ -53,6 +55,9 @@ export function village(W, seed) {
       put({ t: 'lake', x: p.x + r.r(-2, 2), z: p.z + r.r(-2, 2), r: r.r(5, 6.5) });
     }
   }
+  // große Karten: was rings um den Ort liegt
+  const um = STUFE ? planen({ r, P, ca, ma, castle, river: riv }) : null;
+  um?.formen.forEach(put);
   T.mold(W.items, true);
   T.brush(0, 0, 26, 'flat', 0.35, T.h(0, 0));
   T.brush(0, 0, 15, 'flat', 0.4, T.h(0, 0));
@@ -90,7 +95,20 @@ export function village(W, seed) {
   put({ t: 'path', pts: sq, w: 6.4, cob: 1 });
   // in der Mitte: Brunnen, Denkmal oder Linde
   put(r.is(0.35) ? { t: 'deco', k: r.p(['fountain', 'well']), x: 0, z: 0, rot: r() * 6 } : { h: 1, x: 0, z: 0, rot: r() * 6, ...r.p([{ t: 'zBrunnen', r: 2.3 }, { t: 'zBrunnen', r: 2.6 }, { t: 'zLinde', r: 2.4 }, { t: 'zDenkmal' }]) });
-  const RS = I.filter((i) => i.t === 'path').map((p) => ({ p, s: sample(p.pts, 0.8) }));
+  for (const w of um?.wege || []) put({ t: 'path', ...w });
+  const RS = I.filter((i) => i.t === 'path').map((p) => ({ p, s: sample(p.pts, 0.8) })),
+    // Straßen, an denen der Ort wächst: auf großen Karten auch die Gassen und die ersten Meter nach draußen
+    ORT = [...RS.slice(0, 5), ...(STUFE ? [RS[6], ...RS.slice(castle ? -2 : -3)] : [])],
+    // Punkte der Straßen in Kästen von 6 Metern
+    KA = new Map();
+  for (const R of RS)
+    for (const s of R.s)
+      for (let i = -1; i <= 1; i++)
+        for (let j = -1; j <= 1; j++) {
+          const k = (Math.floor(s.x / 6) + i) * 4096 + Math.floor(s.z / 6) + j;
+          KA.has(k) ? KA.get(k).push([s, R]) : KA.set(k, [[s, R]]);
+        }
+  const weg = (x, z, m) => KA.get(Math.floor(x / 6) * 4096 + Math.floor(z / 6))?.some(([s, R]) => hyp(s.x - x, s.z - z) < R.p.w / 2 + m);
   // Nächster Wegpunkt und Ausrichtung mit der Vorderseite dorthin
   const face = (x, z) => {
       let b = { d: 1e9 };
@@ -104,26 +122,33 @@ export function village(W, seed) {
   const clear = (b, m = 0.3, rm = 0.45) => {
     const [a, c] = half(b),
       f = new Frame(b.x, 0, b.z, b.rot || 0);
-    if (hyp(b.x, b.z) > 56) return false;
+    if (hyp(b.x, b.z) > 56 + MEHR) return false;
+    // nur, was überhaupt in Reichweite liegt
+    const E = hyp(a, c) + m + 1,
+      nb = I.filter((o) => {
+        if (!FOOT[o.t] && o.t !== 'field') return false;
+        const [u, v] = half(o),
+          e = E + hyp(u, v) + m;
+        return (o.x - b.x) ** 2 + (o.z - b.z) ** 2 < e * e;
+      });
     for (let i = 0; i <= 4; i++)
       for (let j = 0; j <= 4; j++) {
         const q = f.p((i / 2 - 1) * a, 0, (j / 2 - 1) * c);
         const h = T.h(q[0], q[2]);
         if (h < WL + 0.12) return false;
         for (const w of walls) for (const p of w) if (hyp(p.x - q[0], p.z - q[2]) < 1.15) return false;
-        for (const o of I) if ((FOOT[o.t] || o.t === 'field') && inside(o, q[0], q[2], m)) return false;
-        for (const R of RS) for (const s of R.s) if (hyp(s.x - q[0], s.z - q[2]) < R.p.w / 2 + rm) return false;
+        for (const o of nb) if (inside(o, q[0], q[2], m)) return false;
+        if (rm < 2 ? weg(q[0], q[2], rm) : RS.some((R) => R.s.some((s) => hyp(s.x - q[0], s.z - q[2]) < R.p.w / 2 + rm))) return false;
       }
-    for (const o of I)
-      if (FOOT[o.t] || o.t === 'field') {
-        const [u, v] = half(o),
-          g = new Frame(o.x, 0, o.z, o.rot || 0);
-        for (let i = -1; i <= 1; i++)
-          for (let j = -1; j <= 1; j++) {
-            const q = g.p(i * u, 0, j * v);
-            if (inside(b, q[0], q[2], m)) return false;
-          }
-      }
+    for (const o of nb) {
+      const [u, v] = half(o),
+        g = new Frame(o.x, 0, o.z, o.rot || 0);
+      for (let i = -1; i <= 1; i++)
+        for (let j = -1; j <= 1; j++) {
+          const q = g.p(i * u, 0, j * v);
+          if (inside(b, q[0], q[2], m)) return false;
+        }
+    }
     return true;
   };
   if (castle) {
@@ -275,9 +300,10 @@ export function village(W, seed) {
     }
   // Häuserzeilen: im Kern Wand an Wand mit gemeinsamer Flucht, zum Rand hin lockerer
   let nh = 0;
-  const TOWN = 21,
+  const TOWN = 21 + 9 * STUFE,
+    HMAX = 52 + 48 * STUFE,
     rows = [];
-  for (const R of RS.slice(0, 5)) for (const sd of [-1, 1]) for (const back of [0, 1]) rows.push([R, sd, back]);
+  for (const R of ORT) for (const sd of [-1, 1]) for (const back of [0, 1]) rows.push([R, sd, back]);
   // Marktplatz zuerst: Häuser rundherum mit Blick zum Brunnen
   for (let i = 0, a = r() * TAU; i < 90 && nh < 15; i++) {
     const w = r.r(3.9, 6.2),
@@ -297,7 +323,7 @@ export function village(W, seed) {
       dir = back ? -1 : 1,
       front = r.r(0.5, 0.85);
     let s = clamp(mid.s, 0.01, L - 0.01);
-    while (s > 0 && s < L && nh < 52) {
+    while (s > 0 && s < L && nh < HMAX) {
       const w = r.r(4, 6.8),
         c = s + (dir * w) / 2,
         q = R.s.find((p) => p.s >= c);
@@ -310,11 +336,11 @@ export function village(W, seed) {
         nx = -q.tz * sd,
         nz = q.tx * sd,
         b = { t: 'house', x: q.x + nx * off, z: q.z + nz * off, w, d, rot: Math.atan2(-nx, -nz), h: clamp((1 + r.i(1.6 + cen * 2.4)) | 0, 1, 4) };
-      if ((castle && hyp(b.x - cs[0], b.z - cs[1]) < 16) || D > 44) {
+      if ((castle && hyp(b.x - cs[0], b.z - cs[1]) < 16) || D > 44 + 10 * STUFE) {
         s += dir * 2;
         continue;
       }
-      if (r.is(town ? 0.97 : D < 30 ? 0.62 : 0.13) && clear(b, town ? 0.04 : 0.15, 0.12)) {
+      if (r.is(town ? 0.97 : D < 30 + 10 * STUFE ? 0.62 : STUFE ? 0.3 : 0.13) && clear(b, town ? 0.04 : 0.15, 0.12)) {
         put(b);
         nh++;
         // Hinterhaus im rechten Winkel: zusammen bilden sie einen Hof
@@ -378,7 +404,7 @@ export function village(W, seed) {
   }
   // Steg am Fluss
   if (riv)
-    for (let i = 0, n = 0; i < 60 && n < 1; i++) {
+    for (let i = 0, n = 0; i < 60 * FACH && n < 1; i++) {
       const p = r.p(riv),
         sd = r.p([-1, 1]),
         nx = -p.tz * sd,
@@ -409,11 +435,11 @@ export function village(W, seed) {
   const freeP = (x, z, m) =>
     T.h(x, z) > WL + 0.2 &&
     !I.some(
-      (o) => ((FOOT[o.t] || o.t === 'field') && inside(o, x, z, m)) || ((zier(o) || o.t === 'tree') && hyp(o.x - x, o.z - z) < m + 0.6) ||
+      (o) => Math.abs(o.x - x) > 30 || Math.abs(o.z - z) > 30 ? false : ((FOOT[o.t] || o.t === 'field') && inside(o, x, z, m)) || ((zier(o) || o.t === 'tree') && hyp(o.x - x, o.z - z) < m + 0.6) ||
         (o.t === 'jetty' && o.pts.some((p) => hyp(p[0] - x, p[1] - z) < 3)),
     ) &&
     !walls.some((w) => w.some((p) => hyp(p.x - x, p.z - z) < 1 + m)) &&
-    !RS.some((R) => R.s.some((s) => hyp(s.x - x, s.z - z) < R.p.w / 2 + m));
+    !weg(x, z, m);
   for (let i = 0, n = 0; i < 90 && n < 5; i++) {
     const a = r() * TAU,
       R = r.r(4.9, 6.1),
@@ -448,8 +474,8 @@ export function village(W, seed) {
     trees = [],
     PLATZ = { eiche: 2, tanne: 1.6, birke: 1.3, pappel: 1.1, obst: 1.5, weide: 2.1, busch: 1, fels: 1.4 };
   const tree = (k, x, z, s) => {
-    if (hyp(x, z) > 59.5 || (castle && hyp(x - cs[0], z - cs[1]) < 13) || trees.length > 235) return false;
-    if (!freeP(x, z, k === 'busch' ? 0.8 : k === 'fels' ? 1.5 : 1.35) || trees.some((t) => hyp(t.x - x, t.z - z) < (PLATZ[t.k] * t.s + PLATZ[k] * s) * 0.72)) return false;
+    if (hyp(x, z) > PLAY - 0.5 || (castle && hyp(x - cs[0], z - cs[1]) < 13) || trees.length > 235 + 300 * STUFE) return false;
+    if (!freeP(x, z, k === 'busch' ? 0.8 : k === 'fels' ? 1.5 : 1.35) || trees.some((t) => Math.abs(t.x - x) < 8 && hyp(t.x - x, t.z - z) < (PLATZ[t.k] * t.s + PLATZ[k] * s) * 0.72)) return false;
     trees.push(put({ t: 'tree', k, x, z, s }));
     return true;
   };
@@ -480,6 +506,7 @@ export function village(W, seed) {
       R = r.r(10, 48);
     put({ t: 'flower', x: Math.cos(a) * R, z: Math.sin(a) * R, r: r.r(3, 6) });
   }
+  if (um) bauen({ W, r, P, I, RS, put, clear, freeP, tree, seed, ...um });
   T.update();
   return { base, ca };
 }
