@@ -8,8 +8,8 @@ import { boden, wasser } from './boden.js';
 import { stauden, sieve } from './plants.js';
 import { Wiese } from './gras.js';
 import { press } from './harbor-ground.js';
-export const N = 289,
-  PLAY = 60;
+import { N, PLAY } from './mass.js';
+export { N, PLAY };
 const S = SIZE / (N - 1),
   FR = new T.Frustum(),
   M4 = new T.Matrix4(),

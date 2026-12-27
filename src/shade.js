@@ -69,8 +69,9 @@ import {
   vec4,
   vertexIndex,
 } from 'three/tsl';
-export const SIZE = 144,
-  WL = -0.5;
+import { SIZE } from './mass.js';
+export { SIZE };
+export const WL = -0.5;
 const eins = new T.DataTexture(new Uint8Array(4), 1, 1),
   // Uniform für alle: wird je Durchgang nur einmal hochgeladen
   uni = (v) => uniform(v).setGroup(renderGroup),
