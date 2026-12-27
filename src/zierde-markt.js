@@ -15,9 +15,10 @@ const FRUCHT = [0xc7402e, 0x86a83c, 0xe58a2b, 0xe6bf3a, 0x7a3f6a, 0xd97a5a].map(
   kugel = (g, f, x, y, z, a, b, c, col, n = 7) => g.sphere(f.p(x, y, z), a, b, c, col, 0, n, 5);
 // flache Kiste mit Ware, zum Kunden geneigt
 function auslage(g, f, x, y, z, w, d, r, S, fn) {
-  const F = Z.kipp(f.sub(x, y, z), 0.3, 0, 0),
+  const F = Z.kipp(f.sub(x, y + 0.11, z), -0.3, 0, 0),
     c = vary(r, S.wc, 0.12);
   holz(g, () => {
+    g.box(f, x, y, z - d * 0.4, w - 0.04, 0.2, 0.04, mal(c, 0.8));
     g.box(F, 0, 0, 0, w, 0.03, d, mal(c, 0.6));
     for (const e of [-1, 1]) g.box(F, 0, 0, e * (d / 2 - 0.015), w, 0.13, 0.03, c), g.box(F, e * (w / 2 - 0.015), 0, 0, 0.03, 0.13, d, mal(c, 0.9));
   });
@@ -25,8 +26,8 @@ function auslage(g, f, x, y, z, w, d, r, S, fn) {
 }
 // Reihen gleicher Ware in einem Feld
 const reihen = (w, d, s, fn) => {
-  const n = Math.max(1, Math.floor(w / s)),
-    m = Math.max(1, Math.floor(d / s));
+  const n = Math.max(1, Math.round(w / s)),
+    m = Math.max(1, Math.round(d / s));
   for (let i = 0; i < n; i++) for (let j = 0; j < m; j++) fn(((i + 0.5) / n - 0.5) * w, ((j + 0.5) / m - 0.5) * d, i, j);
 };
 // Früchte und Gemüse, je Art eine eigene Form
@@ -77,7 +78,7 @@ const WARE = {
     for (let i = 0; i < n; i++) auslage(g, f, lerp(-o.W, o.W, (i + 0.5) / n), o.y, (o.z0 + o.z1) / 2, (2 * o.W) / n - 0.03, o.z1 - o.z0, r, S, (F, w, d) => reihen(w, d, [0.17, 0.1, 0.09, 0.2, 0.115][(a + i) % 5], (x, z) => PFLANZE[[1, 2, 3, 4, 0][(a + i) % 5]](g, F, x, z, r, r.p([hex(0xb8322a), hex(0x7a3f6a), hex(0xd8c8a0)]))));
     for (let i = 0; i < 3; i++) PFLANZE[4](g, { p: (x, y, z) => f.p(-o.W + 0.3 + i * 0.3 + (x - 9) * 2.2, (y - 0.05) * 2.2, o.z1 + 0.3 + (z - 9) * 2.2) }, 9, 9, r);
     mini.sack(g, f.sub(o.W - 0.3, 0, o.z1 + 0.35), r);
-    for (let i = 0; i < 6; i++) knolle(g, f, o.x0 + (i * 2 * o.W) / 5, o.hoch - 0.12, o.zh, r, i);
+    for (let i = 0; i < 6; i++) knolle(g, f, o.x0 - (i * 2 * o.x0) / 5, o.hoch - 0.12, o.zh, r, i);
   },
   brot(g, f, o, r) {
     const l = r.i(3);
@@ -92,7 +93,7 @@ const WARE = {
     });
     // Brezeln an der Stange, Stangenbrote im Korb
     for (let i = 0; i < 7; i++) {
-      const m = { at: (u, v, e) => f.p(o.x0 + (i * 2 * o.W) / 6 + u, o.hoch - 0.14 + v, o.zh + e) };
+      const m = { at: (u, v, e) => f.p(o.x0 - (i * 2 * o.x0) / 6 + u, o.hoch - 0.14 + v, o.zh + e) };
       g.arc(m, -0.04, 0, 0.035, 0.06, 0.3, 5.2, 7, -0.018, 0.018, BROT[1]);
       g.arc(m, 0.04, 0, 0.035, 0.06, -2.1, 2.8, 7, -0.018, 0.018, BROT[1]);
     }
@@ -119,7 +120,7 @@ const WARE = {
     // Laibe zum Rollen und Käse am Band
     for (const e of [-1, 1]) dreh(g, Z.kipp(f.sub(e * (o.W - 0.35), 0, o.z1 + 0.2), -0.25), [[0.27, 0], [0.29, 0.03], [0.29, 0.14], [0.27, 0.17], [0, 0.17]], 14, vary(r, KAESE[r.i(3)], 0.06));
     for (let i = 0; i < 6; i++) {
-      const x = o.x0 + (i * 2 * o.W) / 5;
+      const x = o.x0 - (i * 2 * o.x0) / 5;
       g.tube(f.p(x, o.hoch, o.zh), f.p(x, o.hoch - 0.12, o.zh), 0.007, Z.SEIL, 3);
       dreh(g, f, [[0, o.hoch - 0.34], [0.07, o.hoch - 0.28], [0.075, o.hoch - 0.2], [0.025, o.hoch - 0.15], [0.035, o.hoch - 0.12], [0, o.hoch - 0.1]], 8, hex(0xe6cf8a), { x, z: o.zh });
     }
@@ -133,7 +134,7 @@ const WARE = {
         reihen(w, d - 0.1, i % 3 === 1 ? 0.2 : 0.13, (x, z, a, b) => (i % 3 === 1 ? b % 2 === 0 && krebs(g, F, x, z, r) : (b * 0.13) % 0.36 < 0.13 && fisch(g, F, x, 0.095, z + 0.1, 1, r)));
       });
     for (let i = 0; i < 7; i++) {
-      const x = o.x0 + (i * 2 * o.W) / 6;
+      const x = o.x0 - (i * 2 * o.x0) / 6;
       g.tube(f.p(x, o.hoch, o.zh), f.p(x, o.hoch - 0.1, o.zh), 0.007, Z.SEIL, 3);
       fisch(g, f, x, o.hoch - 0.3, o.zh, 1.15, r, 1);
     }
@@ -144,7 +145,7 @@ const WARE = {
   },
   fleisch(g, f, o, r, S) {
     for (let i = 0; i < 9; i++) {
-      const x = o.x0 + (i * 2 * o.W) / 8,
+      const x = o.x0 - (i * 2 * o.x0) / 8,
         c = vary(r, r.p([hex(0x9a4030), hex(0x7a3428), hex(0xb05a42)]), 0.1);
       if (i % 3 === 1) {
         // Schinken
@@ -212,7 +213,7 @@ const WARE = {
     for (let i = 0; i < n; i++) topf(g, f, lerp(-o.W, o.W, (i + 0.5) / n), 0, o.z1 + 0.28 + (i % 2) * 0.12, r.r(1.0, 1.45), r);
     for (let i = 0; i < 6; i++) {
       // Teller und Krüge an der Stange
-      const x = o.x0 + (i * 2 * o.W) / 5;
+      const x = o.x0 - (i * 2 * o.x0) / 5;
       g.tube(f.p(x, o.hoch, o.zh), f.p(x, o.hoch - 0.08, o.zh), 0.007, Z.SEIL, 3);
       topf(g, f, x, o.hoch - 0.3, o.zh, 0.55, r);
     }
@@ -231,7 +232,7 @@ const WARE = {
     }
     // Kräuterbüschel und Schoten
     for (let i = 0; i < 9; i++) {
-      const x = o.x0 + (i * 2 * o.W) / 8;
+      const x = o.x0 - (i * 2 * o.x0) / 8;
       if (i % 3 === 1) for (let k = 0; k < 6; k++) ast(g, f, [[x + (k % 2 ? 0.02 : -0.02), o.hoch - 0.05 - k * 0.055, o.zh, 0.016], [x + (k % 2 ? 0.07 : -0.07), o.hoch - 0.12 - k * 0.055, o.zh + 0.02, 0.004]], 4, vary(r, hex(0xc0281e), 0.1));
       else {
         const c = r.p([hex(0x6f8a4a), hex(0x8a7fa8), hex(0x9aa86a)]);
@@ -268,7 +269,7 @@ const WARE = {
       g.arc({ at: (u, v, q) => f.p(x + u, 0.12 + v, o.z1 + 0.59 + q) }, 0, 0, 0, 0.045, 0, TAU, 7, 0, 0.02, P.DARK);
     }
     for (let i = 0; i < 5; i++) {
-      const x = o.x0 + (i * 2 * o.W) / 4;
+      const x = o.x0 - (i * 2 * o.x0) / 4;
       for (const q of [-0.04, 0.04]) g.tube(f.p(x, o.hoch, o.zh), f.p(x + q, o.hoch - 0.32, o.zh), 0.017, hex(0xeed9a0), 5);
     }
   },
@@ -296,7 +297,7 @@ const WARE = {
         // Bauklötze
         for (let a = 0; a < 5; a++) g.box(e, [-0.06, 0.03, 0.0, -0.02, 0.09][a], [0, 0, 0.075, 0.15, 0][a], [0, 0.02, 0, 0, -0.07][a], 0.07, 0.07, 0.07, Z.TUCH[(a + i) % 7]);
     });
-    for (let i = 0; i < 6; i++) windrad(g, f, o.x0 + (i * 2 * o.W) / 5, o.hoch - 0.2, o.zh + 0.03, 0.13, r);
+    for (let i = 0; i < 6; i++) windrad(g, f, o.x0 - (i * 2 * o.x0) / 5, o.hoch - 0.2, o.zh + 0.03, 0.13, r);
     const e = f.sub(o.W - 0.45, 0, o.z1 + 0.45, -0.7);
     // Schaukelpferd
     const c = vary(r, r.p([hex(0xe8dcc4), hex(0xa06a3c)]), 0.05);

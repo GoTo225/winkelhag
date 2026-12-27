@@ -522,7 +522,7 @@ export function trog(g, f, L, w, r, S, k = 0) {
       }
     });
   const y = h - 0.05;
-  g.quad(f.p(-L / 2 + 0.06, y, -w * 0.4), f.p(L / 2 - 0.06, y, -w * 0.4), f.p(L / 2 - 0.06, y, w * 0.4), f.p(-L / 2 + 0.06, y, w * 0.4), Z.NASS, 0, null, null, [0, 1, 0]);
+  g.quad(f.p(-L / 2 + 0.06, y, w * 0.4), f.p(L / 2 - 0.06, y, w * 0.4), f.p(L / 2 - 0.06, y, -w * 0.4), f.p(-L / 2 + 0.06, y, -w * 0.4), Z.NASS, 0, null, null, [0, 1, 0]);
 }
 // ---------- Waschplatz ----------
 const wasch = (r) => vary(r, r.is(0.6) ? Z.LEINEN : r.p(Z.TUCH), 0.08);
@@ -574,7 +574,7 @@ export function waschplatz(it, ctx) {
     });
     const y = y0 + h - 0.17;
     for (const [a, b] of [[-L / 2 + 0.1, -0.05], [0.05, L / 2 - 0.1]])
-      for (let i = 0; i < 4; i++) g.quad(f.p(lerp(a, b, i / 4), y, -w * 0.45), f.p(lerp(a, b, (i + 1) / 4), y, -w * 0.45), f.p(lerp(a, b, (i + 1) / 4), y, w * 0.45), f.p(lerp(a, b, i / 4), y, w * 0.45), vary(r, a > 0 ? Z.NASS : hex(0x6f9fa4), 0.1), 0, null, null, [0, 1, 0]);
+      for (let i = 0; i < 4; i++) g.quad(f.p(lerp(a, b, i / 4), y, w * 0.45), f.p(lerp(a, b, (i + 1) / 4), y, w * 0.45), f.p(lerp(a, b, (i + 1) / 4), y, -w * 0.45), f.p(lerp(a, b, i / 4), y, -w * 0.45), vary(r, a > 0 ? Z.NASS : hex(0x6f9fa4), 0.1), 0, null, null, [0, 1, 0]);
     // Seifenschaum
     for (let i = 0; i < 16; i++) g.sphere(f.p(-L / 2 + 0.3 + r() * (L / 2 - 0.5), y + 0.01, r.r(-0.35, 0.35)), 0.06, 0.035, 0.06, hex(0xf2f5f3), 0, 5, 3);
     for (let i = 0; i < 4; i++) {
