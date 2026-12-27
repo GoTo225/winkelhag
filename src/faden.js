@@ -20,8 +20,10 @@ export class Faden {
     this.neu();
     this.w = new Worker(new URL('./faden-welt.js?gross=' + STUFE + '&lang=' + document.documentElement.lang, import.meta.url), { type: 'module' });
     this.w.onmessage = ({ data: d }) => {
-      if (d.bereit) this.bereit = true;
-      else if (d.fehler) this.aus(d.fehler);
+      if (d.bereit) {
+        this.bereit = true;
+        this.lage(); // das große Paket jetzt, nicht erst beim ersten Ziehen
+      } else if (d.fehler) this.aus(d.fehler);
       else this.da.push(d);
     };
     this.w.onerror = (e) => this.aus(e.message);

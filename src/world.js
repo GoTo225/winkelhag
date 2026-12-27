@@ -192,6 +192,7 @@ export class World {
   // Ab jetzt rechnet ein Nebenfaden die Baupläne
   nebenher() {
     this.faden ??= new Faden(this);
+    this.sacht = true;
   }
   add(it) {
     it.id ??= this.id++;
@@ -425,6 +426,11 @@ export class World {
     this.queue = this.queue.filter((q) => alive.has(q.it.id));
     if (this.faden) this.queue.length ? this.faden.lage() : (this.faden.steht = false);
     this.eben = this.hand;
+    // angefangene Zwischenräume gelten nicht mehr
+    if (this.zw) {
+      this.zw = null;
+      this.dirty = true;
+    }
     if (full && this.hand) this.nat.spaet = true;
     else if (full) this.nat.sync(this, this.now);
     this.masks();
@@ -771,10 +777,22 @@ export class World {
     else if (ruhig && this.dirty && !this.queue.length && !(STUFE && this.hand && t0 - this.zwT < 160)) {
       this.dirty = false;
       this.zwT = t0;
-      this.btw.sync();
-      this.fuge.lief = true;
-      this.masks();
-      this.on('settled');
+      this.zw = this.btw.schritte();
+    } else if (ruhig && this.nat.spaet && (!this.hand || t0 - (this.natT || 0) > 120)) {
+      this.natT = t0;
+      this.nat.sync(this, now);
+    }
+    if (this.zw) {
+      const t = performance.now();
+      let z;
+      do z = this.zw.next();
+      while (!z.done && !(this.sacht && performance.now() - t > 3));
+      if (z.done) {
+        this.zw = null;
+        this.fuge.lief = true;
+        this.masks();
+        this.on('settled');
+      }
     }
     let mv = false;
     for (const n of this.M.values()) {
@@ -802,10 +820,6 @@ export class World {
     if (this.fuge.tick(now)) mv = true;
     this.warm(now);
     this.crew.tick(now, dt);
-    if (ruhig && this.nat.spaet && (!this.hand || t0 - (this.natT || 0) > 120)) {
-      this.natT = t0;
-      this.nat.sync(this, now);
-    }
     if (this.nat.until > now - 0.1) {
       this.nat.tick(now);
       mv = true;
