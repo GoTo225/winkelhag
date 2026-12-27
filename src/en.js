@@ -1141,6 +1141,31 @@ export const WORTE = {
   // Ende gelehrt.js
 
   // weite.js: Draußen: Imkerei, Hopfendarre, Almkäserei, Räucherei, Gradierwerk, Forsthaus
+  Imkerei: 'Beekeeper’s yard',
+  'Körbe in Mauer': 'Hives in a wall',
+  Bienenturm: 'Bee tower',
+  Bienenwagen: 'Bee wagon',
+  Bienenhaus: 'Bee house',
+  Hopfendarre: 'Hop kiln',
+  'Runder Turm': 'Round tower',
+  'Zwei Türme': 'Two towers',
+  'Eckiger Turm': 'Square tower',
+  Turmreihe: 'Row of towers',
+  Almkäserei: 'Alpine dairy',
+  Balkonhaus: 'With balcony',
+  Grasdach: 'Grass roof',
+  'Mit Käsespeicher': 'With cheese store',
+  Fischräucherei: 'Fish smokehouse',
+  'Hohe Kamine': 'Tall chimneys',
+  Räucherhütten: 'Smoke huts',
+  'Runder Ofen': 'Round oven',
+  Gradierwerk: 'Graduation works',
+  'Mit Wandelgang': 'With walkway',
+  'Zwei Wände': 'Two walls',
+  Forsthaus: 'Forester’s lodge',
+  'Mit Veranda': 'With veranda',
+  'Mit Ausguck': 'With lookout',
+  'Auf Steinsockel': 'On a stone base',
   // Ende weite.js
 
   // wunder.js: Spiel und Wunder: Falknerei, Turnierplatz, Heckenlabyrinth, Gauklerlager, Stelzenhaus, Pilzhaus
