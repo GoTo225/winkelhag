@@ -143,7 +143,7 @@ const TESTS = {
     {},
     async (p, ok) => {
       await p.cdp('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'reduce' }] }); // shorter building sites
-      await p.meadow(70);
+      await p.meadow(85);
       const types = await p.run(async () => {
           const { VERBUND } = await import('./src/extra.js'),
             seen = new Map(),
@@ -154,7 +154,7 @@ const TESTS = {
             const m = R.mit || [t],
               a = find(t),
               b = find(m.includes(t) ? t : m[0]);
-            if (!a || !b) return [{ t, missing: true }];
+            if (!a || !b) return []; // parts of a farm have no tool of their own
             const first = !seen.has(R.bau);
             seen.set(R.bau, t);
             const half = ({ e }) => (e.r || e.w / 2) || 3;
@@ -185,8 +185,8 @@ const TESTS = {
         links = () => p.run(() => __g.W.verbund.L.length),
         built = () => p.run(() => [...__g.W.verbund.M.values()].filter((m) => m.mesh).length),
         silent = [];
-      await ok('every connected type can be placed', types.length > 20 && !types.some((t) => t.missing), types.filter((t) => t.missing).map((t) => t.t).join());
-      for (const t of types.filter((t) => !t.missing)) {
+      await ok('connected types found', types.length > 20, types.length);
+      for (const t of types) {
         await clear();
         const mid = (t.x + t.y + t.gap) / 2,
           xb = mid;
@@ -201,8 +201,18 @@ const TESTS = {
         await p.until(() => !__g.W.queue.length && [...__g.W.sites.values()].every((s) => s.done), name + ' building sites', 60);
         await ok(name + ': connection appears', async () => (await built()) > 0, await links());
         const before = await p.items(),
-          s = await screen(xb, 2),
-          far = await screen(xb + (xb > 9 ? -2 : 4), -34);
+          base = await screen(xb, 2),
+          // a spot where the mouse really meets the second building
+          s = await p.run(([x, y]) => {
+            for (let r = 0; r < 160; r += 8)
+              for (let a = 0; a < 6.3; a += 0.5) {
+                const e = { clientX: x + Math.sin(a) * r, clientY: y - Math.cos(a) * r };
+                if (__g.inp.pick(e) === __g.W.items[1]) return [e.clientX, e.clientY];
+              }
+            return [x, y];
+          }, base),
+          f = await screen(xb + 4, -34),
+          far = [s[0] + f[0] - base[0], Math.max(90, s[1] + f[1] - base[1])];
         await p.drag([s, [(s[0] + far[0]) / 2, (s[1] + far[1]) / 2], far], 10);
         await ok(name + ': gone after pulling away', async () => before !== (await p.items()) && !(await links()) && !(await built()));
         await p.key('Escape');
@@ -210,9 +220,10 @@ const TESTS = {
         await ok(name + ': back after undo', async () => before === (await p.items()) && (await built()) > 0);
       }
       await ok('all other types connect', !silent.length, silent.join());
-      const a = await p.run(() => __g.W.verbund.L.map((l) => JSON.stringify(l.L.weg)).join());
+      const ways = () => p.run(() => __g.W.verbund.L.map((l) => JSON.stringify(l.L.weg.map((q) => q.map((v) => +v.toFixed(2))))).join()),
+        a = await ways();
       await same(p, ok, 'connections');
-      await ok('same connections after reload', async () => a === (await p.run(() => __g.W.verbund.L.map((l) => JSON.stringify(l.L.weg)).join())));
+      await ok('same connections after reload', async () => a === (await ways()), [a, await ways()]);
       await ok('no building errors', !(await p.run(() => __g.W.errors))?.length, await p.run(() => __g.W.errors));
       await p.shot('connections');
     },

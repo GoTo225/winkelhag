@@ -127,30 +127,28 @@ const stegZu = (v, D, E) => {
   // E: Ziel mit Richtung hinaus oder null (Anleger). Über Eck kommt ein kleines Podest dazu
   let best = null;
   const [a, b] = [v.a, v.b];
+  const k = (e) => [e.x + e.nx * 1.15, e.y, e.z + e.nz * 1.15],
+    // Wege vom Haus weg: geradeaus, über ein Podest, oder hinten herum
+    raus = (e) => [[], ...(e.nx === undefined ? [] : [[k(e)], ...(e.um ? [[k(e), e.um]] : [])])];
   for (const p of D)
-    for (const q of E) {
-      const dx = q.x - p.x,
-        dz = q.z - p.z,
-        L = hyp(dx, dz) || 1,
-        ap = (dx * p.nx + dz * p.nz) / L,
-        aq = q.nx === undefined ? 1 : -(dx * q.nx + dz * q.nz) / L,
-        k = (e) => [e.x + e.nx * 1.15, e.y, e.z + e.nz * 1.15],
-        weg = [[p.x, p.y, p.z], ...(ap < 0.8 ? [k(p)] : []), ...(aq < 0.8 ? [k(q)] : []), [q.x, q.y, q.z]];
-      let l = 0;
-      for (let i = 1; i < weg.length; i++) {
-        l += hyp(weg[i][0] - weg[i - 1][0], weg[i][2] - weg[i - 1][2]);
-        // nicht quer durch das eigene Haus
-        for (let t = 0; t < 9 && weg.length > 2 && i < weg.length; t++) {
-          const m = weg.length - 1,
-            s = (t + 0.5) / 9,
-            x = lerp(weg[i - 1][0], weg[i][0], s),
-            z = lerp(weg[i - 1][2], weg[i][2], s);
-          if (!(i === 1 && ap < 0.8) && !(i === m && aq < 0.8) && (inside(a, x, z, 0.3) || (b.w && inside(b, x, z, 0.3)))) l += 99;
+    for (const q of E)
+      for (const A of raus(p))
+        for (const C of raus(q)) {
+          const weg = [[p.x, p.y, p.z], ...A, ...[...C].reverse(), [q.x, q.y, q.z]],
+            n = weg.length - 1,
+            i0 = A.length, // das lange Stück zwischen den Bauten
+            [u, w] = [weg[i0], weg[i0 + 1]],
+            L = hyp(w[0] - u[0], w[2] - u[2]) || 1,
+            wi = (e, s) => ((w[0] - u[0]) * e.nx + (w[2] - u[2]) * e.nz) * s;
+          if ((!A.length && wi(p, 1) < L * 0.8) || (!C.length && q.nx !== undefined && wi(q, -1) < L * 0.8)) continue;
+          // nicht quer durch ein eigenes Haus
+          let l = n * 0.8;
+          for (let i = 1; i <= n; i++) l += hyp(weg[i][0] - weg[i - 1][0], weg[i][2] - weg[i - 1][2]);
+          if (l > 27 || l < 1 || (best && l >= best.l)) continue;
+          let zu = false;
+          for (let t = A.length ? 0 : 0.1; t <= (C.length ? 1 : 0.9) && !zu; t += 0.05) ((x, z) => (zu = inside(a, x, z, A.length ? 0.3 : -0.2) || (!!b.w && inside(b, x, z, C.length ? 0.3 : -0.2))))(lerp(u[0], w[0], t), lerp(u[2], w[2], t));
+          if (!zu) best = { l, p, q, weg };
         }
-      }
-      l += weg.length * 0.8;
-      if (l < 22 && l > 1 && (!best || l < best.l)) best = { l, p, q, weg };
-    }
   return best;
 };
 const stelzNotiz = (p) => ({ s: p.s, u: +p.u.toFixed(2), v: +p.v.toFixed(2), p: p.p });
@@ -181,7 +179,7 @@ export const stelzRegel = {
   hin: 3,
   lose(v) {
     const P_ = sample(v.b.pts, 0.5),
-      l = v.b.pts.length > 1 ? P_.filter((p) => v.nass(p.x, p.z)) : [],
+      l = v.b.pts.length > 1 ? P_.filter((p) => v.nass(p.x, p.z) && [v.b.pts[0], v.b.pts.at(-1)].every((e) => hyp(p.x - e[0], p.z - e[1]) > 2.2)) : [], // am Kopf stehen Kran und Laternen
       y = v.b.y ?? WL + 0.69,
       w = (v.b.w || 2) / 2 - 0.1;
     // Rand des Anlegers, der näher liegt
@@ -438,7 +436,7 @@ export const bruecke = {
     const st = aus(v.a, ['schiefer', 'ziegel']),
       r = v.R(1),
       y0 = L.weg[0][1] - 4.4,
-      w = suche(v, turmHoehen(y0, [4.4, 5.2, 3.7, 6, 3.1]), [0, -0.55, 0.55], 2.6);
+      w = suche(v, turmHoehen(y0, [4.4, 5.2, 3.7, 6, 3.1]), [0, -0.45, 0.45], 3.6);
     // ohne glatte Wand bleibt ein Laternenpfad am Boden
     if (!w || w.L < 0.8) return irrlicht.bau(g, v, L);
     const p = [w.p[0], w.y, w.p[2]],

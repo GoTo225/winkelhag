@@ -303,11 +303,12 @@ export function stelzLage(it, ctx) {
     z0 = -D / 2 + 0.1,
     z1 = D / 2 - (klein ? 0.55 : 1),
     o = [],
-    da = (S, u, v, y = 0, p = 0) => ((q, n) => o.push({ x: q[0], y: q[1], z: q[2], nx: n[0] - f.x, nz: n[2] - f.z, s: S, u, v, p }))(f.p(u, y, v), S ? f.p(S === 1 ? 1 : -1, 0, 0) : f.p(0, 0, 1));
+    // um: hinter der Hütte herum, wenn der Nachbar dort steht
+    da = (S, u, v, y = 0, p = 0, b = z0) => ((q, n) => o.push({ um: S ? ((e) => [e[0], e[1], e[2]])(f.p(u + (S === 1 ? 1.15 : -1.15), y, b - 0.9)) : null, x: q[0], y: q[1], z: q[2], nx: n[0] - f.x, nz: n[2] - f.z, s: S, u, v, p }))(f.p(u, y, v), S ? f.p(S === 1 ? 1 : -1, 0, 0) : f.p(0, 0, 1));
   if (fo === 'dorf' && !klein && W * D > 26)
     podeste(it, W, D, x0, x1, z0, z1, h).l.forEach((q, i) => {
-      if (q.li) da(3, q.a0, q.b1 - 0.75, q.y, i);
-      if (q.re) da(1, q.a1, q.b1 - 0.75, q.y, i);
+      if (q.li) da(3, q.a0, q.b1 - 0.75, q.y, i, q.b0);
+      if (q.re) da(1, q.a1, q.b1 - 0.75, q.y, i, q.b0);
     });
   else {
     // das Hebenetz braucht seine Seite für sich
@@ -323,7 +324,8 @@ export function stelzLage(it, ctx) {
     // vorn, wo die Treppe nicht hinreicht
     const sp = rng(it.seed, 845, 4).is(0.5) ? -1 : 1,
       ri = klein ? 0 : fo === 'turm' ? sp : fo === 'netz' && W > 4.2 ? (a[0] === null ? -1 : 1) : sp,
-      n = Math.ceil((f.y - ctx.h(...((q) => [q[0], q[2]])(f.p(0, 0, z1 + 0.5)))) / 0.21);
+      hv = ctx.h(...((q) => [q[0], q[2]])(f.p(0, 0, z1 + 0.5))),
+      n = hv < WL ? 0 : Math.ceil((f.y - hv) / 0.21); // im Wasser steht nur eine Leiter
     if (ri && fo !== 'netz' && W > n * 0.26 + 3) da(0, ri > 0 ? x1 - 0.8 : x0 + 0.8, z1);
   }
   return o;
