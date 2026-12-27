@@ -235,7 +235,7 @@ function umgang(g, f, R, y, b, st, r, art, lam = 1) {
   }
 }
 export function sternwarte(it, ctx) {
-  const { g, R, st, F, y0, lo } = T.anfangRund(it, ctx, 721, ['schiefer', 'ziegel', 'schindel']),
+  const { g, R, st, F, y0, lo } = T.anfangRund(it, ctx, 723, ['schiefer', 'ziegel', 'schindel']),
     fo = it.bo || R(2).p(['turm', 'kuppel', 'doppel']),
     n = clamp(it.h || 3, 1, 5),
     A = it.r,
