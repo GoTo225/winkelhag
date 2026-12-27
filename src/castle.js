@@ -1,6 +1,7 @@
 // Festungen mit mehreren Ebenen, Terrassen und Burggräben.
 // Grundriss und Gelände in castle-plan.js, Baupläne in castle-bau.js, Zugbrücken in castle-bridge.js.
 // Mauern, Türme und Tore sind die der Stadtmauer (fort-plan.js, fort-bau.js), je Ebene ein eigener Ring.
+import { txt } from './sprache.js';
 import { clamp, hyp, rng, lerp, FOOT, inside, half } from './util.js';
 import { Frame } from './geo.js';
 import { PLAY } from './terrain.js';
@@ -759,7 +760,7 @@ export const CASTLE = {
         add(
           '',
           'high',
-          `Ebene ${k + 1} höher oder niedriger`,
+          txt('Ebene {k} höher oder niedriger', { k: k + 1 }),
           () => {
             const e = L()[k];
             if (!e) return null;

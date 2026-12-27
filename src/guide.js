@@ -2,6 +2,7 @@
 import { inside, hyp, half } from './util.js';
 import { WL } from './shade.js';
 import { streetAt } from './snap.js';
+import { txt } from './sprache.js';
 const $ = (s) => document.querySelector(s);
 export function guide(c) {
   const { W, E, store } = c,
@@ -19,7 +20,7 @@ export function guide(c) {
   const STEPS = [
     {
       t: 'Zieh einen Weg',
-      p: () => `Nimm unten „Wege“ und zieh mit ${touch() ? 'dem Finger' : 'gedrückter Maustaste'} über die Wiese.`,
+      p: () => (touch() ? 'Nimm unten „Wege“ und zieh mit dem Finger über die Wiese.' : 'Nimm unten „Wege“ und zieh mit gedrückter Maustaste über die Wiese.'),
       at: () => tool('weg'),
       ok: () => fresh().some((o) => o.t === 'path' && o.pts.length > 1),
     },
@@ -62,9 +63,9 @@ export function guide(c) {
     el.hidden = !s;
     c.layout();
     if (!s) return mark(null);
-    el.innerHTML = `<small>${s.end ? 'Erste Schritte' : `Schritt ${i + 1} von ${STEPS.length - 1}`}</small><b>${s.t}</b><p>${s.p()}</p><div class="dots" aria-hidden="true">${STEPS.slice(0, -1)
+    el.innerHTML = `<small>${s.end ? txt('Erste Schritte') : txt('Schritt {i} von {n}', { i: i + 1, n: STEPS.length - 1 })}</small><b>${txt(s.t)}</b><p>${txt(s.p())}</p><div class="dots" aria-hidden="true">${STEPS.slice(0, -1)
       .map((_, k) => `<i${k < i || done ? ' class="on"' : ''}></i>`)
-      .join('')}</div><button data-a="${s.end ? 'end' : 'next'}">${s.end ? 'Losbauen' : 'Weiter'}</button>${s.end ? '' : '<button data-a="end">Überspringen</button>'}`;
+      .join('')}</div><button data-a="${s.end ? 'end' : 'next'}">${txt(s.end ? 'Losbauen' : 'Weiter')}</button>${s.end ? '' : `<button data-a="end">${txt('Überspringen')}</button>`}`;
     c.layout();
   };
   // Ansicht über eine freie Wiese setzen, sonst fehlt der Platz zum Üben

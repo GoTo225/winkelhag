@@ -2,6 +2,7 @@
 import { rng, hyp, sample, TAU, clamp, fbm, lerp, smooth } from './util.js';
 import { N, SIZE, PLAY } from './mass.js';
 import { WL } from './shade.js';
+import { EN } from './sprache.js';
 // wald: 0 keine, 1 wenige, 2 viele Bäume
 export const KARTEN = {
     wiese: { n: 'Wiese', t: 'Leer, sanft gewellt', wald: 0 },
@@ -17,8 +18,14 @@ export const KARTEN = {
   },
   WALD = ['Keine', 'Wenige', 'Viele'],
   GROSS = ['Normal', 'Groß', 'Riesig'];
+// Wörter im Kartencode, je Sprache. Gelesen werden immer beide
 const WORT = ['keine', 'wenige', 'viele'],
-  MASS = ['normal', 'gross', 'riesig'];
+  MASS = ['normal', 'gross', 'riesig'],
+  WORT_EN = ['none', 'few', 'many'],
+  MASS_EN = ['normal', 'large', 'huge'],
+  ART_EN = { wiese: 'meadow', fluss: 'river', kueste: 'coast', muendung: 'estuary', halbinsel: 'peninsula', insel: 'island', berge: 'mountains', seen: 'lakes', dorf: 'village', zufall: 'surprise' },
+  artVon = (w) => (Object.hasOwn(KARTEN, w) ? w : Object.keys(ART_EN).find((k) => ART_EN[k] === w)),
+  stelle = (w, ...l) => Math.max(...l.map((a) => a.indexOf(w)));
 // Überraschung auflösen: der Seed bestimmt Landschaft und Wald
 export const echt = (k) => {
   if (k.art !== 'zufall') return k;
@@ -27,15 +34,15 @@ export const echt = (k) => {
   return { ...k, art, wald: 1 + r.i(2) };
 };
 // Kartencode zum Weitergeben, etwa insel-gross-viele-482913. Gleicher Code, gleiche Karte
-export const code = (k) => [k.art, MASS[k.gr], ...(k.art === 'dorf' ? [] : [WORT[k.wald]]), k.seed].join('-');
+export const code = (k) => [EN ? (ART_EN[k.art] ?? k.art) : k.art, (EN ? MASS_EN : MASS)[k.gr], ...(k.art === 'dorf' ? [] : [(EN ? WORT_EN : WORT)[k.wald]]), k.seed].join('-');
 // Eingabe lesen: ganzer Code, Zahl oder beliebiges Wort. Gibt nur zurück, was drinsteht
 export const lies = (t) => {
   const l = t.trim().toLowerCase().replace(/ß/g, 'ss').split(/[-\s]+/).filter(Boolean),
     o = {};
-  if (l.length > 1 && KARTEN[l[0]] && MASS.includes(l[1])) {
-    o.art = l[0];
-    o.gr = MASS.indexOf(l[1]);
-    const w = WORT.indexOf(l[2]);
+  if (l.length > 1 && artVon(l[0]) && stelle(l[1], MASS, MASS_EN) >= 0) {
+    o.art = artVon(l[0]);
+    o.gr = stelle(l[1], MASS, MASS_EN);
+    const w = stelle(l[2], WORT, WORT_EN);
     if (w >= 0) o.wald = w;
     l.splice(0, w >= 0 ? 3 : 2);
   }

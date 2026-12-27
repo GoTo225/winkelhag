@@ -1,4 +1,5 @@
 // Schiffe und Boote: vom Ruderboot bis zur Karavelle, zum Aufziehen, Ändern und Fahrenlassen
+import { txt } from './sprache.js';
 import { WL } from './shade.js';
 import { hyp, clamp, sample } from './util.js';
 import { schiff, bild, ART, breite, SEGEL, MUSTER, LADUNG, ZEICHEN, stil } from './ships-model.js';
@@ -141,7 +142,7 @@ const kinds = (S, c, h) => {
           }
           Object.assign(it, { k: o.k, x: o.x, z: o.z, rot: o.a, d: o.L, w: o.B });
           W.add(it);
-          if (k !== o.k || o.L < ART[k].std * 0.8) hint('Für ' + ART[k].n + ' ist es hier zu eng, darum ist es etwas kleiner geworden.');
+          if (k !== o.k || o.L < ART[k].std * 0.8) hint(txt('Für {n} ist es hier zu eng, darum ist es etwas kleiner geworden.', { n: txt(ART[k].n) }));
         }
         fertig(it);
       },

@@ -10,6 +10,7 @@ import { makeHandles, shift } from './handles.js';
 import { Overlay } from './overlay.js';
 import * as R from './row.js';
 import { kinds, MASS } from './extra.js';
+import { masse } from './sprache.js';
 import { LAND, landAt } from './land.js';
 import { side } from './sea.js';
 const m1 = (v) => (Math.round(v * 10) / 10).toLocaleString('de-DE');
@@ -83,7 +84,7 @@ export function input(c) {
   S.dim = (s, e) => {
     dimEl.hidden = !s;
     if (!s) return;
-    dimEl.textContent = s;
+    dimEl.textContent = masse(s);
     if (!e) return;
     const up = e.pointerType === 'touch' ? 84 : 44;
     dimEl.style.left = clamp(e.clientX, 80, innerWidth - 80) + 'px';

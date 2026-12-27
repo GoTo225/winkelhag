@@ -327,6 +327,12 @@ input[type='range'] {
   width: 58px;
   font-variant-numeric: tabular-nums;
 }
+/* 12:36 PM braucht mehr Platz als 12:36 */
+:lang(en) #env .t b {
+  font-size: 18px;
+  width: 76px;
+  white-space: nowrap;
+}
 #env .t button {
   width: var(--t);
   height: var(--t);
