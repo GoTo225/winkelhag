@@ -2,46 +2,84 @@
 
 Ein ruhiges Bauspiel für mittelalterliche Dörfer, inspiriert von Tiny Glade. Kein Ziel, kein Geld, kein Verlieren.
 
-**Starten:** Doppelklick auf `Winkelhag.cmd` (braucht Node und Chrome oder Edge). Ohne Internet spielbar.
+![Dorf im Abendlicht](docs/bilder/dorf.jpg)
 
-**Maus:** links bauen und auswählen, Mausrad gedrückt dreht, Fensterrand oder rechts ziehen schiebt die Karte, Rechtsklick legt das Werkzeug weg, `Strg+S` sichert einen Spielstand.
+Zieh mit der Maus Häuserzeilen, Stadtmauern, Flüsse und Burgen auf. Alles passt sich seiner Umgebung an: Häuser wachsen zusammen, Wege bekommen Brücken, Mauern bekommen Tore. Jedes Bauwerk sieht anders aus.
 
-## Grafik
+| | |
+|---|---|
+| ![Schloss auf einer Insel](docs/bilder/schloss.jpg) | ![Dorf bei Nacht](docs/bilder/nacht.jpg) |
+| ![Dorf im Winter](docs/bilder/winter.jpg) | ![Baustelle mit Gerüst](docs/bilder/baustelle.jpg) |
 
-Das Spiel zeichnet mit WebGPU (three.js 0.188, `WebGPURenderer`). Alle Shader sind in TSL geschrieben, GLSL gibt es nicht mehr. Fehlt WebGPU, läuft es auf WebGL 2 weiter, dort startet es beim ersten Mal langsamer, und statt Sonnenstrahlen gibt es gleichmäßigen Dunst. `#webgl` in der Adresse erzwingt diesen Weg zum Testen.
+## Einrichten
 
-- `src/shade.js` Mauern, Dächer, Fenster, Licht und Schatten, dazu die gemeinsamen Werte `U`. `src/boden.js` Wiese, Pflaster und Wasser
-- `src/post.js` Kantenglättung, Umgebungsschatten, Leuchten, Unschärfe, Farbstimmung. `src/fx-shade.js` und `src/festival-shade.js` Teilchen und Fest
-- `src/gras.js` Gras und Blumen, `src/sieb.js` sortiert auf der Grafikkarte aus, was nicht im Bild ist
-- `src/lod.js` lässt aus der Ferne weg, was man nicht sieht. `src/ruhe.js` frischt Ruhendes nicht in jedem Bild auf
-- `src/post.js`, `src/ruhe.js` und `src/main.js` (Programme beim Laden nebeneinander übersetzen) greifen in das Innere von three.js 0.188 ein. Fehlt dort etwas, nehmen sie den normalen Weg. Nach einem Update von three.js alle drei prüfen
-- Neue Werkstoffe beim Laden einmal mitzeichnen, sonst ruckelt ihr erster Auftritt (Beispiel: `vor` in `src/fx.js`)
-- three.js wirft ein Programm weg, sobald niemand mehr damit gezeichnet wird. Darum bleiben die Steinchen aus `warm` in `src/world.js` unsichtbar liegen. Eckenwerte für Baustellen über `takt` (`src/geo.js`) anlegen, `Uint16Array` tauscht three.js beim Hochladen aus und baut das Programm dann doppelt
-- Umbauten über mehrere Bilder (`plan` in `src/nav.js` und `src/wheels.js`) rechnen auf einem zweiten Satz Felder und tauschen am Ende in einem Zug. Was bei gleitendem Gelände entstand (`fliesst` in `src/world.js`), kommt bei Ruhe neu, sonst hinge die Form von der Zahl der Bilder ab
-- Tiefe der Wände: `relief` in `src/shade.js` macht aus Höhen in Metern Kippung, Schatten und Farbe. Wie weit sie reicht, steht als `rel` je Stufe in `Q` (`src/main.js`), flott und WebGL 2 haben keine. Neue Höhen immer über `kipp` anschließen, dann stehen sie nur einmal im Programm
-- `mat2` und `mat3` aus reinen Zahlen liest TSL zeilenweise, GLSL spaltenweise
+**Das brauchst du**
 
-## Dateien
+- Windows 10 oder 11
+- [Node.js](https://nodejs.org) in der aktuellen LTS-Version (geprüft mit 24)
+- Google Chrome oder Microsoft Edge in einer aktuellen Version
+- eine Grafikkarte mit WebGPU. Fehlt WebGPU, läuft das Spiel auf WebGL 2 weiter, nur einfacher
 
-- `src/land.js` Flüsse, Seen und Hügel als Dinge, die das Gelände formen. `src/terrain.js` lässt die Höhen weich in die neue Form gleiten
-- `src/square.js` Plätze und alle Pflastermuster
-- `src/sea.js` das Meer mit seiner Küste, `src/magic.js` Funken, Töne und Geisterhand beim Bauen
-- `src/extra.js` Anschluss für eigene Bereiche: `src/fort.js` Befestigungen, `src/harbor.js` Hafen (`src/harbor-waren.js` die Arbeiter mit ihrer Ware, `src/ware.js` Säcke, Kisten, Fässer und Körbe), `src/ships.js` Schiffe
-- `src/rathaus.js` Rathaus, Zunfthaus, Uhrturm, Badehaus, Kornhaus und Schule: `src/rathaus-bau.js` und `src/rathaus-stadt.js` bauen, `src/rathaus-teile.js` hat Giebel, Türme, Treppen, Lauben, Uhren und Zunftzeichen, `src/rathaus-front.js` gliedert Fronten und Hangsockel, `src/rathaus-sparen.js` spart Unsichtbares und kennt die leichte Fassung
-- `src/zierde.js` Schmuck für Plätze, Höfe und Gärten: Auswahl, Sorten und Menü Deko. Gebaut wird in `src/zierde-brunnen.js` (Brunnen, Waschplatz), `src/zierde-denkmal.js`, `src/zierde-fest.js` (Linde, Maibaum, Bühne, Banner, Zelte), `src/zierde-markt.js` (Stände, Backofen) und `src/zierde-garten.js` (Lauben, Sitzplätze, Blumen, Holz, Wäsche, Tauben, Laternen), Bausteine in `src/zierde-teile.js`. Neue Art: eine Zeile in `ART`
-- `src/umland.js` Brücken mit Aufbau und Bauten im Umland: `src/umland-bruecke.js` Krämerbrücke, gedeckte Brücke und Turmbrücke (Feld `ba` am Weg), `src/umland-aqua.js` Aquädukt, `src/umland-berg.js` Bergwerk und Steinbruch samt Gelände, `src/umland-bau.js` Wachturm und Zollhaus, `src/umland-spar.js` spart verdeckte Flächen und baut die leichte Fassung beim Ziehen
-- `src/church.js` Kirchen und Buntglasfenster (die Bilder im Glas malt `src/shade.js`)
-- `src/kapelle.js` stille Orte: Kapelle und Rundkapelle, dazu die Anmeldung für `src/stabkirche.js` Stabkirche mit Drachenköpfen, `src/friedhof.js` Friedhof und Steinkreis (folgen dem Gelände, kein Rohbau, siehe `offen` in `src/extra.js`), `src/waldhaus.js` Einsiedelei, Baumhaus und Hexenhaus. `src/kapelle-teile.js` Gemeinsames: Kerzen, Laternen, Dachreiter, alte Bäume, verbogene Rahmen
-- `src/house.js` Gebäude, `src/lines.js` Wege, Brücken, Mauern, Tore, `src/props.js` Deko und Felder, `src/nature.js` Bäume, `src/plants.js` Blumen, Schilf, Felsen, `src/fx.js` Rauch und Partikel, `src/birds.js` Vögel, `src/sky.js` und `src/post.js` Licht und Bildwirkung
-- `src/world.js` erkennt, was sich in der Nachbarschaft ändert, und baut nur das neu
-- `src/site.js` Baustelle: Bauablauf, Gerüst, Kran, Richtkranz. `src/crew.js` Bauleute, Staub und Hammerschläge
-- `src/gen.js` Zufallsdorf, `src/life.js` Wetter, Rauch und der Takt fürs Leben im Dorf, `src/shade.js` und `src/post.js` Aussehen
-- `src/people.js` und `src/figure.js` Leute, `src/beasts.js` Tiere, `src/wheels.js` Wagen und Boote, `src/festival.js` Dorffest, `src/nav.js` Wege zu Fuß, `src/rig.js` Gelenke, `src/audio.js` Klang
-- `src/input.js` Maus, Finger, Tasten, `src/row.js` Häuserzeilen, `src/snap.js` Einrasten und Andocken, `src/handles.js` Griffe, `src/overlay.js` Umrisse
-- `src/villages.js` und `src/saves.js` Karten und Spielstände, `src/karten.js` Landschaften für neue Karten samt Skizze (alles gewöhnliche Dinge: Fluss, See, Hügel, Meer, Bäume), `src/guide.js` erste Schritte, `src/photo.js` Fotomodus, `src/vollbild.js` randloses Vollbild (F11, wird gemerkt)
-- Karten werden automatisch im Browserprofil (IndexedDB) gesichert, zusätzlich gehen sie als Datei. Spielstände liegen in denselben Tabellen mit `art: 'stand'` und `von` (Karte). `#neu` in der Adresse startet frisch und rührt kein gesichertes Dorf an.
-- `src/build2.js` Kloster, Gasthof, Schmiede, Markthalle, Ruine, Steg, `src/between.js` Verbindungen zwischen Häusern, `src/join.js` zusammengewachsene Häuser
-- `src/werk.js` Handwerk: Menü, Auswahl und Gischt. Gebaut wird in `src/werk-wasser.js` (Wassermühle, Sägemühle), `src/werk-hof.js` (Töpferei, Färberei, Gerberei) und `src/werk-wald.js` (Köhlerei, Wagnerei), gemeinsame Bausteine in `src/werk-teile.js`
-- `src/hof.js` Bauernhof: meldet alles an. `src/hof-plan.js` teilt Gutshof, Ställe, Garten und Obstwiese auf, `src/hof-haus.js` baut die Gebäude, `src/hof-garten.js` Hofplatz, Koppel, Beete und Obst, `src/hof-teile.js` Kleinteile (Zaun, Hoftor, Heu, Mist), `src/hof-leben.js` die Tiere in ihren Gehegen
+Mehr musst du nicht installieren. Es gibt kein `npm install` und keinen Bauschritt, alle Bibliotheken liegen bei.
+
+**1. Herunterladen**
+
+```
+git clone https://github.com/GoTo225/winkelhag.git
+cd winkelhag
+```
+
+Das Repository ist privat, du brauchst also Zugriff. Ohne Git geht auch *Code › Download ZIP* auf GitHub.
+
+**2. Starten**
+
+Doppelklick auf `Winkelhag.cmd`. Das Spiel öffnet sich in einem eigenen Fenster. Der erste Start dauert etwas länger. Schließt du das Fenster, ist alles beendet. Internet brauchst du zum Spielen nicht.
+
+**3. Aktualisieren**
+
+```
+git pull
+```
+
+Danach im Spiel einmal F5 drücken. Deine Karten bleiben erhalten.
+
+**Andere Systeme:** `node server.mjs --no-open` startet nur den Server. Öffne dann `http://127.0.0.1:4517/` in Chrome oder Edge. Auf macOS und Linux ist das bisher nicht geprüft.
+
+**Wenn etwas nicht klappt**
+
+| Problem | Lösung |
+|---|---|
+| Im schwarzen Fenster steht, dass `node` nicht gefunden wurde | Node.js installieren und noch einmal starten |
+| Es öffnet sich kein Spielfenster | Chrome oder Edge installieren, oder die Adresse oben von Hand öffnen |
+| Es ruckelt | Oben auf das Reglersymbol klicken und eine niedrigere Bildqualität wählen |
+| Es erscheint etwas anderes als das Spiel | Ein anderes Programm nutzt den Anschluss 4517. In der Eingabeaufforderung `set PORT=4600` eingeben, dann `node server.mjs`. Karten gehören zu ihrer Adresse und erscheinen unter dem neuen Anschluss nicht |
+
+## Spielen
+
+| Maus | Wirkung |
+|---|---|
+| Links | bauen, auswählen, aufziehen |
+| Mausrad drücken und ziehen | Ansicht drehen und neigen |
+| Maus am Rand oder rechts ziehen | Karte verschieben |
+| Mausrad drehen | näher und weiter weg |
+| Rechtsklick | Werkzeug weglegen |
+
+`F11` Vollbild ohne Rand, `N` neue Karte, `Strg+S` Spielstand, `F` Fotomodus, `Strg+Z` rückgängig, `H` zeigt alle Tasten.
+
+## Karten
+
+![Neue Karte anlegen](docs/bilder/karten.jpg)
+
+- **Landschaft und Größe wählen:** von der leeren Wiese über Küste und Insel bis zum fertigen Dorf.
+- **Seed:** Eine Zahl oder ein beliebiges Wort bestimmt den Zufall. Der Kartencode, etwa `insel-gross-viele-482913`, enthält alle Angaben. Gleicher Code, gleiche Karte.
+- **Spielstände:** Jede Karte kann beliebig viele haben. Gesichert wird außerdem laufend von selbst.
+
+## Wo liegen meine Karten?
+
+Im eigenen Browserprofil des Spiels unter `%LOCALAPPDATA%\Winkelhag`. Lösch diesen Ordner nicht, sonst sind sie weg. Unter *Karten* kannst du jede Karte als Datei sichern und auf einem anderen Rechner wieder öffnen.
+
+## Technik
+
+WebGPU mit three.js, alle Shader in TSL, reine JavaScript-Module ohne Bauschritt. Alle Modelle und Texturen entstehen im Code. Mehr dazu in [docs/TECHNIK.md](docs/TECHNIK.md).
 
 three.js (MIT) und die Schriften Grenze Gotisch und Alegreya Sans (OFL) liegen in `vendor/`.
