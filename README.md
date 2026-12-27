@@ -35,5 +35,6 @@ Das Spiel zeichnet mit WebGPU (three.js 0.188, `WebGPURenderer`). Alle Shader si
 - `src/villages.js` und `src/saves.js` mehrere Dörfer, `src/guide.js` erste Schritte, `src/photo.js` Fotomodus
 - Dörfer werden automatisch im Browserprofil (IndexedDB) gesichert, zusätzlich gehen sie als Datei. `#neu` in der Adresse startet frisch und rührt kein gesichertes Dorf an.
 - `src/build2.js` Kloster, Gasthof, Schmiede, Markthalle, Ruine, Steg, `src/between.js` Verbindungen zwischen Häusern, `src/join.js` zusammengewachsene Häuser
+- `src/hof.js` Bauernhof: meldet alles an. `src/hof-plan.js` teilt Gutshof, Ställe, Garten und Obstwiese auf, `src/hof-haus.js` baut die Gebäude, `src/hof-garten.js` Hofplatz, Koppel, Beete und Obst, `src/hof-teile.js` Kleinteile (Zaun, Hoftor, Heu, Mist), `src/hof-leben.js` die Tiere in ihren Gehegen
 
 three.js (MIT) und die Schriften Grenze Gotisch und Alegreya Sans (OFL) liegen in `vendor/`.

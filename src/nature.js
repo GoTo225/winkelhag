@@ -537,13 +537,13 @@ export class Nature {
     this.coast();
     this.vis = [];
     this.own = [];
-    for (const t of w.items) {
+    for (const t of [...w.items, ...w.virt.values()]) {
       if (t.t !== 'tree') continue;
       const y = w.T.h(t.x, t.z);
       if (
         y < WL - (t.k === 'fels' ? 1.2 : 0.05) ||
-        w.mauer(t.x, t.z) ||
-        (t.k !== 'fels' && w.items.some((b) => FOOT[b.t] && inside(b, t.x, t.z, 0.45))) ||
+        (!t.of && w.mauer(t.x, t.z)) ||
+        (t.k !== 'fels' && w.items.some((b) => FOOT[b.t] && b.id !== t.of && inside(b, t.x, t.z, 0.45))) ||
         w.pathNear(t.x, t.z, 0.25) ||
         deckt(t.x, t.z)
       )

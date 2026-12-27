@@ -345,7 +345,7 @@ export class World {
           o = old.get(it.id);
         this.paths.push(o?.key === k ? o : { id: it.id, key: k, w: it.w, it, b: bb(it), pts: pathHeights(it, (x, z) => this.T.hz(x, z)) });
       }
-    const solid = [...this.items.filter((i) => i.t !== 'tree' && i.t !== 'flower' && !LAND[i.t] && !TEILE[i.t]), ...this.virt.values()],
+    const solid = [...this.items.filter((i) => i.t !== 'tree' && i.t !== 'flower' && !LAND[i.t] && !TEILE[i.t]), ...[...this.virt.values()].filter((i) => i.t !== 'tree')],
       alive = new Set(solid.map((i) => i.id)),
       ext = solid.filter((o) => o.t !== 'deco' && !(o.of && this.lite.has(o.of))),
       zieht = [...this.lite.values()].includes(Infinity);

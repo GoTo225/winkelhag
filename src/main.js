@@ -886,7 +886,7 @@ function selHTML() {
       'Breite',
     );
   }
-  if (FOOT[b] && b !== 'ruin') {
+  if (FOOT[b] && b !== 'ruin' && b !== 'bauerngarten') {
     const rs = b === 'keep' ? ['ziegel', 'schiefer'] : b === 'speicher' ? ['ziegel', 'schiefer', 'schindel'] : b === 'mill' ? ['schindel', 'stroh', 'ziegel'] : ['ziegel', 'schiefer', 'schindel', 'stroh'];
     chips(
       'roof',
@@ -905,7 +905,7 @@ function selHTML() {
         'Dachform',
       );
     if (it.roof) sw('rc', PAL[it.roof], 'Dachfarbe');
-    if (b === 'church' ? it.mat === 'putz' : b !== 'barn' && b !== 'keep' && b !== 'speicher') sw('wc', PAL.plaster, 'Putzfarbe');
+    if (b === 'church' ? it.mat === 'putz' : b !== 'barn' && b !== 'keep' && b !== 'speicher' && b !== 'obstwiese') sw('wc', PAL.plaster, 'Putzfarbe');
     if (b === 'church' && it.mat === 'ziegel') sw('wc', PAL.brick, 'Ziegelfarbe');
   }
   if (b === 'wall')
@@ -1080,7 +1080,7 @@ const reroll = () => {
     snd.clack();
     save();
   };
-const MIN = { house: 2.8, barn: 3.5, keep: 4, church: 4, field: 2.5, abbey: 10, inn: 8, smithy: 4, ruin: 3, market: 4 };
+const MIN = { house: 2.8, barn: 3.5, keep: 4, church: 4, field: 2.5, abbey: 10, inn: 8, smithy: 4, ruin: 3, market: 4, backhaus: 3, kelter: 5, heuschober: 2.6 };
 const cursor = new T.Mesh(
   new T.RingGeometry(0.94, 1, 64).rotateX(-Math.PI / 2),
   new T.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.75, depthTest: false }),

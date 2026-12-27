@@ -38,7 +38,7 @@ export function cloth(g, at, nu, nv, col, anchor, wf, kind = RIPPLE) {
     }
 }
 // Alles ab Ecke from schwingt um den Punkt h
-function swing(g, from, h, len, s = 1) {
+export function swing(g, from, h, len, s = 1) {
   const P = g.P,
     A = g.A;
   for (let i = from; i < P.length / 3; i++) A.splice(i * 4, 4, h[0], h[1], h[2], SWING + 0.97 * clamp(((h[1] - P[i * 3 + 1]) / len) * s));
@@ -230,7 +230,7 @@ export function paving(g, f, x0, x1, z0, z1, y, c, r, s = 0.6, base = true) {
     }
   }
 }
-function base(g, f, w, d, ymin, y0, c, r) {
+export function base(g, f, w, d, ymin, y0, c, r) {
   for (const m of rectSides(f, w / 2, d / 2, 0))
     P.stone(g, { ...m, at: (u, v, o) => m.at(u, v, o + 0.08) }, m.L, -(y0 - ymin) - 0.5, 0.05, [], c, r, { t: 0.4, row: 0.4, len: 1 });
   g.box(
@@ -308,7 +308,7 @@ function finial(g, f, x, y, z, r, st) {
     for (const a of [0.42, 0.56, 0.68]) g.beam(m, -0.1, 0.3, -0.38, a, 0.07, -0.025, 0.025, GOLD);
   } else flag(g, f, x, y + 0.2, z, st.pt, r, { h: 1.1, l: 0.95, w: 0.45 });
 }
-function dormer(g, F, RF, x, sg, D, st, r, ctx) {
+export function dormer(g, F, RF, x, sg, D, st, r, ctx) {
   const f = F.sub(0, 0, 0, sg > 0 ? 0 : Math.PI),
     z = D * 0.72,
     w = r.r(0.52, 0.7),
@@ -476,7 +476,7 @@ export function wing(g, F, o) {
     [1, -1].forEach((e, i) => ext[i] || gableFill(g, F, RF, e * hw, hd, y, top === 'stein' ? st.sc : top === 'holz' ? st.wc : st.pc));
   return { S: rectSides(F, L / 2, D / 2, yb), y, RF, hw, hd, occ };
 }
-function style(it, R, { roofs, stone = 0.5 }) {
+export function style(it, R, { roofs, stone = 0.5 }) {
   const rk = it.roof || R(100).p(roofs),
     sc = PAL.stone[R(101).i(5)];
   return {
@@ -1096,7 +1096,7 @@ export const sfr = (f, k) => {
   return e;
 };
 // ---------- Gasthof ----------
-function trough(g, f, r) {
+export function trough(g, f, r) {
   g.box(f, 0, 0.1, 0, 1.5, 0.4, 0.5, vary(r, PAL.wood[1], 0.1));
   g.box(f, 0, 0.44, 0, 1.36, 0.07, 0.38, hex(0x2f6f78));
   for (const x of [-0.6, 0.6]) g.box(f, x, 0, 0, 0.12, 0.54, 0.6, vary(r, PAL.wood[3], 0.1));
