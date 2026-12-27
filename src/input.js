@@ -1,6 +1,6 @@
 // Maus, Finger und Tasten: bauen, auswählen, Ansicht bewegen. Dazu Vorschau, Einrasten und Maßangaben.
 import { ell } from './join.js';
-import * as T from 'three';
+import * as T from '../vendor/three.webgpu.js';
 import { WL } from './shade.js';
 import { PLAY } from './terrain.js';
 import { MEHR } from './mass.js';

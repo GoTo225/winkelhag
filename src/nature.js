@@ -1,4 +1,4 @@
-import * as T from 'three';
+import * as T from '../vendor/three.webgpu.js';
 import { sea, seaAt, shore } from './sea.js';
 import { G, Frame, K, M as WS, SOFT } from './geo.js';
 import { FACH, MEHR, STUFE, WEIT } from './mass.js';

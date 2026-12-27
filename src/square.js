@@ -57,6 +57,7 @@ export function umriss(it, items = W?.items || []) {
 }
 // Liegt der Punkt auf einem Platz? m: so weit vom Rand entfernt
 const cache = new Map();
+export const PLATZ = { cache, welt: (w) => (W = w) }; // für den Nebenfaden, siehe faden.js
 export function aufPlatz(x, z, m = 0, w = W) {
   for (const it of w?.items || []) {
     if (it.t !== 'platz' || hyp(x - it.x, z - it.z) > it.r * 1.35) continue;

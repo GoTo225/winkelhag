@@ -1,7 +1,7 @@
 // Fernansicht: jedes Bauwerk wird einmal aus vielen Richtungen mit Flächennummern gerendert. Danach stehen die
 // Flächen nach sichtbarer Größe sortiert im Index, und je Entfernung wird nur so viel davon gezeichnet, wie man sieht.
 // Alle Ansichten eines Bauwerks liegen als Kacheln in einem Bild, ausgezählt wird mit Compute, gelesen ohne zu warten.
-import * as T from 'three';
+import * as T from '../vendor/three.webgpu.js';
 import {
   Fn,
   If,
@@ -26,7 +26,7 @@ import {
   vec3,
   vec4,
   vertexIndex,
-} from 'three/tsl';
+} from '../vendor/three.tsl.js';
 import { WL } from './shade.js';
 const BW = 2048, // Bild mit den Kacheln
   BH = 1024,

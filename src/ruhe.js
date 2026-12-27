@@ -3,7 +3,7 @@
 // Geometrie, Lage, Werkstoff oder eine Textur auf der Grafikkarte geändert hat.
 // Greift in R._nodes.needsRefresh ein, eine innere Methode von three 0.188. Fehlt etwas davon, bleibt alles beim Alten.
 // Nur für Werkstoffe ohne eigene Werte je Objekt, also nicht für Baustellen (jeBau in shade.js).
-import * as T from 'three';
+import * as T from '../vendor/three.webgpu.js';
 const ART = T.RenderObjectRefreshType,
   FEST = /^(piece|gras|blume|staude)/,
   LAGE = [0, 1, 2, 4, 5, 6, 8, 9, 10, 12, 13, 14];

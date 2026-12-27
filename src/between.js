@@ -1,7 +1,7 @@
 // Was zwischen den Häusern entsteht: Gartenmauern, Hoftore, Überbauten, Schuppen, Beete, Leinen, dazu Trampelpfade zur Straße.
 // Nichts davon steht in der Liste der Dinge. Es folgt allein aus der Nachbarschaft und verschwindet mit ihr.
 import { LAND } from './land.js';
-import * as T from 'three';
+import * as T from '../vendor/three.webgpu.js';
 import { G, Frame, wallMap } from './geo.js';
 import { hex, vary, rng, lerp, clamp, hyp, inside, local, FOOT, KLEIN, half, TAU } from './util.js';
 import * as P from './parts.js';

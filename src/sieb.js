@@ -4,8 +4,8 @@
 //   const s = new Sicht('bild'), z = s.zug(geo, 5000, ['iA', 'iB']);      z.geo zeichnen, attribute('iA', 'vec4') lesen
 //   s.schritt(Fn(() => { If(s.sieht(ort, radius), () => z.an(vec4(..), vec4(..))) }), anzahl, 'Name');
 //   je Bild: s.auf(cam); s.rechne(R);
-import * as T from 'three';
-import { Fn, If, abs, atomicAdd, atomicStore, instanceIndex, int, storage, uint, uniform, vec4 } from 'three/tsl';
+import * as T from '../vendor/three.webgpu.js';
+import { Fn, If, abs, atomicAdd, atomicStore, instanceIndex, int, storage, uint, uniform, vec4 } from '../vendor/three.tsl.js';
 const MAX = 64; // Züge je Sicht
 export class Sicht {
   constructor(name) {

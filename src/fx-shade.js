@@ -1,6 +1,6 @@
 // Shader der Effekte in TSL. Alles rechnet die Grafikkarte aus Startwerten und Uhrzeit, darum braucht kein Teilchen Compute:
 // es gibt keinen Zustand, und die paar tausend Ecken kosten weniger als ein eigener Rechendurchgang.
-import * as T from 'three';
+import * as T from '../vendor/three.webgpu.js';
 import {
   Discard,
   Fn,
@@ -51,7 +51,7 @@ import {
   vec2,
   vec3,
   vec4,
-} from 'three/tsl';
+} from '../vendor/three.tsl.js';
 import { U, SIZE, WL, fb, inW, pool, vn, wuv } from './shade.js';
 const none = new T.DataTexture(new Float32Array(4), 1, 1, T.RGBAFormat, T.FloatType),
   // am Bild hängend, damit three.js die Tiefe nicht für mehrfach abgetastet hält

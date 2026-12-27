@@ -1,7 +1,7 @@
 // Fugen: was zwei aneinander stehende Häuser verbindet. Brandmauern und gemeinsame Kamine auf den Dächern, Blech und Rinnen
 // in den Kehlen, Lisenen, Pfosten und Fallrohre an der Naht, Treppentürme an der Ecke, Bänke und Fässer im Winkel.
 // Nichts davon steht in der Liste der Dinge. Es folgt allein aus der Lage der Häuser und verschwindet mit ihr.
-import * as T from 'three';
+import * as T from '../vendor/three.webgpu.js';
 import { G, Frame, wallMap, M } from './geo.js';
 import { rng, clamp, lerp, hyp, mixc, vary, hex } from './util.js';
 import * as P from './parts.js';

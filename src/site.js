@@ -1,6 +1,6 @@
 // Baustelle: legt fest, in welcher Reihenfolge ein Bau entsteht, und stellt Rohbau, Gerüst, Material und Leute dazu.
 // Der Zeitplan steckt als aS in den Ecken (Beginn, Bewegung, Abgang), die Bewegung selbst rechnet bauP in shade.js.
-import * as T from 'three';
+import * as T from '../vendor/three.webgpu.js';
 import { G, Frame, M, K, takt } from './geo.js';
 import { hex, vary, mixc, rng, lerp, clamp, inside, sample, TAU, hyp, FELD } from './util.js';
 import { roofY, hipE, endX, endZ } from './join.js';
@@ -274,6 +274,19 @@ class Werk extends G {
     return takt(o, 4);
   }
 }
+// Seite s eines Gerüsts: at(u entlang, v hoch, o nach außen) im Rahmen des Baus
+export function seite(S, s) {
+  const hw = Math.max(...S.lv.map((l) => l.hw)),
+    hd = Math.max(...S.lv.map((l) => l.hd));
+  if (S.round) return { s: -1, L: TAU * (hw + 0.6), at: (u, v, o) => [Math.sin(u / (hw + 0.6)) * (hw + o), v, Math.cos(u / (hw + 0.6)) * (hw + o)] };
+  const [L, at] = [
+    [2 * hw, (u, v, o) => [u - hw, v, hd + o]],
+    [2 * hd, (u, v, o) => [hw + o, v, hd - u]],
+    [2 * hw, (u, v, o) => [hw - u, v, -hd - o]],
+    [2 * hd, (u, v, o) => [-hw - o, v, u - hd]],
+  ][s];
+  return { s, L, at };
+}
 // Rohbau und Gerüst. full: ganze Baustelle, sonst nur die leichte Hülle beim Ziehen. env: Umgebung aus world.js
 export function works(S, full, env) {
   const { it, f, lv, T: D, y0 } = S,
@@ -492,16 +505,7 @@ export function works(S, full, env) {
     hdT = Math.max(...lv.map((l) => l.hd)),
     sides = [],
     gone = P ? [P.gz[0], P.gx[0], P.gz[1], P.gx[1]] : [0, 0, 0, 0];
-  const mk = (s) => {
-    if (S.round) return { s: -1, L: TAU * (hwT + 0.6), at: (u, v, o) => [Math.sin(u / (hwT + 0.6)) * (hwT + o), v, Math.cos(u / (hwT + 0.6)) * (hwT + o)] };
-    const [L, F] = [
-      [2 * hwT, (u, v, o) => [u - hwT, v, hdT + o]],
-      [2 * hdT, (u, v, o) => [hwT + o, v, hdT - u]],
-      [2 * hwT, (u, v, o) => [hwT - u, v, -hdT - o]],
-      [2 * hdT, (u, v, o) => [-hwT - o, v, u - hdT]],
-    ][s];
-    return { s, L, at: F };
-  };
+  const mk = (s) => seite(S, s);
   for (let s = 0; s < (S.round ? 1 : 4); s++) {
     if (gone[s]) continue;
     const m = mk(s),

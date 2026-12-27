@@ -1,5 +1,5 @@
 // Bild: Szene in HDR, Umgebungsschatten, Leuchten, Tiefenunschärfe, Farbstimmung. Alles in TSL, läuft auf WebGPU und WebGL 2
-import * as T from 'three';
+import * as T from '../vendor/three.webgpu.js';
 import {
   Fn,
   If,
@@ -33,7 +33,7 @@ import {
   smoothstep,
   sqrt,
   step,
-} from 'three/tsl';
+} from '../vendor/three.tsl.js';
 const GA = 2.399963; // Goldener Winkel
 // Streumuster je Bildpunkt, verteilt sich gleichmäßig über 4 mal 4 Punkte
 const rausch = () => fract(fract(dot(floor(screenCoordinate.xy).add(0.5), vec2(0.06711056, 0.00583715))).mul(52.9829189));

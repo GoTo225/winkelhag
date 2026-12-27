@@ -1,6 +1,6 @@
 // Effekte: Rauch, Bauwirbel, Luft, Wetter, kleine Flieger, Glut, Dunst. Alles rechnet die Grafikkarte, hier entstehen nur Startwerte.
 // Farben kommen aus Himmel und Sonne (uAmb, uSunC), darum passt alles zu jeder Tageszeit.
-import * as T from 'three';
+import * as T from '../vendor/three.webgpu.js';
 import { U, SIZE, WL } from './shade.js';
 import { FACH, MEHR, STUFE } from './mass.js';
 import { rng, hyp, clamp, lerp, smooth, sample, inside, TAU } from './util.js';

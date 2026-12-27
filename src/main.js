@@ -1,4 +1,4 @@
-import * as T from 'three';
+import * as T from '../vendor/three.webgpu.js';
 import { U, WL, pieceMat, sonne } from './shade.js';
 import { Terrain, PLAY, N } from './terrain.js';
 import { STUFE, MEHR, stufeVon } from './mass.js';
@@ -1751,6 +1751,7 @@ function frame(ms, once) {
     }
     if (!n && ((glatt > 8 && durch) || ms - leer > 9000)) {
       booting = false;
+      W.nebenher();
       if (document.body.classList.contains('probe')) {
         select(null);
         document.body.classList.remove('probe');

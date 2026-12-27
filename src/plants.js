@@ -1,6 +1,6 @@
 // Stauden, Farne, Schilf, Seerosen, Pilze und Felsen: je Art ein kleines Modell. Mögliche Orte stehen fest, nach Gelände und Bäumen
 // wird hier vorsortiert, den Rest (Wege, Häuser, Jahreszeit) entscheidet die Grafikkarte.
-import * as T from 'three';
+import * as T from '../vendor/three.webgpu.js';
 import {
   Fn,
   If,
@@ -29,7 +29,7 @@ import {
   varyingProperty,
   vec3,
   vec4,
-} from 'three/tsl';
+} from '../vendor/three.tsl.js';
 import { U, WL, SIZE, fb, h21, lampL } from './shade.js';
 import { ort, wind, vC, vL, vX, vY } from './gras.js';
 import { join, verbaut } from './land.js';

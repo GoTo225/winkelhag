@@ -1,6 +1,6 @@
 // Das Meer: eine gezogene Küste, dahinter Wasser bis zum Horizont.
 // Ein Feld F hält den Abstand zur Küste in Metern (im Wasser positiv). Gelände, Fernsicht, Wald und Wasser lesen daraus.
-import * as T from 'three';
+import * as T from '../vendor/three.webgpu.js';
 import { U, WL } from './shade.js';
 import { MEHR, SIZE, STUFE, WEIT } from './mass.js';
 import { chaikin, clamp, lerp, smooth, hyp, fbm, noise, sample } from './util.js';

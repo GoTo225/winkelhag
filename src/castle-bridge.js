@@ -1,6 +1,6 @@
 // Zugbrücken und das Wasser in hoch gelegenen Burggräben.
 // Jeder Weg mit einem Abschnitt der Art 'zug' (siehe steigen() in castle-plan.js) bekommt eine Klappe mit Ketten.
-import * as T from 'three';
+import * as T from '../vendor/three.webgpu.js';
 import { G, Frame, M, boxMap } from './geo.js';
 import { hyp, rng, vary, clamp, lerp } from './util.js';
 import { PAL, IRON } from './parts.js';

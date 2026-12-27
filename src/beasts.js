@@ -1,5 +1,5 @@
 // Tiere: Herden auf der Wiese, Hof- und Haustiere, Wild am Waldrand, Vögel und Fische am Wasser.
-import * as T from 'three';
+import * as T from '../vendor/three.webgpu.js';
 import { Frame } from './geo.js';
 import { Rig } from './rig.js';
 import { WL } from './shade.js';
