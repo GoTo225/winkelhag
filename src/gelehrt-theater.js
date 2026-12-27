@@ -2,7 +2,7 @@
 import * as T from './gelehrt-teile.js';
 import { bunting, courtTree } from './build2.js';
 import { kulisse, rampe, vorhang, maske, maskenschild, spieler, gast, BUNT } from './gelehrt-buehne.js';
-const { P, B, Frame, M, PAL, GOLD, TAU, vary, lerp, clamp, hex, wallMap, rectSides, holz, steinig, bar, mini } = T;
+const { P, B, Frame, K, M, PAL, GOLD, TAU, vary, lerp, clamp, hex, wallMap, rectSides, holz, steinig, bar, mini } = T;
 export const THEATER = { rund: 'Rundbau', halb: 'Halbrund', wander: 'Wanderbühne' };
 export const VORHANG = { rot: ['Rot', hex(0xa02a2c)], blau: ['Blau', hex(0x2f4f86)], gruen: ['Grün', hex(0x3f6b46)], violett: ['Violett', hex(0x6a3a78)] };
 const SAND = hex(0xc4ab7c);
@@ -105,6 +105,8 @@ function rundbau(A, it, ctx, R0) {
     // warme Wand hinter den Rängen
     const m2 = wallMap(F, ...ecke(n, R0 - 0.35)(i + 1), ...ecke(n, R0 - 0.35)(i), 0);
     if (i) g.quad(m2.at(0, 0.02, 0), m2.at(m2.L, 0.02, 0), m2.at(m2.L, H, 0), m2.at(0, H, 0), hex(0x8a6a44), 0, null, 0.4);
+    // abends leuchtet jede Loge von hinten
+    if (i) for (let k = 1; k < e; k++) for (const [u0, u1] of [[0.12, 0.46], [0.54, 0.88]]) if (q.is(0.7)) g.quad(m2.at(u0 * m2.L, k * HE + 0.5, 0.03), m2.at(u1 * m2.L, k * HE + 0.5, 0.03), m2.at(u1 * m2.L, k * HE + 1.75, 0.03), m2.at(u0 * m2.L, k * HE + 1.75, 0.03), hex(0x9a744a), K.glow, null, 0.3);
     if (!bh && i % 2) B.haenger(g, m.at(m.L / 2, H - 0.2, 0.3), 0.2, q, 3, 0.8);
   }
   T.rundboden(g, F, Ri + 0.1, 0.05, SAND, r);
