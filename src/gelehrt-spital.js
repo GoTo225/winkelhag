@@ -12,34 +12,34 @@ const GLASUR = [
 ];
 const WASSER = hex(0x5fa3a8);
 // Farbe des Ziegels an einem Ort der Welt. f = Rahmen des Flügels, First entlang x
-function dachmuster(f, art, pal, P0 = 2.1) {
+function dachmuster(f, art, pal, P0) {
   if (art === 'ohne') return null;
   const [hell, a, b, c] = pal,
     fr = (v) => v - Math.floor(v);
   return (w) => {
-    const [u] = T.local({ x: f.x, z: f.z, rot: f.r }, w[0], w[2]),
-      v = (w[1] - f.y) * 1.18;
+    const [u, z] = T.local({ x: f.x, z: f.z, rot: f.r }, w[0], w[2]),
+      v = Math.abs(z) * 1.55 + 0.4;
     if (art === 'bund') {
-      const k = fr(v / 1.75) * 5;
+      const k = fr(v / 2.7) * 5;
       return k < 1 ? hell : k < 2 ? a : k < 3 ? b : k < 4 ? a : c;
     }
     if (art === 'zick') {
-      const k = fr((v + Math.abs(fr(u / P0) - 0.5) * P0) / 1.9) * 4;
+      const k = fr((v + Math.abs(fr(u / P0) - 0.5) * P0) / 2.8) * 4;
       return k < 0.9 ? hell : k < 2 ? a : k < 3 ? b : c;
     }
     const p = (u + v) / P0,
       q = (u - v) / P0,
       [x, y] = [fr(p), fr(q)];
-    if (x < 0.24 || y < 0.24) return hell;
-    if (x > 0.5 && x < 0.76 && y > 0.5 && y < 0.76) return hell;
-    return [a, b, c][(((Math.floor(p) + Math.floor(q)) % 2) + 2) % 2 ? 0 : 1];
+    if (x < 0.17 || y < 0.17) return hell;
+    const e = Math.max(Math.abs(x - 0.585), Math.abs(y - 0.585));
+    return e < 0.1 ? hell : e < 0.27 ? c : [a, b][(((Math.floor(p) + Math.floor(q)) % 2) + 2) % 2];
   };
 }
 const deck = (A, f, o) => {
   const { g, st } = A,
     k = g.gross;
-  g.nah = dachmuster(f, A.mu, A.pal);
-  g.gross = g.leicht ? k : 1.22;
+  g.nah = dachmuster(f, A.mu, A.pal, clamp((o.D * 2 * 1.5) / 2, 2.8, 4.6));
+  g.gross = g.leicht ? k : A.zg;
   const RF = P.gableRoof(g, f, { kind: st.rk, col: st.rc, mat: 'putz', pc: st.pc, tc: st.tc, winr: 0, style: st.bs, seed: A.seed, ov: 0.42, ox: 0.3, ...o });
   g.nah = null;
   g.gross = k;
@@ -50,7 +50,7 @@ const HE = 2.65;
 function laube(A, m, u0, u1, b, n, r) {
   const { g, st } = A,
     L = u1 - u0,
-    k = Math.max(1, Math.round(L / 1.75)),
+    k = Math.max(1, Math.round(L / (1.75 * A.jo))),
     bw = L / k,
     s = (u, y, o) => {
       const p = m.at(u, y, o);
@@ -91,7 +91,7 @@ function laube(A, m, u0, u1, b, n, r) {
   B.haenger(g, m.at(lerp(u0, u1, 0.5), HE - 0.2, b * 0.55), 0.25, r, 3.5);
 }
 // Flügel: First entlang x, der Hof liegt bei +z. gal = Laubengang unter demselben Dach
-function fluegel(A, f, L, D, n, { gal = 0, g0 = 0, g1 = L, zu = [], tuer = null, ends = [1, 1], hip = 0, tief = [0, 0], kr = 0, p = 1.1, dach = true, gable = 0 }) {
+function fluegel(A, f, L, D, n, { gal = 0, g0 = 0, g1 = L, zu = [], tuer = null, ends = [1, 1], hip = 0, tief = [0, 0], kr = 0, p = 1.1, dach = true, gable = 0, stumm = 0 }) {
   const { g, st, R, ctx } = A,
     r = R(40, kr),
     H = n * HE,
@@ -103,14 +103,15 @@ function fluegel(A, f, L, D, n, { gal = 0, g0 = 0, g1 = L, zu = [], tuer = null,
         if (zu[s]) return;
         const m = s || !gal ? m0 : fm;
         T.wand(g, m, HE, {
-          v: j * HE, mat: j ? A.oben : A.unten, st, r: R(41, kr, s, j), ctx, ecken: !(gal && !s),
+          v: j * HE, n: Math.max(1, Math.round(m.L / ((s ? 2.35 : 1.95) * A.jo))), mat: j ? A.oben : A.unten, st, r: R(41, kr, s, j), ctx, ecken: !(gal && !s),
           door: !j && tuer !== null && !s ? { u: tuer, w: 1.05 } : null,
           win: (i, u, bw) => {
+            if (s === (stumm > 0 ? 1 : 3) && stumm) return null; // hier steht die Kapelle
             if (!s && gal && (u < g0 + 0.3 || u > g1 - 0.3)) return null;
             if (s === 3 && u > m0.L - tief[0]) return null;
             if (s === 1 && u < tief[1]) return null;
             const pf = j && n > 1;
-            return { kind: 'arch', w: Math.min(0.78, bw * 0.5), h: 1.15, v: 0.9, lead: A.blei, paint: !gal && !j && A.lad ? st.pt : null, box: !gal && pf && r.is(0.4) };
+            return { kind: !s && !j ? 'arch' : 'rect', w: Math.min(0.78, bw * 0.5), h: 1.15, v: 0.9, lead: A.blei, paint: !gal && !j && A.lad ? st.pt : null, box: !gal && pf && r.is(0.4) };
           },
         });
       });
@@ -280,13 +281,13 @@ function hof(A, w, d, n) {
     // First entlang z, die Hofseite zeigt nach innen
     const f = F.sub(e * (W / 2 - s / 2), 0, (z0 + z1) / 2, e > 0 ? -Math.PI / 2 : Math.PI / 2);
     if (L > 1) {
-      fluegel(A, f, L, s, n, { gal: b, g1: L, zu: e > 0 ? [0, kap ? 1 : 0, 0, 1] : [0, 1, 0, kap ? 1 : 0], kr: e > 0 ? 2 : 3, dach: false });
+      fluegel(A, f, L, s, n, { gal: b, g1: L, zu: e > 0 ? [0, 0, 0, 1] : [0, 1, 0, 0], stumm: kap ? e : 0, kr: e > 0 ? 2 : 3, dach: false });
       // das Dach läuft bis unter den hinteren First
       const z2 = zb,
         L2 = z1 - z2;
-      deck(A, F.sub(e * (W / 2 - s / 2), 0, (z1 + z2) / 2, Math.PI / 2), { L: L2, D: s / 2, y: n * HE, p: 1.12, ends: [0, kap ? 0 : 1], hip: kap ? 0 : [0, 0.5], gable: 0, ox: kap ? 0.02 : 0.3 });
+      deck(A, F.sub(e * (W / 2 - s / 2), 0, (z1 + z2) / 2, Math.PI / 2), { L: L2, D: s / 2, y: n * HE, p: 1.12, ends: [0, 1], hip: kap ? 0 : [0, 0.5] });
     }
-    if (kap) top = Math.max(top, kapelle(A, F.sub(e * (W / 2 - s / 2), 0, vorn - kap / 2), s + 0.1, kap, n * HE + 0.5, {}));
+    if (kap) top = Math.max(top, kapelle(A, F.sub(e * (W / 2 - s / 2), 0, vorn - kap / 2), s * 0.76, kap, Math.max(3.3, n * HE - 0.7), {}));
   }
   // Hof
   const xi = W / 2 - s,
@@ -307,6 +308,11 @@ function hof(A, w, d, n) {
     leute(g, F.sub(xi * 0.62 - 0.85, 0.05, zi + 0.9, 0.8), r, 1);
     waschplatz(g, F.sub(-xi * 0.66, 0.05, vorn - 0.95, 2.5), r, st, ctx);
     leute(g, F.sub(xi * 0.5, 0.05, vorn - 0.9, -0.5), r, 0);
+  }
+  // großer Hof: Bäume und Beete
+  if (xi > 3.6 && vorn - zi > 5) for (const e of [-1, 1]) {
+    courtTree(g, F.sub(e * xi * 0.55, 0.03, zm + (vorn - zi) * 0.2), 3.4, r);
+    if (!g.leicht) herbBed(g, F.sub(e * xi * 0.6, 0.05, zm - (vorn - zi) * 0.14), 1.7, 1.3, r, st);
   }
   return { top, tx: 0 };
 }
@@ -366,8 +372,12 @@ function halle(A, w, d, n0) {
       for (const e of t > 2.4 ? [-0.3, 0.3] : [0]) laundry(g, F.p(x0, 2.12, zm + e), F.p(x1, 2.12, zm + e), r);
     }
     const x2 = sg * (w / 2 - 1.1);
-    if (Math.abs(x2 - fx) > 4) waschplatz(g, F.sub(x2, 0.03, z1 - 0.75, 0), r, st, ctx);
+    if (Math.abs(x2 - fx) > 5.2) waschplatz(g, F.sub(x2, 0.03, z1 - 0.75, 0), r, st, ctx);
     bett(g, F.sub(fx + sg * 2.0, 0.05, z0 - b * 0.45, Math.PI / 2), r);
+    if (t > 3.4 && !g.leicht) for (const e of [-1, 1]) for (let i = 0; i < 2; i++) {
+      const x = fx + e * (1.9 + i * 2.1);
+      if (Math.abs(x) < w / 2 - 1.2) herbBed(g, F.sub(x, 0.03, z1 - 0.8), 1.8, 1.1, r, st);
+    }
     leute(g, F.sub(fx + 0.35, 0.05, zm + 0.2, 0.3), r, 1);
     leute(g, F.sub(fx - 0.45, 0.05, zm - 0.3, 0.2), r, 0);
   }
@@ -425,10 +435,10 @@ function winkel(A, w, d, n) {
     L = z1 - z0,
     xs = sg * (W / 2 - s / 2);
   if (L > 0.8) {
-    fluegel(A, F.sub(xs, 0, (z0 + z1) / 2, sg > 0 ? -Math.PI / 2 : Math.PI / 2), L, s, n, { gal: b, g1: L, zu: sg > 0 ? [0, lk ? 1 : 0, 0, 1] : [0, 1, 0, lk ? 1 : 0], kr: 2, dach: false });
-    deck(A, F.sub(xs, 0, (z1 + zb) / 2, Math.PI / 2), { L: z1 - zb, D: s / 2, y: n * HE, p, ends: [0, lk ? 0 : 1], ox: lk ? 0.02 : 0.3 });
+    fluegel(A, F.sub(xs, 0, (z0 + z1) / 2, sg > 0 ? -Math.PI / 2 : Math.PI / 2), L, s, n, { gal: b, g1: L, zu: sg > 0 ? [0, 0, 0, 1] : [0, 1, 0, 0], stumm: lk ? sg : 0, kr: 2, dach: false });
+    deck(A, F.sub(xs, 0, (z1 + zb) / 2, Math.PI / 2), { L: z1 - zb, D: s / 2, y: n * HE, p, ends: [0, 1] });
   }
-  if (lk) top = Math.max(top, kapelle(A, F.sub(xs, 0, vorn - lk / 2), s + 0.1, lk, n * HE + 0.5, {}));
+  if (lk) top = Math.max(top, kapelle(A, F.sub(xs, 0, vorn - lk / 2), s * 0.76, lk, Math.max(3.3, n * HE - 0.7), {}));
   // Treppenturm im Winkel
   const tr = clamp(Math.min(w, d) * 0.11, 0.9, 1.4),
     tx = xs - sg * (s / 2 + tr * 0.35),
@@ -492,9 +502,11 @@ export function spital(it, ctx) {
   Object.assign(A, {
     ctx,
     seed: it.seed,
-    mu: it.mu || R(3).p(['rauten', 'rauten', 'zick', 'bund']),
+    zg: clamp(1.05 + (w * d) / 1000, 1.15, 1.55), // große Häuser: größere Ziegel
+    jo: clamp((w * d) / 260, 1, 1.35),
+    mu: it.mu || (it.rc || it.roof === 'stroh' ? 'ohne' : R(3).p(['rauten', 'rauten', 'zick', 'bund'])), // gewählte Dachfarbe geht vor
     pal: R(4).p(GLASUR),
-    unten: R(5).p(['putz', 'stein', 'putz']),
+    unten: 'putz',
     oben: it.mat || R(6).p(['putz', 'fach', 'putz']),
     gel: R(7).p([0, 1, 2]),
     lad: R(8).is(0.5),

@@ -1164,6 +1164,8 @@ export const WORTE = {
   Kupfer: 'Copper',
   Nachtblau: 'Midnight blue',
   Blei: 'Lead',
+  Streifen: 'Stripes',
+  Vorhang: 'Curtain',
   // Ende gelehrt.js
 
   // weite.js: Draußen: Imkerei, Hopfendarre, Almkäserei, Räucherei, Gradierwerk, Forsthaus
