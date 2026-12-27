@@ -28,12 +28,13 @@ import {
   vertexIndex,
 } from 'three/tsl';
 import { WL } from './shade.js';
+import { STUFE } from './mass.js';
 const BW = 2048, // Bild mit den Kacheln
   BH = 1024,
   RT = 1024, // größte Kachel
   MAX = 1 << 18, // so viele Flächen darf ein Bauwerk haben
   CNT = 1 << 20, // Zähler: Kacheln mal Flächen
-  FINE = 0.016,
+  FINE = STUFE ? 0.032 : 0.016, // gröber heißt mehr Ansichten je Bild, darum auf großen Karten viermal so schnell fertig
   SIDE = 16, // so viele Ansichten prüft Runde 2
   ROUGH = 60, // mm: gröbste Stufe, gegen die auf Lücken geprüft wird
   KEPT = 150,
@@ -267,6 +268,11 @@ export class Lod {
   // Ein paar Ansichten rendern und auf der Grafikkarte auszählen; gelesen werden je Bauwerk nur zweimal die Zähler.
   // Runde 1 misst die sichtbare Größe. Runde 2 sucht Flächen, ohne die eine Lücke auffiele, die bleiben.
   tick(n = 3) {
+    // Große Karten: mehrere je Bild. Hunderte Häuser ungemessen in voller Feinheit zu zeichnen kostet weit mehr als das Messen
+    if (STUFE) for (let i = 0, t0 = performance.now(); i < 11 && performance.now() - t0 < 4; i++) this.eins(4);
+    this.eins(n);
+  }
+  eins(n) {
     if (!this.jobs.length) return;
     this.jobs = this.jobs.filter((o) => !o.g.userData.gone);
     const j = this.jobs.find((o) => o.v < o.end);
