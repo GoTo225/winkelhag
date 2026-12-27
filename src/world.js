@@ -19,12 +19,14 @@ const WIND = 0.65,
   NIX = new T.Vector3();
 import { LAND, verbaut, nasseGraeben } from './land.js';
 import { segD } from './fort-plan.js';
-import { BUILD, TEILE, MALEN, FREI } from './extra.js';
+import { BUILD, TEILE, MALEN, FREI, HOCH } from './extra.js';
 import { tend, HAFEN } from './harbor-plan.js';
 import { pflege } from './speicher-plan.js';
 import { male, aufPlatz } from './square.js';
 export const topOf = (b) =>
-  b.t === 'ruin'
+  HOCH[b.t]
+    ? HOCH[b.t](b)
+    : b.t === 'ruin'
     ? 0.5
     : b.t === 'market' || b.t === 'smithy' || b.t === 'inn' || b.t === 'abbey'
       ? b.h * 2.6 + 2.5

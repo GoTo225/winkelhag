@@ -265,9 +265,12 @@ const TOOLS = [
       { name: 'Gasthof', kind: 'box', o: { t: 'inn', h: 2 }, w: 13, d: 11 },
       { name: 'Schmiede', kind: 'box', o: { t: 'smithy', h: 1 }, w: 7, d: 5.4 },
       { name: 'Markthalle', kind: 'box', o: { t: 'market' }, w: 10, d: 6 },
+      ...menu('bes'),
     ],
     hint: 'Zieh den Grundriss auf. Häuser direkt am Wasser bekommen von selbst ein Mühlrad.',
   },
+  { id: 'werk', name: 'Handwerk', list: menu('werk'), hint: 'Zieh eine Werkstatt auf. Am Wasser drehen sich die Räder.' },
+  { id: 'hof', name: 'Bauernhof', list: menu('hof'), hint: 'Zieh Hof und Ställe auf. Kleines setzt du mit einem Klick.' },
   {
     id: 'wand',
     name: 'Mauern',
@@ -339,7 +342,7 @@ const TOOLS = [
   {
     id: 'deko',
     name: 'Deko',
-    list: Object.entries(DECOS).map(([k, n]) => ({ name: n, kind: 'spot', o: { t: 'deco', k } })),
+    list: [...Object.entries(DECOS).map(([k, n]) => ({ name: n, kind: 'spot', o: { t: 'deco', k } })), ...menu('deko')],
     hint: 'Klick setzt das Stück und richtet es zum nächsten Weg aus.',
   },
   { id: 'weg-damit', name: 'Abreißen', icon: 'del', list: null, hint: 'Klick oder zieh über alles, was weg soll.' },
@@ -539,7 +542,7 @@ function bar() {
 function barUI() {
   $('#bar').innerHTML = TOOLS.map(
     (t, i) =>
-      `<button data-i="${i}" aria-pressed="${t === tool}" title="${t.name} (Taste ${t.id === 'weg-damit' ? 'X' : i === 9 ? 0 : i + 1})">${pic(t.icon ? t : t.list[0].img ? t.list[0] : t.list[0])}<span>${t.name}</span></button>`,
+      `<button data-i="${i}" aria-pressed="${t === tool}" title="${t.name}${t.id === 'weg-damit' ? ' (Taste X)' : i < 10 ? ` (Taste ${(i + 1) % 10})` : ''}">${pic(t.icon ? t : t.list[0].img ? t.list[0] : t.list[0])}<span>${t.name}</span></button>`,
   ).join('');
 }
 function subUI() {
