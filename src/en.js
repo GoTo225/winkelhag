@@ -1131,4 +1131,18 @@ export const WORTE = {
   'Der Speicher ist voll. Lösch alte Karten oder Spielstände oder sicher diese Karte als Datei.': 'Storage is full. Delete old maps or saved games, or save this map as a file.',
   'Automatisch sichern geht gerade nicht. Sicher deine Karte im Menü Karten als Datei.': 'Saving automatically doesn’t work right now. Save your map as a file under Maps.',
   'Dein Browser lässt hier kein Sichern zu. Sicher dein Dorf als Datei, bevor du das Fenster schließt.': 'Your browser doesn’t allow saving here. Save your village as a file before you close the window.',
+  Stadtleben: 'Town life',
+  'Zieh den Grundriss auf. Hier wird geforscht, geheilt und gefeiert.': 'Drag out the floor plan. This is where people study, heal and celebrate.',
+
+  // gilde.js: Gilden: Bäckerei, Brauerei, Glashütte, Seilerei, Glockengießerei, Münze
+  // Ende gilde.js
+
+  // gelehrt.js: Wissen und Heilen: Apotheke, Bibliothek, Sternwarte, Alchemistenturm, Spital, Theater
+  // Ende gelehrt.js
+
+  // weite.js: Draußen: Imkerei, Hopfendarre, Almkäserei, Räucherei, Gradierwerk, Forsthaus
+  // Ende weite.js
+
+  // wunder.js: Spiel und Wunder: Falknerei, Turnierplatz, Heckenlabyrinth, Gauklerlager, Stelzenhaus, Pilzhaus
+  // Ende wunder.js
 };

@@ -383,6 +383,7 @@ const TOOLS = [
     list: [...Object.entries(DECOS).map(([k, n]) => ({ name: n, kind: 'spot', o: { t: 'deco', k } })), ...menu('deko')],
     hint: 'Klick setzt das Stück und richtet es zum nächsten Weg aus.',
   },
+  { id: 'leben', name: 'Stadtleben', list: menu('leben'), hint: 'Zieh den Grundriss auf. Hier wird geforscht, geheilt und gefeiert.' },
   { id: 'weg-damit', name: 'Abreißen', icon: 'del', list: null, hint: 'Klick oder zieh über alles, was weg soll.' },
 ].filter((t) => !t.list || t.list.length);
 let tool = TOOLS[0],

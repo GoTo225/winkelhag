@@ -30,7 +30,11 @@ import { RATHAUS } from './rathaus.js';
 import { KAPELLEN } from './kapelle.js';
 import { ZIERDE } from './zierde.js';
 import { UMLAND } from './umland.js';
-export const EXTRA = [SQUARE, FORT, CASTLE, HARBOR, SPEICHER, SHIPS, FASSADE, WERK, HOF, RATHAUS, KAPELLEN, ZIERDE, UMLAND];
+import { GILDE } from './gilde.js';
+import { GELEHRT } from './gelehrt.js';
+import { WEITE } from './weite.js';
+import { WUNDER } from './wunder.js';
+export const EXTRA = [SQUARE, FORT, CASTLE, HARBOR, SPEICHER, SHIPS, FASSADE, WERK, HOF, RATHAUS, KAPELLEN, ZIERDE, UMLAND, GILDE, GELEHRT, WEITE, WUNDER];
 const all = (k) => Object.assign({}, ...EXTRA.map((e) => e[k]));
 export const BUILD = all('build'),
   NAMES = all('names'),
