@@ -1,4 +1,7 @@
 <!DOCTYPE html><html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Winkelhag</title><link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><path d='M3 16 16 4l13 12z' fill='%23b4502f'/><path d='M7 15h18v13H7z' fill='%23efe3c8'/><path d='M13 19h6v9h-6z' fill='%234a3222'/></svg>"><link rel="stylesheet" href="style.css">
+<script>// Sprache: ?lang=en|de (gilt bis das Fenster zugeht), sonst gemerkte Wahl, sonst die des Browsers. Weiter in src/sprache.js
+(() => { let l; try { const q = new URLSearchParams(location.search).get('lang'); if (q === 'en' || q === 'de') sessionStorage.setItem('winkelhag.sprache', q); l = q || sessionStorage.getItem('winkelhag.sprache') || JSON.parse(localStorage.getItem('winkelhag.sprache')); } catch { l = new URLSearchParams(location.search).get('lang'); }
+document.documentElement.lang = l === 'en' || l === 'de' ? l : /^de/i.test(navigator.language) ? 'de' : 'en'; })()</script>
 <script type="importmap">{"imports":{"three":"./vendor/three.webgpu.js","three/tsl":"./vendor/three.tsl.js","three/webgpu":"./vendor/three.webgpu.js"}}</script></head><body>
 <canvas id="c" role="img" aria-label="Spielwelt"></canvas><svg id="ov" aria-hidden="true"></svg><div id="handles"></div><canvas id="ring" hidden></canvas>
 <header id="top"><h1>Winkelhag</h1><div class="pill" id="sys" role="toolbar" aria-label="Spiel"></div></header>
@@ -9,4 +12,5 @@
 <div id="dock"><div id="sub" class="card" role="toolbar" aria-label="Varianten"></div><nav id="bar" class="card" aria-label="Werkzeuge"></nav></div>
 <div id="dim" aria-hidden="true" hidden></div><div id="frame" hidden></div><section id="photo" class="card" aria-label="Fotomodus" hidden></section>
 <dialog id="dorf" aria-label="Karten"></dialog><dialog id="help"></dialog><div id="load"><h2>Winkelhag</h2><p>Steine werden behauen …</p><div><i></i></div></div>
+<script>if (document.documentElement.lang === 'en') document.querySelector('#load p').textContent = 'Cutting the stones …';</script>
 <script type="module" src="src/main.js"></script></body></html>

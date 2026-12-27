@@ -11,7 +11,7 @@ Use the mouse to draw rows of houses, town walls, rivers and castles. Everything
 | ![Castle on an island](docs/bilder/schloss.jpg) | ![Village at night](docs/bilder/nacht.jpg) |
 | ![Village in winter](docs/bilder/winter.jpg) | ![Building site with scaffolding](docs/bilder/baustelle.jpg) |
 
-The game's interface is in German. This page gives the German labels where you need them.
+The game speaks English and German. It starts in your browser's language. To switch, press `H` and click *Deutsch* or *English*.
 
 ## Setup
 
@@ -53,7 +53,7 @@ Then press F5 once in the game. Your maps are kept.
 |---|---|
 | The black window says that `node` was not found | Install Node.js and start again |
 | No game window opens | Install Chrome or Edge, or open the address above yourself |
-| The game stutters | Click the slider icon at the top (*Bildqualität*) to switch to a lower graphics quality |
+| The game stutters | Click the slider icon at the top (*Graphics quality*) to switch to a lower graphics quality |
 | Something other than the game appears | Another program is using port 4517. In a command prompt, run `set PORT=4600` and then `node server.mjs`. Maps belong to their address, so they won't show up under the new port |
 
 ## How to play
@@ -80,15 +80,15 @@ Then press F5 once in the game. Your maps are kept.
 ![Creating a new map](docs/bilder/karten.jpg)
 
 - **Landscape and size:** choose anything from an empty meadow to a coast, an island or a finished village.
-- **Seed:** a number or any word decides how the map turns out. The map code, such as `insel-gross-viele-482913`, contains every setting. The same code gives the same map.
-- **Saved games** (*Spielstände*): each map can have as many as you like. The game also saves by itself all the time.
+- **Seed:** a number or any word decides how the map turns out. The map code, such as `island-large-many-482913`, contains every setting. The same code gives the same map, in both languages.
+- **Saved games:** each map can have as many as you like. The game also saves by itself all the time.
 
 ## Where are my maps?
 
-In the game's own browser profile at `%LOCALAPPDATA%\Winkelhag`. Don't delete this folder, or your maps are gone. Under *Karten* (maps) you can save any map as a file and open it on another computer.
+In the game's own browser profile at `%LOCALAPPDATA%\Winkelhag`. Don't delete this folder, or your maps are gone. Under *Maps* you can save any map as a file and open it on another computer.
 
 ## Technology
 
-WebGPU with three.js, all shaders written in TSL, plain JavaScript modules without a build step. All models and textures are created in code. More in [docs/TECHNIK.md](docs/TECHNIK.md) (in German).
+WebGPU with three.js, all shaders written in TSL, plain JavaScript modules without a build step. All models and textures are created in code. More in [docs/TECHNICAL.md](docs/TECHNICAL.md).
 
 three.js (MIT) and the fonts Grenze Gotisch and Alegreya Sans (OFL) are in `vendor/`.

@@ -29,6 +29,7 @@ import { checkItems } from './saves.js';
 import { villages } from './villages.js';
 import { guide } from './guide.js';
 import { photo } from './photo.js';
+import { txt, uhr, EN, wechsleSprache } from './sprache.js';
 const $ = (s) => document.querySelector(s),
   cv = $('#c'),
   store = {
@@ -51,7 +52,7 @@ const $ = (s) => document.querySelector(s),
 // WebGPU, sonst WebGL 2. #webgl erzwingt WebGL 2 zum Testen
 const panne = (s, rat) => {
     $('#load').classList.remove('off');
-    $('#load').innerHTML = `<h2>Winkelhag</h2><p>${s}</p><p>${rat}</p>`;
+    $('#load').innerHTML = `<h2>Winkelhag</h2><p>${txt(s)}</p><p>${txt(rat)}</p>`;
   },
   R = new T.WebGPURenderer({ canvas: cv, powerPreference: 'high-performance', antialias: false, forceWebGL: location.hash.includes('webgl') });
 try {
@@ -392,7 +393,7 @@ let ht = 0;
 const hint = (s, ms = 5200) => {
   const h = $('#hint');
   if (!s) return h.classList.remove('on');
-  h.textContent = s;
+  h.textContent = txt(s);
   h.classList.add('on');
   clearTimeout(ht);
   ht = setTimeout(() => h.classList.remove('on'), ms);
@@ -597,7 +598,7 @@ function bar() {
 function barUI() {
   $('#bar').innerHTML = TOOLS.map(
     (t, i) =>
-      `<button data-i="${i}" aria-pressed="${t === tool}" title="${t.name}${t.id === 'weg-damit' ? ' (Taste X)' : i < 10 ? ` (Taste ${(i + 1) % 10})` : ''}">${pic(t.icon ? t : t.list[0].img ? t.list[0] : t.list[0])}<span>${t.name}</span></button>`,
+      `<button data-i="${i}" aria-pressed="${t === tool}" title="${txt(t.id === 'weg-damit' || i < 10 ? '{name} (Taste {k})' : '{name}', { name: txt(t.name), k: t.id === 'weg-damit' ? 'X' : (i + 1) % 10 })}">${pic(t.icon ? t : t.list[0].img ? t.list[0] : t.list[0])}<span>${txt(t.name)}</span></button>`,
   ).join('');
 }
 function subUI() {
@@ -605,12 +606,12 @@ function subUI() {
   $('#sub').classList.toggle('viel', n > 15);
   $('#sub').style.setProperty('--n', Math.ceil((n + 1) / 2));
   $('#sub').innerHTML =
-    (tool.list || []).map((e, i) => `<button data-i="${i}" aria-pressed="${e === cur()}">${pic(e)}<span>${e.name}</span></button>`).join('') +
+    (tool.list || []).map((e, i) => `<button data-i="${i}" aria-pressed="${e === cur()}">${pic(e)}<span>${txt(e.name, null, 'Werkzeug')}</span></button>`).join('') +
     (tool.size && ['land', 'spray', 'hill'].includes(cur()?.kind)
-      ? `<label>Pinselgröße<input type="range" id="size" min="${tool.id === 'land' ? 2 : 1}" max="${tool.id === 'land' ? 16 : 9}" step=".5" value="${size[tool.id]}"></label>`
+      ? `<label>${txt('Pinselgröße')}<input type="range" id="size" min="${tool.id === 'land' ? 2 : 1}" max="${tool.id === 'land' ? 16 : 9}" step=".5" value="${size[tool.id]}"></label>`
       : '') +
     (tool.list?.some((e) => e.kind === 'box' || e.kind === 'round' || e.kind === 'row')
-      ? `<button id="snap" class="sn" aria-pressed="${inp.snap}" title="Einrasten an Nachbarn und Straßen (G). Alt gedrückt halten schaltet es kurz um.">${pic({ icon: 'snap' })}<span>Einrasten</span></button>`
+      ? `<button id="snap" class="sn" aria-pressed="${inp.snap}" title="${txt('Einrasten an Nachbarn und Straßen (G). Alt gedrückt halten schaltet es kurz um.')}">${pic({ icon: 'snap' })}<span>${txt('Einrasten')}</span></button>`
       : '');
 }
 $('#bar').onclick = (e) => {
@@ -673,7 +674,7 @@ const SYS = [
       const k = Object.keys(Q);
       E.q = k[(k.indexOf(E.q) + 1) % 3];
       resize();
-      hint('Bildqualität: ' + E.q);
+      hint(txt('Bildqualität: {q}', { q: txt(E.q, null, 'Bildqualität') }));
       store.set('env', E);
     },
   ],
@@ -682,7 +683,7 @@ const SYS = [
   ['help', 'Hilfe (H)', () => help()],
 ];
 const voll = vollbild({ E, hint, merken: () => store.set('env', E), zeig: (an) => $('#b-voll').setAttribute('aria-pressed', an) });
-$('#sys').innerHTML = SYS.map(([k, t], i) => `<button data-i="${i}" id="b-${k}" title="${t}" aria-label="${t}">${ic(k)}</button>`).join('');
+$('#sys').innerHTML = SYS.map(([k, t], i) => `<button data-i="${i}" id="b-${k}" title="${txt(t)}" aria-label="${txt(t)}">${ic(k)}</button>`).join('');
 $('#sys').onclick = (e) => {
   const b = e.target.closest('button');
   if (b) SYS[b.dataset.i][2]();
@@ -720,12 +721,12 @@ const SEA = [
   ];
 function envUI() {
   $('#env').innerHTML =
-    `<div class="t"><b></b><button id="run" title="Tageslauf" aria-label="Tageslauf an oder aus" aria-pressed="${E.run}">${ic(E.run ? 'pause' : 'play')}</button><input type="range" id="time" aria-label="Uhrzeit" min="0" max="24" step=".05" value="${E.t}"></div><div class="row">${SEA.map(([k, n], i) => `<button data-s="${i}" title="${n}" aria-label="${n}" aria-pressed="${E.season === i}">${ic(k)}</button>`).join('')}</div><div class="row">${WX.map(([k, n], i) => `<button data-w="${i}" title="${n}" aria-label="${n}" aria-pressed="${E.wx === i}">${ic(k)}</button>`).join('')}<button id="fest" title="Dorffest" aria-label="Dorffest an oder aus" aria-pressed="${!!E.fest}">${ic('fest')}</button></div>`;
+    `<div class="t"><b></b><button id="run" title="${txt('Tageslauf')}" aria-label="${txt('Tageslauf an oder aus')}" aria-pressed="${E.run}">${ic(E.run ? 'pause' : 'play')}</button><input type="range" id="time" aria-label="${txt('Uhrzeit')}" min="0" max="24" step=".05" value="${E.t}"></div><div class="row">${SEA.map(([k, n], i) => `<button data-s="${i}" title="${txt(n)}" aria-label="${txt(n)}" aria-pressed="${E.season === i}">${ic(k)}</button>`).join('')}</div><div class="row">${WX.map(([k, n], i) => `<button data-w="${i}" title="${txt(n)}" aria-label="${txt(n)}" aria-pressed="${E.wx === i}">${ic(k)}</button>`).join('')}<button id="fest" title="${txt('Dorffest')}" aria-label="${txt('Dorffest an oder aus')}" aria-pressed="${!!E.fest}">${ic('fest')}</button></div>`;
   clock();
 }
 const clock = () => {
   const m = Math.round(E.t * 60) % 1440;
-  $('#env b').textContent = $('#b-env b').textContent = `${(m / 60) | 0}:${String(m % 60).padStart(2, '0')}`;
+  $('#env b').textContent = $('#b-env b').textContent = uhr(m);
 };
 $('#env').onclick = (e) => {
   const b = e.target.closest('button');
@@ -745,7 +746,7 @@ $('#env').onchange = () => store.set('env', E);
 envUI();
 const dlg = $('#help');
 const ask = (h, p, b, f, no, noText = 'Abbrechen') => {
-  dlg.innerHTML = `<h2>${h}</h2><p style="margin-top:14px">${p}</p><button class="ok" id="ok">${b}</button> ${no === null ? '' : `<button class="ok no" id="no">${noText}</button>`}`;
+  dlg.innerHTML = `<h2>${txt(h)}</h2><p style="margin-top:14px">${txt(p)}</p><button class="ok" id="ok">${txt(b)}</button> ${no === null ? '' : `<button class="ok no" id="no">${txt(noText)}</button>`}`;
   let yes = false;
   dlg.onclose = () => {
     dlg.onclose = null;
@@ -759,9 +760,9 @@ const ask = (h, p, b, f, no, noText = 'Abbrechen') => {
   if (!dlg.open) dlg.showModal();
 };
 const help = () => {
-  const dl = (l) => `<dl>${l.map(([a, b]) => `<dt>${a}</dt><dd>${b}</dd>`).join('')}</dl>`;
+  const dl = (l) => `<dl>${l.map(([a, b]) => `<dt>${txt(a)}</dt><dd>${txt(b)}</dd>`).join('')}</dl>`;
   dlg.onclose = null;
-  const maus = `<h4>Maus</h4>${dl([
+  const maus = `<h4>${txt('Maus')}</h4>${dl([
     ['Links', 'Bauen, malen, auswählen'],
     ['Links ziehen', 'Bauwerke verschieben, Häuser und ganze Zeilen aufziehen'],
     ['Mausrad drücken', 'Ansicht drehen und neigen'],
@@ -772,12 +773,12 @@ const help = () => {
     ['Umschalt und Klick', 'Mehrere Dinge auswählen'],
     ['Umschalt beim Ziehen', 'Gerade Linien mit rechten Winkeln'],
   ])}`,
-    finger = `<h4>Finger</h4>${dl([
+    finger = `<h4>${txt('Finger')}</h4>${dl([
     ['Ein Finger', 'Bauen. Mit „Auswählen“: Ansicht drehen und neigen'],
     ['Zwei Finger', 'Verschieben, zoomen, drehen'],
     ['Lange drücken', 'Auswählen, danach weitere dazu'],
   ])}`;
-  dlg.innerHTML = `<h2>So baust du</h2><div class="cols"><section>${document.body.classList.contains('touch') ? finger + maus : maus + finger}</section><section><h4>Tasten</h4>${dl([
+  dlg.innerHTML = `<h2>${txt('So baust du')}</h2><div class="cols"><section>${document.body.classList.contains('touch') ? finger + maus : maus + finger}</section><section><h4>${txt('Tasten')}</h4>${dl([
     ['1 bis 0, X', 'Werkzeuge. Nochmal drücken: nächste Variante'],
     ['WASD, Q, E', 'Karte verschieben und drehen'],
     ['Pos1', 'Ansicht gerade ausrichten'],
@@ -791,17 +792,18 @@ const help = () => {
     ['N, O', 'Neue Karte, alle Karten'],
     ['F, M', 'Fotomodus, Ton'],
     ['F11', 'Vollbild. Esc lange halten beendet es auch'],
-  ])}</section></div><h4>Probier das aus</h4><p>Zieh unter Land einen Fluss quer über eine Straße: Die Brücke baut sich von selbst. Klick ihn später an, um seinen Lauf und seine Breite zu ändern. Hügel ziehst du mit gedrückter Maus aus dem Boden. Das Mausrad ändert dabei die Größe. Brücken über Täler gibt es unter Wege.</p><p>Zieh einen Weg durch ein Haus, durch eine Burgmauer und über einen Fluss. Stell ein Haus ans Wasser. Setz Häuser dicht an eine Straße, dann ziehen Bäcker, Schmied oder Wirt ein. Doppelklick auf einen Punkt entfernt ihn aus der Linie.</p><button class="ok" id="ok">Losbauen</button> <button class="ok no" id="tour">Erste Schritte zeigen</button> <button class="ok no" id="rand"></button>`;
+  ])}</section></div><h4>${txt('Probier das aus')}</h4><p>${txt('Zieh unter Land einen Fluss quer über eine Straße: Die Brücke baut sich von selbst. Klick ihn später an, um seinen Lauf und seine Breite zu ändern. Hügel ziehst du mit gedrückter Maus aus dem Boden. Das Mausrad ändert dabei die Größe. Brücken über Täler gibt es unter Wege.')}</p><p>${txt('Zieh einen Weg durch ein Haus, durch eine Burgmauer und über einen Fluss. Stell ein Haus ans Wasser. Setz Häuser dicht an eine Straße, dann ziehen Bäcker, Schmied oder Wirt ein. Doppelklick auf einen Punkt entfernt ihn aus der Linie.')}</p><button class="ok" id="ok">${txt('Losbauen')}</button> <button class="ok no" id="tour">${txt('Erste Schritte zeigen')}</button> <button class="ok no" id="rand"></button> <button class="ok no" id="sprache" lang="${EN ? 'de' : 'en'}">${EN ? 'Deutsch' : 'English'}</button>`;
   dlg.showModal();
   dlg.scrollTop = 0;
   $('#ok').onclick = () => dlg.close();
-  const rand = () => ($('#rand').textContent = 'Karte am Rand schieben: ' + (E.rand === false ? 'aus' : 'an'));
+  const rand = () => ($('#rand').textContent = txt(E.rand === false ? 'Karte am Rand schieben: aus' : 'Karte am Rand schieben: an'));
   rand();
   $('#rand').onclick = () => {
     E.rand = E.rand === false;
     store.set('env', E);
     rand();
   };
+  $('#sprache').onclick = () => vil.neuLaden(wechsleSprache);
   $('#tour').onclick = () => {
     dlg.close();
     select(null);
@@ -854,23 +856,23 @@ function selUI() {
   keep($('#sel'), selHTML);
 }
 function selHTML() {
-  const btn = (a, k, n, t) => `<button data-a="${a}" title="${t}" aria-label="${t}">${ic(k)}<span>${n}</span></button>`,
+  const btn = (a, k, n, t) => `<button data-a="${a}" title="${txt(t)}" aria-label="${txt(t)}">${ic(k)}<span>${txt(n, null, 'Auswahl')}</span></button>`,
     head = (n) =>
-      `<div class="hd"><h3>${n}</h3><button data-a="fold" class="fo" title="Optionen auf oder zu" aria-label="Optionen auf oder zu" aria-expanded="${document.body.classList.contains('opts')}">${ic('fold')}</button><button data-a="x" title="Auswahl aufheben (Escape)" aria-label="Auswahl aufheben">${ic('x')}</button></div>`,
+      `<div class="hd"><h3>${txt(n)}</h3><button data-a="fold" class="fo" title="${txt('Optionen auf oder zu')}" aria-label="${txt('Optionen auf oder zu')}" aria-expanded="${document.body.classList.contains('opts')}">${ic('fold')}</button><button data-a="x" title="${txt('Auswahl aufheben (Escape)')}" aria-label="${txt('Auswahl aufheben')}">${ic('x')}</button></div>`,
     acts = `<div class="act">${btn('dice', 'dice', 'Neu würfeln', 'Neu würfeln (R)')}${btn('copy', 'copy', 'Kopie', 'Kopie anlegen (Strg+D)')}${btn('del', 'del', 'Weg', 'Abreißen (Entf)')}</div>`;
   if (group.length > 1) {
-    $('#sel').innerHTML = head(group.length + ' Dinge') + `<div class="opts"><small>Zieh eins davon, dann wandern alle mit.</small></div>` + acts;
+    $('#sel').innerHTML = head(txt('{n} Dinge', { n: group.length })) + `<div class="opts"><small>${txt('Zieh eins davon, dann wandern alle mit.')}</small></div>` + acts;
     return;
   }
   const it = sel,
     o = [],
     chips = (k, l, t) =>
       o.push(
-        `<div><small>${t}</small><div class="g">${l.map(([v, n]) => `<button data-k="${k}" data-v='${JSON.stringify(v)}' aria-pressed="${(it[k] ?? null) === v}">${n}</button>`).join('')}</div></div>`,
+        `<div><small>${txt(t, null, 'Titel')}</small><div class="g">${l.map(([v, n]) => `<button data-k="${k}" data-v='${JSON.stringify(v)}' aria-pressed="${(it[k] ?? null) === v}">${txt(n, null, t)}</button>`).join('')}</div></div>`,
       ),
     sw = (k, l, t) =>
       o.push(
-        `<div><small>${t}</small><div class="g sw">${l.map((c, i) => `<button data-k="${k}" data-v="${it[k] === i + 1 ? 'null' : i + 1}" aria-pressed="${it[k] === i + 1}" aria-label="${t} ${i + 1}" style="background:${css(c)}"></button>`).join('')}</div></div>`,
+        `<div><small>${txt(t, null, 'Titel')}</small><div class="g sw">${l.map((c, i) => `<button data-k="${k}" data-v="${it[k] === i + 1 ? 'null' : i + 1}" aria-pressed="${it[k] === i + 1}" aria-label="${txt(t, null, 'Titel')} ${i + 1}" style="background:${css(c)}"></button>`).join('')}</div></div>`,
       );
   const b = it.t;
   if (b === 'house')
@@ -1317,16 +1319,16 @@ const neueKarte = () => {
     if (!tippt) $('#kseed').value = k.seed;
     $('#kcode').textContent = code(echt(plan()));
   };
-  const reihe = (id, name, l) => `<div><small>${name}</small><div class="wd" id="${id}">${l.map((n) => `<button>${n}</button>`).join('')}</div></div>`;
-  dlg.innerHTML = `<h2>Neue Karte</h2><p>Such dir eine Landschaft aus. Deine jetzige Karte bleibt gesichert.</p>
+  const reihe = (id, name, l) => `<div><small>${txt(name, null, 'Titel')}</small><div class="wd" id="${id}">${l.map((n) => `<button>${txt(n, null, name)}</button>`).join('')}</div></div>`;
+  dlg.innerHTML = `<h2>${txt('Neue Karte')}</h2><p>${txt('Such dir eine Landschaft aus. Deine jetzige Karte bleibt gesichert.')}</p>
 <div class="lk">${Object.entries(KARTEN)
-    .map(([k, o]) => `<button data-k="${k}"><canvas width="176" height="116" aria-hidden="true"></canvas><b>${o.n}</b><small>${o.t}</small></button>`)
+    .map(([k, o]) => `<button data-k="${k}"><canvas width="176" height="116" aria-hidden="true"></canvas><b>${txt(o.n)}</b><small>${txt(o.t)}</small></button>`)
     .join('')}</div>
 <div class="nk">${reihe('kgross', 'Größe', GROSS)}${reihe('kwald', 'Bäume', WALD)}
-<label class="sd"><small>Seed oder Kartencode</small><span><input type="text" id="kseed" maxlength="60" autocomplete="off" spellcheck="false"><button id="wuerfel" title="Neu würfeln" aria-label="Neu würfeln">${ic('dice')}</button></span></label>
-<label><small>Name</small><input type="text" id="kname" maxlength="40" placeholder="Wird sonst ausgesucht" autocomplete="off"></label></div>
-<p class="kc">Gleicher Code, gleiche Karte: <code id="kcode"></code></p>
-<button class="ok" id="ok">Karte anlegen</button> <button class="ok no" id="no">Abbrechen</button>`;
+<label class="sd"><small>${txt('Seed oder Kartencode')}</small><span><input type="text" id="kseed" maxlength="60" autocomplete="off" spellcheck="false"><button id="wuerfel" title="${txt('Neu würfeln')}" aria-label="${txt('Neu würfeln')}">${ic('dice')}</button></span></label>
+<label><small>${txt('Name')}</small><input type="text" id="kname" maxlength="40" placeholder="${txt('Wird sonst ausgesucht')}" autocomplete="off"></label></div>
+<p class="kc">${txt('Gleicher Code, gleiche Karte:')} <code id="kcode"></code></p>
+<button class="ok" id="ok">${txt('Karte anlegen')}</button> <button class="ok no" id="no">${txt('Abbrechen')}</button>`;
   dlg.querySelector('.lk').onclick = (e) => {
     const b = e.target.closest('button');
     if (!b) return;
@@ -1699,7 +1701,7 @@ function frame(ms, once) {
         autoQ = E.q = k[i + 1];
         resize();
         store.set('env', E);
-        hint('Damit es flüssig läuft, ist die Bildqualität jetzt auf ' + E.q + '. Oben kannst du sie ändern.');
+        hint(txt('Damit es flüssig läuft, ist die Bildqualität jetzt auf {q}. Oben kannst du sie ändern.', { q: txt(E.q, null, 'Bildqualität') }));
       }
     }
   }

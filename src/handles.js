@@ -6,6 +6,7 @@ import { topOf } from './world.js';
 import { Frame } from './geo.js';
 import { clamp, hyp, FOOT, half, local, sample } from './util.js';
 import { LAND } from './land.js';
+import { txt } from './sprache.js';
 import { GRIFFE, FREI, FLACH } from './extra.js';
 import { stretch } from './snap.js';
 // Ding um dx, dz verschieben, s = Zustand vor dem Ziehen
@@ -33,9 +34,9 @@ export function makeHandles(c, S) {
       const b = document.createElement('button');
       b.className = cls;
       b.innerHTML = icon ? c.ic(icon) : '';
-      b.title = o.tip || label;
+      b.title = txt(o.tip || label);
       b.tabIndex = -1;
-      b.setAttribute('aria-label', label);
+      b.setAttribute('aria-label', txt(label));
       H.append(b);
       const h = { b, pos, ...o };
       hs.push(h);

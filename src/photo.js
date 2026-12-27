@@ -1,5 +1,6 @@
 // Fotomodus: Unschärfe, Blickwinkel, Uhrzeit, Format, Bild sichern
 import * as T from 'three';
+import { txt, uhr } from './sprache.js';
 const $ = (s) => document.querySelector(s);
 const FMT = [
   ['Fenster', 0],
@@ -38,14 +39,14 @@ export function photo(c) {
   };
   const clock = () => {
     const m = Math.round(E.t * 60) % 1440;
-    el.querySelector('#p-t').textContent = `${(m / 60) | 0}:${String(m % 60).padStart(2, '0')}`;
+    el.querySelector('#p-t').textContent = uhr(m);
   };
   const draw = () => {
-    el.innerHTML = `<label><span>Unschärfe</span><input type="range" id="p-dof" min="0" max="2.5" step=".05" value="${P.dof}"></label>
-<label><span>Blickwinkel</span><input type="range" id="p-fov" min="12" max="75" step="1" value="${P.fov}"></label>
-<label><span>Uhrzeit <b id="p-t"></b></span><input type="range" id="p-time" min="0" max="24" step=".05" value="${E.t}"></label>
-<div class="fm" role="group" aria-label="Format">${FMT.map(([n], i) => `<button data-f="${i}" aria-pressed="${i === P.fmt}">${n}</button>`).join('')}</div>
-<div class="go"><button data-a="save" title="Bild sichern (Eingabe)">${c.ic('save')}Bild sichern</button><button data-a="x" title="Zurück (Escape)">Zurück</button></div>`;
+    el.innerHTML = `<label><span>${txt('Unschärfe')}</span><input type="range" id="p-dof" min="0" max="2.5" step=".05" value="${P.dof}"></label>
+<label><span>${txt('Blickwinkel')}</span><input type="range" id="p-fov" min="12" max="75" step="1" value="${P.fov}"></label>
+<label><span>${txt('Uhrzeit')} <b id="p-t"></b></span><input type="range" id="p-time" min="0" max="24" step=".05" value="${E.t}"></label>
+<div class="fm" role="group" aria-label="${txt('Format')}">${FMT.map(([n], i) => `<button data-f="${i}" aria-pressed="${i === P.fmt}">${txt(n)}</button>`).join('')}</div>
+<div class="go"><button data-a="save" title="${txt('Bild sichern (Eingabe)')}">${c.ic('save')}${txt('Bild sichern')}</button><button data-a="x" title="${txt('Zurück (Escape)')}">${txt('Zurück')}</button></div>`;
     clock();
   };
   P.open = () => {

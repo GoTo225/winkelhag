@@ -6,6 +6,7 @@ import { existsSync } from 'node:fs';
 import { join, normalize, extname, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { spawn } from 'node:child_process';
+const de = /^de/i.test(Intl.DateTimeFormat().resolvedOptions().locale); // Sprache der Meldungen im schwarzen Fenster
 const R = dirname(fileURLToPath(import.meta.url)),
   port = +process.env.PORT || 4517,
   M = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.woff2': 'font/woff2' };
@@ -30,7 +31,7 @@ const open = () => {
         ],
         { stdio: 'ignore' },
       ).on('exit', () => process.exit())
-    : console.log('Bitte im Browser öffnen: ' + u);
+    : console.log((de ? 'Bitte im Browser öffnen: ' : 'Please open in your browser: ') + u);
 };
 http
   .createServer(async (q, s) => {
@@ -52,6 +53,6 @@ http
     else throw e;
   })
   .listen(port, '127.0.0.1', () => {
-    console.log(`Winkelhag läuft: http://127.0.0.1:${port}/  (Fenster schließen beendet den Server)`);
+    console.log(de ? `Winkelhag läuft: http://127.0.0.1:${port}/  (Fenster schließen beendet den Server)` : `Winkelhag is running: http://127.0.0.1:${port}/  (closing this window stops the server)`);
     open();
   });
