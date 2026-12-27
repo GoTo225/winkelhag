@@ -1151,6 +1151,10 @@ export const WORTE = {
   'Zwei Türme': 'Two towers',
   'Eckiger Turm': 'Square tower',
   Turmreihe: 'Row of towers',
+  Almkäserei: 'Alpine dairy',
+  Balkonhaus: 'With balcony',
+  Grasdach: 'Grass roof',
+  'Mit Käsespeicher': 'With cheese store',
   // Ende weite.js
 
   // wunder.js: Spiel und Wunder: Falknerei, Turnierplatz, Heckenlabyrinth, Gauklerlager, Stelzenhaus, Pilzhaus

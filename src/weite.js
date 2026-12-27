@@ -6,8 +6,9 @@ import { feld } from './werk-teile.js';
 import { bodenMalen } from './weite-teile.js';
 import { imkerei, IMKER } from './weite-imker.js';
 import { darre, DARRE } from './weite-darre.js';
-const build = { imkerei, darre },
-  FORM = { imkerei: IMKER, darre: DARRE },
+import { almhaus, ALM } from './weite-alm.js';
+const build = { imkerei, darre, almhaus },
+  FORM = { imkerei: IMKER, darre: DARRE, almhaus: ALM },
   bild = (o) => (ctx) => build[o.t]({ x: 0, z: 0, rot: 0.4, seed: 7, h: 1, ...o }, { ...ctx, pic: true, bs: [] }),
   alle = (v) => Object.fromEntries(Object.keys(build).map((t) => [t, v]));
 Object.assign(FOOT, alle(1));
@@ -15,8 +16,8 @@ Object.assign(LEICHT, alle(1));
 Object.assign(FELD, alle(feld));
 export const WEITE = {
   build,
-  names: { imkerei: 'Imkerei', darre: 'Hopfendarre' },
-  hoch: { imkerei: (it) => ({ turm: 4.6, mauer: 3.6 }[it.form] || 3.8), darre: () => 7 },
+  names: { imkerei: 'Imkerei', darre: 'Hopfendarre', almhaus: 'Almkäserei' },
+  hoch: { imkerei: (it) => ({ turm: 4.6, mauer: 3.6 }[it.form] || 3.8), darre: () => 7, almhaus: (it) => (it.h || 2) * 1.9 + 2 },
   flach: { imkerei: true, darre: true },
   offen: alle(1),
   paint: alle(bodenMalen),
@@ -24,6 +25,7 @@ export const WEITE = {
     hof: [
       { name: 'Imkerei', kind: 'box', o: { t: 'imkerei', h: 1 }, w: 7.5, d: 7, bild: bild({ t: 'imkerei', w: 5.4, d: 5, seed: 3, form: 'haus' }) },
       { name: 'Hopfendarre', kind: 'box', o: { t: 'darre', h: 1 }, w: 10, d: 7, bild: bild({ t: 'darre', w: 8.6, d: 5.6, seed: 5, form: 'rund' }) },
+      { name: 'Almkäserei', kind: 'box', o: { t: 'almhaus', h: 2 }, w: 8, d: 7.5, bild: bild({ t: 'almhaus', w: 6.6, d: 6.2, seed: 4, h: 2, form: 'laube' }) },
     ],
   },
   panel: Object.fromEntries(Object.entries(FORM).map(([t, l]) => [t, (it, { chips }) => chips('form', [[null, 'Zufall'], ...l], 'Bauform')])),
