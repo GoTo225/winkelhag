@@ -26,6 +26,7 @@ function plan(it, ctx, nr, roofs) {
     R = (...a) => rng(it.seed, nr, ...a),
     st = B.aussehen(it, R, roofs);
   g.flach = true;
+  g.weit = clamp(Math.sqrt(it.r ? 0 : it.w * it.d) / 14, 1, 1.6); // sehr große Häuser: alles etwas weiter gestellt
   g.gross = ctx.lo ? 2 : clamp(1.08 + (it.r ? it.r * it.r * 4 : it.w * it.d) / 420, 1.15, 1.6);
   g.fm = { rs: R(95).i(3), rp: R(96).p([0, 0, 4, 1]), sd: it.seed };
   st.bs = R(97).i(12);
@@ -114,7 +115,7 @@ export function haus(g, F, { L, D, hs, ms, st, R, ctx, vor = 0, y = 0, win, door
     inWand(g, F.y + y + h - 0.02, () =>
       rectSides(F, hw, hd, y).forEach((m, s) => {
         if (zu[s]) return;
-        wand(g, m, h, { mat: ms[Math.min(k, ms.length - 1)], st, r: R(20, k, s), n: Math.max(1, Math.round(m.L / bw)), win: win && ((i, u, b) => win(s, k, i, u, b, m.L)), door: !k && door?.s === s ? door : null, ctx, ecken });
+        wand(g, m, h, { mat: ms[Math.min(k, ms.length - 1)], st, r: R(20, k, s), n: Math.max(1, Math.round(m.L / bw / g.weit)), win: win && ((i, u, b) => win(s, k, i, u, b, m.L)), door: !k && door?.s === s ? door : null, ctx, ecken });
         if (k === 1 && vor)
           holz(g, () => {
             for (let u = 0.2; u < m.L; u += 0.7) g.hx(m, u - 0.07, u + 0.07, -0.18, 0, -vor - 0.1, 0.02, vary(R(21, s), st.tc, 0.12));
@@ -268,7 +269,7 @@ export function buecher(g, m, u0, u1, v0, v1, o, r, k = K.glow) {
     let u = u0 + 0.02,
       c = r.p(EINBAND);
     while (u < u1 - 0.06) {
-      const b = Math.min(u1 - u, r.r(0.075, 0.16) * (g.leicht ? 3 : 1)),
+      const b = Math.min(u1 - u, r.r(0.075, 0.16) * (g.leicht ? 3 : 1) * g.weit),
         t = r.r(0.62, 0.9) * h;
       if (r.is(0.45)) c = r.p(EINBAND);
       if (!r.is(0.06)) g.quad(m.at(u, y + 0.03, o), m.at(u + b - 0.01, y + 0.03, o), m.at(u + b - 0.01, y + 0.03 + t, o), m.at(u, y + 0.03 + t, o), vary(r, c, 0.2), k, null, 0.3);

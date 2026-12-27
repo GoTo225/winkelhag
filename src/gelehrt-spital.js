@@ -111,7 +111,7 @@ function fluegel(A, f, L, D, n, { gal = 0, g0 = 0, g1 = L, zu = [], tuer = null,
             if (s === 3 && u > m0.L - tief[0]) return null;
             if (s === 1 && u < tief[1]) return null;
             const pf = j && n > 1;
-            return { kind: !s && !j ? 'arch' : 'rect', w: Math.min(0.78, bw * 0.5), h: 1.15, v: 0.9, lead: A.blei, paint: !gal && !j && A.lad ? st.pt : null, box: !gal && pf && r.is(0.4) };
+            return { kind: !s && !j && A.jo < 1.3 ? 'arch' : 'rect', sh: j && A.jo > 1.3 ? 0 : 0.075, w: Math.min(0.78, bw * 0.5), h: 1.15, v: 0.9, lead: A.blei, paint: !gal && !j && A.lad ? st.pt : null, box: !gal && pf && r.is(0.4) };
           },
         });
       });
@@ -503,7 +503,7 @@ export function spital(it, ctx) {
     ctx,
     seed: it.seed,
     zg: clamp(1.05 + (w * d) / 1000, 1.15, 1.55), // große Häuser: größere Ziegel
-    jo: clamp((w * d) / 260, 1, 1.35),
+    jo: clamp((w * d) / 260, 1, 1.35) * (g.weit > 1.3 ? 1.2 : 1),
     mu: it.mu || (it.rc || it.roof === 'stroh' ? 'ohne' : R(3).p(['rauten', 'rauten', 'zick', 'bund'])), // gewählte Dachfarbe geht vor
     pal: R(4).p(GLASUR),
     unten: 'putz',

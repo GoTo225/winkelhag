@@ -248,7 +248,7 @@ export function apotheke(it, ctx) {
     weg = gw > 2.5 ? 0.75 : 0,
     bb = weg ? (gw - weg) / 2 : gw - 0.1,
     vr = gl ? 0.5 : 1.3,
-    m2 = Math.max(1, Math.round((b - a - vr) / 1.5)),
+    m2 = Math.max(1, Math.round((b - a - vr) / 1.5 / g.weit ** 2)),
     bl = (b - a - vr) / m2,
     dinge = weg ? [q.i(2), 2 + q.i(2)] : [];
   if (bl > 0.6)

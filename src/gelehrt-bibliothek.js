@@ -175,11 +175,11 @@ function lesesaal(A, it, ctx, mat) {
     S = rectSides(f, L / 2, D / 2, 0),
     vs = quer ? 3 : 0; // Seite, die nach vorn zeigt
   S.forEach((m, s) => {
-    const n = Math.max(1, Math.round((m.L - 0.4) / 2.1)),
+    const n = Math.max(1, Math.round((m.L - 0.4) / 2.1 / g.weit)),
       bw = m.L / n,
       q = R(11, s),
       ti = s === vs ? n >> 1 : -1,
-      ks = [...Array(n)].map((_, i) => (i === ti || ctx.hit(...m.at((i + 0.5) * bw, 1.5, 0.7)) ? null : loch((i + 0.5) * bw, 0.75, clamp(bw * 0.56, 0.7, 1.35), H - 1.25, 0)));
+      ks = [...Array(n)].map((_, i) => (i === ti || ctx.hit(...m.at((i + 0.5) * bw, 1.5, 0.7)) ? null : loch((i + 0.5) * bw, 0.75, clamp(bw * 0.56, 0.7, 1.35 * g.weit), H - 1.25, 0)));
     B.wand(g, m, 0, H, ks.filter(Boolean), st, mat, q);
     for (const k of ks) if (k) nische(g, m, k, q, st);
     if (!g.leicht || s === vs) for (let i = 0; i <= n; i++) P.pier(g, m, clamp(i * bw, 0.24, m.L - 0.24), 0.44, H - 0.15, st.lt, R(12, s, i), 0.4, -0.02);
@@ -236,9 +236,9 @@ function galerie(A, it, ctx, mat) {
     Y = (k) => (k ? H0 + H * (k - 1) : 0),
     zf = D / 2, // Hauswand
     art = R(12).i(3);
-  T.haus(g, f, { L, D, hs: [H0, ...Array(n).fill(H)], ms: [mat], st, R, ctx, zu: [1, 0, 0, 0], win: (s, k, i) => R(13, s, k, i).is(0.75) && { kind: 'arch', lead: M.blei, h: 1.25 } });
+  T.haus(g, f, { L, D, hs: [H0, ...Array(n).fill(H)], ms: [mat], st, R, ctx, zu: [1, 0, 0, 0], win: (s, k, i) => R(13, s, k, i).is(0.75) && { kind: k && g.weit > 1.05 ? 'rect' : 'arch', lead: M.blei, h: 1.25 } });
   const m = rectSides(f, L / 2, D / 2, 0)[0],
-    nb = Math.max(2, Math.round(L / 2)),
+    nb = Math.max(2, Math.round(L / 2 / g.weit)),
     bw = L / nb;
   // Erdgeschoss: Bögen, dahinter die Tür und Bücher hinter Glas
   const tu = (nb >> 1) * bw + bw / 2,
@@ -260,7 +260,7 @@ function galerie(A, it, ctx, mat) {
       last = k === n;
     holz(g, () => {
       g.box(f, 0, y - 0.1, zf + gt / 2, L + 0.1, 0.14, gt + 0.15, vary(q, st.wc, 0.08));
-      if (k > 1 || !0) for (let i = 0; i <= nb * 2; i++) g.box(f, -L / 2 + 0.1 + (i * (L - 0.2)) / nb / 2, y - 0.22, zf + gt / 2, 0.1, 0.13, gt + 0.3, vary(q, st.tc, 0.1));
+      for (let i = 0; i <= nb * 2; i++) g.box(f, -L / 2 + 0.1 + (i * (L - 0.2)) / nb / 2, y - 0.22, zf + gt / 2, 0.1, 0.13, gt + 0.3, vary(q, st.tc, 0.1));
     });
     T.buecher(g, m, 0.1, L - 0.1, y + 0.1, y + H - 0.42, 0.24, q, K.glow);
     holz(g, () => {

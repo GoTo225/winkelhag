@@ -60,7 +60,7 @@ function rundbau(A, it, ctx, R0) {
     for (let k = 0; k < e; k++)
       T.inWand(g, F.y + (k + 1) * HE - 0.02, () =>
         T.wand(g, m, HE, {
-          v: k * HE, mat: k ? 'fach' : unten, st, r: R(14, i, k), n: Math.max(1, Math.round(m.L / 1.7)), ctx, ecken: false,
+          v: k * HE, mat: k ? 'fach' : unten, st, r: R(14, i, k), n: Math.max(1, Math.round(m.L / 1.7 / g.weit)), ctx, ecken: false,
           door: !k && !i ? { u: m.L / 2, w: 1.6 } : null,
           win: (j, u, bw) => (k ? q.is(k === e - 1 ? 0.75 : 0.55) : q.is(0.4)) && { w: Math.min(0.62, bw * 0.45), h: k ? 0.95 : 0.8, v: k ? 0.92 : 1.05, lead: M.raute, mull: 0 },
         }),
@@ -100,7 +100,7 @@ function rundbau(A, it, ctx, R0) {
       T.gelaender(g, mi, 0.08, m.L - 0.08, k * HE, st, q, 2, 0.8);
       if (!g.leicht && q.is(0.35)) P.drape(g, mi, m.L / 2, k * HE + 0.76, 0.55, 0.85, q.p(BUNT), q, 0.05);
       const z = Math.round(m.L / 0.6);
-      if (!g.leicht) for (let j = 0; j < z; j++) if (q.is(0.38)) gast(g, m.at(((j + 0.5) * m.L) / z, k * HE + 0.12, 0.32), F.r + (i / n) * TAU + Math.PI, q);
+      if (!g.leicht) for (let j = 0; j < z; j++) if (q.is(0.38 / g.weit ** 2)) gast(g, m.at(((j + 0.5) * m.L) / z, k * HE + 0.12, 0.32), F.r + (i / n) * TAU + Math.PI, q);
     }
     // warme Wand hinter den Rängen
     const m2 = wallMap(F, ...ecke(n, R0 - 0.35)(i + 1), ...ecke(n, R0 - 0.35)(i), 0);
@@ -206,7 +206,7 @@ function halbrund(A, it, ctx, R0) {
       for (const y of e > 1 ? [0, yo - HE] : [0]) {
         const yt = y + sitz(j) * (y || e === 1 ? 1 : 0.8);
         holz(g, () => platte(g, F, v, y ? yt - 0.52 : 0, yt, vary(q, st.wc, 0.12)));
-        if (!g.leicht && (y || e === 1)) for (let a = 0; a < z; a++) if (q.is(0.34)) gast(g, mi.at(((a + 0.5) * mi.L) / z, yt - 0.02, 0), F.r + (i / n) * TAU + Math.PI, q);
+        if (!g.leicht && (y || e === 1)) for (let a = 0; a < z; a++) if (q.is(0.34 / g.weit ** 2)) gast(g, mi.at(((a + 0.5) * mi.L) / z, yt - 0.02, 0), F.r + (i / n) * TAU + Math.PI, q);
       }
     }
     const ci = ecke(n, Ri);
