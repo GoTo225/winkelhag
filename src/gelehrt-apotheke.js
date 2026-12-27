@@ -3,7 +3,7 @@ import * as T from './gelehrt-teile.js';
 import { herbBed } from './build2.js';
 import { zaun } from './werk-teile.js';
 import { DECO } from './props.js';
-const { P, B, G, Frame, K, M, PAL, IRON, GOLD, KUPFER, TAU, vary, lerp, clamp, hex, mixc, hyp, wallMap, rectSides, boxMap, holz, steinig, mini, bar, klotz } = T;
+const { P, B, G, Frame, K, M, PAL, GOLD, KUPFER, TAU, vary, lerp, clamp, hex, wallMap, rectSides, boxMap, holz, steinig, mini, bar, klotz } = T;
 export const APOTHEKE = { giebel: 'Trockenboden', erker: 'Eckturm', glas: 'Glashaus' };
 // Mörser mit Stößel
 const moerser = (g) => (b, F, R) => {
@@ -293,7 +293,7 @@ export function apotheke(it, ctx) {
   }
   // vor dem Haus
   for (const e of [-1, 1]) if (q.is(0.8)) mini.pot(g, hf.sub(du - hw / 2 + e * 0.95, 0.04, hd / 2 + 0.32), q);
-  T.treppe(g, ctx, wallMap(F, -w / 2, d / 2, w / 2, d / 2, 0), hf === null ? 0 : w / 2 + sg * (-w / 2 + hw / 2 + 0.25) + du - hw / 2, 1.3, y0, st, q);
+  T.treppe(g, ctx, wallMap(F, -w / 2, d / 2, w / 2, d / 2, 0), w / 2 + sg * (-w / 2 + hw / 2 + 0.25) + du - hw / 2, 1.3, y0, st, q);
   g.out.door = hf.p(du - hw / 2, 0, hd / 2 + 1.2);
   g.out.top = y0 + top;
   return g;

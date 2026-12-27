@@ -1160,6 +1160,10 @@ export const WORTE = {
   Rundbau: 'Playhouse',
   Halbrund: 'Half circle',
   Wanderbühne: 'Traveling stage',
+  Grünspan: 'Verdigris',
+  Kupfer: 'Copper',
+  Nachtblau: 'Midnight blue',
+  Blei: 'Lead',
   // Ende gelehrt.js
 
   // weite.js: Draußen: Imkerei, Hopfendarre, Almkäserei, Räucherei, Gradierwerk, Forsthaus

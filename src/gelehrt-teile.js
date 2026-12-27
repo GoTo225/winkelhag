@@ -154,24 +154,27 @@ export function leine(g, a, b, r, d = 0.42, l = 0.4) {
   g.tube(a, b, 0.018, PAL.wood[1], 3);
   for (let i = 0; i < n; i++) if (!r.is(0.1)) bund(g, [0, 1, 2].map((k) => lerp(a[k], b[k], (i + 0.5) / n)), r, l * r.r(0.8, 1.2));
 }
-// Glaskolben: leuchtet abends in seiner Farbe, immer = auch am Tag
+// Glaskolben: leuchtet abends in seiner Farbe, immer = kräftig, auch am Tag
 export function kolben(g, p, s, r, c = r.p(SAEFTE), k = r.i(3), immer = false) {
   const f = new Frame(p[0], p[1], p[2]),
-    a = immer ? K.fire : K.glow,
+    a = K.fire,
     n0 = g.n,
     gl = hex(0xd6e6e2);
+  c = c.map((v) => v * (immer ? 0.8 : 0.42));
   if (k === 0) {
     g.sphere(f.p(0, s * 0.42, 0), s * 0.4, s * 0.4, s * 0.4, c, a, 6, 4);
+    B.ruhig(g, n0);
     g.cyl(f, 0, s * 0.76, 0, s * 0.12, s * 0.1, s * 0.42, 5, gl, 0, false);
   } else if (k === 1) {
     g.cyl(f, 0, 0, 0, s * 0.42, s * 0.12, s * 0.7, 6, c, a, false);
+    B.ruhig(g, n0);
     g.cyl(f, 0, s * 0.68, 0, s * 0.12, s * 0.11, s * 0.36, 5, gl, 0, false);
   } else {
     g.cyl(f, 0, 0, 0, s * 0.26, s * 0.26, s * 0.72, 6, c, a, false);
+    B.ruhig(g, n0);
     g.cyl(f, 0, s * 0.72, 0, s * 0.15, s * 0.13, s * 0.2, 5, gl);
   }
   g.cyl(f, 0, s * 1.0, 0, s * 0.13, s * 0.11, s * 0.12, 5, PAL.wood[2]);
-  if (immer) B.ruhig(g, n0);
 }
 // Auslage: vorstehendes Fenster mit Brettern voller Dinge. stell(p, i, j) setzt eins davon
 export function auslage(g, m, u, v, w, h, r, st, { fach = 2, tief = 0.42, dach = true, stell }) {
@@ -265,7 +268,7 @@ export function buecher(g, m, u0, u1, v0, v1, o, r, k = K.glow) {
     let u = u0 + 0.02,
       c = r.p(EINBAND);
     while (u < u1 - 0.06) {
-      const b = Math.min(u1 - u, r.r(0.06, 0.13) * (g.leicht ? 3 : 1)),
+      const b = Math.min(u1 - u, r.r(0.075, 0.16) * (g.leicht ? 3 : 1)),
         t = r.r(0.62, 0.9) * h;
       if (r.is(0.45)) c = r.p(EINBAND);
       if (!r.is(0.06)) g.quad(m.at(u, y + 0.03, o), m.at(u + b - 0.01, y + 0.03, o), m.at(u + b - 0.01, y + 0.03 + t, o), m.at(u, y + 0.03 + t, o), vary(r, c, 0.2), k, null, 0.3);

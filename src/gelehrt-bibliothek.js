@@ -1,6 +1,6 @@
 // Bibliothek: Kuppelsaal, langer Lesesaal oder offene Büchergalerien. Hinter hohen Fenstern stehen die Bücher, abends brennt Licht
 import * as T from './gelehrt-teile.js';
-const { P, B, G, Frame, K, M, PAL, IRON, GOLD, TAU, vary, lerp, clamp, hex, mixc, hyp, wallMap, rectSides, boxMap, holz, steinig, mini, bar, klotz, loch } = T;
+const { P, B, G, Frame, K, M, PAL, IRON, GOLD, TAU, vary, lerp, clamp, hex, wallMap, rectSides, holz, steinig, mini, bar, loch } = T;
 export const BIBLIOTHEK = { kuppel: 'Kuppelsaal', saal: 'Lesesaal', galerie: 'Büchergalerie' };
 const WARM = hex(0xd9b27a),
   KUPPELN = [T.PATINA, hex(0x6f7f8c), hex(0x6fa694), hex(0x8a5a48)];
@@ -250,7 +250,7 @@ function galerie(A, it, ctx, mat) {
     pm = wallMap(f, -L / 2, zp, L / 2, zp, 0),
     AB = P.mkArch(bw * 0.8, 0, bw * 0.1);
   for (let i = 0; i <= nb; i++) T.saeule(g, f, clamp(-L / 2 + i * bw, -L / 2 + 0.17, L / 2 - 0.17), 0.02, zp, 0.17, H0 - 0.55 - AB.rise + 0.02, st.lt, r);
-  P.masonry(g, { ...pm, at: (u, v, o) => pm.at(u, v, o + 0.15) }, L, H0 - 0.55 - AB.rise, H0 - 0.06, st.sc, r, { t: 0.3, both: true, row: 0.32, op: [...Array(nb)].map((_, i) => ({ u: (i + 0.5) * bw, v: H0 - 0.55 - AB.rise, h: AB.rise, w: bw * 0.8, half: (v) => AB.half(v) })) });
+  P.masonry(g, { ...pm, at: (u, v, o) => pm.at(u, v, o + 0.15) }, L, H0 - 0.55 - AB.rise, H0 - 0.06, st.sc, r, { t: 0.3, both: true, row: 0.32, op: [...Array(nb)].map((_, i) => ({ u: (i + 0.5) * bw, v: H0 - 0.55 - AB.rise, h: AB.rise, w: bw * 0.8, half: (v) => AB.half(v - (H0 - 0.55 - AB.rise)) })) });
   if (!g.leicht) for (let i = 0; i < nb; i++) AB.ring(g, pm, (i + 0.5) * bw, H0 - 0.55 - AB.rise, 0.15, -0.2, 0.2, () => P.stoneC(r, st.lt, 0.4));
   B.haenger(g, f.p(-L / 2 + tu, H0 - 0.05, zf + gt * 0.55), 0.3, r, 4);
   // Galerien
@@ -309,7 +309,7 @@ function galerie(A, it, ctx, mat) {
   for (const v of [0.5, th - 0.14]) for (let i = 0; i < 14; i++) g.hx(tm, (i / 14) * tm.L, ((i + 1) / 14) * tm.L, v - 0.1, v + 0.06, -0.05, 0.12, vary(r, st.lt, 0.06));
   const rh = tr * R(20).r(2.2, 3);
   P.coneRoof(g, tf, th, tr + 0.3, rh, st.rk === 'stroh' ? 'schindel' : st.rk, st.rk === 'stroh' ? PAL.schindel[1] : st.rc, r, { fl: 0.14, flag: st.pt });
-  P.chimney(g, f, -sg * L * 0.3, RF.ridge - 1.1, -0.2, 1.9, r, st.sc);
+  P.chimney(g, f, -sg * Math.max(0.5, L / 2 - (D + gt) / 2) * 0.6, RF.ridge - 1.2, gt / 2 - 0.55, 2.1, r, st.sc);
   return { top: Math.max(RF.ridge + 1, th + rh + 1.9), tx: T.local({ x: F.x, z: F.z, rot: F.r }, ...((p) => [p[0], p[2]])(m.at(tu, 0, 0)))[0], f };
 }
 export function bibliothek(it, ctx) {
