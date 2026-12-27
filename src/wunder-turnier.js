@@ -508,7 +508,9 @@ export function turnier(it, ctx) {
           for (const z of [zb - 1.75, zb + 1.75]) wappenbanner(g, auf(s * (rx + 0.1), z), r, s > 0 ? c1 : C[0], s > 0 ? c2 : C[1], 3.7);
     } else {
       // kleiner Übungsplatz
-      stechpuppe(g, ctx, auf(fo === 'ring' ? W * 0.28 : 0, zb + (D > 4 ? 1.4 : 0.9)), r, c1, c2);
+      stechpuppe(g, ctx, auf((fo === 'ring' ? W * 0.28 : 0) + r.r(-0.12, 0.12) * W, zb + (D > 4 ? 1.4 : 0.9)), r, c1, c2);
+      const k = auf((r.is(0.5) ? 1 : -1) * (W / 2 - 0.35), zb - 0.75, r.r(-0.5, 0.5));
+      mini[r.p(['barrel', 'crate', 'sack'])](g, k, r);
     }
     if (n) {
       const L = clamp(W * (fo === 'ring' ? 0.42 : 0.64), 2.4, 15);
