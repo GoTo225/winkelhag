@@ -1155,6 +1155,10 @@ export const WORTE = {
   Balkonhaus: 'With balcony',
   Grasdach: 'Grass roof',
   'Mit Käsespeicher': 'With cheese store',
+  Fischräucherei: 'Fish smokehouse',
+  'Hohe Kamine': 'Tall chimneys',
+  Räucherhütten: 'Smoke huts',
+  'Runder Ofen': 'Round oven',
   // Ende weite.js
 
   // wunder.js: Spiel und Wunder: Falknerei, Turnierplatz, Heckenlabyrinth, Gauklerlager, Stelzenhaus, Pilzhaus
