@@ -33,7 +33,8 @@ export class Saves {
   async init() {
     try {
       this.db = await new Promise((a, b) => {
-        const t = setTimeout(() => b(err('Zeit')), 4000),
+        // lieber lange warten: wer zu früh aufgibt, zeigt ein Zufallsdorf statt des eigenen
+        const t = setTimeout(() => b(err('Zeit')), 20000),
           r = indexedDB.open('winkelhag', 1);
         r.onupgradeneeded = () => {
           for (const n of ['info', 'dorf', 'meta']) r.result.createObjectStore(n, { keyPath: 'id' });
