@@ -1,7 +1,7 @@
 import * as T from 'three';
 import { U, WL, pieceMat, sonne } from './shade.js';
 import { Terrain, PLAY, N } from './terrain.js';
-import { STUFE, MEHR } from './mass.js';
+import { STUFE, MEHR, stufeVon } from './mass.js';
 import { World, buildAny, freeCtx } from './world.js';
 import { Sky } from './sky.js';
 import { Post } from './post.js';
@@ -12,7 +12,6 @@ import { Sound } from './audio.js';
 import { village } from './gen.js';
 import { vollbild } from './vollbild.js';
 import { KARTEN, WALD, GROSS, anlegen, skizze, code, lies, echt, wuerfel } from './karten.js';
-import { stufeVon } from './mass.js';
 import { treeG, TREES } from './nature.js';
 import { BAU, TURM, HELM, CHOR, FORM, GLAS, MOTIV } from './church.js';
 import { magic } from './magic.js';
