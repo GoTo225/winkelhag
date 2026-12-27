@@ -1045,6 +1045,12 @@ body.photo > *:not(#c, #photo, #frame, #hint, dialog) {
   display: none !important;
 }
 /* schmale Tablets */
+@media (min-width: 1001px) and (max-width: 1380px) {
+  #bar button {
+    min-width: 72px;
+    font-size: 14px;
+  }
+}
 @media (max-width: 1000px) {
   header h1 {
     display: none;

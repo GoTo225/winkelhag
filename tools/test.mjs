@@ -81,7 +81,7 @@ const TESTS = {
             const a = (await p.items()) + (await sum(p));
             let done = false;
             for (const [x, y] of COAST) {
-              await p.drag([[x, y], [x + 60, y + 8], [x + 130, y + 12]], 6);
+              await p.drag([[x, y], [x + 60, y + 50], [x + 130, y + 12]], 6);
               if ((done = a !== (await p.items()) + (await sum(p)))) break;
             }
             if (!done) dead.push(g.list[t]);
