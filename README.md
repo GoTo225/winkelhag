@@ -43,9 +43,9 @@ Every building is created in code, with its own roof, facade and small details. 
 
 Villagers, animals, wagons and boats go about their day. You choose the time of day, the season and the weather.
 
-### Endless maps
+### A new map whenever you like
 
-Create new landscapes in three sizes, from an empty meadow to a finished village. Every map has a code that brings it back or lets you share it.
+Generate landscapes from an empty meadow to a finished village. Each map has a fixed size: normal (about 140 m across), large (290 m) or huge (430 m). Every map has a code that brings it back or lets you share it.
 
 ---
 
