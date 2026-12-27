@@ -3,7 +3,8 @@ import * as Hafen from './harbor.js';
 import { WL } from './shade.js';
 import { hyp, clamp, lerp, sample, FOOT, TAU } from './util.js';
 import { ART, breite } from './ships-model.js';
-export const RAND = 64; // weiter hinaus fährt kein Schiff
+import { MEHR } from './mass.js';
+export const RAND = 64 + MEHR; // weiter hinaus fährt kein Schiff
 export const wrap = (a) => a - TAU * Math.round(a / TAU);
 // Abstand zweier Strecken in der Ebene
 const pd = (x, z, a, b, c, d) => {
@@ -180,7 +181,7 @@ export function platz(E, w, { snap = true, weit = 15, fest = false } = {}) {
 }
 // ---------- Seekarte: freier Abstand je Feld, für Routen ----------
 const C = 0.8,
-  N = 166,
+  N = 166 + Math.round((MEHR * 2) / C),
   O = (-N * C) / 2;
 export class Karte {
   constructor(W) {
@@ -223,15 +224,18 @@ export class Karte {
       bd = weit;
     const f = this.f;
     if (this.luft(x, z) >= need) return [x, z];
-    for (let k = 0; k < N * N; k++)
-      if (f[k] >= need) {
-        const p = this.p(k),
-          d = hyp(p[0] - x, p[1] - z);
-        if (d < bd) {
-          bd = d;
-          b = p;
+    const q = (v) => clamp(Math.floor((v - O) / C), 0, N - 1),
+      [i0, i1, j0, j1] = [q(x - weit), q(x + weit), q(z - weit), q(z + weit)];
+    for (let j = j0; j <= j1; j++)
+      for (let i = i0, k = j * N + i0; i <= i1; i++, k++)
+        if (f[k] >= need) {
+          const p = this.p(k),
+            d = hyp(p[0] - x, p[1] - z);
+          if (d < bd) {
+            bd = d;
+            b = p;
+          }
         }
-      }
     return b;
   }
   frei(a, b, need) {

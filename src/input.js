@@ -3,6 +3,7 @@ import { ell } from './join.js';
 import * as T from 'three';
 import { WL } from './shade.js';
 import { PLAY } from './terrain.js';
+import { MEHR } from './mass.js';
 import { Frame } from './geo.js';
 import { clamp, lerp, hyp, TAU, FOOT, KLEIN, inside, local, sample } from './util.js';
 import { align, dock, stretch, corner, wallEnd } from './snap.js';
@@ -44,7 +45,7 @@ export function input(c) {
     const o = rc.ray.origin,
       d = rc.ray.direction;
     let a = 0;
-    for (let t = 1; t < 420; t += Math.max(0.35, t * 0.012)) {
+    for (let t = 1; t < 420 + MEHR * 3; t += Math.max(0.35, t * 0.012)) {
       const x = o.x + d.x * t,
         z = o.z + d.z * t,
         y = o.y + d.y * t;
@@ -691,9 +692,9 @@ export function input(c) {
       goal.x += (-dx * C - dy * s) * k;
       goal.z += (dx * s - dy * C) * k;
       const l = hyp(goal.x, goal.z);
-      if (l > 62) {
-        goal.x *= 62 / l;
-        goal.z *= 62 / l;
+      if (l > 62 + MEHR) {
+        goal.x *= (62 + MEHR) / l;
+        goal.z *= (62 + MEHR) / l;
       }
     };
   // Umschalt beim Ziehen einer Linie: gerade Stücke mit rechten Winkeln
@@ -756,7 +757,7 @@ export function input(c) {
       let da = n.an - a.an;
       da -= Math.round(da / TAU) * TAU;
       pan(n.mx - a.mx, n.my - a.my);
-      goal.d = clamp((goal.d * a.l) / n.l, 9, 150);
+      goal.d = clamp((goal.d * a.l) / n.l, 9, 150 + MEHR);
       goal.a += da;
       Object.assign(a, n);
       return;
@@ -1047,7 +1048,7 @@ export function input(c) {
       }
       const p = ground(e),
         k = Math.exp(clamp(e.deltaY, -240, 240) * 0.0011),
-        d = clamp(goal.d * k, 9, 150);
+        d = clamp(goal.d * k, 9, 150 + MEHR);
       if (p && d < goal.d) {
         const f = 1 - d / goal.d;
         goal.x = lerp(goal.x, p.x, f);

@@ -4,8 +4,9 @@ import { WL } from './shade.js';
 import { gestaut } from './land.js';
 import { tore, SEICHT } from './durchfahrt.js';
 import { hyp, clamp, half, FOOT, KLEIN, inside, sample } from './util.js';
+import { MEHR, FACH } from './mass.js';
 export const CS = 0.5,
-  NN = 268,
+  NN = 268 + MEHR * 4,
   O = (-NN * CS) / 2;
 const R2 = Math.SQRT2,
   // feste Sperren um Einzelstücke: Radius
@@ -13,7 +14,8 @@ const R2 = Math.SQRT2,
 export const ci = (v) => clamp(((v - O) / CS) | 0, 0, NN - 1),
   cc = (i) => O + (i + 0.5) * CS;
 export class Nav {
-  constructor(W) {
+  // plan: nur zum Rechnen eines neuen Plans, ohne die Felder der Wegsuche
+  constructor(W, plan) {
     const n = NN * NN;
     this.W = W;
     this.c = new Uint8Array(n); // 0 gesperrt, sonst Kosten
@@ -25,12 +27,14 @@ export class Nav {
     this.wd = new Uint8Array(n); // dasselbe fürs Wasser: Abstand zum Ufer
     this.comp = new Int16Array(n);
     this.wcomp = new Int16Array(n);
-    this.gs = new Float32Array(n);
-    this.from = new Int32Array(n);
-    this.st = new Int32Array(n);
+    this.heap = new Int32Array(plan ? n : n * 2);
+    if (!plan) {
+      this.gs = new Float32Array(n);
+      this.from = new Int32Array(n);
+      this.st = new Int32Array(n);
+      this.hk = new Float32Array(n * 2);
+    }
     this.gen = 0;
-    this.heap = new Int32Array(n * 2);
-    this.hk = new Float32Array(n * 2);
     this.Q = [];
     this.cache = new WeakMap();
     this.v = 0;
@@ -70,14 +74,14 @@ export class Nav {
   // Der neue Plan entsteht in Häppchen auf einem zweiten Satz Felder, nach jedem yield darf ein neues Bild kommen.
   // Bis zum Tausch gilt für alle der alte Plan vollständig
   *plan() {
-    const N = (this.neu ??= new Nav(this.W));
+    const N = (this.neu ??= new Nav(this.W, true));
     N.cache = this.cache;
     yield* N.build();
     return N;
   }
   tausch() {
     const N = this.neu;
-    for (const k of ['c', 'solid', 'pi', 'pk', 'pd', 'd', 'wd', 'comp', 'wcomp', 'csize', 'wsize', 'lines', 'brk', 'fields', 'tore', 'wgr']) [this[k], N[k]] = [N[k], this[k]];
+    for (const k of ['c', 'solid', 'pi', 'pk', 'pd', 'd', 'wd', 'comp', 'wcomp', 'csize', 'wsize', 'lines', 'brk', 'fields', 'tore', 'wgr', 'road']) [this[k], N[k]] = [N[k], this[k]];
     this.v++;
     this.Q = this.Q.filter((q) => (q.cb(null), false));
     this.job = null;
@@ -97,19 +101,26 @@ export class Nav {
       for (let j = ci(z0); j <= d; j++) for (let i = a; i <= b; i++) f(j * NN + i, cc(i), cc(j));
     };
     // Boden und Wasser
-    if (this.tv !== W.tv + W.lv) {
-      this.tv = W.tv + W.lv;
+    const tv = W.tv + W.lv;
+    if (this.tv !== tv) {
       const e = (this.hh ??= new Float32Array(n)),
         g = (this.g0 ??= new Uint8Array(n)),
         w = (this.w0 ??= new Uint8Array(n));
-      for (let j = 0, k = 0; j < NN; j++) for (let i = 0; i < NN; i++, k++) e[k] = H.h(cc(i), cc(j));
-      for (let j = 1; j < NN - 1; j++)
+      this.tv = NaN; // erst am Ende gültig, der Umbau kann unterwegs abbrechen
+      for (let j = 0, k = 0; j < NN; j++) {
+        if (j % 40 === 39) yield;
+        for (let i = 0; i < NN; i++, k++) e[k] = H.h(cc(i), cc(j));
+      }
+      for (let j = 1; j < NN - 1; j++) {
+        if (j % 40 === 39) yield;
         for (let i = 1; i < NN - 1; i++) {
           const k = j * NN + i,
             r = cc(i) ** 2 + cc(j) ** 2;
-          g[k] = r > 65 * 65 || e[k] < WL + 0.1 || Math.abs(e[k + 1] - e[k - 1]) + Math.abs(e[k + NN] - e[k - NN]) > 1.7 ? 0 : 26;
-          w[k] = e[k] < WL - 0.42 && r < 63 * 63 && !gestaut(cc(i), cc(j)) ? 200 : 0;
+          g[k] = r > (65 + MEHR) ** 2 || e[k] < WL + 0.1 || Math.abs(e[k + 1] - e[k - 1]) + Math.abs(e[k + NN] - e[k - NN]) > 1.7 ? 0 : 26;
+          w[k] = e[k] < WL - 0.42 && r < (63 + MEHR) ** 2 && !gestaut(cc(i), cc(j)) ? 200 : 0;
         }
+      }
+      this.tv = tv;
     }
     yield;
     c.set(this.g0);
@@ -118,7 +129,7 @@ export class Nav {
     // eigene Kopie: bis zum nächsten Bau gelten die alten Wege
     const ways = [...W.paths, ...(W.stege || [])]; // Stege im Hafen zählen wie Brücken
     this.lines = ways.map((p) => p.pts);
-    ways.forEach((p, q) => {
+    for (const [q, p] of ways.entries()) {
       const w = p.w / 2;
       p.pts.forEach((s, k) =>
         box(s.x - w, s.z - w, s.x + w, s.z + w, (e, x, z) => {
@@ -130,7 +141,8 @@ export class Nav {
           }
         }),
       );
-    });
+      if (FACH > 1) yield;
+    }
     this.brk = ways.map((p) => {
       const b = new Uint8Array(p.pts.length);
       for (const [a, e] of p.pts.br || []) b.fill(1, a, e + 1);
@@ -140,7 +152,7 @@ export class Nav {
       if (pi[k] >= 0) {
         const p = ways[pi[k]],
           b = this.brk[pi[k]][pk[k]];
-        if (hyp(cc(k % NN), cc((k / NN) | 0)) < 66) c[k] = b && pd[k] > p.w / 2 - 0.3 ? 0 : 10;
+        if (hyp(cc(k % NN), cc((k / NN) | 0)) < 66 + MEHR) c[k] = b && pd[k] > p.w / 2 - 0.3 ? 0 : 10;
       }
     yield;
     const core = (k, m) => pi[k] >= 0 && pd[k] < ways[pi[k]].w / 2 - m;
@@ -207,7 +219,9 @@ export class Nav {
       }
     }
     yield;
+    let zahl = 0;
     for (const t of W.nat.vis || []) {
+      if (++zahl % 250 === 0) yield;
       const R = (t.k === 'busch' ? 0.65 : t.k === 'fels' ? 0.85 : 0.42) * t.s;
       box(t.x - R, t.z - R, t.x + R, t.z + R, (k, x, z) => {
         if (hyp(t.x - x, t.z - z) < R + 0.1) solid[k] = 1;
@@ -227,6 +241,7 @@ export class Nav {
       box(x - r, z - r, x + r, z + r, (k, a, b) => {
         if (hyp(a - x, b - z) < r) solid[k] = 1;
       });
+    yield;
     for (const p of W.paths) {
       const m = W.M.get(p.id);
       for (const [x, z] of m?.out?.lamps || []) {
@@ -238,15 +253,16 @@ export class Nav {
     for (let k = 0; k < n; k++) if (solid[k]) c[k] = 0;
     // Brücken sperren das Wasser für Boote
     for (let k = 0; k < n; k++) if (pi[k] >= 0) this.wd[k] = 0;
-    this.dist(this.d, c);
+    if (FACH > 1) yield;
+    yield* this.dist(this.d, c);
     yield;
-    this.dist(this.wd, this.wd);
+    yield* this.dist(this.wd, this.wd);
     yield;
     // dicht an Wänden etwas teurer, damit man nicht an Fassaden schrammt
     for (let k = 0; k < n; k++) if (c[k] && this.d[k] <= 3) c[k] += 6;
-    this.label(this.comp, this.csize, c, 0);
+    yield* this.label(this.comp, this.csize, c, 0);
     yield;
-    this.label(this.wcomp, this.wsize, this.wd, SEICHT - 1);
+    yield* this.label(this.wcomp, this.wsize, this.wd, SEICHT - 1);
     yield;
     this.tore = yield* tore(W, this);
     const up = this.wsize.map((_, i) => i),
@@ -312,10 +328,11 @@ export class Nav {
     l.push(b);
     return l;
   }
-  dist(d, src) {
+  *dist(d, src) {
     const n = NN * NN;
     for (let k = 0; k < n; k++) d[k] = src[k] ? 200 : 0;
     for (let k = NN + 1; k < n; k++) {
+      if (k % 80000 === 0) yield;
       let v = d[k];
       if (!v) continue;
       let u = d[k - 1] + 3;
@@ -326,6 +343,7 @@ export class Nav {
       d[k] = v;
     }
     for (let k = n - NN - 2; k >= 0; k--) {
+      if (k % 80000 === 0) yield;
       let v = d[k];
       if (!v) continue;
       let u = d[k + 1] + 3;
@@ -337,11 +355,12 @@ export class Nav {
     }
   }
   // zusammenhängende Flächen nummerieren
-  label(a, size, v, lim) {
+  *label(a, size, v, lim) {
     a.fill(-1);
     size.length = 0;
     const st = this.heap,
       N2 = NN * NN;
+    let z = 0;
     for (let k = 0; k < N2; k++) {
       if (a[k] >= 0 || v[k] <= lim) continue;
       let n = 0,
@@ -352,6 +371,7 @@ export class Nav {
       while (s) {
         const e = st[--s];
         n++;
+        if (++z % 60000 === 0) yield;
         for (let o = 0; o < 4; o++) {
           const f = e + (o === 0 ? 1 : o === 1 ? -1 : o === 2 ? NN : -NN);
           if (f >= 0 && f < N2 && a[f] < 0 && v[f] > lim) {
@@ -501,7 +521,7 @@ export class Nav {
     const q = this.job,
       { c, gs, from, st, gen } = this;
     while (cnt--) {
-      if (!this.hn || this.hn > NN * NN * 2 - 9 || ++q.n > 60000) return null;
+      if (!this.hn || this.hn > NN * NN * 2 - 9 || ++q.n > 60000 * FACH) return null;
       const k = this.pop();
       if (k === q.b) return this.line(q);
       if (st[k] < 0) continue;

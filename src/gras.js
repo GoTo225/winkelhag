@@ -19,6 +19,7 @@ import {
   mix,
   normalGeometry,
   positionGeometry,
+  pow,
   select,
   sin,
   smoothstep,
@@ -31,6 +32,7 @@ import {
   vec4,
 } from 'three/tsl';
 import { rng, TAU } from './util.js';
+import { FACH, STUFE } from './mass.js';
 import { Sicht } from './sieb.js';
 import { U, SIZE, WL, fb, grassC, h22, lampL, vn, waldAt, wuv } from './shade.js';
 const { uTime, uSeason, uSnow, uWet, uNight, uWind, uHt, uM1, uM2, uEye } = U;
@@ -313,15 +315,19 @@ function bluete() {
   return geo(P, N, I);
 }
 // ---------- Wiese ----------
-const C = 8,
-  CS = SIZE / C,
+const C = 8 * FACH,
+  CS = SIZE / C, // immer 18 m
+  M = 8, // Kacheln je Seite mit eigenem Zufall. Große Karten wiederholen das Muster alle 144 m
   GRAS = 3008, // je Kachel, durch 64 teilbar wie die Gruppen der Rechenschritte
   BLUME = 640,
   NAH = [13, 24], // Meter: ganz fein bis Fernform
   RASTER = 0.33, // zusätzliche Büschel vor der Kamera, je Feld eins
-  FELD = 144;
+  FELD = 144,
+  FERN = 150, // ab hier wird das Gras großer Karten noch dünner
+  FR = new T.Frustum(),
+  BX = new T.Box3();
 // Mögliche Orte: x, z und zwei Zufallszahlen, Kachel für Kachel
-const orte = (r, n) => {
+const orte = (r, n, C, SIZE) => {
   const a = new Float32Array(C * C * n * 4);
   let o = 0;
   for (let j = 0; j < C; j++)
@@ -338,9 +344,11 @@ export class Wiese {
   constructor(ter, scene, R) {
     const r = rng(5),
       [bl, H] = halme(r),
-      ga = orte(r, GRAS),
+      gpu = R?.backend.isWebGPUBackend,
+      [c, s] = gpu ? [M, CS * M] : [C, SIZE],
+      ga = orte(r, GRAS, c, s),
       fl = bluete(),
-      fa = orte(r, BLUME);
+      fa = orte(r, BLUME, c, s);
     this.R = R;
     this.netz = [];
     const mesh = (g, m) => {
@@ -352,7 +360,7 @@ export class Wiese {
       this.netz.push(e);
       return e;
     };
-    if (R?.backend.isWebGPUBackend) this.sieb(bl, H, ga, fl, fa, mesh);
+    if (gpu) this.sieb(ter, bl, H, ga, fl, fa, mesh);
     else this.kacheln(bl, ga, fl, fa, mesh);
   }
   // WebGL 2: Kacheln, je Ecke gerechnet
@@ -379,7 +387,7 @@ export class Wiese {
     mk(fl, fa, BLUME, stoff('blume', f(blumenOrt, blumenEcke)), 0.75);
   }
   // WebGPU: Rechenschritte sieben aus, vier Aufrufe zeichnen alles
-  sieb(bl, H, ga, fl, fa, mesh) {
+  sieb(ter, bl, H, ga, fl, fa, mesh) {
     const s = (this.sicht = new Sicht('Wiese')),
       N3 = ['iA', 'iB', 'iC'],
       [a, b, c] = N3.map((k) => attribute(k, 'vec4')),
@@ -390,10 +398,9 @@ export class Wiese {
       eng = (this.eng = uniform(1)),
       mehr = (this.mehr = uniform(1)),
       liste = (A) => storage(new T.StorageBufferAttribute(A, 4), 'vec4', A.length / 4).toReadOnly(),
-      G = liste(ga),
-      F = liste(fa),
       // Anteil der Büschel im Abstand d, wie früher je Kachel, nun fließend
-      anteil = (d) => menge.mul(d.div(115).negate().add(1.35).clamp(0.2, 1)),
+      // Auf großen Karten sieht man viel weiter, dort wird es hinten noch dünner
+      anteil = (d) => menge.mul(d.div(115).negate().add(1.35).clamp(STUFE ? pow(min(float(FERN).div(d), 1), 1.5).mul(0.2) : 0.2, 1)),
       hoehe = (q) => uHt.sample(wuv(q)).level(0).r,
       naehe = (d) => smoothstep(NAH[0], NAH[1], d).oneMinus().mul(eng);
     // zusatz: Büschel aus dem Raster vor der Kamera
@@ -417,16 +424,20 @@ export class Wiese {
           });
       });
     };
-    s.schritt(
+    const [ausG, ausF] = [
+      [ga, GRAS],
+      [fa, BLUME],
+    ].map(([A, n]) => this.auswahl(ter, A, n, liste));
+    ausG.schritt = s.schritt(
       Fn(() => {
-        const iP = G.element(instanceIndex).toConst(),
+        const [iP, nr] = ausG.hol(),
           p = vec3(iP.x, hoehe(iP.xy).add(0.3), iP.y).toConst(),
           d = distance(p, s.auge).toConst(),
-          u = float(instanceIndex.mod(GRAS)).div(GRAS),
+          u = float(nr).div(GRAS),
           gr = anteil(d).sub(u).mul(16).clamp().toConst();
         If(gr.greaterThan(0).and(s.sieht(p, 0.8)), () => gras(iP, d, gr));
       }),
-      ga.length / 4,
+      ausG.max,
       'Gras',
     );
     // Vor der Kamera dichter: ein Raster, das mit ihr wandert, die Büschel darin stehen fest
@@ -459,12 +470,12 @@ export class Wiese {
       FELD * FELD,
       'Gras nah',
     );
-    s.schritt(
+    ausF.schritt = s.schritt(
       Fn(() => {
-        const iP = F.element(instanceIndex).toConst(),
+        const [iP, nr] = ausF.hol(),
           p = vec3(iP.x, max(hoehe(iP.xy), WL).add(0.2), iP.y).toConst(),
           d = distance(p, s.auge).toConst(),
-          u = float(instanceIndex.mod(BLUME)).div(BLUME),
+          u = float(nr).div(BLUME),
           gr = anteil(d)
             .mul(select(menge.lessThan(1), 0.75, 1))
             .sub(u)
@@ -478,7 +489,7 @@ export class Wiese {
           });
         });
       }),
-      fa.length / 4,
+      ausF.max,
       'Blumen',
     );
     mesh(
@@ -504,6 +515,50 @@ export class Wiese {
       m.userData.sieb = 1;
     }
   }
+  // Welche Orte prüft der Rechenschritt? Normal alle, auf großen Karten je sichtbarer Kachel nur so viele, wie dort noch wachsen.
+  // Eine Liste zählt dafür Gruppen zu 64 auf: Kachel mal 64 plus Gruppe. Sie hängt hinten an den Orten A, für einen eigenen
+  // Puffer ist kein Platz: WebGPU erlaubt acht je Rechenschritt
+  auswahl(ter, A, n, liste) {
+    if (!STUFE) {
+      const L = liste(A);
+      return { hol: () => [L.element(instanceIndex).toConst(), instanceIndex.mod(n)], max: C * C * n };
+    }
+    const max = (C * C * n) / 64,
+      B = new Float32Array(A.length + Math.ceil(max / 4) * 4),
+      L = liste(B),
+      a = L.value,
+      o = {
+        max: max * 64,
+        hol: () => {
+          const h = instanceIndex.div(64).toConst(),
+            e = L.element(h.div(4).add(A.length / 4)).toConst().element(h.mod(4)).toUint().toConst(),
+            k = e.bitAnd(63).mul(64).add(instanceIndex.mod(64)).toConst(),
+            t = e.shiftRight(6).toConst(),
+            i = t.mod(C).toConst(),
+            j = t.div(C).toConst(),
+            q = L.element(j.mod(M).mul(M).add(i.mod(M)).mul(n).add(k)).toConst(),
+            v = vec2(i.div(M), j.div(M)).mul(CS * M).sub(SIZE / 2 - (CS * M) / 2);
+          return [vec4(q.xy.add(v), q.zw).toConst(), k];
+        },
+        waehle: (nah) => {
+          let z = A.length;
+          for (const [t, d] of nah) {
+            const h = Math.min(1, Math.max(0.2 * Math.min(1, FERN / d) ** 1.5, 1.35 - d / 115)),
+              m = Math.min(n / 64, Math.ceil((h * n) / 64 + 0.01));
+            for (let k = 0; k < m; k++) B[z++] = t * 64 + k;
+          }
+          z = Math.max(1, z - A.length);
+          o.schritt.count = z * 64;
+          a.clearUpdateRanges();
+          a.addUpdateRange(A.length, z);
+          a.needsUpdate = true;
+        },
+      };
+    B.set(A);
+    this.wahl = [...(this.wahl || []), o];
+    this.kisten = ter.tl.list; // dieselben Kacheln wie das Gelände
+    return o;
+  }
   // je Bild. q = Grasmenge der Bildqualität
   tick(cam, q) {
     if (this.sicht) {
@@ -512,10 +567,24 @@ export class Wiese {
       this.mehr.value = q < 1 ? 0 : 1;
       this.dicht.count = q < 1 ? 64 : FELD * FELD;
       this.sicht.auf(cam);
+      if (this.wahl) {
+        FR.setFromProjectionMatrix(this.sicht.vp.value);
+        const l = [];
+        this.kisten.forEach((t, i) => {
+          BX.copy(t.box).expandByScalar(1);
+          if (FR.intersectsBox(BX)) l.push([i, BX.distanceToPoint(cam.position)]);
+        });
+        for (const o of this.wahl) o.waehle(l);
+      }
       this.sicht.rechne(this.R);
       return;
     }
     const p = cam.position;
-    for (const { geometry: g, userData: d } of this.netz) g.instanceCount = Math.ceil(d.n * q * (q < 1 ? d.k : 1) * Math.min(1, Math.max(0.2, 1.35 - Math.hypot(p.x - d.cx, p.y, p.z - d.cz) / 115)));
+    for (const e of this.netz) {
+      const { geometry: g, userData: d } = e,
+        l = Math.hypot(p.x - d.cx, p.y, p.z - d.cz);
+      g.instanceCount = Math.ceil(d.n * q * (q < 1 ? d.k : 1) * Math.min(1, Math.max(STUFE ? 0.2 * Math.min(1, FERN / l) ** 1.5 : 0.2, 1.35 - l / 115)));
+      if (STUFE) e.visible = l < 260;
+    }
   }
 }

@@ -4,6 +4,7 @@ import * as T from 'three';
 import { Fn, attribute, cameraProjectionMatrix, cameraViewMatrix, float, length, max, positionGeometry, pow, sin, varyingProperty, vec3, vec4 } from 'three/tsl';
 import { U, wuv } from './shade.js';
 import { hyp, TAU } from './util.js';
+import { STUFE } from './mass.js';
 import { Cast } from './rig.js';
 import { Nav } from './nav.js';
 import { People } from './people.js';
@@ -95,7 +96,7 @@ export class Life {
       if (z.done) this.werk = null;
     }
     if (!this.people.ready) return;
-    this.nav.tick(0.5);
+    this.nav.tick(0.5 + STUFE * 0.35); // lange Wege brauchen länger
     this.fest.tick(t, dt, env);
     this.people.tick(t, dt, env);
     this.wheels.tick(t, dt, env, this.people);

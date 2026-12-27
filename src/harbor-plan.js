@@ -2,6 +2,7 @@
 // Wege auf den Stegen und die Farbe des Bodens. Rechnet nur, zeichnet nichts.
 import { WL } from './shade.js';
 import { rng, clamp, hyp, sample, inside, FOOT } from './util.js';
+import { MEHR as WEITER } from './mass.js';
 import { kante, auf, lot, kaiY, natur, boden, flach, moleW, moleY } from './harbor-ground.js';
 import { teilung, kaiW, steg, kopf } from './harbor-build.js';
 const TIEF = WL - 0.55; // so tief muss es sein, damit ein Schiff schwimmt
@@ -198,7 +199,7 @@ export const HAFEN = {
 // Schiffsmitte = Kante - side * (halbe Breite + 0.3) * (cos rot, -sin rot)
 export function berths(W) {
   const l = [],
-    nass = (x, z) => hyp(x, z) < 70 && boden(x, z) < TIEF;
+    nass = (x, z) => hyp(x, z) < 70 + WEITER && boden(x, z) < TIEF;
   for (const it of W.items) {
     if (it.pts?.length < 2) continue;
     if (it.t === 'kai') {

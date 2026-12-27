@@ -1,0 +1,72 @@
+# Technical notes
+
+How Winkelhag works inside. For setup and playing, see the [README](../README.md).
+
+File names, identifiers and code comments are in German. This page explains the important ones.
+
+## Graphics
+
+The game renders with WebGPU (three.js 0.188, `WebGPURenderer`). All shaders are written in TSL, there is no GLSL left. Without WebGPU the game runs on WebGL 2: the first start is slower, and even haze replaces the sun rays. Add `#webgl` to the address to force this path for testing.
+
+- `src/shade.js`: walls, roofs, windows, light and shadow, plus the shared values `U`. `src/boden.js`: meadow, paving and water
+- `src/post.js`: antialiasing, ambient occlusion, bloom, depth of field, color grading. `src/fx-shade.js` and `src/festival-shade.js`: particles and festival
+- `src/gras.js`: grass and flowers. `src/sieb.js` culls whatever is out of view on the graphics card
+- `src/lod.js` leaves out details you can't see from a distance. `src/ruhe.js` skips updating resting objects in every frame
+- `src/post.js`, `src/ruhe.js` and `src/main.js` (compiling shader programs in parallel while loading) reach into three.js 0.188 internals. If something is missing there, they fall back to the normal path. Check all three after updating three.js
+- Draw new materials once while loading, otherwise the game stutters when they first appear (example: `vor` in `src/fx.js`)
+- three.js discards a shader program as soon as nothing uses it. That is why the pebbles from `warm` in `src/world.js` stay in the scene, invisible. Create vertex attributes for building sites with `takt` (`src/geo.js`). three.js replaces a `Uint16Array` during upload and would then build the program twice
+- Rebuilds that span several frames (`plan` in `src/nav.js` and `src/wheels.js`) work on a second set of arrays and swap them in one step at the end. Anything built while the terrain was still moving (`fliesst` in `src/world.js`) is rebuilt once it rests, otherwise its shape would depend on the frame rate
+- Wall depth: `relief` in `src/shade.js` turns heights in meters into tilt, shadow and color. `rel` in `Q` (`src/main.js`) sets how far away it is visible for each quality level. The lowest level (`flott`) and WebGL 2 don't use it. Always connect new heights through `kipp`, so that they appear only once in the program
+- TSL reads `mat2` and `mat3` built from plain numbers row by row, GLSL reads them column by column
+
+## Map size
+
+- `src/mass.js` sets the map size: 0 normal, 1 large, 2 huge. It is fixed when the page loads, so the game reloads when you switch to a map of another size. For testing, add `?gross=1` or `?gross=2` to the address
+- Never hard-code a distance from the center. What used to be "r meters from the center" is now `r + MEHR`
+- On large maps, grass and small plants only check groups of 64 from visible tiles (`auswahl` in `src/gras.js`, `waehle` in `src/plants.js`). Terrain, the canopy image and shadow trees only recompute the part that changed or is visible
+- A compute pass may use at most eight buffers
+
+## Files
+
+**Core**
+
+- `src/world.js` detects what changed in the neighborhood and rebuilds only that
+- `src/extra.js`: the extension point for new areas such as fortifications, harbor or farm
+- `src/input.js`: mouse, touch, keys. `src/row.js`: rows of houses. `src/snap.js`: snapping and docking. `src/handles.js`: handles. `src/overlay.js`: outlines
+- `src/villages.js` and `src/saves.js`: maps and saved games. `src/karten.js`: landscapes for new maps, their previews and map codes. Landscapes consist of ordinary items: river, lake, hill, sea, trees
+- `src/sprache.js` shows the game in English or German. The German texts in the code are the keys, `src/en.js` is the dictionary. Texts are translated only when they are shown (`hint`, `ask`, `chips`, toolbars, handles, `S.dim`), logic and saved data stay German. Add new texts to `src/en.js`. `?lang=en&sprachtest` in the address reports missing ones in the console
+- `src/guide.js`: first steps. `src/photo.js`: photo mode. `src/vollbild.js`: borderless full screen (F11, remembered)
+
+**Landscape**
+
+- `src/land.js`: rivers, lakes and hills as items that shape the terrain. `src/terrain.js` moves the heights smoothly into the new shape
+- `src/sea.js`: the sea and its coast. `src/square.js`: squares and all paving patterns
+- `src/nature.js`: trees. `src/plants.js`: flowers, reeds, rocks
+- `src/gen.js`: random village. On large maps `src/weiler.js` adds hamlets, farms and forest up to the edge
+
+**Buildings**
+
+- `src/house.js`: houses. `src/between.js`: connections between houses. `src/join.js`: houses that have grown together
+- `src/lines.js`: paths, bridges, walls, gates. `src/props.js`: decorations and fields
+- `src/build2.js`: abbey, inn, smithy, market hall, ruin, jetty
+- `src/church.js`: churches and stained glass windows (the pictures in the glass are painted by `src/shade.js`)
+- `src/fort.js`: fortifications
+- `src/harbor.js`: harbor. `src/harbor-waren.js`: dock workers and their goods. `src/ware.js`: sacks, crates, barrels and baskets. `src/ships.js`: ships
+- `src/rathaus.js`: town hall, guild house, clock tower, bathhouse, granary and school. `src/rathaus-bau.js` and `src/rathaus-stadt.js` build them. `src/rathaus-teile.js`: gables, towers, stairs, arcades, clocks and guild signs. `src/rathaus-front.js`: facades and bases on slopes. `src/rathaus-sparen.js` saves hidden faces and provides the light version
+- `src/zierde.js`: ornaments for squares, courtyards and gardens, their variants and the decoration menu. Built in `src/zierde-brunnen.js` (fountains, washing place), `src/zierde-denkmal.js` (monuments), `src/zierde-fest.js` (linden tree, maypole, stage, banners, tents), `src/zierde-markt.js` (stalls, oven) and `src/zierde-garten.js` (arbors, seats, flowers, wood, laundry, doves, lanterns), with parts from `src/zierde-teile.js`. A new kind is one line in `ART`
+- `src/umland.js`: bridges with buildings on them, and buildings in the countryside. `src/umland-bruecke.js`: merchants' bridge, covered bridge and tower bridge (field `ba` on the path). `src/umland-aqua.js`: aqueduct. `src/umland-berg.js`: mine and quarry with their terrain. `src/umland-bau.js`: watchtower and customs house. `src/umland-spar.js` saves hidden faces and builds the light version while dragging
+- `src/kapelle.js`: quiet places: chapel and round chapel. It also registers `src/stabkirche.js` (stave church with dragon heads), `src/friedhof.js` (graveyard and stone circle, which follow the terrain and have no shell stage, see `offen` in `src/extra.js`) and `src/waldhaus.js` (hermitage, tree house and witch's house). `src/kapelle-teile.js`: shared parts such as candles, lanterns, ridge turrets, old trees and crooked frames
+- `src/werk.js`: crafts menu, selection and spray. Built in `src/werk-wasser.js` (watermill, sawmill), `src/werk-hof.js` (pottery, dye works, tannery) and `src/werk-wald.js` (charcoal burner, wheelwright), with shared parts in `src/werk-teile.js`
+- `src/hof.js` registers the farm. `src/hof-plan.js` lays out manor farm, stables, garden and orchard. `src/hof-haus.js`: buildings. `src/hof-garten.js`: yard, paddock, beds and fruit trees. `src/hof-teile.js`: small parts (fence, gate, hay, manure). `src/hof-leben.js`: animals in their enclosures
+
+**Life and atmosphere**
+
+- `src/site.js`: building site with construction sequence, scaffolding, crane and topping-out wreath. `src/crew.js`: builders, dust and hammer blows
+- `src/people.js` and `src/figure.js`: people. `src/beasts.js`: animals. `src/birds.js`: birds. `src/wheels.js`: wagons and boats. `src/festival.js`: village festival
+- `src/nav.js`: walking routes. `src/rig.js`: joints
+- `src/life.js`: weather, smoke and the pace of village life. `src/fx.js`: smoke and particles. `src/sky.js`: light. `src/audio.js`: sound
+- `src/magic.js`: sparkles, notes and the ghost hand while building
+
+## Saving
+
+Maps are saved automatically in the browser profile (IndexedDB) and can also be saved as files. Saved games are in the same tables, marked with `art: 'stand'` and `von` (the map they belong to). Add `#neu` to the address for a fresh start that doesn't touch any saved map.

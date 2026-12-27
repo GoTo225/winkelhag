@@ -69,7 +69,7 @@ import {
   vec4,
   vertexIndex,
 } from 'three/tsl';
-import { SIZE } from './mass.js';
+import { SIZE, MEHR, WEIT } from './mass.js';
 export { SIZE };
 export const WL = -0.5;
 const eins = new T.DataTexture(new Uint8Array(4), 1, 1),
@@ -198,7 +198,7 @@ export const pool = /*@__PURE__*/ Fn(
       .add(vn(q.mul(0.11).sub(uTime.mul(0.01)).add(9)).mul(0.38))
       .toConst();
     const r = length(q).toConst();
-    return mix(1, mix(0.16, 1.12, smoothstep(0.38, 0.62, n.add(smoothstep(8, 50, r).oneMinus().mul(0.13)).sub(smoothstep(48, 80, r).mul(0.12)))), uCk.z);
+    return mix(1, mix(0.16, 1.12, smoothstep(0.38, 0.62, n.add(smoothstep(8 + MEHR, 50 + MEHR, r).oneMinus().mul(0.13)).sub(smoothstep(48 + MEHR, 80 + MEHR, r).mul(0.12)))), uCk.z);
   },
   { w: 'vec3', return: 'float' },
 );
@@ -211,7 +211,7 @@ export const wuv = /*@__PURE__*/ Fn(
 // Abstand zur Küste, im Meer positiv; Steilküste
 export const seeAt = /*@__PURE__*/ Fn(
   ([p]) => {
-    return uSee.sample(p.div(460).add(0.5)).level(0).rg;
+    return uSee.sample(p.div(WEIT).add(0.5)).level(0).rg;
   },
   { p: 'vec2', return: 'vec2' },
 );
@@ -219,9 +219,9 @@ export const seeAt = /*@__PURE__*/ Fn(
 export const waldAt = /*@__PURE__*/ Fn(
   ([p]) => {
     return uWald
-      .sample(p.div(460).add(0.5))
+      .sample(p.div(WEIT).add(0.5))
       .level(0)
-      .rg.mul(step(max(abs(p.x), abs(p.y)), 229));
+      .rg.mul(step(max(abs(p.x), abs(p.y)), WEIT / 2 - 1));
   },
   { p: 'vec2', return: 'vec2' },
 );
@@ -1517,7 +1517,7 @@ const lage = ({ bau, leaf, decid, bloom }, tief) =>
 // Laubanteil einer Instanz am Ort o
 const fern = Fn(
   ([o]) => {
-    const wz = step(61, length(o.xz)).toConst();
+    const wz = step(61 + MEHR, length(o.xz)).toConst();
     return clamp(pow(uLeaf.x.mul(wz.mul(select(uLeaf.x.greaterThan(70), 0.55, 0.76)).oneMinus()).div(max(distance(o, uEye), 1)), 1.35), uLeaf.y.mul(wz.mul(0.87).oneMinus()), 1).toConst();
   },
   { o: 'vec3', return: 'float' },

@@ -5,6 +5,7 @@ import { clamp, hyp, rng, lerp, half, FOOT, noise } from './util.js';
 import { Frame } from './geo.js';
 import { WL } from './shade.js';
 import { PLAY } from './terrain.js';
+import { MEHR } from './mass.js';
 import { PAL } from './parts.js';
 import { ARTEN, layout, corners, side, segD, isRing } from './fort-plan.js';
 import { fortw, fortt, fortg } from './fort-bau.js';
@@ -191,7 +192,7 @@ function ringPts(W, ter, p0, r, a) {
       for (const e of [p, q]) {
         const l = hyp(e[0] - p0.x, e[1] - p0.z) || 1,
           d = Math.min(1.6, 2.4 - m);
-        if (l > 60) continue;
+        if (l > 60 + MEHR) continue;
         e[0] += ((e[0] - p0.x) / l) * d;
         e[1] += ((e[1] - p0.z) / l) * d;
       }
@@ -357,7 +358,7 @@ const kinds = (S, c, h) => {
         a.e = e;
         const D = hyp(p.x - a.p0.x, p.z - a.p0.z);
         if (!a.on && D < 3) return;
-        a.D = clamp(D, 6, 56);
+        a.D = clamp(D, 6, 56 + MEHR);
         a.ziel = null;
         if (!a.lauf) {
           a.lauf = true;
@@ -384,7 +385,7 @@ const kinds = (S, c, h) => {
             c.revert();
             return hint('Drück mitten im Dorf und zieh nach außen. Die Mauer legt sich um alle Häuser, die du erreichst.');
           }
-          a.D = clamp(Math.max(...g.map((b) => hyp(b.x - a.p0.x, b.z - a.p0.z))) + 1, 6, 56);
+          a.D = clamp(Math.max(...g.map((b) => hyp(b.x - a.p0.x, b.z - a.p0.z))) + 1, 6, 56 + MEHR);
           a.on = true;
           W.add(a.it);
         }

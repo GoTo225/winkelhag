@@ -32,7 +32,8 @@ import {
 } from 'three/tsl';
 import { U, WL, SIZE, fb, h21, lampL } from './shade.js';
 import { ort, wind, vC, vL, vX, vY } from './gras.js';
-import { verbaut } from './land.js';
+import { join, verbaut } from './land.js';
+import { FACH, STUFE } from './mass.js';
 import { seaAt } from './sea.js';
 import { amWerk } from './land.js';
 import { Frame } from './geo.js';
@@ -516,19 +517,24 @@ function werkstoff(id, o, rock, gesiebt) {
   m.normalNode = cameraViewMatrix.mul(vec4(vN, 0)).xyz.normalize();
   return m;
 }
-// WebGPU: je Art ein Aufruf, ein Rechenschritt wählt die sichtbaren aus
-function sieben(ter, scene, s, o, rock, id, geo, alle, m) {
+// WebGPU: je Art ein Aufruf, ein Rechenschritt wählt die sichtbaren aus.
+// Große Karten: jede Kachel hat feste Plätze in Gruppen zu 64, geprüft werden nur die Gruppen sichtbarer Kacheln. felder = Kacheln
+function sieben(ter, scene, s, o, rock, id, geo, alle, m, felder) {
   const n = alle.length / 4,
+    liste = STUFE && new T.StorageBufferAttribute(new Uint32Array(n / 64), 1),
+    L = STUFE && storage(liste, 'uint', n / 64).toReadOnly(),
     p = new T.StorageBufferAttribute(new Float32Array(alle), 4),
     P = storage(p, 'vec4', n).toReadOnly(),
-    z = s.zug(geo, n, ['iA', 'iB', 'iC']),
+    z = s.zug(geo, STUFE ? Math.min(n, Math.ceil((n / FACH ** 2) * 2.25)) : n, ['iA', 'iB', 'iC']), // soweit man sieht, nicht so weit die Karte reicht
     zahl = uniform(n, 'uint'),
     menge = uniform(1),
     R = id === 'klippe' ? 3.5 : 1.6,
     k = s.schritt(
       Fn(() => {
-        If(instanceIndex.lessThan(zahl), () => {
-          const iP = P.element(instanceIndex).toConst(),
+        const i = STUFE ? L.element(instanceIndex.div(64)).mul(64).add(instanceIndex.mod(64)).toConst() : instanceIndex,
+          platz = STUFE && P.element(i).toConst();
+        If(STUFE ? platz.w.greaterThanEqual(0) : instanceIndex.lessThan(zahl), () => {
+          const iP = STUFE ? platz : P.element(instanceIndex).toConst(),
             d = distance(vec3(iP.x, 0.5, iP.y), s.auge).toConst(),
             gr = max(o.fix || 0, menge.mul(d.div(o.far).negate().add(1.5).clamp()))
               .sub(h21(iP.xy))
@@ -551,13 +557,25 @@ function sieben(ter, scene, s, o, rock, id, geo, alle, m) {
   e.receiveShadow = true;
   e.frustumCulled = false;
   e.renderOrder = rock ? 0.4 : 0.45;
-  e.userData = { all: alle, ok: o.ok, n, puffer: p, far: o.far, wet: o.wet, schritt: k, zahl, menge, sieb: 1 };
+  e.userData = { all: alle, ok: o.ok, n, puffer: p, far: o.far, fix: o.fix || 0, wet: o.wet, schritt: k, zahl, menge, sieb: 1, felder, liste };
+  if (STUFE) e.userData.n = felder.reduce((a, f) => a + f.n, 0);
   scene.add(e);
   ter.chunks.push(e);
 }
+// Dichte nur alle zwei Meter rechnen, das spart auf großen Karten viel beim Laden
+const grob = (d) => {
+  const n = SIZE / 2 + 1,
+    A = new Float32Array(n * n).fill(-1);
+  return (x, z) => {
+    const i = Math.round((x + SIZE / 2) / 2),
+      j = Math.round((z + SIZE / 2) / 2),
+      a = j * n + i;
+    return A[a] < 0 ? (A[a] = d(i * 2 - SIZE / 2, j * 2 - SIZE / 2)) : A[a];
+  };
+};
 export function stauden(ter, scene) {
   const r = rng(8),
-    C = 4,
+    C = 4 * FACH,
     cs = SIZE / C,
     geo = {},
     s = ter.wiese.sicht;
@@ -571,7 +589,9 @@ export function stauden(ter, scene) {
       geo[art] = b.geo();
     }
     const m = werkstoff(id, o, rock, !!s),
-      alle = [];
+      dicht = STUFE ? grob(o.d) : o.d,
+      alle = [],
+      felder = [];
     for (let j = 0; j < C; j++)
       for (let i = 0; i < C; i++) {
         const x0 = i * cs - SIZE / 2,
@@ -583,10 +603,18 @@ export function stauden(ter, scene) {
             u = r(),
             w = r(),
             f = r();
-          if (f < o.d(x, z)) a.push(x, z, u, w);
+          if (f < dicht(x, z)) a.push(x, z, u, w);
           else if (w < o.wall) a.push(x, z, u, 1 + r());
         }
-        if (s) continue;
+        if (s) {
+          if (STUFE) {
+            const v = felder.length ? felder.at(-1).v + felder.at(-1).p : 0,
+              n = o.ok ? 0 : alle.length / 4 - v; // Arten ohne ok behalten alle, die übrigen zählt sieve
+            while (alle.length % 256) alle.push(0, 0, 0, -1);
+            felder.push({ v, p: alle.length / 4 - v, n, b: [x0, z0, x0 + cs, z0 + cs] });
+          }
+          continue;
+        }
         const g = new T.InstancedBufferGeometry();
         for (const k of ['position', 'normal', 'pc']) g.setAttribute(k, geo[art].attributes[k]);
         g.setIndex(geo[art].index);
@@ -599,31 +627,79 @@ export function stauden(ter, scene) {
         scene.add(e);
         ter.chunks.push(e);
       }
-    if (s) sieben(ter, scene, s, o, rock, id, geo[art], alle, m);
+    if (s) sieben(ter, scene, s, o, rock, id, geo[art], STUFE ? Float32Array.from(alle) : alle, m, felder);
   }
 }
 // Nach Änderungen an Gelände oder Bäumen die möglichen Orte neu prüfen
 export function sieve(ter) {
-  const w = U.uWald.value?.px;
+  const w = U.uWald.value?.px,
+    pruef = (d, A, von, bis, n) => {
+      for (let i = von; i < bis; i += 4) {
+        if (STUFE && d.all[i + 3] < 0) break;
+        const x = d.all[i],
+          z = d.all[i + 1],
+          h = ter.h(x, z);
+        if (!d.ok(h, d.far > 150 ? slope(ter, x, z) : 0, w ? w(x, z) : 0, d.all[i + 3])) continue;
+        if (d.far > 150 && verbaut(x, z, 1.6)) continue; // keine Felsen auf Ufermauern und in Burghöfen
+        if (d.wet && seaAt(x, z) > -14) continue; // am Meer kein Schilf
+        if (d.far === 200 && amWerk(x, z)) continue; // Gräben und Erdwälle sind geschaufelt, kein Fels
+        for (let e = 0; e < 4; e++) A[n * 4 + e] = d.all[i + e];
+        n++;
+      }
+      return n;
+    };
+  // Große Karten: nur Kacheln, in denen sich Boden oder Bäume geändert haben, und je Bild nur wenige Millisekunden lang
+  const b = STUFE && join(ter.sieb, U.uWald.value?.feld),
+    im = (q) => q[0] <= b[2] && q[2] >= b[0] && q[1] <= b[3] && q[3] >= b[1];
+  if (STUFE) {
+    ter.sieb = null;
+    if (U.uWald.value) U.uWald.value.feld = null;
+    const L = ter.chunks.filter((m) => m.userData.felder && m.userData.ok).map((m) => m.userData);
+    if (L.length) {
+      if (b) L[0].felder.forEach((f, i) => im(f.b) && ter.offen.add(i));
+      const t0 = performance.now();
+      for (const i of ter.offen) {
+        for (const d of L) {
+          const f = d.felder[i],
+            A = d.puffer.array,
+            n = pruef(d, A, f.v * 4, (f.v + f.p) * 4, f.v) - f.v;
+          // der Rest der letzten Gruppe zählt nicht
+          for (let k = n; k < f.p; k++) A[(f.v + k) * 4 + 3] = -1;
+          d.n += n - f.n;
+          f.n = n;
+          d.puffer.addUpdateRange(f.v * 4, f.p * 4);
+          d.puffer.needsUpdate = true;
+        }
+        ter.offen.delete(i);
+        if (performance.now() - t0 > 3) break;
+      }
+      return;
+    }
+    if (!b) return;
+  }
   for (const { geometry: g, userData: d } of ter.chunks) {
     if (!d.ok) continue;
     const p = d.puffer || g.attributes.iP,
       A = p.array;
-    let n = 0;
-    for (let i = 0; i < d.all.length; i += 4) {
-      const x = d.all[i],
-        z = d.all[i + 1],
-        h = ter.h(x, z);
-      if (d.far > 150 && verbaut(x, z, 1.6)) continue; // keine Felsen auf Ufermauern und in Burghöfen
-      if (d.wet && seaAt(x, z) > -14) continue; // am Meer kein Schilf
-      if (!d.ok(h, d.far > 150 ? slope(ter, x, z) : 0, w ? w(x, z) : 0, d.all[i + 3])) continue;
-      if (d.far === 200 && amWerk(x, z)) continue; // Gräben und Erdwälle sind geschaufelt, kein Fels
-      for (let e = 0; e < 4; e++) A[n * 4 + e] = d.all[i + e];
-      n++;
-    }
+    if (STUFE && !im([d.cx - 18, d.cz - 18, d.cx + 18, d.cz + 18])) continue; // WebGL
+    const n = pruef(d, A, 0, d.all.length, 0);
     d.n = n;
     p.clearUpdateRanges();
     p.addUpdateRange(0, n * 4);
     p.needsUpdate = true;
   }
+}
+// Große Karten, je Bild: Gruppen der Kacheln, die im Bild sind. K = [Kachel, Abstand], q = Menge
+export function waehle(d, K, q) {
+  const A = d.liste.array;
+  let z = 0;
+  for (const [i, l] of K) {
+    const f = d.felder[i];
+    if (!d.fix && q * (1.5 - l / d.far) <= 0) continue;
+    for (let k = 0; k < f.n; k += 64) A[z++] = (f.v + k) / 64;
+  }
+  d.schritt.count = Math.max(1, z) * 64;
+  d.liste.clearUpdateRanges();
+  d.liste.addUpdateRange(0, Math.max(1, z));
+  d.liste.needsUpdate = true;
 }

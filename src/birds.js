@@ -32,6 +32,7 @@ import {
 import { F } from './fx-shade.js';
 import { WL, pool } from './shade.js';
 import { hyp, clamp, lerp, TAU } from './util.js';
+import { MEHR, STUFE } from './mass.js';
 const TEAM = 9,
   HIGH = 8,
   N = TEAM * 3 + HIGH,
@@ -179,6 +180,7 @@ export class Birds {
   constructor(scene, fx) {
     this.fx = fx;
     this.lines = [];
+    this.wo = [0, 0];
     const g = shape();
     this.at = [0, 1, 2].map((i) => {
       const a = new T.InstancedBufferAttribute(new Float32Array(N * 4), 4);
@@ -225,7 +227,7 @@ export class Birds {
     const { ter } = this.fx,
       roof = (x, z) => this.fx.roof(x, z),
       far = (x, z) => this.G.every((q) => q === g || !q.at || hyp(q.at[0] - x, q.at[2] - z) > 6),
-      L = this.lines.filter((l) => l !== g.line && far(l[0][0], l[0][2]));
+      L = this.lines.filter((l) => l !== g.line && far(l[0][0], l[0][2]) && (!STUFE || hyp(l[0][0] - this.wo[0], l[0][2] - this.wo[1]) < 75));
     if (L.length && Math.random() < 0.72) {
       const l = L[(Math.random() * L.length) | 0],
         s = l.map((_, i) => i).filter((i) => i % 2 === 0).sort(() => Math.random() - 0.5);
@@ -233,8 +235,8 @@ export class Birds {
       return g.L.map((_, i) => (i < s.length ? [...l[s[i]], 1] : null));
     }
     for (let n = 0; n < 40; n++) {
-      const x = rr(-46, 46),
-        z = rr(-46, 46),
+      const x = this.wo[0] + rr(-46, 46),
+        z = this.wo[1] + rr(-46, 46),
         ok = (x, z) => ter.h(x, z) > WL + 0.15 && roof(x, z) < ter.h(x, z) + 0.3;
       if (!far(x, z) || !ok(x, z)) continue;
       g.line = null;
@@ -287,7 +289,9 @@ export class Birds {
     o[1] = lerp(A[1], Z[1] + 0.02, e) + g.arc * Math.pow(s, 0.8) + b.j[1] * s;
     o[2] = A[2] + dz * e + (dx / l) * g.side * s * s + b.j[2] * 1.5 * s;
   }
-  tick(t, dt, env, still) {
+  // wo: Mitte des Bilds, auf großen Karten fliegen die Vögel dort
+  tick(t, dt, env, still, wo) {
+    if (STUFE) for (const i of [0, 1]) this.wo[i] = clamp(lerp(this.wo[i], i ? wo.z : wo.x, 1 - Math.exp(-dt * 0.4)), -MEHR - 14, MEHR + 14);
     this.v = lerp(this.v, env.night < 0.75 ? 1 : 0, Math.min(1, dt * 1.5));
     this.mesh.visible = this.v > 0.03 && !!this.fx.top;
     if (!this.mesh.visible) {
@@ -365,7 +369,7 @@ export class Birds {
         const A = t * 0.13 + (i % 4) * 0.07 + (i > 3 ? 0.13 : 0) + 2,
           R = 30 + (i % 3) * 1.7 + Math.sin(t * 0.11) * 8,
           fl = Math.sin(t * 0.55 + i * 0.8) > 0.1 ? 0.14 : Math.sin(t * 11 + i * 2) * 0.7;
-        out([Math.cos(A) * R + Math.sin(t * 0.07) * 14, 17 + Math.sin(t * 0.4 + i) * 0.9 + (i % 4) * 0.5, Math.sin(A) * R], Math.atan2(-Math.sin(A), Math.cos(A)), fl, 0, 0, 0.5, [0.16, 0.15, 0.19], 0.28);
+        out([this.wo[0] + Math.cos(A) * R + Math.sin(t * 0.07) * 14, 17 + Math.sin(t * 0.4 + i) * 0.9 + (i % 4) * 0.5, this.wo[1] + Math.sin(A) * R], Math.atan2(-Math.sin(A), Math.cos(A)), fl, 0, 0, 0.5, [0.16, 0.15, 0.19], 0.28);
       }
     for (const q of this.at) q.needsUpdate = true;
     this.mesh.geometry.instanceCount = n;
