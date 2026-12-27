@@ -993,7 +993,7 @@ function selHTML() {
       'Breite',
     );
   }
-  if (FOOT[b] && b !== 'ruin' && b !== 'bauerngarten') {
+  if (FOOT[b] && b !== 'ruin' && b !== 'bauerngarten' && b !== 'pilzhaus') {
     const rs = b === 'keep' ? ['ziegel', 'schiefer'] : b === 'speicher' ? ['ziegel', 'schiefer', 'schindel'] : b === 'mill' ? ['schindel', 'stroh', 'ziegel'] : ['ziegel', 'schiefer', 'schindel', 'stroh'];
     chips(
       'roof',
