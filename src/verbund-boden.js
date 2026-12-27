@@ -26,22 +26,28 @@ export function fuehler(v, it) {
   // y0..y1: nur diese Höhen, einmal vorsortiert
   return (p, d, breit = 1.2, hoch = 3) => {
     const D = [];
-    for (const [X, I, o] of T3)
-      for (let i = 0; i < I.length; i += 3) {
-        const a = I[i] * 3,
-          b = I[i + 1] * 3,
-          c = I[i + 2] * 3,
-          y0 = Math.min(X[a + 1], X[b + 1], X[c + 1]) + o.y,
-          y1 = Math.max(X[a + 1], X[b + 1], X[c + 1]) + o.y;
-        if (y1 < p[1] - hoch || y0 > p[1] + hoch) continue;
-        const s = (k) => (X[k] + o.x - p[0]) * -d[1] + (X[k + 2] + o.z - p[2]) * d[0],
-          sa = s(a),
-          sb = s(b),
-          sc = s(c);
-        if (Math.max(sa, sb, sc) < -breit || Math.min(sa, sb, sc) > breit) continue;
-        const u = (k) => (X[k] + o.x - p[0]) * d[0] + (X[k + 2] + o.z - p[2]) * d[1];
-        D.push([sa, X[a + 1] + o.y, u(a), sb, X[b + 1] + o.y, u(b), sc, X[c + 1] + o.y, u(c)]);
+    for (const [X, I, o] of T3) {
+      const px = o.x - p[0],
+        pz = o.z - p[2],
+        lo = p[1] - hoch - o.y,
+        hi = p[1] + hoch - o.y;
+      // je Viereck vier Ecken, erst grob aussortieren
+      for (let q = 0, n = X.length; q < n; q += 12) {
+        const y0 = X[q + 1],
+          y1 = X[q + 4],
+          y2 = X[q + 7],
+          y3 = X[q + 10];
+        if ((y0 < lo && y1 < lo && y2 < lo && y3 < lo) || (y0 > hi && y1 > hi && y2 > hi && y3 > hi)) continue;
+        const s0 = (X[q + 2] + pz) * d[0] - (X[q] + px) * d[1],
+          s1 = (X[q + 5] + pz) * d[0] - (X[q + 3] + px) * d[1],
+          s2 = (X[q + 8] + pz) * d[0] - (X[q + 6] + px) * d[1],
+          s3 = (X[q + 11] + pz) * d[0] - (X[q + 9] + px) * d[1];
+        if ((s0 < -breit && s1 < -breit && s2 < -breit && s3 < -breit) || (s0 > breit && s1 > breit && s2 > breit && s3 > breit)) continue;
+        const S = [s0, s1, s2, s3],
+          e = (q / 12) * 6;
+        for (let k = e; k < e + 6; k += 3) D.push([0, 1, 2].flatMap((j) => ((i) => [S[i - q / 3], X[i * 3 + 1] + o.y, (X[i * 3] + px) * d[0] + (X[i * 3 + 2] + pz) * d[1]])(I[k + j])));
       }
+    }
     // Abstand bis zum ersten Treffer, s quer, y Höhe
     return (s, y) => {
       let m = 1e9;

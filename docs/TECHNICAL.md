@@ -59,6 +59,7 @@ The game renders with WebGPU (three.js 0.188, `WebGPURenderer`). All shaders are
 How to add one, with rules and checks: [`.claude/skills/add-building/SKILL.md`](../.claude/skills/add-building/SKILL.md).
 
 - `src/house.js`: houses. `src/between.js`: connections between houses. `src/join.js`: houses that have grown together
+- `src/verbund.js`: connections between other near buildings of a kind, see [below](#connections-between-buildings)
 - `src/lines.js`: paths, bridges, walls, gates. `src/props.js`: decorations and fields
 - `src/build2.js`: abbey, inn, smithy, market hall, ruin, jetty
 - `src/church.js`: churches and stained glass windows (the pictures in the glass are painted by `src/shade.js`)
@@ -82,6 +83,17 @@ How to add one, with rules and checks: [`.claude/skills/add-building/SKILL.md`](
 - `src/nav.js`: walking routes. `src/rig.js`: joints
 - `src/life.js`: weather, smoke and the pace of village life. `src/fx.js`: smoke and particles. `src/sky.js`: light. `src/audio.js`: sound
 - `src/magic.js`: sparkles, notes and the ghost hand while building
+
+## Connections between buildings
+
+Tree houses hang rope bridges between them, farm buildings share a yard, town houses lean on flying arches. `src/verbund.js` does this for every type with a rule in `verbund` (see `src/extra.js`). Houses and barns have their own, older system (`src/join.js`, `src/fuge.js`, `src/between.js`).
+
+- Nothing is saved. After every `sync`, `Verbund` looks for pairs near what changed, asks the rule for a plan, and accepts the nearest first: at most `max` per building, none crossing another, passing through a building, wall or tree, or running almost parallel to a neighbor. Same map, same links
+- The meshes are built on the main thread once both buildings are finished, at most 4 ms per frame begin a new one, and less often while someone drags. They grow in a short wave, except while loading
+- A building can react: the notes in `an` reach its plan as `ctx.verbund` and are part of its key, also in the worker. Only a changed note rebuilds the building, so angles and positions in it are rounded
+- Rules that need the real wall (`tasten`) feel for it with rays against the finished meshes (`fuehler` in `src/verbund-boden.js`), because a footprint often includes a yard
+- `g.out.lauf` is a walkway above the ground. `src/verbund-leben.js` lets people stroll there, since `src/nav.js` knows only one height per spot
+- `src/verbund-regeln.js` lists which types use which rule, `src/verbund-baum.js` builds what hangs in trees, `src/verbund-boden.js` everything else
 
 ## Saving
 

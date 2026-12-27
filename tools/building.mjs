@@ -1,4 +1,4 @@
-// Checks one building type in the real game and takes nine pictures.
+// Checks one building type in the real game and takes ten pictures.
 //   node tools/building.mjs '{"t":"kapelle","w":5,"d":7,"h":2}' [--webgl] [--out DIR]
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
@@ -15,7 +15,7 @@ try {
 
   // 1. Plan alone: same seed twice, valid numbers, size, light version
   const plan = await run(async (item) => {
-    const { BUILD, NAMES, HOCH } = await import('./src/extra.js'),
+    const { BUILD, NAMES, HOCH, VERBUND } = await import('./src/extra.js'),
       { freeCtx } = await import('./src/world.js'),
       { FOOT, KLEIN, LEICHT } = await import('./src/util.js'),
       make = (seed, lo) => {
@@ -42,7 +42,7 @@ try {
         b = make(s);
       rows.push({ seed: s, ...a, same: a.h === b.h, ms: Math.min(a.ms, b.ms), lo: LEICHT[item.t] ? make(s, true).tris : null });
     }
-    return { rows, name: NAMES[item.t], solid: !!FOOT[item.t], small: KLEIN[item.t], hoch: HOCH[item.t]?.(item) };
+    return { rows, name: NAMES[item.t], solid: !!FOOT[item.t], small: KLEIN[item.t], hoch: HOCH[item.t]?.(item), verbund: item.t in VERBUND ? [VERBUND[item.t]].flat().map((r) => r && { nah: r.nah || 0, weite: r.weite, self: !r.mit || r.mit.includes(item.t) }) : null };
   }, item);
   if (plan.missing) throw new Error(`BUILD has no "${item.t}": is the area listed in EXTRA in src/extra.js?`);
   const { rows } = plan;
@@ -54,6 +54,7 @@ try {
   if (!plan.name) bad.push('no entry in names');
   if (!plan.solid && !plan.small) bad.push('neither in FOOT nor in KLEIN: neighbors will build through it');
   if (plan.hoch === undefined) bad.push('no entry in hoch');
+  if (plan.solid && !plan.verbund) bad.push('no connection to neighbors of its kind: add a rule to verbund, or false if it should stay alone on purpose');
 
   // 2. In the world. The interface is hidden for the pictures
   await run(() => {
@@ -136,7 +137,22 @@ try {
   await wait(3500);
   if ((await sum()) !== direct) bad.push('building after the site differs from the one built directly');
 
-  // 4. Side panel in English: reports missing translations
+  // 4. What it puts between itself and its neighbors: three pairs further and further apart, then one beside a house
+  const gaps = [2, 5, 8],
+    wide = size + 14,
+    pairs = gaps.map((g, i) => [at(-w / 2 - g / 2, (i - 1.5) * wide, 3 + i), at(w / 2 + g / 2, (i - 1.5) * wide, 13 + i)]);
+  await scene([...pairs.flat(), at(-w / 2 - 2, 1.5 * wide, 6), { t: 'house', x: 5, z: 1.5 * wide, w: 6, d: 7, h: 2, rot: 0, seed: 7 }]);
+  await look({ x: 0, z: 0, d: wide * 4.2, a: 0.5, e: 0.75 }, { t: 15.5 });
+  await wait(1500);
+  await shot('10-connections');
+  const links = await run((wide) => __g.W.verbund.L.map((l) => [Math.round(l.a.z / wide + 1.5), l.a.t, l.b.t, !!__g.W.verbund.M.get(l.k)?.mesh]), wide);
+  console.log('Connections:', plan.verbund?.[0] === false ? 'none on purpose' : gaps.map((g, i) => `${g} m ${links.some((l) => l[0] === i) ? 'yes' : 'no'}`).join(', ') + ', house ' + (links.some((l) => l[0] === 3) ? 'yes' : 'no'));
+  if (plan.verbund?.some((r) => r && r.self) && !links.length) bad.push('has a rule in verbund, but no connection appears at 2, 5 or 8 m');
+  if (links.some((l) => !l[3])) bad.push('a connection was planned but not built: ' + links.filter((l) => !l[3]).map((l) => l.slice(1, 3).join(' + ')).join(', '));
+  await scene([at(0, 0, 3)]);
+  await look({ x: 0, z: 0, d: tall * 3.4, a: 0.5, e: 0.45 }, { t: 15.5 });
+
+  // 5. Side panel in English: reports missing translations
   await run(() => {
     document.body.classList.remove('bare');
   });
