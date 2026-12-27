@@ -267,7 +267,8 @@ export function baumLage(it, ctx) {
     bo = it.bo || R(2).p(r0 > 2.7 ? ['paar', 'stock', 'paar', 'einer'] : r0 > 2 ? ['stock', 'einer'] : ['einer']),
     HP = 1.75 + (it.h || 3) * 0.42, // Höhe der Plattform
     rp = bo === 'paar' ? clamp(r0 * 0.4, 1.12, 1.8) : clamp(r0 * 0.7, 1.12, 2.8);
-  return { F, bo, HP, d: bo === 'paar' ? [{ x: -r0 * 0.62, z: 0.1, y: HP, r: rp }, { x: r0 * 0.62, z: -0.15, y: HP + R(1).r(0.3, 0.8), r: rp * 0.94 }] : [{ x: 0, z: 0, y: HP, r: rp }] };
+  // aus: Seite, auf der weiter oben der Ausguck sitzt
+  return { F, bo, HP, aus: bo === 'stock' ? (R(1).is(0.5) ? 1.67 : -1.67) + F.r : null, d: bo === 'paar' ? [{ x: -r0 * 0.62, z: 0.1, y: HP, r: rp }, { x: r0 * 0.62, z: -0.15, y: HP + R(1).r(0.3, 0.8), r: rp * 0.94 }] : [{ x: 0, z: 0, y: HP, r: rp }] };
 }
 const LB = { eiche: B.LAUB.eiche, linde: B.LAUB.linde, alt: B.LAUB.alt };
 export function baumhaus(it, ctx) {
@@ -529,7 +530,7 @@ export function baumhaus(it, ctx) {
       g.tube(e.p(0, y2 + 1.62 + r2 * 1.35, 0), e.p(0, y2 + 2.1 + r2 * 1.35, 0), 0.02, IRON, 4);
     }
     // Schaukel am Ast, wenn dort kein Steg ansetzt
-    if (!stege.some((s) => fern(s.a, 1.33) < 0.6)) {
+    if (!stege.some((s) => fern(s.a, 1.33) < 0.85)) {
     const s = 1, // links endet die Treppe
       sx = s * (rp + 0.42),
       sz = rp * 0.25,

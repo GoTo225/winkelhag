@@ -254,7 +254,8 @@ function seilbahn(g, p, q, st, r, h) {
   for (let i = 0; i < 4; i++) k.tube([Math.sin(i * 1.571 + 0.78) * 0.45, -0.95, Math.cos(i * 1.571 + 0.78) * 0.45], [0, 0.02, 0], 0.02, SEIL, 4);
   k.sphere([0.12, -1.38, 0.05], 0.22, 0.09, 0.2, st.pt, 0, 8, 5);
   k.sphere([-0.14, -1.38, -0.06], 0.2, 0.09, 0.2, hex(0xd9a233), 0, 8, 5);
-  k.box(f, 0, 0, 0, 0.08, 0.3, 0.3, IRON);
+  k.box(f, 0, 0.12, 0, 0.05, 0.3, 0.26, IRON);
+  for (const z of [-0.1, 0.1]) k.sphere([0, 0.33, z], 0.05, 0.08, 0.08, B.GOLD, 0, 8, 5);
   B.schein(k, f, 0.44, -0.86, 0, 0.13, 0.17);
   k.cyl(f, 0.44, -0.69, 0, 0.11, 0.02, 0.1, 4, IRON, 0, false);
   const ph = r() * 40,
@@ -366,7 +367,7 @@ function gemein(g, L, st, r, h) {
 // ---------- Entscheidung ----------
 const stelle = (v, it) => {
   const l = baumLage(it, v.vb.umfeld(it));
-  return l.d.map((d, i) => ((p) => ({ i, id: it.id, x: p[0], y: p[1], z: p[2], r: d.r }))(l.F.p(d.x, d.y, d.z)));
+  return l.d.map((d, i) => ((p) => ({ i, id: it.id, x: p[0], y: p[1], z: p[2], r: d.r, aus: l.aus }))(l.F.p(d.x, d.y, d.z)));
 };
 const richtung = (A, C) => Math.atan2(C.x - A.x, C.z - A.z),
   am = (A, C, d = 0.06) => ((w) => [A.x + Math.sin(w) * (A.r - d), A.y, A.z + Math.cos(w) * (A.r - d)])(richtung(A, C)),
@@ -398,9 +399,12 @@ export const baumRegel = {
     } else {
       const sl = Math.abs(dh) / D;
       if (sl > 0.85) L.art = D < 6 && Math.abs(dh) < 7 ? 'netz' : null;
-      else if (Math.abs(dh) > 0.8 && D < 7.5 && D > 2.6 && r.is(0.45)) L.art = 'rutsche';
+      else if (Math.abs(dh) > 1.5 && sl > 0.28 && D < 7.5 && D > 2.6 && r.is(0.6)) L.art = 'rutsche';
       else if (sl > 0.45) L.art = 'treppe';
       else L.art = D < 6.5 ? r.p(['haenge', 'haenge', 'steg', 'dachsteg']) : D < 9.5 ? r.p(['haenge', 'haenge', 'dachsteg', 'korb']) : r.p(['haenge', 'korb', 'korb']);
+      // unter einem Ausguck ist kein Platz für die Seilbahn
+      const eng = (S, w) => S.aus !== null && Math.cos(S.aus - w) > 0.45;
+      if (L.art === 'korb' && (eng(A, richtung(A, C)) || eng(C, richtung(C, A)))) L.art = 'haenge';
       if (!L.art) return null;
       L.breit = { rutsche: 1.1, korb: 1.2 }[L.art] || 1.05;
     }
