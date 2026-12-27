@@ -4,11 +4,12 @@ import { hex, vary, rng, lerp, clamp, TAU, mixc, hyp } from './util.js';
 import * as P from './parts.js';
 import { mini, DECO } from './props.js';
 import { HERBS, roof, laundry } from './build2.js';
-import { stil, zaun, hofmauer, hoftor, bodenlinie, misthaufen, traenke, raufe, schubkarre, eimer, sprossen, obstkorb, heu, heuhaufen, hackklotz, rundbank, gabel, bar, holz, steinig, sfr, HEU, STROH, WASSER, WEISS } from './hof-teile.js';
+import { stil, zaun, hofmauer, hoftor, bodenlinie, misthaufen, traenke, raufe, schubkarre, eimer, sprossen, obstkorb, kugel, kiesel, heu, heuhaufen, hackklotz, rundbank, gabel, bar, holz, steinig, sfr, HEU, STROH, WASSER, WEISS } from './hof-teile.js';
 const { PAL, IRON, DARK, LEAF, FLOWERS } = P;
 const Q = Math.PI / 2,
   ERDE = hex(0x4a3423),
   ROSE = [hex(0xc8324a), hex(0xe87ba0), hex(0xf3efe6), hex(0xf0c05a), hex(0xa8243c)],
+  GELB = hex(0xe8b93a),
   UP = [0, 1, 0];
 // Rahmen am Boden: gf(x, z, a)
 const am = (it, ctx) => {
@@ -20,6 +21,7 @@ const am = (it, ctx) => {
 };
 const start = (it, ctx) => {
   const g = new ctx.G(it.seed);
+  g.out.lo = ctx.lo; // leichte Fassung beim Ziehen
   g.out.obst = [];
   g.out.seats = [];
   g.out.platz = [];
@@ -179,22 +181,31 @@ export function koppel(it, ctx) {
 // ---------- Bauerngarten ----------
 // Einzelne Blüte: Stern aus zwei Blättern mit heller Mitte, im Winter weg
 function bluete(g, p, s, n, c, r) {
-  const l = hyp(...n) || 1,
-    N = n.map((v) => v / l),
+  // ausgeschrieben, weil ein Garten Hunderte davon hat
+  const l = hyp(n[0], n[1], n[2]) || 1,
+    N = [n[0] / l, n[1] / l, n[2] / l],
     a = r() * TAU,
-    e = [Math.cos(a), 0, Math.sin(a)],
-    k = e[0] * N[0] + e[2] * N[2],
-    u = e.map((v, i) => v - N[i] * k),
-    v = [N[1] * u[2] - N[2] * u[1], N[2] * u[0] - N[0] * u[2], N[0] * u[1] - N[1] * u[0]],
-    q = (t, R, h) => p.map((x, i) => x + (u[i] * Math.cos(t) + v[i] * Math.sin(t)) * R * s + N[i] * h),
-    z = g.qk,
-    w = r() * 0.98;
+    ca = Math.cos(a),
+    sa = Math.sin(a),
+    k = ca * N[0] + sa * N[2],
+    ux = ca - N[0] * k, uy = -N[1] * k, uz = sa - N[2] * k,
+    vx = N[1] * uz - N[2] * uy, vy = N[2] * ux - N[0] * uz, vz = N[0] * uy - N[1] * ux,
+    w = r() * 0.98,
+    z = g.qk;
   g.qk = REG.saison;
-  for (let i = 0; i < 2; i++) {
-    const t = (i * Math.PI) / 4;
-    g.quad(q(t, 0.62, 0.012 * i), q(t + Q, 0.62, 0.012 * i), q(t + 2 * Q, 0.62, 0.012 * i), q(t + 3 * Q, 0.62, 0.012 * i), i ? c.map((x) => Math.min(1, x * 1.16)) : c, K.cloth, p, w, N);
+  const stern = (t, R, h, col) => {
+    const C = Math.cos(t) * R, S = Math.sin(t) * R,
+      x = p[0] + N[0] * h, y = p[1] + N[1] * h, q = p[2] + N[2] * h,
+      ax = ux * C + vx * S, ay = uy * C + vy * S, az = uz * C + vz * S,
+      bx = vx * C - ux * S, by = vy * C - uy * S, bz = vz * C - uz * S;
+    g.quad([x + ax, y + ay, q + az], [x + bx, y + by, q + bz], [x - ax, y - ay, q - az], [x - bx, y - by, q - bz], col, K.cloth, p, w, N);
+  };
+  if (g.out.lo) stern(0, 0.8 * s, 0, c);
+  else {
+    stern(0, 0.62 * s, 0, c);
+    stern(Math.PI / 4, 0.62 * s, 0.012, [Math.min(1, c[0] * 1.16), Math.min(1, c[1] * 1.16), Math.min(1, c[2] * 1.16)]);
+    stern(0.4, 0.2 * s, 0.03, GELB);
   }
-  g.quad(q(0.4, 0.2, 0.03), q(0.4 + Q, 0.2, 0.03), q(0.4 + 2 * Q, 0.2, 0.03), q(0.4 + 3 * Q, 0.2, 0.03), hex(0xe8b93a), K.cloth, p, w, N);
   g.qk = z;
 }
 // Pflanzen: (g, f, r, c) auf einem Fleck von etwa einem halben Meter
@@ -202,7 +213,7 @@ const halm = (g, f, x, z, h, c, w = 0.03, k = K.leaf) => g.quad(f.p(x - w, 0, z)
 const PF = {
   kohl(g, f, r, v) {
     const c = v ? hex(0x7a4a86) : hex(0x7fa85a);
-    g.sphere(f.p(0, 0.15, 0), 0.14, 0.14, 0.14, vary(r, c, 0.12), 0, 7, 5);
+    kiesel(g, f.p(0, 0.15, 0), 0.14, 0.14, 0.14, vary(r, c, 0.12));
     for (let j = 0; j < 9; j++) {
       const a = j * 0.7 + r() * 0.3,
         d = j % 2 ? 0.2 : 0.14;
@@ -232,12 +243,12 @@ const PF = {
       const y = 0.18 + (j / 16) * 0.95;
       g.leaf(f.p(r.r(-0.17, 0.17), y, r.r(-0.17, 0.17)), 0.23, [r.r(-0.6, 0.6), 0.8, r.r(-0.6, 0.6)], vary(r, hex(0x4f7f34), 0.22));
     }
-    for (let j = 0; j < 6; j++) g.sphere(f.p(r.r(-0.16, 0.16), 0.3 + r() * 0.6, r.r(-0.16, 0.16)), 0.05, 0.047, 0.05, r.is(0.75) ? hex(0xd23a22) : hex(0x9fae3c), 0, 6, 4);
+    for (let j = 0; j < 6; j++) kugel(g, f.p(r.r(-0.16, 0.16), 0.3 + r() * 0.6, r.r(-0.16, 0.16)), 0.052, 0.05, 0.052, r.is(0.75) ? hex(0xd23a22) : hex(0x9fae3c));
   },
   kuerbis(g, f, r) {
     if (r.is(0.55)) {
       const s = r.r(0.14, 0.25);
-      for (let i = 0; i < 6; i++) g.sphere(f.p(Math.sin(i * 1.047) * s * 0.4, s * 0.75, Math.cos(i * 1.047) * s * 0.4), s * 0.68, s * 0.76, s * 0.68, vary(r, hex(0xe07a1f), 0.08), 0, 7, 5);
+      for (let i = 0; i < 6; i++) g.sphere(f.p(Math.sin(i * 1.047) * s * 0.4, s * 0.75, Math.cos(i * 1.047) * s * 0.4), s * 0.68, s * 0.76, s * 0.68, vary(r, hex(0xe07a1f), 0.08), 0, 6, 4);
       g.cyl(f, 0, s * 1.35, 0, 0.035, 0.025, 0.12, 5, hex(0x6b7a3a));
     }
     for (let j = 0; j < 6; j++) g.leaf(f.p(r.r(-0.3, 0.3), 0.12 + r() * 0.12, r.r(-0.3, 0.3)), 0.34, [r.r(-0.4, 0.4), 1, r.r(-0.4, 0.4)], vary(r, hex(0x5a8338), 0.22), K.solid);
@@ -284,7 +295,7 @@ const PF = {
     g.puff(f.p(0, 0.45, 0), 0.4, 42, hex(0x55803a), 0.2);
     for (let j = 0; j < 14; j++) {
       const a = r() * TAU, y = r.r(-0.5, 0.6);
-      g.sphere(f.p(Math.sin(a) * 0.4 * Math.sqrt(1 - y * y), 0.45 + y * 0.36, Math.cos(a) * 0.4 * Math.sqrt(1 - y * y)), 0.036, 0.036, 0.036, vary(r, c, 0.12), 0, 5, 3);
+      kugel(g, f.p(Math.sin(a) * 0.4 * Math.sqrt(1 - y * y), 0.45 + y * 0.36, Math.cos(a) * 0.4 * Math.sqrt(1 - y * y)), 0.036, 0.036, 0.036, vary(r, c, 0.12), 0, 4);
     }
   },
 };
@@ -354,12 +365,13 @@ function rosenbogen(g, f, w, r, c, st) {
   const an = (p, d, N) => {
     for (let i = 0; i < d; i++) {
       const o = [p[0] + r.r(-0.2, 0.2), p[1] + r.r(-0.2, 0.2), p[2] + r.r(-0.2, 0.2)];
-      g.leaf(o, r.r(0.14, 0.23), [N[0] + r.r(-0.4, 0.4), N[1] + 0.3, N[2] + r.r(-0.4, 0.4)], vary(r, hex(0x4a7a30), 0.26));
+      if (g.out.lo && i % 3) continue;
+      g.leaf(o, r.r(0.14, 0.23) * (g.out.lo ? 1.5 : 1), [N[0] + r.r(-0.4, 0.4), N[1] + 0.3, N[2] + r.r(-0.4, 0.4)], vary(r, hex(0x4a7a30), 0.26));
     }
     for (let i = 0; i < d * 0.42; i++) {
       const o = [p[0] + N[0] * 0.13 + r.r(-0.2, 0.2), p[1] + N[1] * 0.13 + r.r(-0.18, 0.18), p[2] + N[2] * 0.13 + r.r(-0.24, 0.24)],
         k = vary(r, c, 0.12);
-      g.sphere(o, 0.052, 0.048, 0.052, k, K.cloth, 6, 4);
+      g.out.lo ? kugel(g, o, 0.056, 0.05, 0.056, k, K.cloth) : kiesel(g, o, 0.056, 0.048, 0.056, k, 4, K.cloth);
       g.leaf(o, 0.13, N, k.map((v) => v * 0.86), K.cloth);
     }
   };
@@ -367,7 +379,8 @@ function rosenbogen(g, f, w, r, c, st) {
   for (let i = 0; i <= n; i++) an(q(i, 0), 12, ((a) => [-Math.cos(a) * f.c, Math.sin(a), Math.cos(a) * f.s])((i / n) * Math.PI));
 }
 // Beet: Erde folgt dem Boden, Rand aus Brettern, Flechtwerk, Steinen oder Buchs. Reihen quer zur langen Seite
-function beet(g, gf, ctx, x0, z0, x1, z1, r, st, rand, wahl) {
+function beet(g, gf, ctx, x0, z0, x1, z1, r, st, rand, wahl, weit = 1) {
+  if (g.out.lo && rand !== 'brett') rand = 'brett';
   const w = x1 - x0,
     d = z1 - z0;
   if (w < 0.5 || d < 0.5 || !frei(ctx, gf((x0 + x1) / 2, (z0 + z1) / 2))) return;
@@ -387,15 +400,19 @@ function beet(g, gf, ctx, x0, z0, x1, z1, r, st, rand, wahl) {
       });
     else if (rand === 'stein')
       steinig(g, () => {
-        for (let u = 0.12; u < m.L; u += 0.27) {
+        for (let u = 0.12; u < m.L; u += 0.27 * Math.sqrt(weit)) {
           const e = m.at(u, 0.06, r.r(-0.02, 0.02));
-          g.sphere(e, 0.14, 0.11, 0.12, P.stoneC(r, st.lt, 0.7), 0, 7, 4);
+          kiesel(g, e, 0.14 * Math.sqrt(weit), 0.11, 0.13, P.stoneC(r, st.lt, 0.7), weit > 1.2 ? 5 : 6);
         }
       });
-    else if (rand === 'buchs') for (let u = 0; u < m.L; u += 0.15) g.puff(m.at(u, 0.16, 0), 0.15, 7, hex(0x3f6d2e), 0.13);
+    else if (rand === 'buchs') {
+      // Buchs: dunkler Kern, darauf die Blättchen
+      for (let i = 0; i < n; i++) bar(g, m.at((i * m.L) / n, 0.13, 0), m.at(((i + 1) * m.L) / n, 0.13, 0), 0.17, 0.26, vary(r, hex(0x2f5424), 0.1));
+      for (let u = 0; u < m.L; u += 0.22 * weit) g.puff(m.at(u, 0.17, 0), 0.165, 7, hex(0x3f6d2e), 0.14 + 0.02 * weit);
+    }
     else
       holz(g, () => {
-        const k = Math.max(2, Math.round(m.L / 0.3));
+        const k = Math.max(2, Math.round(m.L / (0.36 * weit)));
         for (let i = 0; i < k; i++) {
           const a = m.at((i * m.L) / k, 0, 0);
           g.box(new Frame(a[0], a[1], a[2]), 0, -0.1, 0, 0.045, 0.44, 0.045, vary(r, PAL.wood[1], 0.14));
@@ -411,13 +428,15 @@ function beet(g, gf, ctx, x0, z0, x1, z1, r, st, rand, wahl) {
     const k = r.p(wahl),
       gr = { kuerbis: 0.75, tomate: 0.62, beere: 0.95 }[k] || 0.47,
       v = r.i(2),
+      gw = gr * (g.out.lo ? 1.5 : weit),
       col = k === 'blume' ? r.p(FLOWERS) : k === 'kraut' ? HERBS[r.i(6)] : k === 'beere' ? r.p([hex(0xc22a35), hex(0x2f2a55)]) : undefined,
-      n = Math.max(1, Math.round((B - 0.3) / gr));
+      n = Math.max(1, Math.round((B - 0.3) / gw));
     for (let i = 0; i < n; i++) {
       const b = 0.15 + ((i + 0.5) * (B - 0.3)) / n;
-      PF[k](g, gf(lang ? x0 + u : x0 + b, lang ? z0 + b : z0 + u, r.r(-0.3, 0.3)).sub(0, 0.1, 0), r, v, col);
+      const f = gf(lang ? x0 + u : x0 + b, lang ? z0 + b : z0 + u, r.r(-0.3, 0.3)).sub(0, 0.1, 0);
+      PF[k](g, weit > 1.02 ? sfr(f, 0.45 + weit * 0.55) : f, r, v, col);
     }
-    u += gr;
+    u += gr * weit;
   }
 }
 export function bauerngarten(it, ctx) {
@@ -445,7 +464,10 @@ export function bauerngarten(it, ctx) {
   if (frei(ctx, bo)) rosenbogen(g, bo, 1.15, r, rc, st);
   const gem = ['kohl', 'salat', 'lauch', 'moehre', 'tomate', 'kohl', 'kraut'],
     blu = ['blume', 'blume', 'kraut', 'blume'];
-  ga.beete.forEach(([x0, z0, x1, z1, k], i) => beet(g, gf, ctx, x0, z0, x1, z1, r, st, rand, k === 'b' ? blu : k === 'g' ? gem : k === 'k' ? ['kuerbis', 'kuerbis', 'tomate'] : k === 'o' ? ['beere'] : [...gem, ...blu]));
+  // in sehr großen Gärten stehen die Pflanzen weiter und sind etwas größer
+  const A = ga.beete.reduce((a, [x0, z0, x1, z1]) => a + (x1 - x0) * (z1 - z0), 0),
+    weit = clamp(Math.sqrt(A / 34), 1, 1.5);
+  ga.beete.forEach(([x0, z0, x1, z1, k], i) => beet(g, gf, ctx, x0, z0, x1, z1, r, st, rand, k === 'b' ? blu : k === 'g' ? gem : k === 'k' ? ['kuerbis', 'kuerbis', 'tomate'] : k === 'o' ? ['beere'] : [...gem, ...blu], weit));
   // Mitte: Rondell mit Rose, Sonnenuhr, Brunnen oder Vogelscheuche
   if (ga.mitte) {
     const f = gf(...ga.mitte),
@@ -459,7 +481,7 @@ export function bauerngarten(it, ctx) {
         g.cyl(f, 0, -0.1, 0, R, R, 0.21, 14, ERDE);
         for (let i = 0; i < R * 34; i++) {
           const a = (i / (R * 34)) * TAU;
-          if (rand === 'stein') steinig(g, () => i % 2 || g.sphere(f.p(Math.sin(a) * R, 0.06, Math.cos(a) * R), 0.12, 0.11, 0.12, P.stoneC(r, st.lt, 0.7), 0, 6, 4));
+          if (rand === 'stein') steinig(g, () => i % 2 || kiesel(g, f.p(Math.sin(a) * R, 0.06, Math.cos(a) * R), 0.12, 0.11, 0.12, P.stoneC(r, st.lt, 0.7)));
           else g.puff(f.p(Math.sin(a) * R, 0.16, Math.cos(a) * R), 0.14, 6, hex(0x3f6d2e), 0.13);
         }
         for (let i = 0; i < 5 + R * 4; i++) {
@@ -473,7 +495,7 @@ export function bauerngarten(it, ctx) {
           g.puff(f.p(0.03, 1.35, 0), 0.4, 60, hex(0x4a7a30), 0.18);
           for (let i = 0; i < 26; i++) {
             const a = i * 2.4, y = 1 - (i / 26) * 1.7, q = Math.sqrt(Math.max(0, 1 - y * y));
-            g.sphere(f.p(0.03 + Math.sin(a) * q * 0.4, 1.35 + y * 0.36, Math.cos(a) * q * 0.4), 0.058, 0.052, 0.058, vary(r, rc, 0.12), K.cloth, 6, 4);
+            kiesel(g, f.p(0.03 + Math.sin(a) * q * 0.4, 1.35 + y * 0.36, Math.cos(a) * q * 0.4), 0.06, 0.052, 0.06, vary(r, rc, 0.12), 5, K.cloth);
           }
         } else if (k === 3) DECO.scare(g, f.sub(0, 0.1, 0), r);
         else
@@ -640,7 +662,7 @@ export function obstwiese(it, ctx) {
       const a = q() * TAU,
         R = q.r(0.4, 1.5),
         e = gf(x + Math.sin(a) * R, z + Math.cos(a) * R);
-      g.sphere(e.p(0, 0.05, 0), 0.055, 0.05, 0.055, vary(q, c, 0.2), 0, 6, 4);
+      kugel(g, e.p(0, 0.05, 0), 0.055, 0.05, 0.055, vary(q, c, 0.2));
     }
     // Baumscheibe mit Pfahl bei jungen Bäumen
     if (s < 1.1) holz(g, () => g.box(gf(x + 0.22, z), 0, -0.2, 0, 0.07, 1.5, 0.07, vary(q, PAL.wood[1], 0.14)));

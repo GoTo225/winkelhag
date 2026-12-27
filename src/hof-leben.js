@@ -43,8 +43,8 @@ export function hofleben(W, scene) {
   const raum = (p) => {
     const f = new Frame(p.x, 0, p.z, p.rot),
       [x0, z0, x1, z1] = p.innen,
-      ob = W.M.get(p.id)?.out.obst || [],
       hs = [...W.virt.values()].filter((o) => o.of === p.of && FOOT[o.t]),
+      ob = [p, ...hs].flatMap((o) => W.M.get(o.id)?.out.obst || []),
       bm = [...W.virt.values()].filter((o) => o.of === p.of && o.t === 'tree'),
       m = p.tier === 'huhn' ? 0.25 : p.tier === 'schwein' ? 0.35 : 0.6;
     return {

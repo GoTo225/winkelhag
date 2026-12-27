@@ -27,7 +27,13 @@ const seite = (W, it) => {
           d = hyp(Math.max(0, dx), Math.max(0, dz));
         if (d < 8 && (!b || d < b.d - 0.05)) b = { d, s: dz > dx ? (z > 0 ? 0 : 2) : x > 0 ? 1 : 3 };
       }
-  return b ? b.s : 0;
+  if (b || it.t !== 'stallkoppel') return b ? b.s : 0;
+  // Am Hang schaut der Stall mit den Türen bergauf
+  const F = new Frame(it.x, 0, it.z, it.rot || 0),
+    h = (x, z) => ((p) => W.T.h(p[0], p[2]))(F.p(x, 0, z)),
+    dx = (h(it.w / 2, 0) - h(-it.w / 2, 0)) / it.w,
+    dz = (h(0, it.d / 2) - h(0, -it.d / 2)) / it.d;
+  return Math.max(Math.abs(dx), Math.abs(dz)) < 0.14 ? 0 : Math.abs(dz) >= Math.abs(dx) ? (dz > 0 ? 0 : 2) : dx > 0 ? 1 : 3;
 };
 const masz = (it) => (it.t === 'gutshof' ? hofName(it) + ', ' : '') + `${m1(it.w)} × ${m1(it.d)} m`;
 function kinds(S, c, h) {
@@ -244,13 +250,15 @@ export const HOF = {
 };
 const grad = (it) => (Math.round((((it.rot * 180) / Math.PI) % 360) + 360) % 360) + ' Grad';
 // Zertretene Erde vor dem Stall und am Gatter
-function tritt(it, { c1, dot, line }) {
+function tritt(it, { c1, dot, line, poly }) {
   const p = parts[it.t](it, null).find((q) => q.innen),
     F = new Frame(p.x, 0, p.z, p.rot),
     [x0, z0, x1, z1] = p.innen,
     q = (x, z) => ((a) => ({ x: a[0], z: a[2] }))(F.p(x, 0, z)),
     l = Math.min(x1 - x0, z1 - z0),
     schwein = it.t === 'schweinestall';
+  // abgeweidet: kurzes Gras, nur wenige Blumen
+  if (it.t === 'stallkoppel') poly(c1, [[x0, z0], [x1, z0], [x1, z1], [x0, z1]].map((p) => q(...p)), 'rgb(34,98,0)');
   if (schwein) line(c1, [q(x0 + l / 2, (z0 + z1) / 2), q(x1 - l / 2, (z0 + z1) / 2)], l * 0.8, 'rgb(95,70,0)');
   else if (it.t === 'huehnerhof') dot(c1, F.p(p.streu[0], 0, p.streu[1] + 0.8)[0], F.p(p.streu[0], 0, p.streu[1] + 0.8)[2], 2.6, '120,90,0');
   for (const [k, x, z] of p.dinge) if (k !== 'heu') ((a) => dot(c1, a.x, a.z, 1.9, '95,60,0'))(q(x, z));
@@ -262,5 +270,5 @@ function tritt(it, { c1, dot, line }) {
   // vor den Boxen
   const st = parts[it.t](it, null).find((o) => o.t === 'hofbau'),
     f = new Frame(st.x, 0, st.z, st.rot);
-  if (!schwein && it.t !== 'huehnerhof') line(c1, [f.p(-st.w / 2 + 0.6, 0, st.d / 2 + 0.6), f.p(st.w / 2 - 0.6, 0, st.d / 2 + 0.6)].map((v) => ({ x: v[0], z: v[2] })), 2, 'rgb(85,50,0)');
+  if (!schwein && it.t !== 'huehnerhof') line(c1, [f.p(-st.w / 2 + 0.6, 0, st.d / 2 + 0.6), f.p(st.w / 2 - 0.6, 0, st.d / 2 + 0.6)].map((v) => ({ x: v[0], z: v[2] })), 2.6, 'rgb(70,128,0)');
 }
