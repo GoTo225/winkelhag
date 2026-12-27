@@ -540,7 +540,7 @@ function clutter(g, ctx, m, r, list, { avoid = [], y0 = 0, n = 3, o = 0.55 } = {
     if (r.is(0.5) && k !== 'bench' && k !== 'logs') mini[r.p(['barrel', 'crate', 'sack', 'pot'])](g, e.sub(0.66, 0, 0.06, r()), r);
   }
 }
-function bell(g, p, s) {
+export function bell(g, p, s) {
   const i = g.P.length / 3,
     f = new Frame(p[0], p[1], p[2]);
   g.cyl(f, 0, -0.62 * s, 0, 0.3 * s, 0.24 * s, 0.1 * s, 9, BRONZE, 0, false);

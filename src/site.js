@@ -7,6 +7,7 @@ import { roofY, hipE, endX, endZ } from './join.js';
 import { WL } from './shade.js';
 import { PAL, FLOWERS } from './parts.js';
 import { mini } from './props.js';
+import { OFFEN } from './extra.js';
 // Bewegungen: siehe bauP
 const STEIN = 1,
   WAND = 2,
@@ -37,9 +38,9 @@ const ziegel = (m) => m >= M.tile && m <= M.pfanne,
 export const AFTER = 2.6; // so lange bleibt der Richtkranz nach dem letzten Handgriff
 // Eckdaten eines Baus. P = Bauplan aus join.js, sonst grob nach Höhe
 export function plan(it, P, c, top) {
-  if (it.pts || it.t === 'platz') {
-    // ein Platz wird im Kreis gepflastert
-    const l = sample(it.pts || [...Array(13)].map((_, i) => [it.x + Math.sin(i * 0.5236) * it.r * 0.6, it.z + Math.cos(i * 0.5236) * it.r * 0.6]), 0.5),
+  if (it.pts || it.t === 'platz' || OFFEN[it.t] === 2) {
+    // ein Platz wird im Kreis gepflastert, ein Friedhof an seiner Mauer entlang
+    const l = sample(it.pts || (it.w && [[-1, 1], [1, 1], [1, -1], [-1, -1], [-1, 1]].map(([a, b]) => ((q) => [q[0], q[2]])(new Frame(it.x, 0, it.z, it.rot || 0).p((a * it.w) / 2, 0, (b * it.d) / 2)))) || [...Array(13)].map((_, i) => [it.x + Math.sin(i * 0.5236) * it.r * 0.6, it.z + Math.cos(i * 0.5236) * it.r * 0.6]), 0.5),
       L = l.at(-1).s;
     return { it, pts: l, L, T: Math.min(3.6, 0.8 + L * 0.09), y0: 0, f: new Frame(), hw: 1, hd: 1, top: 1 };
   }

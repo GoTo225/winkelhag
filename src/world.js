@@ -19,7 +19,7 @@ const WIND = 0.65,
   NIX = new T.Vector3();
 import { LAND, verbaut, nasseGraeben } from './land.js';
 import { segD } from './fort-plan.js';
-import { BUILD, TEILE, MALEN, FREI, HOCH } from './extra.js';
+import { BUILD, TEILE, MALEN, FREI, HOCH, OFFEN } from './extra.js';
 import { tend, HAFEN } from './harbor-plan.js';
 import { pflege } from './speicher-plan.js';
 import { male, aufPlatz } from './square.js';
@@ -392,7 +392,7 @@ export class World {
       // Steht das Gelände wieder still, kommt neu, was unterwegs gebaut wurde: sonst hinge die Form von der Zahl der Bilder ab
       if (m && m.key === key && !(m.fliesst && !this.T.mv)) continue;
       const job = { it, key, sig, hh, nb, act: it === act, pj: it.of && J.get(it.id) };
-      if (this.draft.has(it.id)) this.shell(job);
+      if (this.draft.has(it.id) && OFFEN[it.t] !== 2) this.shell(job);
       else if (act && it.of === act.id && performance.now() - t0 < 6) {
         this.make(job);
         this.queue = this.queue.filter((q) => q.it.id !== it.id);
@@ -821,7 +821,7 @@ export class World {
     };
     for (const b of this.all) {
       if (b.t === 'ruin') box(c1, b, 0.3, 'rgb(0,48,0)');
-      else if (FOOT[b.t]) {
+      else if (FOOT[b.t] && !OFFEN[b.t]) {
         box(c1, b, 0.9, 'rgb(0,50,0)');
         box(c1, b, 0.5, 'rgb(0,60,0)');
         box(c1, b, 0.1, 'rgb(0,150,0)');
