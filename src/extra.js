@@ -22,7 +22,8 @@ import { HARBOR } from './harbor.js';
 import { SHIPS } from './ships.js';
 import { SPEICHER } from './speicher.js';
 import { FASSADE } from './fassade-leben.js';
-export const EXTRA = [SQUARE, FORT, CASTLE, HARBOR, SPEICHER, SHIPS, FASSADE];
+import { RATHAUS } from './rathaus.js';
+export const EXTRA = [SQUARE, FORT, CASTLE, HARBOR, SPEICHER, SHIPS, FASSADE, RATHAUS];
 const all = (k) => Object.assign({}, ...EXTRA.map((e) => e[k]));
 export const BUILD = all('build'),
   NAMES = all('names'),

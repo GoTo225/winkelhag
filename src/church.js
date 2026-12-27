@@ -568,3 +568,4 @@ const uhr = phase(function (g, m, u, v, R) {
   g.beam(m, u, v, u + R * 0.36, v + R * 0.42, 0.065, 0.14, 0.18, IRON);
   g.beam(m, u, v, u - R * 0.1, v + R * 0.75, 0.05, 0.14, 0.18, IRON);
 }, 2);
+export { loch, fenster as glasfenster, rose as rosette, fiale as fiale2, zier as kreuzblume, schall as schallloch };

@@ -2719,3 +2719,4 @@ export function netWall(g, m, u0, u1, v, h, r) {
   for (let j = 1; j <= k; j++) for (let i = 0; i < n; i++) ln(i / n, j / k, (i + 1) / n, j / k, 1);
   for (let i = 0; i <= n; i += 2) g.sphere(P1(i / n, 0.02), 0.05, 0.045, 0.05, hex(0xd9772c), 0, 5, 4);
 }
+export { arcade as bogengang, bell as glocke, dormer as gaube, flat as ebene, base as sockel, finial as spitze, clutter as kram, pyramid as zelt, gableFill as giebelzu };
