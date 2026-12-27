@@ -1,6 +1,8 @@
 // Verbindungen am Boden und zwischen Wänden: Stege, Leuchtpilze, Steinbrücken, Wehrgänge, Schwibbögen, Kreuzgänge, Höfe, Wimpel, Blumen
 import { baumRegel, haenge, steg, strecke, stab, holz } from './verbund-baum.js';
 import { stelzLage } from './wunder-stelzen.js';
+import { wachtLage } from './umland-bau.js';
+import { hecke, heckenArt } from './wunder-irrgarten.js';
 import * as B from './kapelle-teile.js';
 import * as H from './hof-teile.js';
 import { bunting, laundry, paving, bogengang } from './build2.js';
@@ -146,6 +148,9 @@ const stegZu = (v, D, E) => {
   return best;
 };
 const stelzNotiz = (p) => ({ s: p.s, u: +p.u.toFixed(2), v: +p.v.toFixed(2), p: p.p });
+const bohlen = (g, s, b, st, r) => holz(g, () => {
+  for (let k = 0; k < 5; k++) g.hex8([-0.07, 0].flatMap((y) => [s.at(k / 5, y, -b), s.at((k + 0.93) / 5, y, -b), s.at((k + 0.93) / 5, y, b), s.at(k / 5, y, b)]), vary(r, st.wc, 0.15));
+});
 function podest(g, p, st, r, h, rot) {
   const f = new Frame(p[0], p[1], p[2], rot);
   holz(g, () => {
@@ -153,9 +158,8 @@ function podest(g, p, st, r, h, rot) {
   });
   for (const x of [-0.5, 0.5]) for (const z of [-0.5, 0.5]) ((q) => stab(g, [q[0], h(q[0], q[2]) - 0.4, q[2]], [q[0], p[1] - 0.05, q[2]], 0.085, vary(r, st.tc, 0.12)))(f.p(x, 0, z));
 }
-const stelzPlan = (v, E, tief) => {
-  const D = stelzLage(v.a, v.vb.umfeld(v.a)),
-    w = stegZu(v, D, E);
+const stelzPlan = (v, E, tief, D = stelzLage(v.a, v.vb.umfeld(v.a))) => {
+  const w = stegZu(v, D, E);
   if (!w) return null;
   for (let i = 1; i < w.weg.length; i++) for (let k = 0; k <= 6; k++) {
     const p = [0, 1, 2].map((j) => lerp(w.weg[i - 1][j], w.weg[i][j], k / 6));
@@ -191,9 +195,7 @@ export const stelzRegel = {
         kurz = weg.length > 2 && l < 1.3;
       const s = kurz ? strecke(p, q) : l > 5.5 && sl < 0.35 && r.is(0.45) ? haenge(g, p, q, 0.92, st, r, { rank: 0.2 }) : steg(g, p, q, 0.98, st, r, v.h, { stufen: sl > 0.3 ? 1 : 0 });
       if (kurz) {
-        holz(g, () => {
-          for (let k = 0; k < 5; k++) g.hex8([-0.07, 0].flatMap((y) => [s.at(k / 5, y, -0.5), s.at((k + 0.93) / 5, y, -0.5), s.at((k + 0.93) / 5, y, 0.5), s.at(k / 5, y, 0.5)]), vary(r, st.wc, 0.15));
-        });
+        bohlen(g, s, 0.5, st, r);
       }
       if (i < weg.length - 1) podest(g, q, st, r, v.h, s.r);
       for (let k = 0; k <= 4; k++) lauf.push(s.at(k / 4));
@@ -254,7 +256,8 @@ export const pilzRegel = {
         for (let i = 0; i < 6; i++) {
           g.tube(s.at(i / 6, -0.1, o * 0.5), s.at((i + 1) / 6, -0.1, o * 0.5), 0.08, hex(0x6b5138), 6);
           g.tube(s.at(i / 6, 0.62, o * 0.58), s.at((i + 1) / 6, 0.62, o * 0.58), 0.035, SEIL, 5);
-          if (i % 2 === 0 || i === 5) ((t) => leuchtpilz(g, s.at(t, -0.12, o * 0.58), 0.95, hu[i % 2], li, r, i === (o < 0 ? 2 : 0)))(i === 5 ? 1 : i / 6);
+          if (i === 0 || i === 5) ((t) => leuchtpilz(g, s.at(t, -0.12, o * 0.62), 0.92, hu[i % 2], li, r, i === (o < 0 ? 5 : 0)))(i === 5 ? 1 : 0);
+          else g.tube(s.at(i / 6, -0.1, o * 0.56), s.at(i / 6, 0.7, o * 0.58), 0.045, hex(0x8a6a48), 5);
         }
       an(g, Array.from({ length: 9 }, (_, i) => s.at(i / 8)));
     }
@@ -429,8 +432,9 @@ export const bruecke = {
     const st = aus(v.a, ['schiefer', 'ziegel']),
       r = v.R(1),
       y0 = L.weg[0][1] - 4.4,
-      w = suche(v, turmHoehen(y0, [4.4, 5.2, 3.7, 6, 3.1]), [0, -0.75, 0.75], 2.6);
-    if (!w || w.L < 0.8) return hofweg(g, v, L);
+      w = suche(v, turmHoehen(y0, [4.4, 5.2, 3.7, 6, 3.1]), [0, -0.55, 0.55], 2.6);
+    // ohne glatte Wand bleibt ein Laternenpfad am Boden
+    if (!w || w.L < 0.8) return irrlicht.bau(g, v, L);
     const p = [w.p[0], w.y, w.p[2]],
       q = [w.q[0], w.y, w.q[2]],
       l = steinbruecke(g, p, q, st, r, v.h);
@@ -440,37 +444,52 @@ export const bruecke = {
   },
 };
 export const wehrgang = {
-  ...bruecke,
-  weite: 15,
-  plan: turmPlan(3.6, 1.6),
+  weite: 16,
+  nah: 0.5,
+  max: 3,
+  plan(v) {
+    const L = stelzPlan(v, wachtLage(v.b, v.vb.umfeld(v.b)), 2.4, wachtLage(v.a, v.vb.umfeld(v.a)));
+    if (!L) return null;
+    const { weg } = L,
+      l = weg.reduce((m, p, i) => (i ? m + hyp(p[0] - weg[i - 1][0], p[2] - weg[i - 1][2]) : 0), 0);
+    return Math.abs(weg[0][1] - weg.at(-1)[1]) > l * 0.55 ? null : { ...L, breit: 1.5 };
+  },
   bau(g, v, L) {
     const st = aus(v.a, ['schindel']),
       r = v.R(1),
-      y0 = L.weg[0][1] - 3.6,
-      w = suche(v, turmHoehen(y0, [3.6, 4.3, 2.9, 5.2]), [0, -0.6, 0.6], 2.6);
-    if (!w || w.L < 0.8) return hofweg(g, v, L);
-    const p = [w.p[0], w.y, w.p[2]],
-      q = [w.q[0], w.y, w.q[2]],
-      s = steg(g, p, q, 1.35, st, r, v.h, { dach: 1 }),
-      n = Math.round(s.L / 0.3);
-    // Brustwehr aus Bohlen mit Scharten
-    holz(g, () => {
-      for (const o of [-1, 1]) for (let i = 0; i < n; i++) {
-        const t = i % 5 === 2 ? 0.62 : r.r(1.12, 1.2),
-          Q = (k) => [s.at(i / n + 0.004, -0.12, o * (0.7 + k)), s.at((i + 0.95) / n, -0.12, o * (0.7 + k)), s.at((i + 0.95) / n, t, o * (0.7 + k)), s.at(i / n + 0.004, t, o * (0.7 + k))];
-        g.hex8([...Q(0), ...Q(0.06)], vary(r, st.wc, 0.16));
+      { weg } = L,
+      lauf = [],
+      y = weg[0][1],
+      l = weg.length - 1;
+    // Höhenunterschied auf die ganze Länge verteilen
+    const len = [0];
+    for (let i = 1; i <= l; i++) len.push(len[i - 1] + hyp(weg[i][0] - weg[i - 1][0], weg[i][2] - weg[i - 1][2]));
+    const W = weg.map((p, i) => [p[0], lerp(y, weg[l][1], len[i] / len[l]), p[2]]);
+    for (let i = 1; i <= l; i++) {
+      const kurz = l > 1 && len[i] - len[i - 1] < 1.3,
+        sl = Math.abs(W[i][1] - W[i - 1][1]) / (len[i] - len[i - 1]),
+        s = kurz ? strecke(W[i - 1], W[i]) : steg(g, W[i - 1], W[i], 1.25, st, r, v.h, { dach: sl < 0.3 ? 1 : 0, stufen: sl > 0.3 ? 1 : 0 });
+      if (kurz) bohlen(g, s, 0.6, st, r);
+      // Brustwehr aus Bohlen mit Scharten
+      else holz(g, () => {
+        const n = Math.round(s.L / 0.3);
+        for (const o of [-1, 1]) for (let k = 0; k < n; k++) {
+          const t = k % 5 === 2 ? 0.62 : r.r(1.12, 1.2),
+            Q = (e) => [s.at(k / n + 0.004, -0.12, o * (0.67 + e)), s.at((k + 0.95) / n, -0.12, o * (0.67 + e)), s.at((k + 0.95) / n, t, o * (0.67 + e)), s.at(k / n + 0.004, t, o * (0.67 + e))];
+          g.hex8([...Q(0), ...Q(0.06)], vary(r, st.wc, 0.16));
+        }
+      });
+      if (!kurz && s.L > 2.5) for (let k = 0; k < 2; k++) {
+        const c = [hex(0xb03a2e), hex(0x2f5d8a), hex(0xd9a233)][v.a.seed % 3],
+          e = (u, y) => s.at((k ? 0.72 : 0.28) + (u - 0.5) * (0.7 / s.L), 0.5 - y, k ? 0.77 : -0.77);
+        for (let j = 0; j < 4; j++) g.quad(e(0, j * 0.27), e(1, j * 0.27), e(1, (j + 1) * 0.27), e(0, (j + 1) * 0.27), c, K.cloth);
+        g.quad(e(0, 1.08), e(0.5, 1.08), e(0.25, 1.36), e(0, 1.08), c, K.cloth);
+        g.quad(e(0.5, 1.08), e(1, 1.08), e(0.75, 1.36), e(0.5, 1.08), c, K.cloth);
       }
-    });
-    pforte(g, p, w.d, w.t[0], st, r, { b: 1, stein: false });
-    pforte(g, q, [-w.d[0], -w.d[1]], w.t[1], st, r, { b: 1, stein: false });
-    for (let i = 0; i < 2; i++) {
-      const c = [hex(0xb03a2e), hex(0x2f5d8a), hex(0xd9a233)][v.a.seed % 3],
-        e = (u, y) => s.at((i ? 0.72 : 0.28) + (u - 0.5) * (0.7 / s.L), 0.5 - y, i ? 0.8 : -0.8);
-      for (let k = 0; k < 4; k++) g.quad(e(0, k * 0.27), e(1, k * 0.27), e(1, (k + 1) * 0.27), e(0, (k + 1) * 0.27), c, K.cloth);
-      g.quad(e(0, 1.08), e(1, 1.08), e(0.75, 1.36), e(0.5, 1.1), c, K.cloth);
-      g.quad(e(0, 1.08), e(0.5, 1.1), e(0.25, 1.36), e(0.25, 1.36), c, K.cloth);
+      if (i < l) podest(g, W[i], st, r, v.h, s.r);
+      for (let k = 0; k <= 5; k++) lauf.push(s.at(k / 5));
     }
-    an(g, Array.from({ length: 9 }, (_, i) => s.at(i / 8)));
+    an(g, lauf);
   },
 };
 // ---------- Stadt: Schwibbögen, gedeckter Gang, Hoftor ----------
@@ -795,7 +814,7 @@ export const blumenband = {
           for (let i = 0; i < 8; i++) g.tube(bo(i / 8, z), bo((i + 1) / 8, z), 0.03, hex(0xf0e8d8), 5);
         }
         for (let i = 0; i <= 8; i++) g.tube(bo(i / 8, -0.28), bo(i / 8, 0.28), 0.02, hex(0xf0e8d8), 4);
-        rosen(g, (t) => (t < 0.3 ? f.p(-R, (t / 0.3) * 1.5, 0) : t > 0.7 ? f.p(R, ((1 - t) / 0.3) * 1.5, 0) : bo((t - 0.3) / 0.4, 0)), 5, r, [cs[3], cs[1]], { d: 0.24, dicht: 12 });
+        rosen(g, (t) => (t < 0.3 ? f.p(-R, (t / 0.3) * 1.5, 0) : t > 0.7 ? f.p(R, ((1 - t) / 0.3) * 1.5, 0) : bo((t - 0.3) / 0.4, 0)), 5, r, [cs[3], cs[1]], { d: 0.16, dicht: 26, s: 0.22, bl: 0.5 });
         g.out.obst = [-1, 1].map((s) => ((e) => [e[0], e[2], 0.15])(f.p(s * R, 0, 0)));
       }
     }
@@ -879,20 +898,24 @@ export const hecken = {
   bau(g, v, L) {
     const r = v.R(1),
       s = strecke(...L.weg),
-      n = Math.max(2, Math.round(s.L / 0.55)),
-      gr = [hex(0x3f6b30), hex(0x4f7a38), hex(0x5d8a42)],
-      ob = (g.out.obst ??= []);
-    for (const o of [-1.1, 1.1])
-      for (let i = 0; i < n; i++) {
-        const e = s.at((i + 0.5) / n, 0, o),
-          y = v.h(e[0], e[2]);
-        if (!v.frei(e[0], e[2], 0.3)) continue;
-        const f = new Frame(e[0], y - 0.2, e[2], s.r);
-        g.box(f, 0, 0, 0, 0.5, 1.45, s.L / n + 0.03, vary(r, gr[0], 0.08));
-        for (let k = 0; k < 26; k++) g.leaf(f.p(r.r(-0.3, 0.3), r.r(0.15, 1.55), r.r(-0.5, 0.5) * (s.L / n)), r.r(0.14, 0.22), [r.r(-1, 1), r.r(0, 1), r.r(-0.4, 0.4)], vary(r, r.p(gr), 0.15));
-        if (r.is(0.3)) blume(g, f.p(o > 0 ? -0.32 : 0.32, r.r(0.6, 1.4), 0), r.p(P.FLOWERS), r, 0.17);
-        ob.push([e[0], e[2], 0.35]);
+      n = Math.max(2, Math.round(s.L / 0.5)),
+      { H: hh, col, bl } = heckenArt(v.a),
+      gr = [col, mixc(col, hex(0x8fae4e), 0.25), mixc(col, hex(0x1f3a1c), 0.2)],
+      ob = (g.out.obst ??= []),
+      W0 = new Frame(0, 0, 0);
+    for (const o of [-1.1, 1.1]) {
+      // wo ein Weg quert oder etwas steht, bleibt eine Lücke
+      let zug = [];
+      for (let i = 0; i <= n + 1; i++) {
+        const e = s.at(Math.min(1, i / n), 0, o),
+          ok = i <= n && v.frei(e[0], e[2], 0.3);
+        if (ok) zug.push([e[0], e[2]]), ob.push([e[0], e[2], 0.35]);
+        else {
+          if (zug.length > 1) hecke(g, { h: v.h }, W0, zug, 0.55, hh, r, col, { bl: bl || P.FLOWERS, dicht: 34 });
+          zug = [];
+        }
       }
+    }
     // Laubbögen
     const m = Math.max(1, Math.round(s.L / 2.6));
     for (let i = 0; i < m; i++) {
@@ -901,9 +924,9 @@ export const hecken = {
       for (let k = 0; k <= 46; k++) {
         const w = (k / 46) * Math.PI,
           e = s.at((i + 0.5) / m, 0, -Math.cos(w) * 1.1);
-        g.leaf([e[0] + r.r(-0.16, 0.16), y + 1.25 + Math.sin(w) * 1.15 + r.r(-0.12, 0.12), e[2] + r.r(-0.16, 0.16)], r.r(0.22, 0.34), [r.r(-0.6, 0.6), 0.8, r.r(-0.6, 0.6)], vary(r, r.p(gr), 0.16));
+        g.leaf([e[0] + r.r(-0.16, 0.16), y + hh - 0.1 + Math.sin(w) * Math.max(0.7, 2.45 - hh) + r.r(-0.12, 0.12), e[2] + r.r(-0.16, 0.16)], r.r(0.22, 0.34), [r.r(-0.6, 0.6), 0.8, r.r(-0.6, 0.6)], vary(r, r.p(gr), 0.16));
       }
-      B.haenger(g, [c[0], y + 2.3, c[2]], 0.15, r, 3.2);
+      B.haenger(g, [c[0], y + hh + Math.max(0.7, 2.45 - hh) - 0.2, c[2]], 0.15, r, 3.2);
     }
   },
   mal: malPfad(1.8, 'rgb(80,50,0)'),

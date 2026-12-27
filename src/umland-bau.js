@@ -20,6 +20,18 @@ export const WACHT = ['Mit Feuerkorb', 'Mit Dach', 'Mit Blockhaus'],
 export const wachtForm = (it) => it.bf ?? rng(it.seed, 641).i(3),
   zollForm = (it) => it.bf ?? rng(it.seed, 651).i(3),
   wachtHoch = (it) => (it.h || 3) * 2.1 + 1.2;
+// Plattform des Wachturms und wo ein Wehrgang ansetzen kann, ohne den Turm zu bauen. Vorn ist die Leiter, links hängt das Feuer
+const wachtOben = (it) => clamp(it.r * 0.7 * rng(it.seed, 642, 2).r(0.74, 0.9), 0.8, 1.7);
+function wachtDreh(it, ctx) {
+  const near = ctx.nearPath(it.x, it.z);
+  // die Leiter zeigt zum Weg, gerastet auf Vierteldrehungen
+  return near && near.d < 14 ? ((a) => Math.round((Math.atan2(a[0], a[1]) / Math.PI) * 2))(local(it, near.x, near.z)) : 0;
+}
+export function wachtLage(it, ctx) {
+  const f = new Frame(it.x, ctx.y0, it.z, (it.rot || 0) + (wachtDreh(it, ctx) * Math.PI) / 2),
+    O = wachtOben(it) + 0.42;
+  return [[1, 1, 0], [2, 0, -1], ...(wachtForm(it) ? [] : [[3, -1, 0]])].map(([s, x, z]) => ((p, n) => ({ x: p[0], y: p[1], z: p[2], nx: n[0] - f.x, nz: n[2] - f.z, s, u: 0, v: 0, p: 0 }))(f.p(x * O, wachtHoch(it), z * O), f.p(x, 0, z)));
+}
 // Feuer im Eisenkorb
 function feuerkorb(g, f, r, s = 1) {
   for (let i = 0; i < 9; i++) {
@@ -50,13 +62,11 @@ export function wacht(it, ctx) {
     R = (...a) => rng(it.seed, 642, ...a),
     fo = wachtForm(it),
     r = R(1),
-    near = ctx.nearPath(it.x, it.z),
-    // die Leiter zeigt zum Weg, gerastet auf Vierteldrehungen
-    side = near && near.d < 14 ? ((a) => Math.round((Math.atan2(a[0], a[1]) / Math.PI) * 2))(local(it, near.x, near.z)) : 0,
+    side = wachtDreh(it, ctx),
     f = new Frame(it.x, ctx.y0, it.z, (it.rot || 0) + (side * Math.PI) / 2),
     B = it.r * 0.7, // halbe Breite am Fuß
     H = wachtHoch(it), // Höhe der Plattform
-    b = clamp(B * R(2).r(0.74, 0.9), 0.8, 1.7), // halbe Breite oben
+    b = wachtOben(it), // halbe Breite oben
     tc = PAL.timber[R(3).i(5)],
     wc = PAL.wood[R(4).i(4)],
     sc = PAL.stone[R(5).i(5)],
@@ -142,9 +152,15 @@ export function wacht(it, ctx) {
   });
   // Brüstung: Pfähle mit Spitzen, Bretter oder Kreuze
   const br = R(10).i(3),
-    sd = rectSides(f, O - 0.06, O - 0.06, H + 0.03);
+    sd = rectSides(f, O - 0.06, O - 0.06, H + 0.03),
+    steg = new Set((ctx.verbund || []).map((v) => v.s));
   holz(g, () => {
-    sd.forEach((m) => {
+    sd.flatMap((m, s) => {
+      // dort geht der Wehrgang zum nächsten Turm ab
+      if (!steg.has(s)) return [m];
+      const l = m.L / 2 - 0.62;
+      return l < 0.2 ? [] : [0, m.L - l].map((u) => ({ ...m, L: l, at: (a, v, o) => m.at(u + a, v, o) }));
+    }).forEach((m) => {
       const L = m.L;
       if (br === 0) {
         const k = Math.round(L / 0.23);
@@ -172,7 +188,7 @@ export function wacht(it, ctx) {
   // Schilde und Tuch an der Brüstung
   const q = R(11);
   for (const s of [0, 1, 2, 3])
-    if (q.is(0.6)) {
+    if (q.is(0.6) && !steg.has(s)) {
       const m = sd[s];
       if (s === 0 || q.is(0.5)) P.drape(g, m, m.L / 2, 0.95, Math.min(0.8, m.L * 0.4), 1.3, pt, q, 0.13);
       else for (const u of [m.L * 0.3, m.L * 0.7]) schild(g, { ...m, at: (a, v, o) => m.at(a, v, o + 0.02) }, u, 0.25, 0.22, q, pt);
