@@ -28,7 +28,8 @@ import { WERK } from './werk.js';
 import { HOF } from './hof.js';
 import { RATHAUS } from './rathaus.js';
 import { KAPELLEN } from './kapelle.js';
-export const EXTRA = [SQUARE, FORT, CASTLE, HARBOR, SPEICHER, SHIPS, FASSADE, WERK, HOF, RATHAUS, KAPELLEN];
+import { ZIERDE } from './zierde.js';
+export const EXTRA = [SQUARE, FORT, CASTLE, HARBOR, SPEICHER, SHIPS, FASSADE, WERK, HOF, RATHAUS, KAPELLEN, ZIERDE];
 const all = (k) => Object.assign({}, ...EXTRA.map((e) => e[k]));
 export const BUILD = all('build'),
   NAMES = all('names'),

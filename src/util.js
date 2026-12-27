@@ -118,6 +118,8 @@ export const local = (b, x, z) => {
   return [dx * c - dz * s, dx * s + dz * c];
 };
 export const FOOT = { house: 1, barn: 1, keep: 1, church: 1, tower: 1, mill: 1, abbey: 1, inn: 1, smithy: 1, ruin: 1, market: 1 };
+// Schmuck mit eigener Grundfläche, kein Gebäude: 2 hält Nachbarn auf Abstand, 1 steht nur sich selbst im Weg
+export const KLEIN = {};
 export const half = (b) => (b.r ? [b.r, b.r] : [b.w / 2, b.d / 2]);
 export function inside(b, x, z, m = 0) {
   const [lx, lz] = local(b, x, z);

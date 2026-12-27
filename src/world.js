@@ -2,7 +2,7 @@
 import * as T from 'three';
 import { takt, G, Frame } from './geo.js';
 import { pieceMat, bauU, SIZE, WL, U } from './shade.js';
-import { hyp, inside, half, FOOT, sample, rng, clamp, TAU, hex, local } from './util.js';
+import { hyp, inside, half, FOOT, KLEIN, sample, rng, clamp, TAU, hex, local } from './util.js';
 import { joins, solid, stamp } from './join.js';
 import { house, tower, keep, mill } from './house.js';
 import { church } from './church.js';
@@ -203,7 +203,7 @@ export class World {
     }
     return false;
   }
-  ctx(it, bs, ws, ps) {
+  ctx(it, bs, ws, ps, kl = []) {
     const T = this.T,
       h = it.gm !== undefined ? (x, z) => T.hz(x, z) : (x, z) => T.h(x, z),
       w = this,
@@ -244,6 +244,7 @@ export class World {
     c.belegt = (x, z) => this.schiffe?.belegt(x, z);
     c.free = (x, z, m = 0.15, self) =>
       !bs.some((b) => inside(b, x, z, m + 0.15)) &&
+      !kl.some((b) => inside(b, x, z, m)) &&
       !w.pathNear(x, z, m, self) &&
       !(self && (aufPlatz(x, z, -0.1, w) || verbaut(x, z))) && // Randsteine nicht quer über den Platz
       !ws.some((l) => l.pts.some((q) => hyp(q.x - x, q.z - z) < (l.it.th || 0.55) + m));
@@ -347,7 +348,7 @@ export class World {
       }
     const solid = [...this.items.filter((i) => i.t !== 'tree' && i.t !== 'flower' && !LAND[i.t] && !TEILE[i.t]), ...[...this.virt.values()].filter((i) => i.t !== 'tree')],
       alive = new Set(solid.map((i) => i.id)),
-      ext = solid.filter((o) => o.t !== 'deco' && !(o.of && this.lite.has(o.of))),
+      ext = solid.filter((o) => o.t !== 'deco' && KLEIN[o.t] !== 1 && !(o.of && this.lite.has(o.of))),
       zieht = [...this.lite.values()].includes(Infinity);
     // Kleine Pflanzen und Bodenbild erst nachziehen, wenn die Hand ruht
     if (zieht) this.T.nx = this.maskT = performance.now() + 250;
@@ -472,7 +473,7 @@ export class World {
     const bs = nb.filter((o) => FOOT[o.t]),
       ps = this.paths.filter((p) => (p.id === it.id ? false : nb.some((o) => o.id === p.id))),
       ws = nb.filter((o) => (o.t === 'wall' && o.pts.length > 1) || o.of).map((o) => (o.pts ? { pts: sample(o.pts, 0.7), it: o } : { pts: [o], it: { th: o.r || o.w / 2 } }));
-    const c = this.ctx(it, bs, ws, ps);
+    const c = this.ctx(it, bs, ws, ps, nb.filter((o) => KLEIN[o.t]));
     c.lo = this.lite.has(it.of);
     if (it.t === 'path') {
       c.self = this.paths.find((p) => p.id === it.id)?.pts;

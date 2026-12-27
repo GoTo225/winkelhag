@@ -4,7 +4,7 @@ import * as T from 'three';
 import { WL } from './shade.js';
 import { PLAY } from './terrain.js';
 import { Frame } from './geo.js';
-import { clamp, lerp, hyp, TAU, FOOT, inside, local, sample } from './util.js';
+import { clamp, lerp, hyp, TAU, FOOT, KLEIN, inside, local, sample } from './util.js';
 import { align, dock, stretch, corner, wallEnd } from './snap.js';
 import { makeHandles, shift } from './handles.js';
 import { Overlay } from './overlay.js';
@@ -415,7 +415,7 @@ export function input(c) {
     rowTold = true;
   }
   let rowTold = false;
-  const top = (it) => (it.t === 'field' || it.t === 'deco' ? 0 : it.t === 'barn' ? 3.4 : it.h * 2.6);
+  const top = (it) => (it.t === 'field' || it.t === 'deco' || KLEIN[it.t] === 1 ? 0 : it.t === 'barn' ? 3.4 : it.h * 2.6);
   const X = kinds(S, c, { snapEnd, seed, pick: (e) => pick(e), pickLand, ground, m1, smoothLine: (r) => smoothLine(r) });
   S.stale = () => (next = ghost = hover = rest = null);
   const isMouse = () => S.ptr && S.ptr.pointerType !== 'touch';
@@ -642,7 +642,7 @@ export function input(c) {
         z = p.z + Math.sin(a) * q;
       if (
         hyp(x, z) > PLAY ||
-        W.items.some((o) => (o.t === 'tree' && hyp(o.x - x, o.z - z) < gap) || (FOOT[o.t] && inside(o, x, z, 0.8))) ||
+        W.items.some((o) => (o.t === 'tree' && hyp(o.x - x, o.z - z) < gap) || ((FOOT[o.t] || KLEIN[o.t] === 2) && inside(o, x, z, 0.8))) ||
         W.pathNear(x, z, 0.4) ||
         ter.h(x, z) < WL
       )

@@ -3,7 +3,7 @@
 import { LAND } from './land.js';
 import * as T from 'three';
 import { G, Frame, wallMap } from './geo.js';
-import { hex, vary, rng, lerp, clamp, hyp, inside, local, FOOT, half, TAU } from './util.js';
+import { hex, vary, rng, lerp, clamp, hyp, inside, local, FOOT, KLEIN, half, TAU } from './util.js';
 import * as P from './parts.js';
 import { mini, DECO } from './props.js';
 import { WL } from './shade.js';
@@ -94,7 +94,7 @@ export class Between {
       !this.near.some((o) =>
         o.pts
           ? o.t !== 'path' && o.pts.some((p, i) => i && segD(o.pts[i - 1], p, x, z) < 0.6 + m)
-          : FOOT[o.t] || o.t === 'field'
+          : FOOT[o.t] || KLEIN[o.t] === 2 || o.t === 'field'
             ? o !== skip && inside(o, x, z, m)
             : hyp(o.x - x, o.z - z) < (o.t === 'tree' ? 0.75 : 1.1) + m && o.t !== 'flower',
       )
