@@ -27,6 +27,7 @@ Das Spiel zeichnet mit WebGPU (three.js 0.188, `WebGPURenderer`). Alle Shader si
 - `src/extra.js` Anschluss für eigene Bereiche: `src/fort.js` Befestigungen, `src/harbor.js` Hafen (`src/harbor-waren.js` die Arbeiter mit ihrer Ware, `src/ware.js` Säcke, Kisten, Fässer und Körbe), `src/ships.js` Schiffe
 - `src/rathaus.js` Rathaus, Zunfthaus, Uhrturm, Badehaus, Kornhaus und Schule: `src/rathaus-bau.js` und `src/rathaus-stadt.js` bauen, `src/rathaus-teile.js` hat Giebel, Türme, Treppen, Lauben, Uhren und Zunftzeichen
 - `src/church.js` Kirchen und Buntglasfenster (die Bilder im Glas malt `src/shade.js`)
+- `src/kapelle.js` stille Orte: Kapelle und Rundkapelle, dazu die Anmeldung für `src/stabkirche.js` Stabkirche mit Drachenköpfen, `src/friedhof.js` Friedhof und Steinkreis (folgen dem Gelände, kein Rohbau, siehe `offen` in `src/extra.js`), `src/waldhaus.js` Einsiedelei, Baumhaus und Hexenhaus. `src/kapelle-teile.js` Gemeinsames: Kerzen, Laternen, Dachreiter, alte Bäume, verbogene Rahmen
 - `src/house.js` Gebäude, `src/lines.js` Wege, Brücken, Mauern, Tore, `src/props.js` Deko und Felder, `src/nature.js` Bäume, `src/plants.js` Blumen, Schilf, Felsen, `src/fx.js` Rauch und Partikel, `src/birds.js` Vögel, `src/sky.js` und `src/post.js` Licht und Bildwirkung
 - `src/world.js` erkennt, was sich in der Nachbarschaft ändert, und baut nur das neu
 - `src/site.js` Baustelle: Bauablauf, Gerüst, Kran, Richtkranz. `src/crew.js` Bauleute, Staub und Hammerschläge

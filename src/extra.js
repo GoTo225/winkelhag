@@ -10,6 +10,7 @@
 //   measure {art: (it, was) => 'Text'}     Maß neben der Maus
 //   parts   {art: (it, W) => [Ding]}       zerlegt ein Ding in Teile mit eigenem Modell. Jedes Teil hat id und of (id des Ganzen)
 //   paint   {art: (it, {c1, c2, line, poly, dot}) => {}} Bodenmasken: Pflaster, Erde
+//   offen   {art: 1 | 2}                   1: die Wiese bleibt stehen, 2: dazu kein Rohbau, beim Ziehen gleich fertig, gebaut wird in einer Welle
 //   hoch    {art: (it) => Meter}          ungefähre Höhe, bevor etwas gebaut ist
 //   flach   {art: true}                    Höfe und Gärten: kein Griff für die Höhe
 //   frei    {art: {form(it) => Kennung, setz(mesh, it, g, W), plan(it, g, n) => S, ort(it) => {x, z, rot, w, d}}}
@@ -26,7 +27,8 @@ import { FASSADE } from './fassade-leben.js';
 import { WERK } from './werk.js';
 import { HOF } from './hof.js';
 import { RATHAUS } from './rathaus.js';
-export const EXTRA = [SQUARE, FORT, CASTLE, HARBOR, SPEICHER, SHIPS, FASSADE, WERK, HOF, RATHAUS];
+import { KAPELLEN } from './kapelle.js';
+export const EXTRA = [SQUARE, FORT, CASTLE, HARBOR, SPEICHER, SHIPS, FASSADE, WERK, HOF, RATHAUS, KAPELLEN];
 const all = (k) => Object.assign({}, ...EXTRA.map((e) => e[k]));
 export const BUILD = all('build'),
   NAMES = all('names'),
@@ -37,6 +39,7 @@ export const BUILD = all('build'),
   MALEN = all('paint'),
   HOCH = all('hoch'),
   FLACH = all('flach'), // ohne Griff für die Höhe
+  OFFEN = all('offen'),
   FREI = all('frei'),
   menu = (g) => EXTRA.flatMap((e) => e.menu?.[g] || []),
   kinds = (S, c, h) => Object.assign({}, ...EXTRA.map((e) => e.kinds?.(S, c, h))),

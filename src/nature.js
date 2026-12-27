@@ -28,13 +28,13 @@ const bark = hex(0x6b4f38),
   ramp = (p, v) => (v < 0.5 ? mixc(p[0], p[1], clamp(v * 2)) : mixc(p[1], p[2], clamp(v * 2 - 1))),
   pal = (a, b, c) => [hex(a), hex(b), hex(c)];
 // Einzelnes Blatt: Stiel, Seite, Spitze, Seite. t = Richtung, n = Normale der Krone
-function blatt(g, p, t, n, len, wid, col, k = K.leaf, w = null) {
+export function blatt(g, p, t, n, len, wid, col, k = K.leaf, w = null) {
   const s = cross(n, t),
     m = add(p, t, len * 0.4);
   g.quad(p, add(m, s, wid), add(p, t, len), add(m, s, -wid), col, k, m, w, n);
 }
 // Krone als ein großer runder Körper mit weichen Beulen: dunkler Kern, darauf Blätter, die wie Schuppen nach außen zeigen
-function krone(g, r, c, R, o) {
+export function krone(g, r, c, R, o) {
   const B = [];
   for (let i = 0; i < o.b; i++) {
     const y = r.r(-0.35, 0.95),
@@ -86,7 +86,7 @@ function krone(g, r, c, R, o) {
   return { at, dir, nrm };
 }
 // Stamm mit Wurzelansatz, leicht gebogen, oben gegabelt
-function stamm(g, f, r, h, w, col, o = {}) {
+export function stamm(g, f, r, h, w, col, o = {}) {
   const n = 9,
     m = 5,
     a0 = r() * TAU,
@@ -130,9 +130,10 @@ function stamm(g, f, r, h, w, col, o = {}) {
   return cen(1);
 }
 // Kantiger Fels: Körper aus Schnittebenen, je Fläche ein heller Rand nach oben hin
-// fuss: unten breit statt spitz, für Wände und alles, was aus dem Boden wächst
+// fuss: unten breit statt spitz, für Wände und alles, was aus dem Boden wächst. 2: dazu oben stumpf
 export function kante(g, f, r, c, R, n, col, moss = 0.6, fuss = 0) {
   const E = fuss ? [[[0, -1, 0], 0.9]] : [];
+  if (fuss > 1) E.push([norm([r.r(-0.22, 0.22), 1, r.r(-0.22, 0.22)]), 0.74]);
   for (let i = 0; i < n; i++) {
     const a = i * 2.39996 + r.r(-0.45, 0.45),
       y0 = clamp(1 - (2 * (i + 0.5)) / n + r.r(-0.18, 0.18), -1, 1),

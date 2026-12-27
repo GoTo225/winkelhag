@@ -1491,7 +1491,8 @@ const lage = ({ bau, leaf, decid, bloom }, tief) =>
           .mul(uWind),
       );
     });
-    If(kd.greaterThan(3.5), () => {
+    // Feuer flackert, mit rd = 0 leuchtet es ruhig
+    If(kd.greaterThan(3.5).and(rd.greaterThan(0)), () => {
       const z = uTime.mul(7).add(rd.mul(30)).toConst();
       t.x.addAssign(sin(z).mul(0.05));
       t.y.addAssign(
