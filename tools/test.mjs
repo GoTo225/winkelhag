@@ -163,6 +163,109 @@ const TESTS = {
       await same(p, ok, 'connected village');
     },
   ],
+  // Town walls join with buildings and with each other, only from where things stand
+  walls: [
+    {},
+    async (p, ok) => {
+      // the parts that join, as text. Parts of buildings are only there while they touch
+      const parts = () =>
+          p.run(() => {
+            const v = [...__g.W.virt.values()].filter((q) => q.of),
+              n = (t) => v.filter((q) => q.t === t).length;
+            return { shield: n('fortb'), lean: n('forta'), doors: v.reduce((s, q) => s + (q.an || []).filter(Boolean).length, 0), bridge: v.filter((q) => q.br).length, cross: v.filter((q) => q.nb).length, walls: n('fortw') };
+          }),
+        at = (z, x = 0) =>
+          p.run((x, z) => {
+            const h = __g.W.items.find((i) => i.t === 'house'),
+              q = (x, y, z) => {
+                const v = __g.cam.position.clone().set(x, y, z).project(__g.cam);
+                return [((v.x + 1) / 2) * innerWidth, ((1 - v.y) / 2) * innerHeight];
+              },
+              y = __g.W.T.h(h.x, h.z);
+            return [q(h.x, y + 1.5, h.z), q(x, y + 1.5, z)];
+          }, x, z),
+        calm = () => p.until(() => !__g.W.queue.length && !__g.ter.mv && ![...__g.W.sites.values()].some((s) => !s.done), 'everything is built'),
+        haul = async (z, x) => {
+          await p.key('Escape');
+          await p.key('Escape');
+          const [a, b] = await at(z, x);
+          await p.drag([a, [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2], b]);
+          await p.wait(600);
+        };
+      await p.meadow(48);
+      await p.tool('Stadtmauer', 'Stadtmauer');
+      await p.drag([[330, 430], [800, 430], [1270, 430]]);
+      await p.tool('Häuser', 'Haus');
+      await p.drag([[720, 620], [860, 720]]);
+      await putAway(p);
+      await p.run(() => (__g.W.items.find((i) => i.t === 'house').h = 3) && __g.W.sync());
+      await calm();
+      const wz = await p.run(() => __g.W.items.find((i) => i.t === 'fort').pts[0][1]),
+        far = await p.items();
+      await ok('a wall away from the house stands alone', async () => ((q) => !q.shield && !q.lean && !q.doors)(await parts()), JSON.stringify(await parts()));
+      const hd = await p.run(() => __g.W.items.find((i) => i.t === 'house').d / 2);
+      await haul(wz + hd + 1.9);
+      await ok('a house beside the wall leans on it', async () => (await parts()).lean > 0, JSON.stringify(await parts()));
+      await calm();
+      await p.look({ d: 34, a: 0.4, e: 0.5 });
+      await p.wait(1500);
+      await p.shot('walls-lean');
+      await p.look({ d: 48, a: 0, e: 0.95 });
+      await p.wait(900);
+      await haul(wz);
+      await ok('a house in the line becomes part of the wall', async () => ((q) => q.shield === 1 && q.doors === 2)(await parts()), JSON.stringify(await parts()));
+      await calm();
+      await ok('the wall stops at the house', async () =>
+        p.run(() => {
+          const h = __g.W.items.find((i) => i.t === 'house');
+          return ![...__g.W.virt.values()].some((q) => q.t === 'fortw' && Math.min(q.pts[0][0], q.pts[1][0]) < h.x && Math.max(q.pts[0][0], q.pts[1][0]) > h.x);
+        }),
+      );
+      await p.look({ d: 34, a: 0.4, e: 0.5 });
+      await p.wait(1500);
+      await p.shot('walls-in-line');
+      await p.look({ d: 48, a: 0, e: 0.95 });
+      await p.wait(900);
+      await ok('nothing of it is saved', !/fort[abtgw]"|"hid"/.test(await p.items()));
+      // the same parts built in the worker and by the page itself
+      const shape = () => p.run(() => [...__g.W.M].filter(([id]) => __g.W.byId.get(id)).map(([id, m]) => id + ':' + m.mesh.geometry.userData.n).sort().join()),
+        again = async (own) => {
+          await p.run((own) => {
+            const W = __g.W;
+            window.__f ??= W.faden;
+            W.faden = own ? null : window.__f;
+            for (const m of W.M.values()) m.key = '';
+            W.sync();
+          }, own);
+          await calm();
+          return shape();
+        },
+        before = await parts(),
+        one = await again(false),
+        two = await again(true);
+      await ok('worker and page build the same', one === two && /:b/.test(one), one + ' / ' + two);
+      await p.run(() => void (__g.W.faden = window.__f));
+      await undoRedo(p, ok, 'house on the wall');
+      await same(p, ok, 'joined wall');
+      await calm();
+      await ok('the same joints after loading', async () => JSON.stringify(before) === JSON.stringify(await parts()), JSON.stringify(await parts()));
+      await p.look({ x: 0, z: 0, d: 48, a: 0, e: 0.95 }, { t: 15 });
+      await p.wait(900);
+      await haul(wz + 12);
+      await ok('pulled away, the wall closes again', async () => ((q) => !q.shield && !q.lean && !q.doors)(await parts()), JSON.stringify(await parts()));
+      // a second wall across the first
+      await p.tool('Stadtmauer', 'Stadtmauer');
+      await p.drag([[560, 250], [560, 430], [560, 640]]);
+      await putAway(p);
+      await ok('two crossing walls share one tower', async () => (await parts()).cross === 1, JSON.stringify(await parts()));
+      await calm();
+      await p.look({ d: 40, a: 0.4, e: 0.6 });
+      await p.wait(1500);
+      await p.shot('walls-cross');
+      await undoRedo(p, ok, 'crossing wall');
+      await ok('no building errors', !(await p.run(() => __g.W.errors))?.length);
+    },
+  ],
   mouse: [
     {},
     async (p, ok) => {

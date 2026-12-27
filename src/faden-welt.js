@@ -51,7 +51,7 @@ try {
     W.byId = new Map(W.items.map((i) => [i.id, i]));
     J = memo(JSON.stringify);
     W.netze(J, null);
-    W.J = joins(W.items, (i) => W.base(i));
+    W.J = joins(W.items, (i) => W.base(i), W.virt);
   };
   const bau = ({ nr, id, nb, s, alt }) => {
     const it = W.byId.get(id),
@@ -65,7 +65,7 @@ try {
       n = g.n,
       o = {
         nr,
-        sig: J.get(id) + q.nb.map((o) => J.get(o.id)).join() + (W.draft.has(id) ? 'roh' : W.lite.has(it.of) || W.lite.has(id) ? 'leicht' : '') + (W.J.get(id)?.key ?? ''),
+        sig: J.get(id) + q.nb.map((o) => J.get(o.id)).join() + W.anhang(it, q.nb) + (W.draft.has(id) ? 'roh' : W.lite.has(it.of) || W.lite.has(id) ? 'leicht' : '') + (W.J.get(id)?.key ?? ''),
         out: g.out,
         y0: c.y0,
         ymin: c.ymin,

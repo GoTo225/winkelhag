@@ -6,11 +6,13 @@ import { Frame } from './geo.js';
 import { WL } from './shade.js';
 import { PLAY } from './terrain.js';
 import { MEHR } from './mass.js';
+import { wallEnd } from './snap.js';
 import { PAL } from './parts.js';
 import { ARTEN, layout, corners, side, segD, isRing } from './fort-plan.js';
 import { fortw, fortt, fortg } from './fort-bau.js';
+import { forta, fortb } from './fort-anbau.js';
 import { leben } from './fort-leben.js';
-const BAU = { fortw, fortt, fortg };
+const BAU = { fortw, fortt, fortg, forta, fortb };
 // Mauerart fürs nächste Mal, der Mauerring nimmt die zuletzt benutzte
 const KEYS = Object.keys(ARTEN);
 let zuletzt = 'bunt';
@@ -241,7 +243,19 @@ const kinds = (S, c, h) => {
         if (q.t === 'wall' && (q.kind || 'mauer') === 'mauer') for (const s of [q.pts[0], q.pts.at(-1)]) t(s[0], s[1], 2);
         if (q.t === 'tower' || q.t === 'keep') t(q.x, q.z, (q.r || q.w / 2) + 1.4);
       }
-      return b || p;
+      // auf die Linie einer anderen Stadtmauer oder an eine Hauswand
+      if (!b)
+        for (const q of W.items) {
+          if (q === self || q.t !== 'fort') continue;
+          q.pts.forEach((s, i) => {
+            const a = q.pts[i - 1];
+            if (!a) return;
+            const l = (s[0] - a[0]) ** 2 + (s[1] - a[1]) ** 2 || 1,
+              k = clamp(((p.x - a[0]) * (s[0] - a[0]) + (p.z - a[1]) * (s[1] - a[1])) / l);
+            t(lerp(a[0], s[0], k), lerp(a[1], s[1], k), 2);
+          });
+        }
+      return b || wallEnd(W, p) || p;
     },
     show = (a, e, full) => {
       if (!a.on) {
@@ -461,7 +475,7 @@ export const FORT = {
     ],
   },
   kinds,
-  parts: { fort: (it, W) => layout(it, W.paths, W.items) },
+  parts: { fort: (it, W) => layout(it, W.paths, W.items, '', W.geo) },
   measure: { fort: MASS },
   panel: {
     fort: (it, { chips, sw }) => {

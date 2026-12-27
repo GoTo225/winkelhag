@@ -32,10 +32,11 @@ export function leben(W, scene, life) {
   function wege() {
     routen = [];
     const by = new Map();
-    for (const p of W.virt.values()) if (!p.low) (by.get(p.of) || by.set(p.of, []).get(p.of)).push(p);
+    for (const p of W.virt.values()) if (!p.low && p.hid === undefined) (by.get(p.of) || by.set(p.of, []).get(p.of)).push(p);
     for (const l of by.values()) {
       l.sort((a, b) => a.s - b.s);
       const P = [];
+      let aus;
       for (const p of l) {
         let q = W.M.get(p.id)?.out.lauf || [];
         if (!q.length || !W.ready(p.id)) {
@@ -46,7 +47,10 @@ export function leben(W, scene, life) {
         const e = P.at(-1);
         if (e && q.length > 1 && hyp(q[0][0] - e[0], q[0][2] - e[2]) > hyp(q.at(-1)[0] - e[0], q.at(-1)[2] - e[2])) q = [...q].reverse();
         // nächste Ebene einer Festung: neuer Weg
-        if (P.length && hyp(q[0][0] - P.at(-1)[0], q[0][2] - P.at(-1)[2]) > 6) {
+        // durch ein Haus hindurch, wenn es auf beiden Seiten eine Pforte zum Wehrgang hat
+        const haus = p.an?.[0] && p.an[0].id === aus;
+        aus = p.an?.[1]?.id;
+        if (P.length && !haus && hyp(q[0][0] - P.at(-1)[0], q[0][2] - P.at(-1)[2]) > 6) {
           if (P.length > 8) routen.push([...P]);
           P.length = 0;
         }

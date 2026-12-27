@@ -1,6 +1,8 @@
 // Einrasten: Häuser bündig an Nachbarn, Straßen, Stadtmauern und Türme setzen. Rechnet nur, ändert nichts.
 import { hyp, half, FOOT, sample, local } from './util.js';
 import { Frame } from './geo.js';
+import { ARTEN, STARK, corners, side, segD } from './fort-plan.js';
+import { podest } from './fort-verbund.js';
 const Q = Math.PI / 2,
   REACH = 1.7, // so nah muss eine Kante sein
   ZUG = 1.1, // danach zieht ein Nachbar noch sanft an, je näher desto mehr. Jeder Abstand bleibt erreichbar
@@ -13,11 +15,33 @@ const wallPts = (o) => {
   const k = JSON.stringify(o.pts),
     c = lines.get(o.id);
   if (c?.k === k) return c.p;
-  const p = o.pts.length > 1 ? sample(o.pts, 0.5) : [];
+  const e = o.t === 'fort' && corners(o.pts),
+    p = o.pts.length > 1 ? sample(e ? [...e.P, ...(e.shut ? [e.P[0]] : [])].map((q) => [q[0], q[1], 1]) : o.pts, 0.5) : [];
   lines.set(o.id, { k, p });
   return p;
 };
-const towns = (W, skip) => W.items.filter((o) => o.t === 'wall' && (o.kind || 'mauer') === 'mauer' && !skip(o));
+const towns = (W, skip) => W.items.filter((o) => ((o.t === 'wall' && (o.kind || 'mauer') === 'mauer') || (o.t === 'fort' && o.pts.length > 1)) && !skip(o));
+// Stadtmauer: so weit reicht sie auf der Seite dieser Stelle, zur Stadt hin samt Wehrgang
+const fortRand = (W, o, x, z) => {
+  const { P, shut } = corners(o.pts),
+    L = shut ? [...P, P[0]] : P,
+    th = STARK[o.d] || STARK[2];
+  if (L.length < 2) return th;
+  let b = { d: 1e9 };
+  for (let i = 1; i < L.length; i++) {
+    const d = segD(L[i - 1], L[i], x, z);
+    if (d < b.d) b = { d, p: L[i - 1], q: L[i] };
+  }
+  const { p, q } = b;
+  if (((x - p[0]) * -(q[1] - p[1]) + (z - p[1]) * (q[0] - p[0])) * side(o, P, shut) > 0) return th;
+  let w = null;
+  for (const v of W.virt.values())
+    if (v.t === 'fortw' && v.of === o.id && !v.low) {
+      const d = segD(v.pts[0], v.pts[1], x, z);
+      if (d < (w ? w.d : 12)) w = { d, v };
+    }
+  return th + (w ? podest(w.v) : ARTEN[o.art]?.st === 'palisade' ? 0.3 : 0.62);
+};
 // Abstand eines Grundrisses oder Punktes zum Haus o
 const gapTo = (o, x, z, a = 0, b = 0) => {
   const [cx, cz] = local(o, x, z),
@@ -176,7 +200,7 @@ function best(W, it, box, sides, skip, zug = 0) {
     }
   };
   for (const p of W.paths) if (!skip(p.it)) line(p.pts, p.w / 2 + STREET, 0.9);
-  for (const o of towns(W, skip)) line(wallPts(o), wallHalf(o), 0.9);
+  for (const o of towns(W, skip)) line(wallPts(o), o.t === 'fort' ? fortRand(W, o, it.x, it.z) : wallHalf(o), 0.9);
   return r;
 }
 // gemeinsame Kante als Strecke in der Welt, für die Vorschau

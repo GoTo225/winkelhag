@@ -62,7 +62,7 @@ How to add one, with rules and checks: [`.claude/skills/add-building/SKILL.md`](
 - `src/lines.js`: paths, bridges, walls, gates. `src/props.js`: decorations and fields
 - `src/build2.js`: abbey, inn, smithy, market hall, ruin, jetty
 - `src/church.js`: churches and stained glass windows (the pictures in the glass are painted by `src/shade.js`)
-- `src/fort.js`: fortifications
+- `src/fort.js`: fortifications. `src/fort-verbund.js` works out how town walls meet buildings and each other, `src/fort-anbau.js` builds the pieces in between
 - `src/harbor.js`: harbor. `src/harbor-waren.js`: dock workers and their goods. `src/ware.js`: sacks, crates, barrels and baskets. `src/ships.js`: ships
 - `src/rathaus.js`: town hall, guild house, clock tower, bathhouse, granary and school. `src/rathaus-bau.js` and `src/rathaus-stadt.js` build them. `src/rathaus-teile.js`: gables, towers, stairs, arcades, clocks and guild signs. `src/rathaus-front.js`: facades and bases on slopes. `src/rathaus-sparen.js` saves hidden faces and provides the light version
 - `src/zierde.js`: ornaments for squares, courtyards and gardens, their variants and the decoration menu. Built in `src/zierde-brunnen.js` (fountains, washing place), `src/zierde-denkmal.js` (monuments), `src/zierde-fest.js` (linden tree, maypole, stage, banners, tents), `src/zierde-markt.js` (stalls, oven) and `src/zierde-garten.js` (arbors, seats, flowers, wood, laundry, doves, lanterns), with parts from `src/zierde-teile.js`. A new kind is one line in `ART`
@@ -82,6 +82,17 @@ How to add one, with rules and checks: [`.claude/skills/add-building/SKILL.md`](
 - `src/nav.js`: walking routes. `src/rig.js`: joints
 - `src/life.js`: weather, smoke and the pace of village life. `src/fx.js`: smoke and particles. `src/sky.js`: light. `src/audio.js`: sound
 - `src/magic.js`: sparkles, notes and the ghost hand while building
+
+## Walls and buildings
+
+A town wall and the things around it connect by themselves. Nothing of it is saved: `layout` in `src/fort-plan.js` works it out from the positions on every sync, in the page and in the worker alike, and it disappears when something moves away.
+
+- `bauwerke` lists every footprint a wall can meet. It only knows outline, height and sides, so a new building with an entry in `FOOT` takes part without any code of its own. A castle counts as one body
+- `schnitte` cuts the wall where a building covers its center line. Houses, towers and keeps that are tall enough get a door from the wall walk (`an` on the wall piece, drawn by `pforte`). In front of everything else the wall ends in a tower. A house lower than the wall walk doesn't cut: the wall runs over it
+- A house that is part of the wall gets a fortified outer shell (`fortb`), also on a corner. A building beside the wall gets `forta`: a bridge from the upper floor, small arches over the alley, lantern, sheds. Both carry `hid`, the id of the building they belong to. They appear when it is finished, and clicking them selects it
+- Where two walls meet, the older one builds the tower (`nb` lists the arriving walls) and the other ends in it. A palisade always leaves the tower to the stone wall. Simple walls get a turret or a post
+- `koerper` describes the space of a wall including the wall walk. `ctx.hit` asks it, so buildings leave out windows and doors there, and `raus` removes the small parts of any building that would stick into it
+- `W.anhang` adds the house plan and the wall heights to the key that decides about rebuilding
 
 ## Saving
 

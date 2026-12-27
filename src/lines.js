@@ -2,6 +2,7 @@
 import { imGraben, klettern } from './land.js';
 import { wegbau } from './castle-bau.js';
 import { brueckenlauf, umbau } from './umland-bruecke.js';
+import { kreuz } from './fort-verbund.js';
 import { boegen, oeffnung } from './durchfahrt.js';
 import { G, Frame, K, roundMap, boxMap, wallMap } from './geo.js';
 import { hex, vary, rng, lerp, clamp, TAU, mixc, hyp, sample, smooth, inside } from './util.js';
@@ -340,10 +341,33 @@ export function wall(it0, ctx) {
       const q = m.at(u, 0.8, 0);
       return ctx.hit(q[0], q[1], q[2]);
     };
+  // Zwei einfache Mauern kreuzen sich: die höhere, sonst die ältere stellt dort ein Türmchen oder einen Pfosten
+  const kreuze = [];
+  if (k === 'mauer')
+    for (const w of ctx.ws || []) {
+      const o = w.it,
+        h = o.h || 2;
+      if (o.t !== 'wall' || (o.kind || 'mauer') !== 'mauer' || h > H || (h === H && o.id < it.id)) continue;
+      for (let j = 2; j < w.pts.length - 2; j++)
+        for (let i = 2; i < p.length - 3; i++) {
+          const [a, b, c, d] = [p[i], p[i + 1], w.pts[j], w.pts[j + 1]];
+          if (Math.abs(a.x - c.x) > 1.5 || Math.abs(a.z - c.z) > 1.5) continue;
+          const x = kreuz(a.x, a.z, b.x, b.z, [c.x, c.z], [d.x, d.z]);
+          if (x && !kreuze.some((q) => Math.abs(q.u - lerp(a.s, b.s, x.s)) < 1)) kreuze.push({ u: lerp(a.s, b.s, x.s), h });
+        }
+    }
   if (k === 'mauer') {
     const big = H >= 3.4,
       T = big ? 0.42 : 0.22,
-      ops = [...wet];
+      ops = [...wet],
+      pfosten = (u) => {
+        g.hx(m, u - 0.34, u + 0.34, -0.8, H + 0.45, -T - 0.16, T + 0.16, vary(r, lt, 0.1));
+        for (let v = 0; v < H + 0.3; v += 0.36)
+          for (const e of [-1, 1]) g.brick(m, u - 0.36, u + 0.36, v, v + 0.34, e * T, e * (T + 0.2), vary(r, sc, 0.16));
+        g.hx(m, u - 0.44, u + 0.44, H + 0.45, H + 0.6, -T - 0.26, T + 0.26, vary(r, lt, 0.1));
+        const q = m.at(u, H + 0.75, 0);
+        g.sphere([q[0], q[1] + 0.06, q[2]], 0.24, 0.24, 0.24, vary(r, lt, 0.1), 0, 8, 6);
+      };
     for (const o of gate) {
       const gh = Math.min(3.1, o.w * 0.55 + 1.7) + Math.max(0, o.dy);
       o.tall = H >= 2.7;
@@ -385,16 +409,9 @@ export function wall(it0, ctx) {
           for (const v of [0.4, 1.6]) g.hx(M, 0.02, R * 0.9, v, v + 0.1, 0.03, 0.07, IRON);
         }
       } else
-        for (const s of [-1, 1]) {
-          const u = o.u + s * (R + 0.2);
-          g.hx(m, u - 0.34, u + 0.34, -0.8, H + 0.45, -T - 0.16, T + 0.16, vary(r, lt, 0.1));
-          for (let v = 0; v < H + 0.3; v += 0.36)
-            for (const e of [-1, 1]) g.brick(m, u - 0.36, u + 0.36, v, v + 0.34, e * T, e * (T + 0.2), vary(r, sc, 0.16));
-          g.hx(m, u - 0.44, u + 0.44, H + 0.45, H + 0.6, -T - 0.26, T + 0.26, vary(r, lt, 0.1));
-          const q = m.at(u, H + 0.75, 0);
-          g.sphere([q[0], q[1] + 0.06, q[2]], 0.24, 0.24, 0.24, vary(r, lt, 0.1), 0, 8, 6);
-        }
+        for (const s of [-1, 1]) pfosten(o.u + s * (R + 0.2));
     }
+    if (!big) for (const q of kreuze) if (!cut(q.u, 0.5)) pfosten(q.u);
     let ivyBad = () => false;
     const solid = (a, b) => !cut((a + b) / 2, H >= 2.7 ? -99 : 0.05);
     if (big) {
@@ -436,6 +453,7 @@ export function wall(it0, ctx) {
         if (c < 0.72 && !pts.some((u) => Math.abs(u - p[i].s) < 6)) pts.push(p[i].s);
       }
       if (closed && !cut(0, 3)) pts.push(0);
+      for (const q of kreuze) if (q.h >= 3.4 && !pts.some((u) => Math.abs(u - q.u) < 2.5)) pts.push(q.u);
       for (const u of pts) {
         if (cut(u, 2) || blocked(u) || st.some((s) => u > s.lo - 1.4 && u < s.hi + 1.4)) continue;
         const kd = (rng(it.seed, 41).i(4) + (rng(it.seed, u | 0, 42).is(0.3) ? 1 : 0)) % 4;

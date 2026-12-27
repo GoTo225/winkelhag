@@ -5,11 +5,13 @@ import * as P from './parts.js';
 import { mini } from './props.js';
 import { WL } from './shade.js';
 import { lean, rough } from './build2.js';
+import { laeufe } from './fort-verbund.js';
+import { pforte } from './fort-anbau.js';
 const { PAL, IRON, GOLD } = P;
 const PI = Math.PI,
   HELL = hex(0xf1e6c8);
 // Farben und Zustand eines Teils. Alle Teile einer Mauer teilen Stein, Dach und Zinnenform
-function kit(it, ctx) {
+export function kit(it, ctx) {
   const g = new G(it.seed),
     s = rng(it.sd, 3),
     r = rng(it.seed, 5),
@@ -49,7 +51,7 @@ function kit(it, ctx) {
   };
 }
 // Mauerwerk auf einer Fläche. thru: Steine reichen durch die ganze Dicke
-function mw(Q, m, L, v0, v1, op, r, { thru = 0, row = 0.3, len = 0.56, brick = Q.z } = {}) {
+export function mw(Q, m, L, v0, v1, op, r, { thru = 0, row = 0.3, len = 0.56, brick = Q.z } = {}) {
   const { g } = Q;
   if (v1 - v0 < 0.05 || L < 0.05) return;
   if (Q.lo) {
@@ -72,7 +74,7 @@ function mw(Q, m, L, v0, v1, op, r, { thru = 0, row = 0.3, len = 0.56, brick = Q
   });
 }
 // Zinnenkranz auf einer Fläche, out = Außenkante, t = Dicke der Brüstung
-function zinnen(Q, m, L, v, r, { out = 0.12, t = 0.34, h = 1.5, w = 0.92, gap = 0.6, low = 0.55, kon = true, slit = true, form = Q.form } = {}) {
+export function zinnen(Q, m, L, v, r, { out = 0.12, t = 0.34, h = 1.5, w = 0.92, gap = 0.6, low = 0.55, kon = true, slit = true, form = Q.form } = {}) {
   if (Q.art === 'bast' && !Q.low) return brustwehr(Q, m, L, v, r, out);
   if (Q.art === 'hoch' && kon) {
     pechnasen(Q, m, L, v, r);
@@ -241,14 +243,14 @@ function kegel(Q, f, y, R, H, r, o = {}) {
   if (o.flag) P.banner(g, f, 0, y + H - 0.1, 0, o.flag);
 }
 // Mit Holz oder Stein als Werkstoff arbeiten
-const als = (g, mk, f) => {
+export const als = (g, mk, f) => {
   const o = g.mk;
   g.mk = mk;
   f();
   g.mk = o;
 };
 // Fackel im Eisenkorb
-function fackel(g, m, u, v) {
+export function fackel(g, m, u, v) {
   g.tube(m.at(u, v, 0), m.at(u, v + 0.42, 0.3), 0.035, PAL.timber[1], 5);
   g.tube(m.at(u, v + 0.18, 0), m.at(u, v + 0.18, 0.16), 0.02, IRON, 4);
   const p = m.at(u, v + 0.5, 0.34);
@@ -268,59 +270,16 @@ const sims = (Q, m, v, r) =>
 export function fortw(it, ctx) {
   const Q = kit(it, ctx),
     { g, lo } = Q,
-    [A, B] = it.pts,
-    L = hyp(B[0] - A[0], B[1] - A[1]),
-    dx = (B[0] - A[0]) / L,
-    dz = (B[1] - A[1]) / L,
-    nx = -dz * it.si,
-    nz = dx * it.si,
+    [A] = it.pts,
+    { L, dx, dz, nx, nz, runs, arches, gr } = laeufe(it, ctx.h),
     th = it.th,
     D = 2 * th,
     // u entlang, v Höhe über Null, o nach außen ab der Außenseite
     roh = (u, v, o) => [A[0] + dx * u + nx * (th + o), v, A[1] + dz * u + nz * (th + o)],
-    runs = [],
     // Bastionsmauer: die Außenseite läuft nach unten schräg heraus
     m = { L, at: it.art === 'bast' && !it.low ? (u, v, o) => roh(u, v, o > -D * 0.4 ? o + 0.17 * clamp((runs.find((q) => u <= q.b + 1e-3) || runs.at(-1))?.y - v || 0, 0, 7) : o) : roh },
-    inn = { L, at: (u, v, o) => roh(u, v, -D - o) },
-    gr = (u, o) => {
-      const p = roh(u, 0, o);
-      return ctx.h(p[0], p[2]);
-    };
+    inn = { L, at: (u, v, o) => roh(u, v, -D - o) };
   if (it.st === 'palisade') return palisade(Q, it, m, L, gr);
-  // Abschnitte: die Mauer folgt dem Hang in ganzen Stufen
-  const N = Math.max(1, Math.round(L / 2.1)),
-    bay = [...Array(N)].map((_, i) => {
-      const u = ((i + 0.5) * L) / N,
-        l = [gr(u, 0.3), gr(u, -th), gr(u, -D - 0.3), gr((i * L) / N, -th), gr(((i + 1) * L) / N, -th)];
-      return { lo: Math.min(...l), g: l.reduce((a, b) => a + b) / 5, wet: Math.min(l[0], l[1], l[2]) < WL - 0.2 };
-    }),
-    arches = [];
-  let lev = null;
-  bay.forEach((b, i) => {
-    const t = Math.max(b.g, WL + 0.3);
-    if (lev === null) lev = Math.round(t * 5) / 5;
-    else if (Math.abs(t - lev) > 0.42) lev += Math.round((t - lev) / 0.5) * 0.5 || Math.sign(t - lev) * 0.5;
-    const q = runs.at(-1);
-    if (q && Math.abs(q.y - lev - it.h) < 0.01) {
-      q.b = ((i + 1) * L) / N;
-      q.lo = Math.min(q.lo, b.lo);
-    } else runs.push({ a: (i * L) / N, b: ((i + 1) * L) / N, y: lev + it.h, lo: b.lo });
-  });
-  // Wasser: zusammenhängende nasse Stücke bekommen Bögen
-  for (let i = 0; i < N; ) {
-    if (!bay[i].wet) {
-      i++;
-      continue;
-    }
-    let j = i;
-    while (j < N && bay[j].wet) j++;
-    const a = (i * L) / N,
-      b = (j * L) / N,
-      n = Math.max(1, Math.round((b - a) / 3.1)),
-      s = (b - a) / n;
-    for (let k = 0; k < n; k++) arches.push({ u: a + (k + 0.5) * s, w: Math.min(2.5, s - 0.75) });
-    i = j;
-  }
   g.out.obst = [];
   g.out.dam = 1; // auch Boote kommen hier nicht durch
   for (let u = th * 0.8; u <= L - th * 0.7; u += 0.6) {
@@ -405,7 +364,15 @@ export function fortw(it, ctx) {
     else if (md === 'pult') pultgang(Q, M0, l, y, w0, r);
     else if (md === 'offen') {
       zinnen(Q, M0, l, y, r);
-      if (P0 && !lo) gelaender(Q, M0, l, y, w0 + 0.05, r);
+      if (P0 && !lo) {
+        // offen, wo ein Steg vom Haus herüberkommt
+        const br = (it.br || []).map((u) => u - R.a).filter((u) => u > 0.7 && u < l - 0.7).sort((a, b) => a - b);
+        for (let i = 0; i <= br.length; i++) {
+          const a = i ? br[i - 1] + 0.56 : 0,
+            b = i < br.length ? br[i] - 0.56 : l;
+          if (b - a > 0.3) gelaender(Q, { at: (u, v, o) => M0.at(a + u, v, o) }, b - a, y, w0 + 0.05, r);
+        }
+      }
     } else gedeckt(Q, M0, l, y, w0, md, r);
     for (let u = 0; u <= l; u += 0.5) g.out.lauf.push(M0.at(u, y, (w0 - 0.35) / 2));
     // Stufen zum nächsten Abschnitt
@@ -423,6 +390,7 @@ export function fortw(it, ctx) {
       });
   });
   g.out.top = runs[0].y + 1.5;
+  it.an?.forEach((a, i) => a && pforte(Q, it, a, (i ? runs.at(-1) : runs[0]).y));
   if (lo) return g;
   const top = (u) => runs.find((q) => u <= q.b + 1e-3) || runs.at(-1),
     q = Q.R(8),
@@ -661,7 +629,7 @@ function blenden(Q, m, L, gr, top, wet, edge, r) {
 }
 const GLAS = hex(0x2f3b34);
 // Fachwerk- und Holzhäuschen lehnen an der Stadtseite
-function anbauten(Q, inn, L, runs, arches, P0, gr, ctx, rot) {
+export function anbauten(Q, inn, L, runs, arches, P0, gr, ctx, rot) {
   const { g } = Q,
     r = Q.R(33);
   let u = r.r(0.3, 1);
@@ -933,7 +901,10 @@ export function fortt(it, ctx) {
   const gm = Math.max(WL + 0.3, l.reduce((a, b) => a + b) / 9),
     f = new Frame(it.x, 0, it.z, it.rot),
     y = Math.round((gm + it.h) * 5) / 5, // Wehrgang
-    H = y + it.up,
+    yw = y,
+    // andere Mauern, die hier ankommen: [Richtung, Höhe]
+    nb = (it.nb || []).map(([a, h]) => [a, Math.round((gm + h) * 5) / 5]),
+    H = Math.max(y, ...nb.map((q) => q[1])) + it.up,
     v0 = Math.min(...l, gm, it.fu ?? 99) - 0.9,
     U = [gm + 1.2, { row: 0.36, len: 0.7, brick: false }];
   g.out.obst = [[it.x, it.z, R + 0.3]];
@@ -944,7 +915,7 @@ export function fortt(it, ctx) {
   const eck = it.ty === 'eck' || it.ty === 'knick' || (it.ty === 'warte' && r.is(0.5)),
     poly = it.ty === 'acht' ? 8 : it.ty === 'bastion' ? 5 : 0,
     // Durchlass vom Wehrgang in den Turm
-    tor = (m, u) => {
+    tor = (m, u, y = yw) => {
       if (lo) return;
       als(g, M.stone, () => {
         g.arc(m, u, y + 1.45, 0.42, 0.62, 0, PI, 7, -0.1, 0.13, () => vary(r, Q.lt, 0.12));
@@ -980,6 +951,8 @@ export function fortt(it, ctx) {
         P.quoins(g, s, s.L, -1, v0, H, Q.lt, q);
         als(g, M.stone, () => g.hx(s, -0.1, s.L + 0.1, y - 0.1, y + 0.08, -0.05, 0.14, vary(q, Q.lt, 0.1)));
       }
+      const n = nb.find((q) => Math.cos(q[0] - it.rot - d) > 0.76);
+      if (n) return tor(s, s.L / 2, n[1]);
       if (it.na.some((a) => Math.cos(a - it.rot - d) > 0.76)) return tor(s, s.L / 2);
       slit(s, s.L / 2, gm + Math.min(1.9, it.h * 0.4), q);
       if (it.h > 4.4) slit(s, s.L / 2, gm + it.h * 0.68, q);
@@ -1040,6 +1013,7 @@ export function fortt(it, ctx) {
     mw(Q, m, m.L, U[0], H, [], Q.R(2, 2));
     if (!lo) sims(Q, m, y - (bas ? 0.7 : 0.12), r);
     if (!bas) for (const a of it.na) tor(m, u0(a));
+    for (const [a, y] of nb) tor(m, u0(a), y);
     if (Q.art === 'back' && !lo) glasband(Q, m, gm + 1.3, H - 0.5, r);
     for (let k = 0; k < 2; k++)
       for (let i = 0; i < n; i++) {
@@ -1458,6 +1432,7 @@ function palisade(Q, it, m, L, gr) {
     }
   });
   g.out.top = gy(L / 2) + h;
+  it.an?.forEach((a, i) => a && pforte(Q, it, a, gy(i ? L : 0) + up));
   if (lo || L < 5) return g;
   // Spitze Hindernisse, Schilde, Leiter
   const q = Q.R(3);

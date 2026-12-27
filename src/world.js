@@ -22,6 +22,7 @@ const WIND = 0.65,
   NIX = new T.Vector3();
 import { LAND, verbaut, nasseGraeben } from './land.js';
 import { segD } from './fort-plan.js';
+import { koerper, schirm, raus, laeufe } from './fort-verbund.js';
 import { BUILD, TEILE, MALEN, FREI, HOCH, OFFEN } from './extra.js';
 import { tend, HAFEN } from './harbor-plan.js';
 import { pflege } from './speicher-plan.js';
@@ -253,7 +254,10 @@ export class World {
     if (c.J) c.y0 = c.J.y0;
     // steht mit dem Fuß im Wasser: es zählt der Boden unter der Mitte
     if (it.t === 'speicher') c.y0 = Math.max(h(it.x, it.z) + 0.05, WL + 0.45);
+    c.plan = (id) => w.J?.get(id);
+    c.fuss = (id) => w.J?.get(id)?.y0 ?? w.base(w.byId.get(id));
     c.hit = (x, y, z) =>
+      c.K?.some((k) => k.in(x, y, z, 0.35, 0.1)) ||
       bs.some((b) => {
         const p = w.J?.get(b.id);
         return p ? solid(p, x, y, z, 0.05) : inside(b, x, z, 0.05) && y < T.h(b.x, b.z) + topOf(b);
@@ -300,6 +304,26 @@ export class World {
   ground(b) {
     this.hot.push(b);
     for (const p of this.paths) if (near(p.b, b, 1)) this.pv.set(p.id, (this.pv.get(p.id) || 0) + 1);
+  }
+  // Hängt ein Teil der Stadtmauer an einem Haus, zählt auch dessen Bauplan zu seiner Umgebung
+  anhang(it, nb) {
+    let s = '';
+    const k = (id) => {
+      const p = this.J.get(id);
+      if (p) s += [p.sig, p.it.w, p.it.d, p.it.h].join();
+    };
+    if (it.hid !== undefined) k(it.hid);
+    for (const a of it.an || []) if (a) k(a.id);
+    // Höhen der Mauern daneben: sie können sich ändern, ohne dass sich am Haus der Boden rührt
+    if (this.geo && (FOOT[it.t] || it.hid !== undefined || it.t === 'wall'))
+      for (const o of it.pts && it.hid !== undefined ? [it] : nb)
+        if (o.gm === undefined && (o.t === 'fortw' || o === it)) {
+          const L = (this.geo.lauf ??= new Map());
+          let y = L.get(o);
+          if (!y) L.set(o, (y = laeufe(o, this.geo.h).runs.map((r) => r.a.toFixed(1) + r.y.toFixed(1)).join()));
+          s += y;
+        }
+    return s;
   }
   // Umgebung prüfen und Neubau einreihen; act = Ding, das gerade gezogen wird (sofort)
   // Geladener oder zurückgeholter Stand: bleibt genau so, niemand plant um
@@ -364,7 +388,7 @@ export class World {
         this.sites.delete(id);
         this.dirty = true;
       }
-    this.J = joins(this.items, (i) => this.base(i));
+    this.J = joins(this.items, (i) => this.base(i), this.virt);
     this.fuge.sync(this.J.fugen, act);
     // beim Ziehen sofort: das Ding selbst und Häuser, deren Anschluss sich gerade ändert
     const jn = (i) => (i.of && this.M.get(i.id)?.pj !== J.get(i.id)) || this.M.get(i.id)?.key === '' || (this.M.get(i.id)?.jk ?? '') !== (this.J.get(i.id)?.key ?? ''),
@@ -376,6 +400,13 @@ export class World {
     const t0 = performance.now();
     for (const it of list) {
       if (it.pts && it.pts.length < 2) continue;
+      // Anbauten der Stadtmauer kommen erst, wenn das Haus steht
+      if (it.hid !== undefined && !this.ready(it.hid)) {
+        const m = this.M.get(it.id);
+        if (m) this.drop(m), this.M.delete(it.id);
+        this.queue = this.queue.filter((q) => q.it.id !== it.id);
+        continue;
+      }
       if (FREI[it.t]) {
         const roh = this.draft.has(it.id),
           key = FREI[it.t].form(it) + (roh ? 'roh' : ''),
@@ -385,14 +416,14 @@ export class World {
         continue;
       }
       const b = B.get(it.id),
-        nb = ext.filter((o) => o !== it && !FREI[o.t] && !(o.of && o.of === it.of) && near(b, B.get(o.id), o.t === 'path' ? 8 : 2.5));
+        nb = ext.filter((o) => o !== it && o.t !== 'forta' && !FREI[o.t] && !(o.of && o.of === it.of) && near(b, B.get(o.id), o.t === 'path' ? 8 : 2.5));
       let hh = '';
       if (it.gm !== undefined);
       else if (it.pts) for (const p of sample(it.pts, 2)) hh += this.T.h(p.x, p.z).toFixed(1);
       else
         for (let i = 0; i <= 4; i++)
           for (let j = 0; j <= 4; j++) hh += this.T.h(b[0] + ((b[2] - b[0]) * i) / 4, b[1] + ((b[3] - b[1]) * j) / 4).toFixed(1);
-      const sig = J.get(it.id) + nb.map((o) => J.get(o.id)).join() + (this.draft.has(it.id) ? 'roh' : this.lite.has(it.of) || this.lite.has(it.id) ? 'leicht' : ''),
+      const sig = J.get(it.id) + nb.map((o) => J.get(o.id)).join() + this.anhang(it, nb) + (this.draft.has(it.id) ? 'roh' : this.lite.has(it.of) || this.lite.has(it.id) ? 'leicht' : ''),
         key = sig + hh + (this.J.get(it.id)?.key ?? ''),
         m = this.M.get(it.id);
       // Steht das Gelände wieder still, kommt neu, was unterwegs gebaut wurde: sonst hinge die Form von der Zahl der Bilder ab
@@ -455,8 +486,14 @@ export class World {
         return { id: it.id, key: k, w: it.w, it, b: B ? B.get(it.id) : bb(it), pts: pathHeights(it, (x, z) => this.T.h(x, z)) };
       });
     this.virt = new Map();
-    for (const it of this.items)
-      if (TEILE[it.t] && (!it.pts || it.pts.length > 1)) for (const p of TEILE[it.t](it, this)) if (!p.pts || p.pts.length > 1) this.virt.set(p.id, p), this.byId.set(p.id, p); // eine Auffahrt aus einem Punkt ist keine
+    // Stadtmauern zuletzt: sie richten sich nach allem anderen
+    const teile = this.items.filter((it) => TEILE[it.t] && (!it.pts || it.pts.length > 1)),
+      mauern = teile.filter((it) => it.t === 'fort');
+    this.geo = null;
+    for (const it of [...teile.filter((it) => it.t !== 'fort'), ...mauern]) {
+      if (it.t === 'fort') this.geo ??= { h: (x, z) => this.T.h(x, z), base: (b) => this.base(b), virt: [...this.virt.values()] };
+      for (const p of TEILE[it.t](it, this)) if (!p.pts || p.pts.length > 1) this.virt.set(p.id, p), this.byId.set(p.id, p); // eine Auffahrt aus einem Punkt ist keine
+    }
     // Wege, die zu einem Ganzen gehören (Auffahrt zur Festung)
     for (const it of this.virt.values())
       if (it.t === 'path') {
@@ -531,6 +568,12 @@ export class World {
       ps = this.paths.filter((p) => (p.id === it.id ? false : nb.some((o) => o.id === p.id))),
       ws = nb.filter((o) => (o.t === 'wall' && o.pts.length > 1) || o.of).map((o) => (o.pts ? { pts: sample(o.pts, 0.7), it: o } : { pts: [o], it: { th: o.r || o.w / 2 } }));
     const c = this.ctx(it, bs, ws, ps, nb.filter((o) => KLEIN[o.t]));
+    // Stadtmauern, die an das Bauwerk stoßen
+    if (FOOT[it.t] || it.t === 'wall') {
+      const K = nb.filter((o) => o.t === 'fortw' && o.gm === undefined).map((o) => koerper(o, c.h));
+      c.K = [...K, ...nb.filter((o) => o.t === 'fortb' && o.hid === it.id).map(schirm)];
+      c.weg = FOOT[it.t] && K;
+    }
     c.lo = this.lite.has(it.of) || this.lite.has(it.id);
     if (it.t === 'path') {
       c.self = this.paths.find((p) => p.id === it.id)?.pts;
@@ -540,6 +583,7 @@ export class World {
     try {
       const g = buildAny(it, c);
       if (c.h0) c.h = c.h0;
+      if (c.weg?.length) raus(g, c.weg);
       return { g, c, bs };
     } catch (e) {
       console.error('Bau', it.t, it.k || '', e);
@@ -727,6 +771,7 @@ export class World {
       n.mesh.frustumCulled = true;
       this.masks();
       this.on('done', s.S.it);
+      for (const v of this.virt.values()) if (v.hid === s.id) this.nachher = true;
       // Zäune, Höfe und Wege der Leute erst, wenn die ganze Zeile steht
       if (![...this.sites.values()].some((o) => !o.done)) this.dirty = true;
     }
@@ -826,6 +871,10 @@ export class World {
           n.gm = n.grow = n.new = null;
         }
       }
+    }
+    if (this.nachher && !this.hand) {
+      this.nachher = false;
+      this.sync();
     }
     if (this.fuge.tick(now)) mv = true;
     this.warm(now);
@@ -1063,6 +1112,9 @@ export class World {
     }
     const v = best && this.virt.get(best.id);
     if (v) this.teil = v; // welches Stück der Mauer
+    // Anbauten der Stadtmauer gehören beim Anfassen zum Haus
+    const z = v?.hid !== undefined ? this.byId.get(v.hid) : null;
+    if (z) return { ...best, it: this.get(z.of ?? z.id), teil: z.of !== undefined ? z : undefined };
     return best && { ...best, it: this.get(v ? v.of : best.id), teil: v };
   }
 }
