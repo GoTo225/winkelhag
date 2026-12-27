@@ -4,12 +4,50 @@ A calm building game for medieval villages. No goals, no money, no way to lose.
 
 ![Village in the evening light](docs/bilder/dorf.jpg)
 
-Use the mouse to draw rows of houses, town walls, rivers and castles. Everything adapts to its surroundings: houses grow together, paths turn into bridges, walls get gates. No two buildings look the same.
+Draw rows of houses, town walls, rivers and castles with the mouse. You decide where things go, the game works out how they fit together.
+
+## Highlights
+
+### Buildings connect
+
+![A row of houses that have grown together](docs/bilder/zeile.jpg)
+
+Put houses next to each other and they grow into one row, with roofs that meet, shared chimneys and interlocking stonework. Leave a gap and the game fills it with a garden wall, a gate or a covered passage. Move a house away and the connection disappears again.
+
+### Everything reacts to its surroundings
 
 | | |
 |---|---|
-| ![Castle on an island](docs/bilder/schloss.jpg) | ![Village at night](docs/bilder/nacht.jpg) |
-| ![Village in winter](docs/bilder/winter.jpg) | ![Building site with scaffolding](docs/bilder/baustelle.jpg) |
+| ![A town gate where the road meets the wall](docs/bilder/tor.jpg) | ![A bridge and water wheels on the river](docs/bilder/bruecke.jpg) |
+| **A road through a town wall** creates a gate with towers | **A road across a river** becomes a bridge. Houses by the water can get a water wheel |
+
+A road through a house turns into an archway. Boats pass under bridges that are high enough.
+
+### Watch it being built
+
+![Building site with scaffolding and workers](docs/bilder/baustelle.jpg)
+
+Timber frames go up first, then walls and roofs. Workers climb the scaffolding, carry material and hang a wreath on the finished roof.
+
+### No two buildings look the same
+
+![Castle on an island](docs/bilder/schloss.jpg)
+
+Every building is created in code, with its own roof, facade and small details. There is a lot to build: houses, castles, churches, harbors, farms, workshops, bridges, gardens and more.
+
+### A living world
+
+| | |
+|---|---|
+| ![Village at night](docs/bilder/nacht.jpg) | ![Village in winter](docs/bilder/winter.jpg) |
+
+Villagers, animals, wagons and boats go about their day. You choose the time of day, the season and the weather.
+
+### Endless maps
+
+Create new landscapes in three sizes, from an empty meadow to a finished village. Every map has a code that brings it back or lets you share it.
+
+---
 
 The game speaks English and German. It starts in your browser's language. To switch, press `H` and click *Deutsch* or *English*.
 
