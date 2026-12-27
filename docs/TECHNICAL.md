@@ -22,6 +22,8 @@ The game renders with WebGPU (three.js 0.188, `WebGPURenderer`). All shaders are
 ## Map size
 
 - `src/mass.js` sets the map size: 0 normal, 1 large, 2 huge. It is fixed when the page loads, so the game reloads when you switch to a map of another size. For testing, add `?gross=1` or `?gross=2` to the address
+- A fixed radius on the small map is that radius + `MEHR` on larger ones. Grass and small plants only check groups of 64 from visible tiles (`auswahl` in `src/gras.js`, `waehle` in `src/plants.js`), and terrain, tree crowns and trees are only recalculated where something changed
+- `src/weit.js` merges resting buildings on large maps into one mesh per 48 m cell and shows it from far away, because every draw call costs time. It also skips buildings that can't be reflected in the water
 - Never hard-code a distance from the center. What used to be "r meters from the center" is now `r + MEHR`
 - On large maps, grass and small plants only check groups of 64 from visible tiles (`auswahl` in `src/gras.js`, `waehle` in `src/plants.js`). Terrain, the canopy image and shadow trees only recompute the part that changed or is visible
 - A compute pass may use at most eight buffers

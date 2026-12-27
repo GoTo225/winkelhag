@@ -28,15 +28,16 @@ import {
   vertexIndex,
 } from 'three/tsl';
 import { WL } from './shade.js';
+import { STUFE } from './mass.js';
 const BW = 2048, // Bild mit den Kacheln
   BH = 1024,
   RT = 1024, // größte Kachel
   MAX = 1 << 18, // so viele Flächen darf ein Bauwerk haben
   CNT = 1 << 20, // Zähler: Kacheln mal Flächen
-  FINE = 0.016,
+  FINE = STUFE ? 0.032 : 0.016, // gröber heißt mehr Ansichten je Bild, darum auf großen Karten viermal so schnell fertig
   SIDE = 16, // so viele Ansichten prüft Runde 2
-  ROUGH = 60, // mm: gröbste Stufe, gegen die auf Lücken geprüft wird
-  KEPT = 150,
+  ROUGH = STUFE ? 200 : 60, // mm: gröbste Stufe, gegen die auf Lücken geprüft wird
+  KEPT = STUFE ? 260 : 150, // mm: so lange bleiben Flächen, ohne die eine Lücke auffiele
   VIEWS = [];
 for (const [e, n, o] of [
   [0.09, 8, 0],
@@ -177,7 +178,7 @@ export class Lod {
             const t = p.y.div(u.s).mul(u.cols).add(p.x.div(u.s)),
               hit = () => void atomicAdd(cnt.element(t.mul(u.step).add(q.sub(1))), 1);
             if (!gap) return hit();
-            // Lücke: ohne die Fläche sähe man weit dahinter, ins Leere oder auf etwas deutlich Helleres (dunkle Fugen stören nicht)
+            // Lücke: ohne die Fläche sähe man weit dahinter, ins Leere oder auf etwas deutlich Helleres (dunkle Fugen stören aus der Nähe nicht)
             const B = textureLoad(b, p).r.toVar(),
               o = B.bitAnd(0xffffff).toVar();
             If(
@@ -185,7 +186,9 @@ export class Lod {
                 o
                   .equal(0)
                   .or(textureLoad(zb, p).r.sub(textureLoad(za, p).r).greaterThan(u.far))
-                  .or(float(B.shiftRight(24)).greaterThan(float(A.shiftRight(24)).mul(1.25))),
+                  .or(float(B.shiftRight(24)).greaterThan(float(A.shiftRight(24)).mul(1.25)))
+                  // von sehr weit oben fallen ganze Ziegelreihen weg, darunter liegen dunkle Bretter
+                  .or(STUFE ? float(A.shiftRight(24)).greaterThan(float(B.shiftRight(24)).mul(1.6)) : false),
               ),
               hit,
             );
@@ -267,6 +270,11 @@ export class Lod {
   // Ein paar Ansichten rendern und auf der Grafikkarte auszählen; gelesen werden je Bauwerk nur zweimal die Zähler.
   // Runde 1 misst die sichtbare Größe. Runde 2 sucht Flächen, ohne die eine Lücke auffiele, die bleiben.
   tick(n = 3) {
+    // Große Karten: mehrere je Bild. Hunderte Häuser ungemessen in voller Feinheit zu zeichnen kostet weit mehr als das Messen
+    if (STUFE) for (let i = 0, t0 = performance.now(); i < 11 && performance.now() - t0 < 4; i++) this.eins(4);
+    this.eins(n);
+  }
+  eins(n) {
     if (!this.jobs.length) return;
     this.jobs = this.jobs.filter((o) => !o.g.userData.gone);
     const j = this.jobs.find((o) => o.v < o.end);
@@ -400,7 +408,7 @@ export class Lod {
       K = j.max,
       len = (a, b) => Math.hypot(P[a] - P[b], P[a + 1] - P[b + 1], P[a + 2] - P[b + 2]);
     if (j.two) {
-      for (let i = 0; i < n; i++) if (j.hole[i] > 2 + 1.2 * j.px[i]) K[i] = Math.max(K[i], KEPT);
+      for (let i = 0; i < n; i++) if (j.hole[i] > 2 + 1.2 * j.px[i]) K[i] = Math.max(K[i], KEPT * (STUFE ? g.userData.grob || 1 : 1));
       j.hole = j.px = null;
     } else {
       j.px = K.slice();
