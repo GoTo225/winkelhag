@@ -302,7 +302,7 @@ export class Lod {
       this.halt.frustumCulled = this.halt.matrixAutoUpdate = false;
       this.sc.add(this.halt);
     }
-    u.low.value = WL;
+    u.low.value = g.userData.tief ?? WL; // drehende Teile messen von ihrer Achse aus
     u.mid.value.copy(b.center);
     u.rad.value = b.radius;
     u.s.value = j.s;
