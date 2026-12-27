@@ -258,20 +258,31 @@ export function einsiedelei(it, ctx) {
   return g;
 }
 // ---------- Baumhaus ----------
+// Wo die Plattformen eines Baumhauses sind, ohne es zu bauen: F Rahmen, d = [{ x, z in F, y Höhe über F.y, r }]. Auch für verbund-baum.js
+export function baumLage(it, ctx) {
+  const R = (...a) => rng(it.seed, 33, ...a),
+    r0 = it.r,
+    near = ctx.nearPath(it.x, it.z),
+    F = new Frame(it.x, ctx.y0, it.z, near ? Math.atan2(near.x - it.x, near.z - it.z) : it.rot || 0),
+    bo = it.bo || R(2).p(r0 > 2.7 ? ['paar', 'stock', 'paar', 'einer'] : r0 > 2 ? ['stock', 'einer'] : ['einer']),
+    HP = 1.75 + (it.h || 3) * 0.42, // Höhe der Plattform
+    rp = bo === 'paar' ? clamp(r0 * 0.4, 1.12, 1.8) : clamp(r0 * 0.7, 1.12, 2.8);
+  return { F, bo, HP, d: bo === 'paar' ? [{ x: -r0 * 0.62, z: 0.1, y: HP, r: rp }, { x: r0 * 0.62, z: -0.15, y: HP + R(1).r(0.3, 0.8), r: rp * 0.94 }] : [{ x: 0, z: 0, y: HP, r: rp }] };
+}
 const LB = { eiche: B.LAUB.eiche, linde: B.LAUB.linde, alt: B.LAUB.alt };
 export function baumhaus(it, ctx) {
   const g = new G(it.seed),
     R = (...a) => rng(it.seed, 33, ...a),
     r0 = it.r,
-    near = ctx.nearPath(it.x, it.z),
-    a0 = near ? Math.atan2(near.x - it.x, near.z - it.z) : it.rot || 0,
-    F = new Frame(it.x, ctx.y0, it.z, a0),
+    { F, bo, HP } = baumLage(it, ctx),
     q = R(1),
     st = B.aussehen(it, R, ['stroh', 'schindel', 'schindel', 'ziegel']),
-    bo = it.bo || R(2).p(r0 > 2.7 ? ['paar', 'stock', 'paar', 'einer'] : r0 > 2 ? ['stock', 'einer'] : ['einer']),
+    // Stege zu den Nachbarn: Winkel im Haus, halbe Breite der Lücke im Geländer, p Nummer der Plattform
+    stege = (ctx.verbund || []).map((v) => ({ ...v, a: v.w - F.r })),
+    zu = (p) => stege.filter((s) => (s.p || 0) === p).map((s) => [s.a, s.b]),
+    fern = (a, b) => Math.abs(((((a - b) % TAU) + TAU * 1.5) % TAU) - Math.PI),
     au = it.au || R(3).p(['wendel', 'wendel', 'leiter']),
     lb = LB[it.lb] || R(4).p([B.LAUB.eiche, B.LAUB.linde, B.LAUB.alt, B.LAUB.eiche]),
-    HP = 1.75 + (it.h || 3) * 0.42, // Höhe der Plattform
     bark = R(5).p([hex(0x6b4f38), hex(0x5d4a3c), hex(0x7a5a40)]);
   g.fm = { rs: R(6).i(3), rp: 0, sd: it.seed };
   let nl = 0;
@@ -417,13 +428,25 @@ export function baumhaus(it, ctx) {
     // endet an der Plattform links vorn
     if (au === 'wendel' && y < 5.2) {
       const y0 = ctx.h(f.x, f.z) - f.y;
-      return wendel(f, y0, y, rp + 0.02, rp + 0.78, -0.62, r), [[-0.42, 0.34]];
+      // Setzt über der Treppe ein Steg an, kommt sie an einer freieren Stelle oben an
+      const S = zu(0),
+        n = Math.round((y - y0) / 0.24),
+        da = Math.min(0.36, 5.2 / n),
+        platz = (a1) => Math.min(9, ...S.map(([a]) => Math.min(fern(a, a1 + 0.2), ...[0, 1, 2, 3, 4].map((k) => fern(a, a1 - k * da)))));
+      let a1 = -0.62;
+      if (platz(a1) < 0.62) for (let k = 1; k < 16; k++) for (const s of [-1, 1]) if (platz(-0.62 + s * k * 0.2) > platz(a1) + 0.05 && platz(a1) < 0.75) a1 = -0.62 + s * k * 0.2;
+      return wendel(f, y0, y, rp + 0.02, rp + 0.78, a1, r), [[a1 + 0.2, 0.34]];
     }
-    const o = f.p(0, y, rp - 0.02),
-      p = f.p(0, 0, rp + 0.75);
+    let la = 0;
+    const S = zu(0),
+      eng = (a) => Math.min(9, ...S.map(([b]) => fern(a, b)));
+    if (eng(0) < 0.6) for (let k = 1; k < 16; k++) for (const s of [-1, 1]) if (eng(s * k * 0.2) > eng(la) && eng(la) < 0.7) la = s * k * 0.2;
+    const lf = la ? f.sub(0, 0, 0, la) : f,
+      o = lf.p(0, y, rp - 0.02),
+      p = lf.p(0, 0, rp + 0.75);
     p[1] = ctx.h(p[0], p[2]);
     leiter(p, o, r);
-    return [[0, 0.32]];
+    return [[la, 0.32]];
   };
   let top;
   if (bo === 'paar') {
@@ -443,8 +466,8 @@ export function baumhaus(it, ctx) {
       hz = tz + w * 0.75 + hd / 2;
     baum(A.sub(0, 0, tz), w, HP + 2.6 + hd * 0.5, RK, R(8), 1700);
     baum(C.sub(0, 0, tz), w * 0.92, yb + 2.5 + hd * 0.4, RK * 0.92, R(9), 1500);
-    deck(A, HP, rp, w, R(10), [...li, [Math.PI / 2, 0.36]], tz);
-    deck(C, yb, rp * 0.94, w, R(11), [[-Math.PI / 2, 0.38]], tz);
+    deck(A, HP, rp, w, R(10), [...li, [Math.PI / 2, 0.36], ...zu(0)], tz);
+    deck(C, yb, rp * 0.94, w, R(11), [[-Math.PI / 2, 0.38], ...zu(1)], tz);
     huette(A.sub(-0.12, 0, hz), HP, hw, hd, R(12), 1);
     if (r0 > 3.4) huette(C.sub(0.12, 0, hz), yb, hw * 0.86, hd * 0.92, R(13), 2);
     else {
@@ -487,7 +510,7 @@ export function baumhaus(it, ctx) {
       HT = HP + 2.7 + hd * 0.55 + (zwei ? 1.3 : 0),
       li = aufgang(F, HP, w, rp, R(7));
     baum(F.sub(0, 0, tz), w, HT, RK, R(8), clamp(Math.round(700 + r0 * 660), 1700, 3000));
-    deck(F, HP, rp, w, R(10), li, tz);
+    deck(F, HP, rp, w, R(10), [...li, ...zu(0)], tz);
     huette(F.sub(0, 0, tz + w * 0.75 + hd / 2), HP, hw, hd, R(12), 1);
     if (zwei) {
       // Ausguck weiter oben an der Seite
@@ -505,7 +528,8 @@ export function baumhaus(it, ctx) {
       leiter(F.p(s * rp * 0.35, HP, rp * 0.72), e.p(-s * r2 * 0.55, y2, r2 * 0.62), R(14));
       g.tube(e.p(0, y2 + 1.62 + r2 * 1.35, 0), e.p(0, y2 + 2.1 + r2 * 1.35, 0), 0.02, IRON, 4);
     }
-    // Schaukel am Ast
+    // Schaukel am Ast, wenn dort kein Steg ansetzt
+    if (!stege.some((s) => fern(s.a, 1.33) < 0.6)) {
     const s = 1, // links endet die Treppe
       sx = s * (rp + 0.42),
       sz = rp * 0.25,
@@ -518,6 +542,7 @@ export function baumhaus(it, ctx) {
     g.mk = M.wood;
     g.box(F, sx * 1.08, gy - 0.02, sz, 0.24, 0.05, 0.6, st.wc);
     g.mk = M.box;
+    }
     top = HT + RK * 1.45;
   }
   // Laternen in den Zweigen und Kleines am Boden

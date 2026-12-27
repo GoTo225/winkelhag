@@ -16,6 +16,7 @@
 //   frei    {art: {form(it) => Kennung, setz(mesh, it, g, W), plan(it, g, n) => S, ort(it) => {x, z, rot, w, d}}}
 //           Dinge, die sich frei bewegen: der Bauplan steht um den Ursprung, setz stellt das Modell an seinen Ort.
 //           Neu gebaut wird nur, wenn sich form ändert. plan: Baustelle mit eigenem Zeitplan S.aS und Werkzeug S.ex
+//   verbund {art: Regel | [Regeln] | false} was ein Bau mit seinen Nachbarn macht: Stege, Bögen, Zäune. Siehe verbund.js
 //   life    (W, scene, life) => ({build(), tick(t, dt, env)})  Bewegtes
 import { FORT } from './fort.js';
 import { CASTLE } from './castle.js';
@@ -34,7 +35,8 @@ import { GILDE } from './gilde.js';
 import { GELEHRT } from './gelehrt.js';
 import { WEITE } from './weite.js';
 import { WUNDER } from './wunder.js';
-export const EXTRA = [SQUARE, FORT, CASTLE, HARBOR, SPEICHER, SHIPS, FASSADE, WERK, HOF, RATHAUS, KAPELLEN, ZIERDE, UMLAND, GILDE, GELEHRT, WEITE, WUNDER];
+import { VERBUENDE } from './verbund-regeln.js';
+export const EXTRA = [SQUARE, FORT, CASTLE, HARBOR, SPEICHER, SHIPS, FASSADE, WERK, HOF, RATHAUS, KAPELLEN, ZIERDE, UMLAND, GILDE, GELEHRT, WEITE, WUNDER, VERBUENDE];
 const all = (k) => Object.assign({}, ...EXTRA.map((e) => e[k]));
 export const BUILD = all('build'),
   NAMES = all('names'),
@@ -51,6 +53,7 @@ export const BUILD = all('build'),
   FLACH = all('flach'), // ohne Griff für die Höhe
   OFFEN = all('offen'),
   FREI = all('frei'),
+  VERBUND = all('verbund'),
   menu = (g) => EXTRA.flatMap((e) => e.menu?.[g] || []),
   MENUE = EXTRA.flatMap((e) => Object.values(e.menu || {}).flat()), // alle Werkzeuge, für den Nebenfaden
   kinds = (S, c, h) => Object.assign({}, ...EXTRA.map((e) => e.kinds?.(S, c, h))),

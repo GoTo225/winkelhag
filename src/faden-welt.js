@@ -53,9 +53,9 @@ try {
     W.netze(J, null);
     W.J = joins(W.items, (i) => W.base(i));
   };
-  const bau = ({ nr, id, nb, s, alt }) => {
+  const bau = ({ nr, id, nb, vb, s, alt }) => {
     const it = W.byId.get(id),
-      q = { it, nb: nb.map((i) => W.byId.get(i)) };
+      q = { it, nb: nb.map((i) => W.byId.get(i)), vb };
     if (!it || q.nb.includes(undefined)) return postMessage({ nr, sig: '?' });
     const r = W.werk(q);
     if (!r || r.g.out.anim.some((a) => a.k === 'teil')) return postMessage({ nr, nein: true });
@@ -65,7 +65,7 @@ try {
       n = g.n,
       o = {
         nr,
-        sig: J.get(id) + q.nb.map((o) => J.get(o.id)).join() + (W.draft.has(id) ? 'roh' : W.lite.has(it.of) || W.lite.has(id) ? 'leicht' : '') + (W.J.get(id)?.key ?? ''),
+        sig: J.get(id) + q.nb.map((o) => J.get(o.id)).join() + (W.draft.has(id) ? 'roh' : W.lite.has(it.of) || W.lite.has(id) ? 'leicht' : '') + (vb?.key || '') + (W.J.get(id)?.key ?? ''),
         out: g.out,
         y0: c.y0,
         ymin: c.ymin,

@@ -122,7 +122,7 @@ export class Faden {
     q.alt = v.alt && this.W.M.get(q.it.id);
     q.an = ++this.nr;
     this.auf.set(q.an, { q });
-    this.w.postMessage({ bau: { nr: q.an, id: q.it.id, nb: q.nb.map((o) => o.id), ...v } });
+    this.w.postMessage({ bau: { nr: q.an, id: q.it.id, nb: q.nb.map((o) => o.id), vb: q.vb, ...v } });
     return true;
   }
   geruest(nr, n, s, S, m, umgebung, nachbarn) {
