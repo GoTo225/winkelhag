@@ -427,20 +427,19 @@ async function thumbs() {
     return o.toDataURL('image/webp', 0.9);
   };
   const f = { ...freeCtx };
-  for (const t of TOOLS)
-    for (const e of t.list || []) {
-      if (e.icon) continue;
+    const zeichne = (e) => {
+      if (e.icon) return;
       if (e.bild) {
         shot(e, e.bild(f));
-        continue;
+        return;
       }
       if (e.kind === 'bridge') {
         shot(e, bridgeG(e.o));
-        continue;
+        return;
       }
       if (e.kind === 'spray') {
         shot(e, treeG(e.k, 2));
-        continue;
+        return;
       }
       const it = { seed: e.name.length * 7 + 3, rot: 0, x: 0, z: 0, h: 2, ...e.o };
       if (e.kind === 'box') {
@@ -460,7 +459,7 @@ async function thumbs() {
         p.br = [];
         if (it.t === 'path') {
           e.img = roadImg(it);
-          continue;
+          return;
         }
       }
       try {
@@ -469,7 +468,7 @@ async function thumbs() {
             J = joins(l, () => 0),
             g = l.map((i) => buildAny(i, { ...f, J: J.get(i.id) }));
           shot(e, g[0].add(g[1]).add(g[2]));
-          continue;
+          return;
         }
         if (e.ell) {
           const wi = { ...it, id: 2, seed: 5 };
@@ -478,17 +477,36 @@ async function thumbs() {
           const J = joins([it, wi], () => 0),
             [a, b] = [it, wi].map((i) => buildAny(i, { ...f, J: J.get(i.id) }));
           shot(e, a.add(b));
-          continue;
+          return;
         }
         shot(e, buildAny(it, e.o.t === 'jetty' ? { ...f, h: () => -1.6 } : f));
       } catch (err) {
         console.error('Bildchen', e.name, err);
       }
-    }
-  R.setRenderTarget(null);
+    };
+  const einzeln = (e) => {
+    zeichne(e);
+    R.setRenderTarget(null);
+  };
+  for (const t of TOOLS) if (!t.icon) einzeln(t.list[0]);
   await Promise.all(lauf).catch((e) => console.error('Bildchen', e));
-  rt.dispose();
-  m.dispose();
+  // Der Rest kommt nach dem Start, eins nach dem anderen und nie, während die Hand etwas zieht. Die offene Gruppe zuerst
+  const offen = new Set(TOOLS.flatMap((t) => (t.icon ? t.list || [] : t.list.slice(1))).filter((e) => !e.icon));
+  return async () => {
+    while (offen.size) {
+      await new Promise((r) => setTimeout(r, 60));
+      if (inp.act || inp.hd || W.queue.length || document.hidden) continue;
+      const e = tool.list?.find((e) => offen.has(e)) || offen.values().next().value;
+      offen.delete(e);
+      lauf.length = 0;
+      einzeln(e);
+      await Promise.all(lauf).catch((err) => console.error('Bildchen', e.name, err));
+      const b = tool.list?.includes(e) && $(`#sub button[data-i="${tool.list.indexOf(e)}"] .ic`);
+      if (b && e.img) b.outerHTML = pic(e);
+    }
+    rt.dispose();
+    m.dispose();
+  };
 }
 const bridgeG = (o) => {
   const it = { ...o, seed: 5, pts: [[-4, 0], [4, 0]] },
@@ -520,7 +538,7 @@ const roadImg = (it) => {
   x.restore();
   return c.toDataURL();
 };
-const pic = (e) => (e.img ? `<img src="${e.img}" alt="">` : `<span class="ic">${ic(e.icon || 'sel')}</span>`);
+const pic = (e) => (e.img ? `<img src="${e.img}" alt="">` : `<span class="ic">${e.icon ? ic(e.icon) : ''}</span>`);
 // Leisten werden neu gezeichnet, der Tastaturfokus bleibt an seinem Platz
 const keep = (el, f) => {
   const i = [...el.querySelectorAll('button,input')].indexOf(document.activeElement);
@@ -1662,7 +1680,7 @@ const how = await vil.boot(location.hash === '#neu');
 tour = how === 'neu' && !gui.seen();
 boot0 = W.queue.length;
 Object.assign(view, goal);
-await bilder;
+const rest = await bilder;
 bar();
 // Tafel, Griffe und Umriss einmal kaum sichtbar über dem Ladebild zeigen: der Browser übersetzt seine eigenen Zeichenprogramme
 // erst beim ersten Zeigen, das hielt sonst das Bild beim ersten Bau auf
@@ -1672,4 +1690,8 @@ if (muster) {
   select(muster);
 }
 setInterval(() => store.set('view', { ...goal, id: vil.id }), 4000);
+(function wart() {
+  if (booting || W.queue.length) setTimeout(wart, 200);
+  else rest();
+})();
 requestAnimationFrame(frame);
