@@ -101,7 +101,9 @@ export const UMLAND = {
   },
 };
 // Bäume weichen dem Aquädukt
-MEHR.push((x, z) => WELT?.items.some((i) => i.t === 'aqua' && i.pts.length > 1 && sample(i.pts, 1).some((p) => hyp(p.x - x, p.z - z) < 1.7)));
+let leitung = null; // Linien, gemerkt solange alle Bäume geprüft werden (vor und nach, siehe Nature.sync)
+const linien = () => (WELT?.items || []).filter((i) => i.t === 'aqua' && i.pts.length > 1).map((i) => sample(i.pts, 1));
+MEHR.push(Object.assign((x, z) => (leitung || linien()).some((l) => l.some((p) => hyp(p.x - x, p.z - z) < 1.7)), { vor: () => (leitung = linien()), nach: () => (leitung = null) }));
 // Um den Steinbruch steht nur sein eigener heller Stein, nicht der graugrüne Fels der Hänge
 let brueche = [],
   stand = 0;

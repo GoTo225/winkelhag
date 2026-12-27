@@ -2,6 +2,7 @@
 // Die Muster für jedes Pflaster, auch auf Wegen (it.pf), malt boden.js.
 import { FOOT, clamp, hyp, inside, rng, lerp, TAU, vary, hex, smooth } from './util.js';
 import { WL, U } from './shade.js';
+import { BILD } from './mass.js';
 import { Frame, M, roundMap } from './geo.js';
 import { DECO } from './props.js';
 import { PAL } from './parts.js';
@@ -73,7 +74,7 @@ export function male(w, c1, c2, c3, k, q) {
   W = w;
   c3.globalCompositeOperation = 'source-over';
   c3.fillStyle = '#000';
-  c3.fillRect(0, 0, 1024, 1024);
+  c3.fillRect(0, 0, BILD, BILD);
   c3.lineCap = c3.lineJoin = 'round';
   for (const p of w.paths) {
     const t = muster(p.it);

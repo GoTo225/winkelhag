@@ -9,6 +9,7 @@ Das Spiel zeichnet mit WebGPU (three.js 0.188, `WebGPURenderer`). Alle Shader si
 - `src/shade.js` Mauern, Dächer, Fenster, Licht und Schatten, dazu die gemeinsamen Werte `U`. `src/boden.js` Wiese, Pflaster und Wasser
 - `src/post.js` Kantenglättung, Umgebungsschatten, Leuchten, Unschärfe, Farbstimmung. `src/fx-shade.js` und `src/festival-shade.js` Teilchen und Fest
 - `src/gras.js` Gras und Blumen, `src/sieb.js` sortiert auf der Grafikkarte aus, was nicht im Bild ist
+- Kartengröße: `src/mass.js` legt sie beim Laden fest (`?gross=1` und `?gross=2` zum Testen). Feste Radien heißen überall r + `MEHR`. Auf großen Karten prüfen Gras und kleine Pflanzen nur Gruppen zu 64 aus sichtbaren Kacheln (`auswahl` in `src/gras.js`, `waehle` in `src/plants.js`), Gelände, Kronenbild und Schattenbäume rechnen nur den geänderten oder sichtbaren Teil nach. Ein Rechenschritt darf höchstens acht Puffer haben
 - `src/lod.js` lässt aus der Ferne weg, was man nicht sieht. `src/ruhe.js` frischt Ruhendes nicht in jedem Bild auf
 - `src/post.js`, `src/ruhe.js` und `src/main.js` (Programme beim Laden nebeneinander übersetzen) greifen in das Innere von three.js 0.188 ein. Fehlt dort etwas, nehmen sie den normalen Weg. Nach einem Update von three.js alle drei prüfen
 - Neue Werkstoffe beim Laden einmal mitzeichnen, sonst ruckelt ihr erster Auftritt (Beispiel: `vor` in `src/fx.js`)

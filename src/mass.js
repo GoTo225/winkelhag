@@ -15,5 +15,8 @@ export const STUFE = s === 1 || s === 2 ? s : 0, // 0 normal, 1 groß, 2 riesig
   SIZE = 144 * FACH, // Meter je Seite
   MEHR = SIZE / 2 - 72, // 0, 72 oder 144 m mehr Radius
   N = 288 * FACH + 1, // Höhenpunkte je Seite, Abstand immer 0,5 m
-  PLAY = 60 + MEHR; // bis hier darf gebaut werden
+  PLAY = 60 + MEHR, // bis hier darf gebaut werden
+  WEIT = 460 + 2 * MEHR, // Meter je Seite für Baumkronen und Küste, reicht bis in die Hügel
+  FERN = 900 + 180 * STUFE, // Meter je Seite für das Gelände der Ferne
+  BILD = STUFE ? 2048 : 1024; // Bildpunkte je Seite der Bodenmasken (Wege, Pflaster, Licht)
 export const stufeVon = (n) => [289, 577, 865].findIndex((k) => k * k === n); // aus der Zahl der Höhen, -1: passt nicht

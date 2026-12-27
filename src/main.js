@@ -1,7 +1,7 @@
 import * as T from 'three';
 import { U, WL, pieceMat, sonne } from './shade.js';
 import { Terrain, PLAY, N } from './terrain.js';
-import { STUFE } from './mass.js';
+import { STUFE, MEHR } from './mass.js';
 import { World, buildAny, freeCtx } from './world.js';
 import { Sky } from './sky.js';
 import { Post } from './post.js';
@@ -1566,9 +1566,9 @@ function frame(ms, once) {
     goal.x += (kx * c + kz * s) * v;
     goal.z += (-kx * s + kz * c) * v;
     const l = hyp(goal.x, goal.z);
-    if (l > 62) {
-      goal.x *= 62 / l;
-      goal.z *= 62 / l;
+    if (l > 62 + MEHR) {
+      goal.x *= (62 + MEHR) / l;
+      goal.z *= (62 + MEHR) / l;
     }
   }
   goal.a += ((keys.has('q') ? 1 : 0) - (keys.has('e') ? 1 : 0)) * dt * 1.6;
@@ -1577,7 +1577,7 @@ function frame(ms, once) {
   view.y += (Math.max(ter.h(view.x, view.z), WL) + 1.4 - view.y) * (1 - Math.exp(-dt * 4));
   const ce = Math.cos(view.e);
   cam.position.set(view.x + Math.sin(view.a) * ce * view.d, view.y + Math.sin(view.e) * view.d, view.z + Math.cos(view.a) * ce * view.d);
-  cam.position.y = Math.max(cam.position.y, ter.h(clamp(cam.position.x, -71, 71), clamp(cam.position.z, -71, 71)) + 1.2);
+  cam.position.y = Math.max(cam.position.y, ter.h(clamp(cam.position.x, -71 - MEHR, 71 + MEHR), clamp(cam.position.z, -71 - MEHR, 71 + MEHR)) + 1.2);
   cam.lookAt(view.x, view.y, view.z);
   cam.updateMatrixWorld();
   if (kx || kz) inp.nach();
@@ -1602,8 +1602,9 @@ function frame(ms, once) {
   U.uSeason.value.copy(wx.s);
   U.uTime.value = time;
   Object.assign(env, { t: E.t, fest: !!E.fest, season: E.season, cold: E.season === 3, rain: wx.rain, snowfall: wx.snow, wind: U.uWind.value - 0.8, night: U.uNight.value, warm: E.season < 2, birds: E.season < 3 });
-  sky.set(E.t, wx.grey, U.uSnow.value);
+  sky.set(E.t, wx.grey, U.uSnow.value, MEHR ? Math.max(1, view.d / 150) : 1);
   const sm = sky.follow(view, view.d);
+  if (sm) W.nat.schein(sky.l);
   const w = ter.wu;
   w.uSun.value.copy(sky.dir);
   w.uSunC.value.copy(sky.lc).multiplyScalar(0.35 * (1 - wx.grey));

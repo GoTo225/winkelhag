@@ -5,10 +5,10 @@ import { fbm, clamp, lerp, smooth, hyp } from './util.js';
 import { changed, shape, join } from './land.js';
 import { sea, seaAt, shore } from './sea.js';
 import { boden, wasser } from './boden.js';
-import { stauden, sieve } from './plants.js';
+import { stauden, sieve, waehle } from './plants.js';
 import { Wiese } from './gras.js';
 import { press } from './harbor-ground.js';
-import { N, PLAY } from './mass.js';
+import { BILD, FACH, FERN, MEHR, N, PLAY, STUFE } from './mass.js';
 export { N, PLAY };
 const S = SIZE / (N - 1),
   FR = new T.Frustum(),
@@ -17,22 +17,20 @@ const S = SIZE / (N - 1),
   BS = new T.Sphere();
 export const base = (x, z) => {
   const r = hyp(x, z),
-    e = smooth(56, 92, r);
-  return (
-    0.35 +
-    (fbm(x * 0.022 + 40, z * 0.022 + 11) - 0.42) * 4.2 * (1 - e * 0.4) +
-    (fbm(x * 0.09 + 5, z * 0.09) - 0.5) * 0.5 +
-    e * (5 + fbm(x * 0.017 + 3, z * 0.017 + 80) * 15) +
-    smooth(90, 260, r) * fbm(x * 0.008, z * 0.008 + 7) * 34
-  );
+    e = smooth(56 + MEHR, 92 + MEHR, r);
+  const y = 0.35 + (fbm(x * 0.022 + 40, z * 0.022 + 11) - 0.42) * 4.2 * (1 - e * 0.4) + (fbm(x * 0.09 + 5, z * 0.09) - 0.5) * 0.5;
+  // die Berge ringsum
+  return e ? y + e * (5 + fbm(x * 0.017 + 3, z * 0.017 + 80) * 15) + smooth(90 + MEHR, 260 + MEHR, r) * fbm(x * 0.008, z * 0.008 + 7) * 34 : y;
 };
 // Gitter in Kacheln zerlegen, je Kachel Index in mehreren Feinheiten. Der Rand bleibt immer fein, darum gibt es keine Risse.
 // Gezeichnet wird über geometry.groups: nur sichtbare Kacheln, ferne gröber. Der Index liegt erst nach Feinheit, dann nach Kachel,
 // so werden Nachbarn gleicher Feinheit zu einem Aufruf.
 function tiles(g, V, n, levels, skip = () => false) {
-  const IX = levels.map(() => []),
-    T_ = [],
+  const T_ = [],
     c = (V - 1) / n,
+    // je Feinheit genug Platz: innen Vierecke, am Rand Fächer aus Dreiecken
+    IX = levels.map((s) => new (V * V > 65535 ? Uint32Array : Uint16Array)(n * n * ((c / s) ** 2 * 6 + (s > 1 ? 12 * (c + c / s) : 0)))),
+    NR = levels.map(() => 0),
     P = g.attributes.position.array;
   for (let J = 0; J < n; J++)
     for (let I = 0; I < n; I++) {
@@ -40,22 +38,33 @@ function tiles(g, V, n, levels, skip = () => false) {
         lv = [];
       for (const [k, s] of levels.entries()) {
         const ix = IX[k],
-          start = ix.length,
+          start = NR[k],
           m = s === 1 ? 0 : s,
-          quad = (a, b, d, e) => !skip(a, b, d, e) && ix.push(a, d, b, b, d, e);
+          quad = (a, b, d, e) => {
+            if (skip(a, b, d, e)) return;
+            dreieck(a, d, b);
+            dreieck(b, d, e);
+          };
+        let o = start;
+        const dreieck = (a, b, d) => {
+          ix[o++] = a;
+          ix[o++] = b;
+          ix[o++] = d;
+        };
         for (let j = m; j < c - m; j += s) for (let i = m; i < c - m; i += s) quad(at(i, j), at(i + s, j), at(i, j + s), at(i + s, j + s));
         if (m)
           for (let e = 0; e < 4; e++) {
-            const o = (u, v) => (e === 0 ? at(u, v) : e === 1 ? at(c - v, u) : e === 2 ? at(c - u, c - v) : at(v, c - u)),
+            const p = (u, v) => (e === 0 ? at(u, v) : e === 1 ? at(c - v, u) : e === 2 ? at(c - u, c - v) : at(v, c - u)),
               q = (u) => clamp(Math.round(u / s) * s, s, c - s);
             for (let u = 0; u < c; u++) {
               const a = q(u),
                 b = q(u + 1);
-              ix.push(o(u, 0), o(a, s), o(u + 1, 0));
-              if (a !== b) ix.push(o(u + 1, 0), o(a, s), o(b, s));
+              dreieck(p(u, 0), p(a, s), p(u + 1, 0));
+              if (a !== b) dreieck(p(u + 1, 0), p(a, s), p(b, s));
             }
           }
-        lv.push([start, ix.length - start]);
+        NR[k] = o;
+        lv.push([start, o - start]);
       }
       if (!lv[0][1]) continue;
       const a = at(0, 0) * 3,
@@ -63,11 +72,13 @@ function tiles(g, V, n, levels, skip = () => false) {
       T_.push({ lv, box: new T.Box3(new T.Vector3(P[a], -4, P[a + 2]), new T.Vector3(P[b], 16, P[b + 2])), at });
     }
   let vor = 0;
+  const alle = new IX[0].constructor(NR.reduce((a, b) => a + b));
   IX.forEach((l, k) => {
     for (const t of T_) t.lv[k][0] += vor;
-    vor += l.length;
+    alle.set(l.subarray(0, NR[k]), vor);
+    vor += NR[k];
   });
-  g.setIndex(IX.flat());
+  g.setIndex(new T.BufferAttribute(alle, 1));
   const fit = (t) => {
     let lo = 1e9,
       hi = -1e9;
@@ -90,6 +101,7 @@ export class Terrain {
     this.Y = new Float32Array(N * N); // Ziel ohne Kais und Molen, siehe harbor-ground.js
     this.grid = { N, S, SIZE };
     this.feats = new Map();
+    this.offen = new Set(); // Kacheln, deren Pflanzen noch zu prüfen sind, siehe sieve
     this.mv = null;
     this.reset();
     const g = new T.BufferGeometry(),
@@ -102,14 +114,14 @@ export class Terrain {
       }
     g.setAttribute('position', new T.BufferAttribute(p, 3));
     g.setAttribute('normal', new T.BufferAttribute(new Float32Array(N * N * 3), 3));
-    this.tl = tiles(g, N, 8, [1, 2, 4]);
+    this.tl = tiles(g, N, 8 * FACH, [1, 2, 4]);
     this.tex = new T.DataTexture(this.H, N, N, T.RedFormat, T.FloatType);
     this.tex.minFilter = this.tex.magFilter = T.LinearFilter;
     U.uHt.value = this.tex;
     // Masken: M1 = Weg, Hausgrund, Lampenlicht. M2 = Pflaster, Acker, Blumen
     const cv = () => {
       const c = document.createElement('canvas');
-      c.width = c.height = 1024;
+      c.width = c.height = BILD;
       const t = new T.CanvasTexture(c);
       t.flipY = false;
       t.generateMipmaps = false;
@@ -133,18 +145,20 @@ export class Terrain {
     this.mesh.frustumCulled = false;
     scene.add(this.mesh);
     // ferne Hügel
-    const o = new T.PlaneGeometry(900, 900, 150, 150).rotateX(-Math.PI / 2),
+    const fs = FERN / 6, // Felder je Seite
+      o = new T.PlaneGeometry(FERN, FERN, fs, fs).rotateX(-Math.PI / 2),
       op = o.attributes.position;
+    this.fb = new Float64Array(op.count); // Höhe ohne Meer
     for (let i = 0; i < op.count; i++) {
       const x = op.getX(i),
         z = op.getZ(i),
-        r = Math.max(Math.abs(x), Math.abs(z));
-      op.setY(i, r < 65 ? -9 : base(x, z) - (r < 71 ? 2.5 : r < 77 ? 0.12 : 0)); // schräg unter den Rand, sonst klafft eine Lücke
+        r = Math.max(Math.abs(x), Math.abs(z)) - MEHR;
+      op.setY(i, r < 65 ? -9 : (this.fb[i] = base(x, z)) - (r < 71 ? 2.5 : r < 77 ? 0.12 : 0)); // schräg unter den Rand, sonst klafft eine Lücke
     }
     this.fy = Float32Array.from({ length: op.count }, (_, i) => op.getY(i)); // ohne Meer
     this.fz = this.fy.slice();
     o.computeVertexNormals();
-    this.tf = tiles(o, 151, 10, [1], (...q) => q.every((i) => Math.max(Math.abs(op.getX(i)), Math.abs(op.getZ(i))) < 71) || q.some((i) => op.getY(i) < -8.9));
+    this.tf = tiles(o, fs + 1, fs / 15, [1], (...q) => q.every((i) => Math.max(Math.abs(op.getX(i)), Math.abs(op.getZ(i))) < 71 + MEHR) || q.some((i) => op.getY(i) < -8.9));
     this.tf.list.forEach(this.tf.fit);
     const om = (this.far = new T.Mesh(o, [mat]));
     om.renderOrder = 1;
@@ -156,13 +170,28 @@ export class Terrain {
     this.update();
   }
   reset() {
-    for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) this.G[j * N + i] = base(i * S - SIZE / 2, j * S - SIZE / 2);
+    if (!this.roh) {
+      this.roh = new Float32Array(N * N);
+      const A = this.roh,
+        s = STUFE ? 2 : 1; // große Karten: jeden zweiten Punkt rechnen, dazwischen mitteln
+      for (let j = 0; j < N; j += s) for (let i = 0; i < N; i += s) A[j * N + i] = base(i * S - SIZE / 2, j * S - SIZE / 2);
+      if (s > 1) {
+        for (let j = 0; j < N; j += 2) for (let i = 1, a = j * N + 1; i < N; i += 2, a += 2) A[a] = (A[a - 1] + A[a + 1]) / 2;
+        for (let j = 1; j < N; j += 2) for (let i = 0, a = j * N; i < N; i++, a++) A[a] = (A[a - N] + A[a + N]) / 2;
+      }
+    }
+    this.G.set(this.roh);
+    this.gk = null;
     this.feats.clear();
     this.mv = null;
     this.hoch = null;
     this.Y.set(this.G);
     this.Z.set(this.G);
     this.H.set(this.G);
+  }
+  // Wiese für Rückgängig. Solange niemand gräbt, teilen sich alle Schritte dasselbe Feld
+  kopie() {
+    return (this.gk ??= this.G.slice());
   }
   zone(b) {
     const c = (v) => clamp(Math.round((v + SIZE / 2) / S), 0, N - 1);
@@ -171,6 +200,7 @@ export class Terrain {
   // Wiese aus einem Speicherstand. soft: hingleiten statt springen
   load(h, soft) {
     this.G.set(h);
+    this.gk = null;
     this.feats.clear();
     this.all = true;
     if (!soft) this.mv = null;
@@ -179,7 +209,7 @@ export class Terrain {
   mold(items, now) {
     let [d, f] = changed(items, this.feats);
     this.feats = f;
-    if (this.all) d = [-99, -99, 99, 99];
+    if (this.all) d = [-99 - MEHR, -99 - MEHR, 99 + MEHR, 99 + MEHR];
     this.all = false;
     if (d) shape(this.G, this.Y, f, this.zone(d), { N, S, SIZE });
     d = press(this, items, d);
@@ -203,10 +233,10 @@ export class Terrain {
       for (let i = 0; i < p.count; i++) {
         const x = A[i * 3],
           z = A[i * 3 + 2],
-          r = Math.max(Math.abs(x), Math.abs(z));
-        this.fz[i] = r < 65 || !sea.on ? this.fy[i] : shore(base(x, z), x, z) - (r < 71 ? 2.5 : r < 77 ? 0.12 : 0);
+          r = Math.max(Math.abs(x), Math.abs(z)) - MEHR;
+        this.fz[i] = r < 65 || !sea.on ? this.fy[i] : shore(this.fb[i], x, z) - (r < 71 ? 2.5 : r < 77 ? 0.12 : 0);
       }
-      this.wmesh.scale.setScalar(sea.on ? 6 : 1);
+      this.wmesh.scale.setScalar(sea.on ? (FERN - 48) / (SIZE - 2) : 1);
       this.wmesh.updateMatrixWorld();
     }
     if (!this.fm_) return;
@@ -236,6 +266,12 @@ export class Terrain {
       k = 1 - Math.exp(-Math.min(dt, 0.05) * 8),
       { H, Z } = this,
       [a, b, c, e] = this.mv;
+    if (STUFE) {
+      const an = this.gleite(i0, j0, i1, j1, k);
+      if (!an) this.mv = null;
+      this.moved = [a, b, c, e];
+      return this.mv ? 1 : 2;
+    }
     let m = 0;
     for (let j = j0; j <= j1; j++)
       for (let q = j * N + i0, r = j * N + i1; q <= r; q++) {
@@ -251,6 +287,37 @@ export class Terrain {
     this.update(a, b, c, e);
     this.moved = [a, b, c, e];
     return this.mv ? 1 : 2;
+  }
+  // Große Karten: nur die Kacheln anfassen, in denen noch etwas gleitet. false: alles angekommen
+  gleite(i0, j0, i1, j1, k) {
+    const { H, Z } = this,
+      c = ((N - 1) / 8 / FACH) | 0,
+      L = [];
+    let m = 0;
+    for (let J = (j0 / c) | 0; J * c <= j1; J++)
+      for (let I = (i0 / c) | 0; I * c <= i1; I++) {
+        const b = [Math.max(i0, I * c), Math.max(j0, J * c), Math.min(i1, I * c + c - 1), Math.min(j1, J * c + c - 1)];
+        let o = 0;
+        for (let j = b[1]; j <= b[3]; j++)
+          for (let q = j * N + b[0], r = j * N + b[2]; q <= r; q++) {
+            const v = Z[q] - H[q];
+            if (v > o) o = v;
+            else if (-v > o) o = -v;
+            H[q] += v * k;
+          }
+        if (o) L.push(b);
+        if (o > m) m = o;
+      }
+    const an = m >= 0.012;
+    if (!an) for (const b of L) for (let j = b[1]; j <= b[3]; j++) for (let q = j * N + b[0], r = j * N + b[2]; q <= r; q++) H[q] = Z[q];
+    // nebeneinander liegende Kacheln in einem Zug
+    const X = (i) => i * S - SIZE / 2;
+    for (let i = 0; i < L.length; i++) {
+      const b = L[i];
+      while (L[i + 1]?.[1] === b[1] && L[i + 1][0] === b[2] + 1) b[2] = L[++i][2];
+      this.update(X(b[0]), X(b[1]), X(b[2]), X(b[3]));
+    }
+    return an;
   }
   // Ist im Umkreis noch etwas unterwegs?
   unruhig(b, m = 0) {
@@ -273,7 +340,7 @@ export class Terrain {
       a = j * N + i;
     return lerp(lerp(H[a], H[a + 1], f), lerp(H[a + N], H[a + N + 1], f), g);
   }
-  update(x0 = -99, z0 = -99, x1 = 99, z1 = 99) {
+  update(x0 = -99 - MEHR, z0 = -99 - MEHR, x1 = 99 + MEHR, z1 = 99 + MEHR) {
     const g = this.mesh.geometry,
       p = g.attributes.position.array,
       n = g.attributes.normal.array,
@@ -291,7 +358,7 @@ export class Terrain {
         p[k + 1] = H[a];
         const dx = (H[j * N + Math.min(N - 1, i + 1)] - H[j * N + Math.max(0, i - 1)]) / (2 * S),
           dz = (H[Math.min(N - 1, j + 1) * N + i] - H[Math.max(0, j - 1) * N + i]) / (2 * S),
-          l = hyp(dx, 1, dz);
+          l = STUFE ? Math.sqrt(dx * dx + 1 + dz * dz) : hyp(dx, 1, dz);
         n[k] = -dx / l;
         n[k + 1] = 1 / l;
         n[k + 2] = -dz / l;
@@ -305,10 +372,15 @@ export class Terrain {
     this.wet = wet;
     this.neu = true;
     this.wmesh.visible = wet;
-    g.attributes.position.needsUpdate = g.attributes.normal.needsUpdate = true;
+    if (STUFE) this.sieb = join(this.sieb, [x0 - 1, z0 - 1, x1 + 1, z1 + 1]);
+    for (const a of [g.attributes.position, g.attributes.normal]) {
+      a.addUpdateRange(j0 * N * 3, (j1 - j0 + 1) * N * 3); // nur die geänderten Zeilen hochladen
+      a.needsUpdate = true;
+    }
     this.tex.needsUpdate = true;
   }
   brush(x, z, r, mode, amt, ref) {
+    this.gk = null;
     const c = (v) => clamp(Math.round((v + SIZE / 2) / S), 0, N - 1);
     for (let j = c(z - r); j <= c(z + r); j++)
       for (let i = c(x - r); i <= c(x + r); i++) {
@@ -412,12 +484,22 @@ export class Terrain {
     }
     const wt = U.uWald.value?.nr,
       now = performance.now();
-    if ((this.neu || wt !== this.wnr) && now > (this.nx || 0)) {
+    if (((this.neu || wt !== this.wnr) && now > (this.nx || 0)) || this.offen.size) {
       this.neu = false;
       this.wnr = wt;
       this.nx = now + 250;
       sieve(this);
     }
+    // Große Karten: welche Kacheln der kleinen Pflanzen (36 m) sind im Bild?
+    const K = [];
+    if (STUFE && this.wiese.sicht)
+      this.chunks
+        .find((m) => m.userData.felder)
+        .userData.felder.forEach(({ b }, i) => {
+          BX.min.set(b[0] - 3, -5, b[1] - 3);
+          BX.max.set(b[2] + 3, 20, b[3] + 3);
+          if (FR.intersectsBox(BX)) K.push([i, BX.distanceToPoint(cam.position)]);
+        });
     for (const m of this.chunks) {
       const u = m.userData;
       if (!u.far) continue;
@@ -425,7 +507,8 @@ export class Terrain {
         m.visible = u.n > 0 && (!u.wet || this.wet);
         u.zahl.value = m.visible ? u.n : 0;
         u.menge.value = q < 1 ? q * 0.85 : 1;
-        u.schritt.count = Math.max(64, u.zahl.value);
+        if (STUFE) waehle(u, m.visible ? K : [], u.menge.value);
+        else u.schritt.count = Math.max(64, u.zahl.value);
         continue;
       }
       const d = hyp(cam.position.x - u.cx, cam.position.y, cam.position.z - u.cz);

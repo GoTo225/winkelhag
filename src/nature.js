@@ -1,10 +1,12 @@
 import * as T from 'three';
 import { sea, seaAt, shore } from './sea.js';
 import { G, Frame, K, M as WS, SOFT } from './geo.js';
+import { FACH, MEHR, STUFE, WEIT } from './mass.js';
 import { pieceMat, leafKeep, U, WL } from './shade.js';
 import { hex, vary, rng, lerp, TAU, clamp, smooth, hyp, inside, FOOT, KLEIN, fbm, noise, mixc } from './util.js';
 import { base } from './terrain.js';
-import { deckt } from './harbor-plan.js';
+import { deckt, MEHR as DECKER } from './harbor-plan.js';
+import { join } from './land.js';
 import { FLOWERS } from './parts.js';
 export const TREES = {
   eiche: 'Eiche',
@@ -336,7 +338,8 @@ export const treeG = (k, seed) => {
 export const deciduous = (k) => k !== 'tanne' && k !== 'fels';
 const V = 4,
   KEEP = [1, 0.75, 0.55, 0.4, 0.28, 0.18, 0.12, 0.075, 0.045],
-  WM = 460, // Meter, die das Bild der Baumschatten abdeckt
+  WM = WEIT, // Meter, die das Bild der Baumschatten abdeckt
+  WP = Math.round((1024 * WM) / 460), // seine Bildpunkte je Seite
   M = new T.Matrix4(),
   FR = new T.Frustum(),
   SP = new T.Sphere();
@@ -383,7 +386,7 @@ export class Nature {
       [61.5, 112, 4.8, 1.12, 1.7],
       [112, 225, 9.4, 1.7, 2.6],
       [225, 400, 15.5, 2.5, 3.8],
-    ])
+    ].map(([a, b, ...l]) => [a + MEHR, b + MEHR, ...l]))
       for (let i = -r1; i < r1; i += st)
         for (let j = -r1; j < r1; j += st) {
           const x = i + r() * st * 0.9,
@@ -391,12 +394,14 @@ export class Nature {
             R = hyp(x, z),
             q = r();
           if (R < r0 || R > r1) continue;
-          const d = fbm(x * 0.017 + 9, z * 0.017, 3) + smooth(96, 66, R) * 0.09;
+          const d = fbm(x * 0.017 + 9, z * 0.017, 3) + smooth(96 + MEHR, 66 + MEHR, R) * 0.09;
           if (d < 0.44 && q > 0.05) continue;
+          let h;
           const e = noise(x * 0.03 + 50, z * 0.03),
-            k = d < 0.46 && R < 112 && q < 0.6 ? 'busch' : e + q * 0.25 > 0.72 ? 'tanne' : r.p(['eiche', 'eiche', 'eiche', 'obst', 'birke', e < 0.35 ? 'pappel' : 'eiche']),
-            t = this.rec(k + r.i(V), x, base(x, z) - 0.15, z, r() * TAU, r.r(s0, s1) * (k === 'busch' ? 1.5 : k === 'obst' ? 1.35 : k === 'tanne' ? 0.95 : 1)),
-            c = Math.floor((Math.atan2(x, z) / TAU + 0.5) * 24) + '|' + Math.floor(Math.log2(R / 60) * 2.5);
+            k = d < 0.46 && R < 112 + MEHR && q < 0.6 ? 'busch' : e + q * 0.25 > 0.72 ? 'tanne' : r.p(['eiche', 'eiche', 'eiche', 'obst', 'birke', e < 0.35 ? 'pappel' : 'eiche']),
+            t = this.rec(k + r.i(V), x, (h = base(x, z)) - 0.15, z, r() * TAU, r.r(s0, s1) * (k === 'busch' ? 1.5 : k === 'obst' ? 1.35 : k === 'tanne' ? 0.95 : 1)),
+            c = Math.floor((Math.atan2(x, z) / TAU + 0.5) * 24 * FACH) + '|' + Math.floor(Math.log2((R - MEHR) / 60) * 2.5);
+          t.h = h; // Boden ohne Meer
           this.wood.push(t);
           C.has(c) ? C.get(c).push(t) : C.set(c, [t]);
         }
@@ -409,12 +414,12 @@ export class Nature {
     // Baumkronen von oben: rot = Laubbäume, grün = alle. Für Schatten am Waldboden, Herbstlaub, Farne und Pilze
     [this.wb, this.wc] = [0, 1].map(() => {
       const c = document.createElement('canvas');
-      c.width = c.height = 1024;
+      c.width = c.height = WP;
       return c;
     });
     const b = this.wb.getContext('2d');
     b.fillStyle = '#000';
-    b.fillRect(0, 0, 1024, 1024);
+    b.fillRect(0, 0, WP, WP);
     b.globalCompositeOperation = 'lighter';
     for (const t of this.wood) this.spot(b, t, 1.25);
     const w = (this.wt = new T.CanvasTexture(this.wc));
@@ -428,26 +433,31 @@ export class Nature {
   coast() {
     if (this.snr === sea.nr) return;
     this.snr = sea.nr;
+    let neu = false;
     for (const t of this.wood) {
-      const d = seaAt(t.x, t.z);
-      t.nass = d > -9 - 3 * t.s;
-      const y = (sea.on ? shore(base(t.x, t.z), t.x, t.z) : base(t.x, t.z)) - 0.15;
+      const d = seaAt(t.x, t.z),
+        n = d > -9 - 3 * t.s;
+      neu ||= n !== !!t.nass;
+      t.nass = n;
+      const y = (sea.on ? shore(t.h, t.x, t.z) : t.h) - 0.15;
       t.cy += y - t.y;
       t.y = y;
     }
+    this.key = null;
+    if (!neu) return;
     const b = this.wb.getContext('2d');
     b.globalCompositeOperation = 'source-over';
     b.fillStyle = '#000';
-    b.fillRect(0, 0, 1024, 1024);
+    b.fillRect(0, 0, WP, WP);
     b.globalCompositeOperation = 'lighter';
     for (const t of this.wood) if (!t.nass) this.spot(b, t, 1.25);
-    this.fk = this.key = null;
+    this.fk = this.key = this.gemalt = null;
   }
-  spot(b, t, k = 1) {
+  spot(b, t, k = 1, P = WP) {
     if (/^(fels|busch)/.test(t.k)) return;
-    const s = 1024 / WM,
-      x = (t.x / WM + 0.5) * 1024,
-      z = (t.z / WM + 0.5) * 1024,
+    const s = P / WM,
+      x = (t.x / WM + 0.5) * P,
+      z = (t.z / WM + 0.5) * P,
       R = Math.max(1.5, 2.6 * t.s * s * k * (t.k.startsWith('obst') ? 0.75 : 1)),
       g = b.createRadialGradient(x, z, 0, x, z, R),
       d = +!t.k.startsWith('tanne');
@@ -458,6 +468,7 @@ export class Nature {
     b.fillRect(x - R, z - R, 2 * R, 2 * R);
   }
   floor() {
+    if (STUFE) return this.flicken();
     const b = this.wc.getContext('2d');
     b.globalCompositeOperation = 'copy';
     b.drawImage(this.wb, 0, 0);
@@ -471,6 +482,64 @@ export class Nature {
     const D = this.wk.getImageData(0, 0, n, n).data;
     this.wt.px = (x, z) => D[(((z / WM + 0.5) * n) | 0) * n * 4 + (((x / WM + 0.5) * n) | 0) * 4 + 1] / 255;
     this.wt.nr = (this.wt.nr || 0) + 1;
+  }
+  // Große Karten: nur dort neu malen, wo ein Baum dazukam oder verschwand. Das grobe Abbild malt sich selbst, so muss niemand
+  // das große Bild von der Grafikkarte zurückholen. wt.feld sammelt den Bereich für sieve in plants.js
+  flicken() {
+    const n = WM / 2,
+      neu = new Map(this.own.map((t) => [t.id, t])),
+      gleich = (a, b) => b && a.k === b.k && a.x === b.x && a.z === b.z && a.s === b.s,
+      alt = this.gemalt;
+    let B = null;
+    const dazu = (t) => {
+      const R = Math.max(3, 2.6 * t.s) + 2;
+      B = join(B, [t.x - R, t.z - R, t.x + R, t.z + R]);
+    };
+    if (alt) {
+      for (const [k, t] of neu) gleich(t, alt.get(k)) || dazu(t);
+      for (const [k, t] of alt) gleich(t, neu.get(k)) || dazu(t);
+      if (!B) return;
+    } else {
+      B = [-WM / 2, -WM / 2, WM / 2, WM / 2];
+      this.grob ??= [0, 1].map(() => Object.assign(document.createElement('canvas'), { width: n, height: n }).getContext('2d', { willReadFrequently: true }));
+      const b = this.grob[0];
+      b.globalCompositeOperation = 'source-over';
+      b.fillStyle = '#000';
+      b.fillRect(0, 0, n, n);
+      b.globalCompositeOperation = 'lighter';
+      for (const t of this.wood) if (!t.nass) this.spot(b, t, 1.25, n);
+      this.px = new Uint8Array(n * n);
+    }
+    this.gemalt = neu;
+    const nah = this.own.filter((t) => t.x > B[0] - 9 && t.x < B[2] + 9 && t.z > B[1] - 9 && t.z < B[3] + 9);
+    for (const [c, von, P] of [
+      [this.grob[1], this.grob[0].canvas, n],
+      [this.wc.getContext('2d'), this.wb, WP],
+    ]) {
+      const q = (v) => clamp((v / WM + 0.5) * P, 0, P),
+        x = Math.floor(q(B[0])),
+        y = Math.floor(q(B[1])),
+        w = Math.ceil(q(B[2])) - x,
+        h = Math.ceil(q(B[3])) - y;
+      if (w < 1 || h < 1) continue;
+      c.save();
+      c.beginPath();
+      c.rect(x, y, w, h);
+      c.clip();
+      c.globalCompositeOperation = 'source-over';
+      c.drawImage(von, 0, 0);
+      c.globalCompositeOperation = 'lighter';
+      for (const t of nah) this.spot(c, t, 1, P);
+      c.restore();
+      if (P !== n) continue;
+      const D = c.getImageData(x, y, w, h).data;
+      for (let j = 0, a = 1; j < h; j++) for (let i = 0; i < w; i++, a += 4) this.px[(y + j) * n + x + i] = D[a];
+    }
+    const { px, wt } = this;
+    wt.px = (x, z) => px[(((z / WM + 0.5) * n) | 0) * n + (((x / WM + 0.5) * n) | 0)] / 255;
+    wt.feld = join(wt.feld, B);
+    wt.nr = (wt.nr || 0) + 1;
+    wt.needsUpdate = true;
   }
   rec(k, x, y, z, a, s) {
     const b = this.g[k].boundingSphere;
@@ -538,13 +607,15 @@ export class Nature {
     this.coast();
     this.vis = [];
     this.own = [];
+    for (const f of DECKER) f.vor?.();
+    const fest = w.items.filter((b) => FOOT[b.t] || KLEIN[b.t] === 2);
     for (const t of [...w.items, ...w.virt.values()]) {
       if (t.t !== 'tree') continue;
       const y = w.T.h(t.x, t.z);
       if (
         y < WL - (t.k === 'fels' ? 1.2 : 0.05) ||
         (!t.of && w.mauer(t.x, t.z)) ||
-        (t.k !== 'fels' && w.items.some((b) => (FOOT[b.t] || KLEIN[b.t] === 2) && b.id !== t.of && inside(b, t.x, t.z, 0.45))) ||
+        (t.k !== 'fels' && fest.some((b) => b.id !== t.of && inside(b, t.x, t.z, 0.45))) ||
         w.pathNear(t.x, t.z, 0.25) ||
         deckt(t.x, t.z)
       )
@@ -555,9 +626,11 @@ export class Nature {
       this.own.push(o);
       this.vis.push(t);
     }
+    for (const f of DECKER) f.nach?.();
     if (this.born.size > 2000 + this.own.length) for (const id of this.born.keys()) if (!w.get(id)) this.born.delete(id);
-    const k = this.own.map((t) => [t.k, t.x, t.z, t.s].join()).join();
-    if (k !== this.fk) {
+    const k = STUFE ? 0 : this.own.map((t) => [t.k, t.x, t.z, t.s].join()).join();
+    if (STUFE) this.floor();
+    else if (k !== this.fk) {
       this.fk = k;
       this.floor();
     }
@@ -570,10 +643,31 @@ export class Nature {
     for (const t of this.own) {
       const a = clamp((now - this.born.get(t.id)) / 0.8);
       t.e = a <= 0 ? 0.001 : Math.max(0.001, 1 + 2.2 * (a - 1) ** 3 + 1.2 * (a - 1) ** 2);
+      if (this.licht && !this.imLicht(t)) continue;
       (L[t.k + '|5'] ??= []).push(t);
     }
     this.fill(this.cast, L);
     this.key = '';
+  }
+  // Große Karten: nur Bäume in die Schattenkarte, die in ihr zu sehen sind. l = Sonne, nach jedem Schwenk rufen
+  schein(l) {
+    if (!STUFE) return;
+    const c = l.shadow.camera;
+    c.position.copy(l.position);
+    c.lookAt(l.target.position);
+    c.updateMatrixWorld();
+    this.licht = { e: c.matrixWorld.elements.slice(), p: l.target.position.clone(), r: c.right };
+    const L = {};
+    for (const t of this.own) if (this.imLicht(t)) (L[t.k + '|5'] ??= []).push(t);
+    this.fill(this.cast, L);
+  }
+  imLicht(t) {
+    const { e, p, r } = this.licht,
+      x = t.x - p.x,
+      y = t.cy - p.y,
+      z = t.z - p.z,
+      m = r + t.r + 1;
+    return Math.abs(x * e[0] + y * e[1] + z * e[2]) < m && Math.abs(x * e[4] + y * e[5] + z * e[6]) < m;
   }
   // Sichtbare Bäume nach Entfernung in Stufen einteilen; near = [Abstand mit vollem Laub, kleinster Anteil], wl = Spiegelhöhe oder null
   view(cam, near, wl) {

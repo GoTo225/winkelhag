@@ -52,7 +52,7 @@ import {
   vec3,
   vec4,
 } from 'three/tsl';
-import { U, WL, fb, inW, pool, vn, wuv } from './shade.js';
+import { U, SIZE, WL, fb, inW, pool, vn, wuv } from './shade.js';
 const none = new T.DataTexture(new Float32Array(4), 1, 1, T.RGBAFormat, T.FloatType),
   // am Bild hängend, damit three.js die Tiefe nicht für mehrfach abgetastet hält
   dark = new T.RenderTarget(1, 1, { depthTexture: new T.DepthTexture(1, 1, T.FloatType) }).depthTexture,
@@ -1507,14 +1507,14 @@ export const mistMat = () => {
   m.uA = uA;
   return m;
 };
-// ---------- Dachkarte: Blick von oben, Zeile 0 liegt bei z = -72 ----------
+// ---------- Dachkarte: Blick von oben, Zeile 0 liegt am Rand mit kleinstem z ----------
 export const topMat = () => {
   const m = Object.assign(new T.NodeMaterial(), { name: 'dachkarte' }),
     w = varying(modelWorldMatrix.mul(vec4(positionGeometry, 1)).xyz, 'vw'),
     n = varying(attribute('normal', 'vec4').xyz, 'vn_');
   m.side = T.DoubleSide;
   m.fog = false;
-  m.vertexNode = vec4(w.x.div(72), w.z.div(-72), w.y.add(10).div(60).mul(-0.9).add(0.95), 1);
+  m.vertexNode = vec4(w.x.div(SIZE / 2), w.z.div(-SIZE / 2), w.y.add(10).div(60).mul(-0.9).add(0.95), 1);
   m.fragmentNode = Fn(() => {
     const a = normalize(n).toConst(),
       s = select(a.y.lessThan(0), -1, 1);
