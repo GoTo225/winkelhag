@@ -6,7 +6,8 @@ import { pathHeights } from './lines.js';
 import { aqua, AQUA } from './umland-aqua.js';
 import { mine, bruch, MINE, BRUCH, bruchPlan, bergMalen } from './umland-berg.js';
 import { wacht, zoll, WACHT, ZOLL, wachtHoch } from './umland-bau.js';
-import { sample, hyp, clamp } from './util.js';
+import { sample, hyp, clamp, local } from './util.js';
+import { OHNEFELS } from './land.js';
 import { MEHR } from './harbor-plan.js';
 const UFER = (x) => (Math.abs(x) > 6 ? 0 : -1.4),
   bruecke = (o) => (c) => {
@@ -101,4 +102,13 @@ export const UMLAND = {
 };
 // Bäume weichen dem Aquädukt
 MEHR.push((x, z) => WELT?.items.some((i) => i.t === 'aqua' && i.pts.length > 1 && sample(i.pts, 1).some((p) => hyp(p.x - x, p.z - z) < 1.7)));
+// Um den Steinbruch steht nur sein eigener heller Stein, nicht der graugrüne Fels der Hänge
+let brueche = [],
+  stand = 0;
+OHNEFELS.push((x, z) => {
+  const t = performance.now();
+  if (t - stand > 4) brueche = WELT ? WELT.items.filter((i) => i.t === 'bruch') : [];
+  stand = t;
+  return brueche.some((it) => ((p) => Math.abs(p[0]) < it.w / 2 + 5 && Math.abs(p[1]) < it.d / 2 + 5)(local(it, x, z)));
+});
 export const brueckenName = (it) => BA[it.ba];

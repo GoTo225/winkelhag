@@ -1,13 +1,15 @@
 // Aquädukt: eine Linie wird zur Bogenreihe mit Wasserrinne. Die Rinne liegt waagrecht, die Pfeiler reichen bis zum Grund
 import { G, Frame, K, M, rectSides } from './geo.js';
-import { hex, vary, rng, lerp, clamp, mixc, hyp, sample, inside, FOOT } from './util.js';
+import { hex, vary, rng, lerp, clamp, mixc, hyp, sample, inside, FOOT, LEICHT } from './util.js';
 import { WL } from './shade.js';
 import * as P from './parts.js';
 import { curve } from './lines.js';
 import { bar, holz, steinig } from './harbor-parts.js';
 import { pyramid, cloth, rough } from './build2.js';
 import { schild } from './umland-bruecke.js';
+import { Spar, mauer } from './umland-spar.js';
 const { PAL } = P;
+Object.assign(LEICHT, { aqua: 1 });
 export const AQUA = ['Römisch', 'Backstein', 'Holzrinne'];
 export const aquaForm = (it) => it.bf ?? rng(it.seed, 661).i(3);
 const WASSER = hex(0x3f8fa6),
@@ -23,7 +25,7 @@ export function lage(it, h) {
   return { p, gy, top };
 }
 export function aqua(it, ctx) {
-  const g = new G(it.seed),
+  const g = new Spar(it.seed, ctx.lo),
     R = (...a) => rng(it.seed, 662, ...a),
     fo = aquaForm(it),
     { p, gy, top } = lage(it, ctx.h),
@@ -111,7 +113,7 @@ function boegen({ g, m, r, B, c, sc, lt, boden }, pf, L, H, fo, q) {
         for (const s of seiten) {
           const S = { at: (u, v, o) => s.at(u, v, o + dick) },
             op = [{ u: bw / 2, v: sp, h: A.rise, w, half: (v) => A.half(v) }, { u: bw / 2, v: tief - 1, w, h: sp - tief + 1 }];
-          P.masonry(g, S, bw, tief, v1 + (ganz ? 0.42 : 0.5), c, r, { t: 0.34, ...row, op, seg: 1.4 });
+          mauer(g, S, bw, tief, v1 + (ganz ? 0.42 : 0.5), c, r, { t: 0.34, ...row, op, seg: 1.4 });
           A.ring(g, S, bw / 2, sp, fo === 1 ? 0.24 : 0.32, -0.45, 0.09, () => vary(r, fo === 1 ? mixc(c, lt, r.is(0.3) ? 0.6 : 0.12) : lt, 0.14));
           steinig(g, () => {
             g.hq(S, bw / 2 - 0.12, bw / 2 + 0.12, bw / 2 - 0.19, bw / 2 + 0.19, v1 - 0.06, v1 + 0.38, 0, 0.17, vary(r, lt, 0.08));
@@ -120,7 +122,7 @@ function boegen({ g, m, r, B, c, sc, lt, boden }, pf, L, H, fo, q) {
           });
         }
         // Gewölbe und Pfeilerwangen
-        const N = 8,
+        const N = g.leicht ? 4 : 8,
           l = [];
         for (let k = 0; k <= N; k++) {
           const v = Math.sin((k / N) * Math.PI) * A.rise;
@@ -145,15 +147,15 @@ function boegen({ g, m, r, B, c, sc, lt, boden }, pf, L, H, fo, q) {
       };
     if (hoch < 1.75) {
       // hoher Grund: nur eine Mauer
-      for (const s of seiten) P.masonry(g, s, bw, gd - 0.5, -0.2, c, r, { t: 0.34, ...row, seg: 1.4 });
+      for (const s of seiten) mauer(g, s, bw, gd - 0.35, -0.2, c, r, { t: 0.34, ...row, seg: 1.4 });
     } else if (zwei && hoch > -y2 + 2.3) {
       reihe(y2 + 0.5, RAND, y2 + 0.42, 1, 0);
-      reihe(gd, y2, gd - 0.6, 0, 0.2);
+      reihe(gd, y2, gd - 0.35, 0, 0.2);
       // Absatz zwischen den Reihen
       steinig(g, () => {
         for (const e of [-1, 1]) for (let k = 0, N = Math.round(bw / 0.75); k < N; k++) g.hx(m, a + (k * bw) / N + 0.005, a + ((k + 1) * bw) / N - 0.005, y2 + 0.42, y2 + 0.62, e * (B - 0.35), e * (B + 0.34), vary(r, lt, 0.12));
       });
-    } else reihe(gd, RAND, gd - 0.6, 1, 0);
+    } else reihe(gd, RAND, gd - 0.35, 1, 0);
   }
   // Vorlagen an den Pfeilern, im Wasser spitz
   for (const u of pf) {
@@ -164,7 +166,7 @@ function boegen({ g, m, r, B, c, sc, lt, boden }, pf, L, H, fo, q) {
     for (const e of [-1, 1])
       steinig(g, () => {
         const d = zwei ? 0.55 : 0.32,
-          N = Math.max(2, Math.round((z - gd) / 0.55));
+          N = Math.max(2, Math.round((z - gd) / (g.leicht ? 1.6 : 0.55)));
         for (let k = 0; k < N; k++) {
           const [v0, v1] = [lerp(gd - 0.5, z, k / N), lerp(gd - 0.5, z, (k + 1) / N)],
             t = d * lerp(1.25, 1, k / N) + r() * 0.03;
@@ -174,7 +176,7 @@ function boegen({ g, m, r, B, c, sc, lt, boden }, pf, L, H, fo, q) {
       });
   }
   // Gesims und Wangen der Rinne
-  const N = Math.round(L / 0.85);
+  const N = Math.round(L / (g.leicht ? 2 : 0.85));
   steinig(g, () => {
     for (let k = 0; k < N; k++) {
       const [u0, u1] = [(k * L) / N + 0.006, ((k + 1) * L) / N - 0.006];
@@ -185,7 +187,7 @@ function boegen({ g, m, r, B, c, sc, lt, boden }, pf, L, H, fo, q) {
       }
     }
     // Konsolen
-    if (muster !== 1) for (let u = 0.35; u < L; u += 0.7) for (const e of [-1, 1]) g.hx(m, u - 0.09, u + 0.09, -0.4, -0.2, e * (B - 0.1), e * (B + 0.15), vary(r, lt, 0.12));
+    if (muster !== 1 && !g.leicht) for (let u = 0.35; u < L; u += 0.7) for (const e of [-1, 1]) g.hx(m, u - 0.09, u + 0.09, -0.4, -0.2, e * (B - 0.1), e * (B + 0.15), vary(r, lt, 0.12));
   });
 }
 // Holzrinne auf Böcken
@@ -276,7 +278,7 @@ function kopf({ g, m, B, c, sc, lt, tc }, r, fo, ctx) {
     rk = fo === 1 ? 'ziegel' : r.p(['schindel', 'schiefer', 'ziegel']),
     rc = PAL[rk][r.i(PAL[rk].length)];
   rectSides(f, w, w, 0).forEach((q, s) => {
-    P.masonry(g, q, q.L, un - 0.7, fo === 2 ? -0.05 : h, fo === 1 ? c : sc, r, { t: 0.32, row: fo === 1 ? 0.24 : 0.36, len: fo === 1 ? 0.48 : 0.7, op: fo !== 2 && s === 2 ? [{ u: w, v: 0.02, w: 2 * B - 0.4, h: 0.9 }] : [], seg: 1.5 });
+    mauer(g, q, q.L, un - 0.7, fo === 2 ? -0.05 : h, fo === 1 ? c : sc, r, { t: 0.32, row: fo === 1 ? 0.24 : 0.36, len: fo === 1 ? 0.48 : 0.7, op: fo !== 2 && s === 2 ? [{ u: w, v: 0.02, w: 2 * B - 0.4, h: 0.9 }] : [], seg: 1.5 });
     if (fo !== 1 || s % 2) for (const [a, e] of [[0, 1], [q.L, -1]]) P.quoins(g, q, a, e, un - 0.2, fo === 2 ? -0.05 : h, lt, r, { o1: 0.12, w: [0.28, 0.44], h: 0.4 });
     steinig(g, () => {
       for (const v of [-0.2, ...(fo === 2 ? [] : [h - 0.12])]) g.hx(q, -0.1, q.L + 0.1, v, v + 0.17, -0.1, 0.13, vary(r, lt, 0.1));
@@ -342,7 +344,7 @@ function auslauf({ g, m, B, sc, lt }, L, r, ctx) {
     W = B + 0.65,
     D = 0.95;
   for (const q of rectSides(b, W, D, 0)) {
-    P.masonry(g, q, q.L, -0.6, 0.55, sc, r, { t: 0.26, row: 0.28, len: 0.5, both: true });
+    mauer(g, q, q.L, -0.6, 0.55, sc, r, { t: 0.26, row: 0.28, len: 0.5, both: true });
     steinig(g, () => {
       for (let i = 0, n = Math.round(q.L / 0.6); i < n; i++) g.hx(q, (i * q.L) / n - (i ? -0.006 : 0.06), ((i + 1) * q.L) / n + (i < n - 1 ? -0.006 : 0.06), 0.55, 0.68, -0.32, 0.07, vary(r, lt, 0.12));
     });

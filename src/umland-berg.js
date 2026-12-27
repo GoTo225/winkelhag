@@ -1,17 +1,18 @@
 // Bergwerk und Steinbruch. Beide formen das Gelände in ihrem Rechteck selbst: PRESS kennt dieselben Maße wie der Bauplan
 import { G, Frame, M, rectSides, wallMap } from './geo.js';
-import { hex, vary, rng, lerp, clamp, smooth, TAU, mixc, hyp, local, FOOT } from './util.js';
+import { hex, vary, rng, lerp, clamp, smooth, TAU, mixc, hyp, local, FOOT, LEICHT } from './util.js';
 import { WL } from './shade.js';
 import * as P from './parts.js';
-import { kante } from './nature.js';
 import { PRESS, natur } from './harbor-ground.js';
 import { FELD } from './site.js';
 import { bar, holz, steinig, laterne, leiter, kran, rolle } from './harbor-parts.js';
 import { mini } from './props.js';
 import { pyramid, lean, rough } from './build2.js';
 import { schild } from './umland-bruecke.js';
+import { Spar, mauer, fels } from './umland-spar.js';
 const { PAL, IRON, DARK } = P;
 Object.assign(FOOT, { mine: 2, bruch: 2 });
+Object.assign(LEICHT, { mine: 1, bruch: 1 });
 export const MINE = ['Förderturm', 'Steinturm', 'Schachthaus'],
   BRUCH = ['Rund herum', 'Eine Ecke', 'Hohe Wand'];
 export const mineForm = (it) => it.bf ?? rng(it.seed, 671).i(3),
@@ -125,7 +126,7 @@ const aufGleis = (l, s) => {
   return { x: lerp(a.x, b.x, t), z: lerp(a.z, b.z, t), a: Math.atan2(b.x - a.x, b.z - a.z) };
 };
 function brocken(g, f, r, s, c) {
-  kante(g, f.sub(0, 0, 0, r() * 6), r, [0, s * 0.35, 0], [s * r.r(0.85, 1.2), s * r.r(0.75, 1.15), s * r.r(0.85, 1.15)], 11, vary(r, c, 0.08), 0.55, 0);
+  fels(g, f.sub(0, 0, 0, r() * 6), r, s * 0.35, [s * r.r(0.85, 1.2), s * r.r(0.75, 1.15), s * r.r(0.85, 1.15)], 11, vary(r, c, 0.08), 0.55);
 }
 const kristall = (g, p, s, c, r) => {
   const f = new Frame(p[0], p[1], p[2], r() * 6),
@@ -141,11 +142,11 @@ function halde(g, f, r, R, c, erz) {
       q = Math.sqrt((i + 0.5) / n),
       p = f.p(Math.sin(a) * R * q, (1 - q * q) * R * 0.58 - 0.08, Math.cos(a) * R * q),
       s = r.r(0.17, 0.3);
-    kante(g, new Frame(p[0], p[1], p[2], r() * 6), r, [0, s * 0.4, 0], [s * r.r(0.9, 1.3), s, s * r.r(0.9, 1.2)], 7, vary(r, r.is(0.22) ? erz : c, 0.12), 0, 0);
+    fels(g, new Frame(p[0], p[1], p[2], r() * 6), r, s * 0.4, [s * r.r(0.9, 1.3), s, s * r.r(0.9, 1.2)], 7, vary(r, r.is(0.22) ? erz : c, 0.12));
   }
 }
 export function mine(it, ctx) {
-  const g = new G(it.seed),
+  const g = new Spar(it.seed, ctx.lo),
     X = minePlan(it),
     { F, W, D, y0, vor, zF, Hm, sx } = X,
     R = (...a) => rng(it.seed, 675, ...a),
@@ -194,13 +195,13 @@ export function mine(it, ctx) {
     const A = P.mkArch(2 * w),
       sp = hT - 0.35,
       m = wallMap(f, -1.75, vo, 1.75, vo, 0);
-    P.masonry(g, m, 3.5, -0.4, 3.35, sc, r, { t: 0.55, row: 0.36, len: 0.66, op: [{ u: 1.75, v: sp, h: A.rise, w: 2 * w, half: (v) => A.half(v) }, { u: 1.75, v: -1, w: 2 * w, h: sp + 1 }] });
+    mauer(g, m, 3.5, -0.4, 3.35, sc, r, { t: 0.55, row: 0.36, len: 0.66, op: [{ u: 1.75, v: sp, h: A.rise, w: 2 * w, half: (v) => A.half(v) }, { u: 1.75, v: -1, w: 2 * w, h: sp + 1 }] });
     A.ring(g, m, 1.75, sp, 0.36, -0.6, 0.14, () => P.stoneC(r, lt, 0.5));
     for (const e of [-1, 1]) {
       P.quoins(g, m, 1.75 + e * w, e, 0, sp, lt, r, { o0: -0.5, o1: 0.12, w: [0.3, 0.42], over: 0, h: 0.42 });
       P.pier(g, m, 1.75 + e * 1.5, 0.5, 2.5, lt, r, 0.5, -0.3);
       // Wangen
-      P.masonry(g, { at: (u, v, o) => f.p(e * (1.75 + o), v, vo - 0.05 - u) }, 1.75, -0.4, 3.35, sc, r, { t: 0.3, row: 0.36, len: 0.66 });
+      mauer(g, { at: (u, v, o) => f.p(e * (1.75 + o), v, vo - 0.05 - u) }, 1.75, -0.4, 3.35, sc, r, { t: 0.3, row: 0.36, len: 0.66 });
       for (const [z, k] of [[-0.3, 0]]) g.box(f, e * (w + 0.12), k, z, 0.22, hT + 0.4, 1.4, sc.map((v) => v * 0.4));
     }
     steinig(g, () => {
@@ -275,7 +276,7 @@ export function mine(it, ctx) {
       a = st1(s2 * (W / 2 - w2 / 2 - 0.35), D / 2 - 1.35, s2 * -0.0),
       m = rectSides(a, w2 / 2, 0.85, 0);
     for (const [k, b] of m.entries()) {
-      P.masonry(g, b, b.L, -0.5, 0.3, sc, q, { t: 0.2, row: 0.3, len: 0.5 });
+      mauer(g, b, b.L, -0.5, 0.3, sc, q, { t: 0.2, row: 0.3, len: 0.5 });
       P.boards(g, b, b.L, 0.3, k === 2 ? 2.35 : 1.95, k === 0 ? [{ u: w2 * 0.68, v: 0.3, w: 0.8, h: 1.55 }] : [], wc, q, k % 2 ? { lim: (u) => 1.92 + 0.46 * (k === 1 ? u : 1.7 - u) / 1.7 } : {});
       holz(g, () => {
         for (const u of [0.05, b.L - 0.05]) g.hx(b, u - 0.07, u + 0.07, 0.3, k === 2 ? 2.35 : 1.9, -0.05, 0.08, vary(q, tc, 0.1));
@@ -369,7 +370,7 @@ function turm(g, f, it, X, { r, fo, sc, lt, tc, wc, st, pt, ctx }) {
       s = rectSides(f, B, B, 0),
       tief = Math.min(...[[-B, -B], [B, -B], [B, B], [-B, B]].map(([x, z]) => un(x, z))) - 0.6;
     s.forEach((m, i) => {
-      P.masonry(g, m, m.L, tief, h, sc, r, { t: 0.32, row: 0.36, len: 0.66, seg: 1.5 });
+      mauer(g, m, m.L, tief, h, sc, r, { t: 0.32, row: 0.36, len: 0.66, seg: 1.5 });
       for (const [u, e] of [[0, 1], [m.L, -1]]) P.quoins(g, m, u, e, Math.max(tief, -0.4), h, lt, r, { o1: 0.13, w: [0.3, 0.48], h: 0.44 });
       if (i) P.win(g, m, m.L / 2, h * 0.5, 0.5, 0.9, r, { kind: 'arch', frame: lt });
       steinig(g, () => {
@@ -411,7 +412,7 @@ function turm(g, f, it, X, { r, fo, sc, lt, tc, wc, st, pt, ctx }) {
       e = f.sub(0, 0, 0),
       tief = Math.min(...[[-L / 2, -d], [L / 2, -d], [L / 2, d], [-L / 2, d]].map(([x, z]) => un(x, z))) - 0.5;
     rectSides(e, L / 2, d, 0).forEach((m, i) => {
-      P.masonry(g, m, m.L, tief, 0.45, sc, r, { t: 0.3, row: 0.32, len: 0.6 });
+      mauer(g, m, m.L, tief, 0.45, sc, r, { t: 0.3, row: 0.32, len: 0.6 });
       P.boards(g, m, m.L, 0.45, h, [], wc, r);
       holz(g, () => {
         for (const u of [0.06, m.L / 2, m.L - 0.06]) if (i % 2 || u !== m.L / 2) g.hx(m, u - 0.08, u + 0.08, 0.4, h, -0.05, 0.09, vary(r, tc, 0.1));
@@ -465,7 +466,7 @@ function turm(g, f, it, X, { r, fo, sc, lt, tc, wc, st, pt, ctx }) {
   if (fo === 0) {
     // Schacht mit Haspel
     const s = P.polyMap(f, 0.62, 0.62, 1, 0, 8);
-    P.masonry(g, s, s.L, -0.7, 0.6, sc, r, { t: 0.24, row: 0.28, len: 0.45, both: true, seg: s.L / 8 });
+    mauer(g, s, s.L, -0.7, 0.6, sc, r, { t: 0.24, row: 0.28, len: 0.45, both: true, seg: s.L / 8 });
     g.cyl(f, 0, 0.2, 0, 0.5, 0.5, 0.05, 8, DARK);
     seil(f.p(0, hh + RR + 0.05, -RR), f.p(0, 0.9, -Math.min(b + 0.9, 2.2)));
     const z = -Math.min(b + 0.9, 2.2),
@@ -640,7 +641,7 @@ export const bergMalen = {
   },
 };
 export function bruch(it, ctx) {
-  const g = new G(it.seed),
+  const g = new Spar(it.seed, ctx.lo),
     X = bruchPlan(it),
     { F, W, D, y0, s, n, t, top, hin, zur, sx } = X,
     R = (...a) => rng(it.seed, 685, ...a),
@@ -682,6 +683,20 @@ export function bruch(it, ctx) {
       x = sd === 0 ? lerp(a, b, r()) : (sd === 1 ? -1 : 1) * (W / 2 - r.r(0.5, 1.1)),
       z = sd === 0 ? -D / 2 + r.r(0.5, 1) : lerp(-D / 2 + 1, zur(0)[1] - 0.6, r());
     r.is(0.4) ? mini.bush(g, st1(x, z), r) : brocken(g, st1(x, z), r, r.r(0.28, 0.55), c);
+  }
+  // Böschung am Rand: wo sie steil ist, steht der helle Stein des Bruchs an
+  for (const sd of [0, 1, 2]) {
+    if (sd && !s[sd]) continue;
+    const l = sd ? D : W;
+    for (let u = -l / 2 - 0.6; u < l / 2 + 0.6; u += r.r(1.0, 1.5))
+      for (const a of [-1.5, -0.4]) {
+        const o = a + r.r(-0.3, 0.3),
+          [x, z] = sd ? [(sd === 1 ? -1 : 1) * (W / 2 - o), u] : [u, -D / 2 + o],
+          st = Math.max(Math.abs(bo(x + 0.5, z) - bo(x - 0.5, z)), Math.abs(bo(x, z + 0.5) - bo(x, z - 0.5)));
+        if (st < 0.8 || r.is(0.15)) continue;
+        const k = r.r(0.55, 0.85) * Math.min(1.35, 0.6 + st * 0.35);
+        fels(g, F.sub(x, bo(x, z) - k * Math.min(0.75, 0.3 + st * 0.2), z, r() * 6), r, k * 0.25, [k * r.r(0.95, 1.3), k * r.r(0.8, 1.2), k * r.r(0.85, 1.1)], 11, vary(r, c, 0.09), 0.22);
+      }
   }
   // ---------- Kran ----------
   const xi = (e) => (s[e < 0 ? 1 : 2] ? W / 2 - t(n - 1) : W / 2 - 0.6), // freie Breite je Seite

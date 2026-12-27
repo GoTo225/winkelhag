@@ -25,7 +25,7 @@ Das Spiel zeichnet mit WebGPU (three.js 0.188, `WebGPURenderer`). Alle Shader si
 - `src/square.js` Plätze und alle Pflastermuster
 - `src/sea.js` das Meer mit seiner Küste, `src/magic.js` Funken, Töne und Geisterhand beim Bauen
 - `src/extra.js` Anschluss für eigene Bereiche: `src/fort.js` Befestigungen, `src/harbor.js` Hafen (`src/harbor-waren.js` die Arbeiter mit ihrer Ware, `src/ware.js` Säcke, Kisten, Fässer und Körbe), `src/ships.js` Schiffe
-- `src/umland.js` Brücken mit Aufbau und Bauten im Umland: `src/umland-bruecke.js` Krämerbrücke, gedeckte Brücke und Turmbrücke (Feld `ba` am Weg), `src/umland-aqua.js` Aquädukt, `src/umland-berg.js` Bergwerk und Steinbruch samt Gelände, `src/umland-bau.js` Wachturm und Zollhaus
+- `src/umland.js` Brücken mit Aufbau und Bauten im Umland: `src/umland-bruecke.js` Krämerbrücke, gedeckte Brücke und Turmbrücke (Feld `ba` am Weg), `src/umland-aqua.js` Aquädukt, `src/umland-berg.js` Bergwerk und Steinbruch samt Gelände, `src/umland-bau.js` Wachturm und Zollhaus, `src/umland-spar.js` spart verdeckte Flächen und baut die leichte Fassung beim Ziehen
 - `src/church.js` Kirchen und Buntglasfenster (die Bilder im Glas malt `src/shade.js`)
 - `src/house.js` Gebäude, `src/lines.js` Wege, Brücken, Mauern, Tore, `src/props.js` Deko und Felder, `src/nature.js` Bäume, `src/plants.js` Blumen, Schilf, Felsen, `src/fx.js` Rauch und Partikel, `src/birds.js` Vögel, `src/sky.js` und `src/post.js` Licht und Bildwirkung
 - `src/world.js` erkennt, was sich in der Nachbarschaft ändert, und baut nur das neu

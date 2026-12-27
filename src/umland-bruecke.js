@@ -1,13 +1,14 @@
 // Brücken mit Aufbau: Krämerbrücke (Häuser auf Bögen), gedeckte Holzbrücke, Turmbrücke. it.ba am Weg wählt die Art, it.bf die Form.
 // brueckenlauf legt die Höhe fest (Rampe, eben, Rampe), umbau zeichnet. Beides ruft lines.js für jeden Brückenabschnitt eines Wegs.
-import { G, Frame, K, M, rectSides } from './geo.js';
-import { hex, vary, rng, lerp, clamp, TAU, mixc, hyp, smooth } from './util.js';
+import { Frame, K, M, rectSides } from './geo.js';
+import { hex, vary, rng, lerp, clamp, TAU, mixc, hyp, smooth, LEICHT } from './util.js';
 import { WL } from './shade.js';
 import * as P from './parts.js';
 import * as J from './join.js';
 import { house, tower } from './house.js';
 import { bar, holz, steinig } from './harbor-parts.js';
 import { mini } from './props.js';
+import { Spar, mauer, hausplan, gemerkt, leichtHaus } from './umland-spar.js';
 import { pyramid } from './build2.js';
 const { PAL, IRON, GOLD } = P;
 export const BA = { kraem: 'Krämerbrücke', dach: 'Gedeckte Brücke', turm: 'Turmbrücke' },
@@ -16,6 +17,7 @@ export const BA = { kraem: 'Krämerbrücke', dach: 'Gedeckte Brücke', turm: 'Tu
     dach: ['Offen', 'Verbrettert', 'Fachwerk'],
     turm: ['Zwei Tortürme', 'Mittelturm', 'Rundtürme'],
   };
+Object.assign(LEICHT, { kraem: 1, dach: 1, turm: 1 });
 export const form = (it) => it.bf ?? rng(it.seed, 611).i(3);
 const HANG = 2.35, // so breit trägt die Mauer unter den Krämerhäusern, der Rest kragt aus
   TIEF = 3, // Haustiefe
@@ -61,18 +63,10 @@ function dazu(g, b, f) {
   }
   for (const s of b.out.smoke) g.out.smoke.push(f.p(...s));
 }
-// Beim Ziehen bleiben fertige Häuser und Türme liegen und wandern nur mit
-const lager = new Map();
-const gemerkt = (k, bau) => {
-  let g = lager.get(k);
-  if (!g) {
-    if (lager.size > 60) lager.delete(lager.keys().next().value);
-    lager.set(k, (g = bau()));
-  }
-  return g;
-};
-const frei = (d) => ({
-  G,
+const frei = (d, plan = Spar) => ({
+  G: plan,
+  werk: true, // Uhren gehen hier mit Zeigern
+  schlicht: true, // Krämer, keine Patrizier
   paths: [],
   bs: [],
   ws: [],
@@ -85,7 +79,7 @@ const frei = (d) => ({
   // Kram nur dicht vor der Tür, dahinter ist der Fluss
   free: (x, z) => z > d / 2 && z < d / 2 + 0.62,
   open: () => false,
-  near: () => false,
+  near: (x, z) => Math.abs(z) > d / 2 + 0.8, // hinten kein Anbau, dort ist Wasser
   nearPath: (x, z) => ({ d: Math.abs(z - d / 2 - 1.9), x, z: d / 2 + 1.9, p: { w: 3 } }),
   street: () => true,
 });
@@ -113,11 +107,11 @@ function bogenwerk(g, m, ctx, u0, u1, B, c, lt, r, weite = 0) {
       rise = clamp(Math.min(w / 2, -0.62 - unten - 0.25), 0.3, w / 2),
       A = flach(w, rise),
       sp = -0.62 - A.rise,
-      vb = gd - 0.7,
+      vb = gd - 0.4,
       op = [{ u: bw / 2, v: sp, h: A.rise, w, half: (v) => A.half(v) }, { u: bw / 2, v: vb - 1, w, h: sp - vb + 1 }];
     for (const e of [-1, 1]) {
       const q = { at: (u, v, o) => m.at(a + u, v, e * (B + o)) };
-      P.masonry(g, q, bw, vb, -0.02, c, r, { t: 0.4, row: 0.34, len: 0.66, op, seg: 1.3 });
+      mauer(g, q, bw, vb, -0.02, c, r, { t: 0.4, row: 0.39, len: 0.76, op, seg: 1.3 });
       A.ring(g, q, bw / 2, sp, 0.3, -0.5, 0.1, () => P.stoneC(r, lt, 0.55));
       // Schlussstein
       steinig(g, () => g.hq(q, bw / 2 - 0.13, bw / 2 + 0.13, bw / 2 - 0.2, bw / 2 + 0.2, sp + A.rise - 0.05, sp + A.rise + 0.42, 0, 0.17, vary(r, lt, 0.08)));
@@ -133,7 +127,7 @@ function bogenwerk(g, m, ctx, u0, u1, B, c, lt, r, weite = 0) {
     a0.unshift([a0[0][0], vb]);
     a0.push([a0.at(-1)[0], vb]);
     g.qk = M.stone;
-    const S = Math.max(2, Math.round((2 * B) / 1.6));
+    const S = g.leicht ? 1 : Math.max(2, Math.round((2 * B) / 1.6));
     for (let k = 0; k < a0.length - 1; k++)
       for (let s = 0; s < S; s++) {
         const [p, q] = [a0[k], a0[k + 1]],
@@ -172,27 +166,40 @@ function bogenwerk(g, m, ctx, u0, u1, B, c, lt, r, weite = 0) {
 // Rampe: massive Wangen
 function rampe(g, m, ctx, u0, u1, hw, c, r) {
   for (const e of [-1, 1]) {
-    let v0 = 0;
-    for (let i = 0; i <= 5; i++) v0 = Math.min(v0, ((q) => ctx.h(q[0], q[2]) - q[1])(m.at(lerp(u0, u1, i / 5), 0, e * hw)));
-    P.masonry(g, { at: (u, v, o) => m.at(u0 + u, v, e * (hw + o)) }, u1 - u0, v0 - 0.6, -0.02, c, r, { t: 0.4, row: 0.34, len: 0.66, seg: 0.7 });
+    const L = u1 - u0,
+      N = 6,
+      t = [];
+    for (let i = 0; i <= N; i++) t.push(((q) => ctx.h(q[0], q[2]) - q[1] - 0.35)(m.at(lerp(u0, u1, i / N), 0, e * hw)));
+    // unter der Wiese liegen keine Steine: je Schicht nur dort, wo der Boden tief genug ist
+    const lim = (v) => {
+      let a = 0,
+        b = N;
+      while (a < N && t[a] > v) a++;
+      while (b > a && t[b] > v) b--;
+      return [(Math.max(0, a - 1) * L) / N, (Math.min(N, b + 1) * L) / N];
+    };
+    mauer(g, { at: (u, v, o) => m.at(u0 + u, v, e * (hw + o)) }, L, Math.min(-0.3, ...t), -0.02, c, r, { t: 0.4, row: 0.39, len: 0.76, seg: 0.7, lim });
   }
 }
 function belag(g, m, u0, u1, hw, c, r) {
-  const n = Math.max(1, Math.round((u1 - u0) / 0.4)),
-    k = Math.max(2, Math.round((2 * hw) / 0.5)),
-    d = c.map((x) => x * 0.42);
+  // in den Fugen liegt dunkler Grund, darüber reicht von jedem Stein die Oberseite
+  const n = Math.max(1, Math.round((u1 - u0) / (g.leicht ? 1.1 : 0.42))),
+    k = Math.max(2, Math.round((2 * hw) / (g.leicht ? 1.2 : 0.54))),
+    d = c.map((x) => x * 0.42),
+    qk = g.qk;
   for (let i = 0; i < n; i++) {
     const a = lerp(u0, u1, i / n),
       b = lerp(u0, u1, (i + 1) / n),
       s = i % 2 ? 0.5 : 0;
     g.quad(m.at(a, -0.01, -hw), m.at(b, -0.01, -hw), m.at(b, -0.01, hw), m.at(a, -0.01, hw), d, 0, null, null, [0, 1, 0]);
-    steinig(g, () => {
-      for (let j = -s; j < k; j++) {
-        const p = Math.max(-hw, lerp(-hw, hw, j / k)) + 0.012,
-          q = Math.min(hw, lerp(-hw, hw, (j + 1) / k)) - 0.012;
-        if (q - p > 0.08) g.hx(m, a + 0.012, b - 0.012, -0.06, 0.025 + r() * 0.025, p, q, vary(r, r.is(0.15) ? c.map((x) => x * 0.8) : c, 0.13));
-      }
-    });
+    g.qk = M.stone;
+    for (let j = -s; j < k; j++) {
+      const p = Math.max(-hw, lerp(-hw, hw, j / k)) + 0.014,
+        q = Math.min(hw, lerp(-hw, hw, (j + 1) / k)) - 0.014,
+        y = 0.02 + r() * 0.022;
+      if (q - p > 0.08) g.quad(m.at(a + 0.014, y, p), m.at(a + 0.014, y, q), m.at(b - 0.014, y, q), m.at(b - 0.014, y, p), vary(r, r.is(0.15) ? c.map((x) => x * 0.8) : c, 0.13));
+    }
+    g.qk = qk;
   }
 }
 // Brüstung mit Deckplatten
@@ -200,17 +207,18 @@ function wange(g, m, u0, u1, e, o, c, lt, r) {
   if (u1 - u0 < 0.25) return;
   const q = { at: (u, v, w) => m.at(u0 + u, v, e * (o + w)) },
     L = u1 - u0;
-  P.masonry(g, q, L, -0.02, 0.66, c, r, { t: 0.26, row: 0.32, len: 0.56, both: true, seg: 0.7 });
+  mauer(g, q, L, -0.02, 0.66, c, r, { t: 0.26, row: 0.32, len: 0.56, both: true, seg: 0.7 });
   const n = Math.max(1, Math.round(L / 0.8));
   steinig(g, () => {
     for (let i = 0; i < n; i++) g.hx(q, (L * i) / n + 0.008, (L * (i + 1)) / n - 0.008, 0.66, 0.8, -0.34, 0.08, vary(r, lt, 0.14));
   });
 }
-function pfosten(g, m, u, o, lt, r, licht) {
+// fuss: so tief reicht der Pfosten, über Bögen nur bis über den Schlussstein
+function pfosten(g, m, u, o, lt, r, licht, fuss = 0.9) {
   const q = m.at(u, 0, o),
     f = new Frame(q[0], q[1], q[2], Math.atan2(...((p) => [p[0] - q[0], p[2] - q[2]])(m.at(u + 0.1, 0, o))));
   steinig(g, () => {
-    g.box(f, 0, -0.9, 0, 0.5, 1.9, 0.5, vary(r, lt, 0.1));
+    g.box(f, 0, -fuss, 0, 0.5, 1 + fuss, 0.5, vary(r, lt, 0.1));
     g.box(f, 0, 1, 0, 0.62, 0.13, 0.62, vary(r, lt, 0.1));
   });
   if (licht) {
@@ -229,6 +237,7 @@ const quer = (m, u) => {
 // ---------- Torturm über dem Weg ----------
 // W halbe innere Breite, B halbe äußere, T halbe Tiefe, n Geschosse, kopf 0 Zinnen mit Helm, 1 steiler Walm mit Ecktürmchen, 2 Fachwerkstube
 function torturm(g, f, W, B, T, n, kopf, S, r, unten = 0) {
+  g.gross = g.leicht ? 2 : 1.2;
   const { c, lt, pt, tc, rk, rc, pc } = S,
     gh = Math.min(W * 0.9 + 2.2, 4.2), // Scheitel der Durchfahrt
     A = P.mkArch(2 * W, S.spitz ? 0.35 : 0),
@@ -250,7 +259,7 @@ function torturm(g, f, W, B, T, n, kopf, S, r, unten = 0) {
         fe.push(o);
       }
     }
-    P.masonry(g, m, m.L, -unten, H, c, r, { t: 0.3, row: 0.38, len: 0.72, op: ops, seg: 1.4 });
+    mauer(g, m, m.L, -unten, H, c, r, { t: 0.3, row: 0.38, len: 0.72, op: ops, seg: 1.4 });
     for (const [u, e] of [[0, 1], [m.L, -1]]) P.quoins(g, m, u, e, -Math.min(unten, 0.3), H, lt, r, { o1: 0.13, w: [0.34, 0.56], h: 0.46 });
     for (const o of fe) P.win(g, m, o.u, o.v, o.w, o.h, r, { kind: S.spitz ? 'gothic' : 'arch', frame: lt, deep: 0.16, mull: o.w > 0.8 ? 1 : 0 });
     steinig(g, () => {
@@ -337,7 +346,9 @@ function torturm(g, f, W, B, T, n, kopf, S, r, unten = 0) {
           });
           P.plaster(g, q, q.L, 0, 1.75, [], pc, r, 0.55, 0.1, c, 0);
           P.win(g, q, ((Math.atan2(x, z) + TAU) % TAU) * 0.5, 0.7, 0.3, 0.6, r, { kind: 'slit', frame: lt });
+          g.gross = g.leicht ? 2 : 1.5;
           P.coneRoof(g, e, 0.8, 0.72, 1.9, rk, rc, r);
+          g.gross = g.leicht ? 2 : 1.2;
         }
     P.gableRoof(g, b >= t ? F : F.sub(0, 0, 0, Math.PI / 2), { L: 2 * Math.max(b, t), D: Math.min(b, t), y, p: S.steil, ov: 0.4, ox: 0.35, kind: rk, col: rc, hip: 1, mat: 'putz', pc, tc, seed: S.seed + 7, winr: 0 });
     const hr = y + (Math.min(b, t) + 0.4) * S.steil;
@@ -373,11 +384,11 @@ function haeuser(g, m, it, u0, u1, r, X) {
     const ws = [...Array(n)].map(() => q.r(0.86, 1.16)),
       sum = ws.reduce((a, b) => a + b),
       // eine Lücke mit Ausblick, wenn genug Häuser da sind
-      lu = n > 3 && q.is(0.7) ? 1 + q.i(n - 2) : -1;
+      lu = n > (g.leer ?? 3) ? 1 + q.i(n - 2) : -1;
     let u = 0;
     const lose = ws.map((k, i) => {
       const w = (k / sum) * L,
-        o = { t: 'house', id: i + 1, x: u + w / 2, z: 0, rot: 0, w: w - 0.01, d: TIEF + 0.02 * (i % 3), h: it.hh ?? q.p([2, 2, 2, 3, 3, 1]), seed: q.i(1e6), u: u + w / 2, w0: w, roof: it.roof || q.p(['ziegel', 'ziegel', 'schiefer', 'schindel']), hip: q.p([0, 0, 0, 0.5]), pitch: q.r(1.05, 1.5) };
+        o = { t: 'house', id: i + 1, x: u + w / 2, z: 0, rot: 0, w: w - 0.01, d: TIEF + 0.02 * (i % 3), h: it.hh ?? q.p([2, 2, 2, 3, 2, 1, 2]), seed: q.i(1e6), u: u + w / 2, w0: w, roof: it.roof || q.p(['ziegel', 'ziegel', 'schiefer', 'schindel']), hip: q.p([0, 0, 0, 0.5]), pitch: q.r(1.05, 1.5), rc: 1 + q.i(5) };
       // Wand an Wand zu benachbarten Farben: abwechselnd Fachwerk und Putz
       o.mat = q.is(0.62) ? 'fach' : q.is(0.75) ? 'putz' : 'stein';
       o.wc = ((X.farbe + i * 3 + (e > 0 ? 4 : 0)) % PAL.plaster.length) + 1;
@@ -386,18 +397,20 @@ function haeuser(g, m, it, u0, u1, r, X) {
     });
     lose.forEach((o, i) => {
       if (i === lu) return terrasse(g, m, u0 + o.u, o.w0, e, W, X, q);
+      const p = m.at(u0 + o.u, 0, e * (W + TIEF / 2)),
+        a = m.at(u0 + o.u, 0, 0),
+        F = new Frame(p[0], a[1], p[2], Math.atan2(a[0] - p[0], a[2] - p[2]));
+      if (g.leicht) return leichtHaus(g, F, o.w, TIEF, o.h, o.mat === 'stein' ? PAL.stone[2] : PAL.plaster[o.wc - 1], PAL[o.roof][o.rc - 1], X.tc, rng(o.seed, 5));
       const nb = [i - 1, i, i + 1].filter((k) => lose[k] && k !== lu).map((k) => lose[k]),
-        key = 'h' + nb.map((k) => [(o.id - k.id) * e, k.id % 3, k.w.toFixed(1), k.h, k.seed, k.roof, k.mat, k.wc].join()).join('|'),
+        key = 'h' + nb.map((k) => [(o.id - k.id) * e, k.id % 3, k.w.toFixed(1), k.h, k.seed, k.roof, k.rc, k.mat, k.wc].join()).join('|'),
         b = gemerkt(key, () => {
           // auf der einen Seite schaut das Haus andersherum, sein Nachbar steht dann links statt rechts.
           // nur gerundete Maße, sonst hinge das Haus davon ab, wie gezogen wurde
           const b_ = (k) => +k.w.toFixed(1),
             l = nb.map((k) => ({ ...k, x: (Math.sign(o.id - k.id) * e * (b_(k) + b_(o))) / 2, u: 0, w0: 0, d: +k.d.toFixed(2), w: b_(k) }));
-          return house(l[nb.indexOf(o)], { ...frei(TIEF), J: J.joins(l, () => 0).get(o.id) });
-        }),
-        p = m.at(u0 + o.u, 0, e * (W + TIEF / 2)),
-        a = m.at(u0 + o.u, 0, 0);
-      dazu(g, b, new Frame(p[0], a[1], p[2], Math.atan2(a[0] - p[0], a[2] - p[2])));
+          return house(l[nb.indexOf(o)], { ...frei(TIEF, hausplan(o.h * 2.6 - 0.1, false, 1.28)), J: J.joins(l, () => 0).get(o.id) });
+        });
+      dazu(g, b, F);
     });
   }
 }
@@ -432,10 +445,20 @@ function kraemer(g, m, seg, it, ctx, s0, s1, X, r) {
   rampe(g, m, ctx, s0, a, hw, X.c, r);
   rampe(g, m, ctx, b, s1, hw, X.c, r);
   // Stirnseiten des breiten Teils
+  // wo ein Haus endet, steht es auf einem Eckpfeiler statt auf Streben
+  const ECK = 0.8,
+    aus = it.w / 2 + RAND + TIEF + 0.1;
   for (const [u, e] of [[a, -1], [b, 1]])
     for (const k of [-1, 1]) {
-      const v0 = Math.min(...[hw, B].map((o) => ((q) => ctx.h(q[0], q[2]) - q[1])(m.at(u, 0, k * o)))) - 0.6;
-      P.masonry(g, { at: (x, v, o) => m.at(u + e * o, v, k * (hw + x)) }, B - hw + 0.05, Math.max(v0, -7), -0.02, X.c, r, { t: 0.3, row: 0.34, len: 0.66 });
+      const eck = !(tt && e < 0),
+        C = eck ? aus : B,
+        v0 = Math.max(-7, Math.min(...[hw, B, C].map((o) => ((q) => ctx.h(q[0], q[2]) - q[1])(m.at(u, 0, k * o)))) - 0.5),
+        at = (d, o) => (x, v, z) => m.at(u - e * (d + (o ? x : -z)), v, k * (o ? o + z : hw + x));
+      mauer(g, { at: at(0, 0) }, C - hw + (eck ? 0 : 0.05), v0, -0.02, X.c, r, { t: 0.3, row: 0.39, len: 0.76 });
+      if (!eck) continue;
+      mauer(g, { at: at(0, C) }, ECK, v0, -0.02, X.c, r, { t: 0.3, row: 0.34, len: 0.5 });
+      mauer(g, { at: (x, v, z) => m.at(u - e * (ECK + z), v, k * (C - x)) }, C - B + 0.1, v0, -0.02, X.c, r, { t: 0.3, row: 0.34, len: 0.5 });
+      P.quoins(g, { at: at(0, C) }, 0, 1, v0, -0.02, X.lt, r, { o1: 0.12, w: [0.3, 0.46], h: 0.42 });
     }
   belag(g, m, s0, s1, it.w / 2 + 0.1, X.lt, r);
   // Gesims und Balkenlage unter den Häusern
@@ -459,11 +482,13 @@ function kraemer(g, m, seg, it, ctx, s0, s1, X, r) {
       }
       for (let i = 0; i <= k; i++) {
         const u = clamp(lerp(da, db, i / k), da + 0.12, db - 0.12);
+        if (u > b - ECK || (!tt && u < a + ECK)) continue;
         bar(g, m.at(u, -0.24, e * (B - 0.3)), m.at(u, -0.24, e * (B + 0.76)), 0.16, 0.17, vary(r, X.tc, 0.12));
         bar(g, m.at(u, -1.35, e * (B + 0.02)), m.at(u, -0.3, e * (B + 0.62)), 0.13, 0.13, vary(r, X.tc, 0.12));
       }
     }
   });
+  g.leer = tt ? 2 : 3; // ab wie vielen Plätzen einer frei bleibt
   haeuser(g, m, it, h0, b, r, X);
   if (tt) {
     const f = quer(m, a + tt / 2);
@@ -567,7 +592,7 @@ function tuerme(g, m, seg, it, ctx, s0, s1, X, r) {
     for (const [p, q] of st) {
       wange(g, m, p, q, e, hw, X.c, X.lt, r);
       const n = Math.floor((q - p) / 5);
-      for (let i = 1; i <= n; i++) pfosten(g, m, lerp(p, q, i / (n + 1)), e * (hw - 0.05), X.lt, r, i % 2);
+      for (let i = 1; i <= n; i++) pfosten(g, m, lerp(p, q, i / (n + 1)), e * (hw - 0.05), X.lt, r, i % 2, 0.1);
     }
     for (const x of [s0 + 0.3, s1 - 0.3]) pfosten(g, m, x, e * hw, X.lt, r, 1);
   }
@@ -576,7 +601,7 @@ function tuerme(g, m, seg, it, ctx, s0, s1, X, r) {
   g.out.top = seg.H + 14;
 }
 function pfeiler(g, f, B, T, un, X, r) {
-  for (const m of rectSides(f, B + 0.08, T + 0.08, 0)) P.masonry(g, { ...m, at: (u, v, o) => m.at(u, v, o - v * 0.05) }, m.L, -un, 0.02, X.c, r, { t: 0.4, row: 0.4, len: 0.8, seg: 1.4 });
+  for (const m of rectSides(f, B + 0.08, T + 0.08, 0)) mauer(g, { ...m, at: (u, v, o) => m.at(u, v, o - v * 0.05) }, m.L, -un, 0.02, X.c, r, { t: 0.4, row: 0.4, len: 0.8, seg: 1.4 });
   steinig(g, () => {
     for (const e of [-1, 1]) {
       const q = (y, s, z) => [f.p(e * B, y, -T * s), f.p(e * B, y, T * s), f.p(e * (B + z), y, 0.14 * s), f.p(e * (B + z), y, -0.14 * s)],
@@ -597,7 +622,7 @@ function rund(g, f, W, T, n, S, it, i, un, r) {
     top = ['kegel', 'kegel', 'zinnen'][S.zi % 3];
   for (const e of [-1, 1]) {
     const o = { t: 'tower', x: 0, z: 0, rot: (e * -Math.PI) / 2, r: R0, h: n + (e > 0 && it.seed % 2 ? 1 : 0), seed: (it.seed % 1e5) + 7, top, mat: 'stein', roof: S.rk, rc: S.rn };
-    const b = gemerkt('t' + JSON.stringify(o) + un.toFixed(1), () => tower(o, { ...frei(0), free: () => false, nearPath: () => null, ymin: -un + 0.4 }));
+    const b = gemerkt('t' + JSON.stringify(o) + un.toFixed(1), () => tower(o, { ...frei(0, hausplan(-99)), free: () => false, nearPath: () => null, ymin: -un + 0.4 }));
     dazu(g, b, f.sub(e * (W + R0 + 0.02), 0, 0));
   }
   // Torhaus dazwischen
@@ -609,7 +634,7 @@ function rund(g, f, W, T, n, S, it, i, un, r) {
   for (const s of [0, 2]) {
     const m = rectSides(F, W + 0.25, 0.75, 0)[s],
       op = [{ u: W + 0.25, v: sp, h: A.rise, w: 2 * W, half: (v) => A.half(v) }, { u: W + 0.25, v: -3, w: 2 * W, h: sp + 3 }];
-    P.masonry(g, m, m.L, 0, H, S.c, r, { t: 0.3, row: 0.36, len: 0.66, op, seg: 1.4 });
+    mauer(g, m, m.L, 0, H, S.c, r, { t: 0.3, row: 0.36, len: 0.66, op, seg: 1.4 });
     A.ring(g, m, W + 0.25, sp, 0.34, -0.75, 0.14, () => P.stoneC(r, S.lt, 0.5));
     P.battle(g, m, m.L, H, r, S.c, { form: S.zinne });
     schild(g, m, W + 0.25, gh + 0.42, 0.3, r, S.pt);
@@ -637,7 +662,7 @@ function gedeckt(g, m, p, seg, it, ctx, s0, s1, X, r) {
   for (const [u0, u1] of [[s0, a + 0.35], [b - 0.35, s1]]) rampe(g, m, ctx, u0, u1, hw, X.c, r);
   for (const [u, e] of [[a + 0.35, 1], [b - 0.35, -1]]) {
     const v0 = Math.min(un(u, -hw), un(u), un(u, hw)) - 0.6;
-    P.masonry(g, { at: (x, v, o) => m.at(u + e * o, v, x - hw) }, 2 * hw, v0, -0.02, X.c, r, { t: 0.3, row: 0.34, len: 0.66 });
+    mauer(g, { at: (x, v, o) => m.at(u + e * o, v, x - hw) }, 2 * hw, v0, -0.02, X.c, r, { t: 0.3, row: 0.39, len: 0.76 });
   }
   belag(g, m, s0, a, it.w / 2 + 0.1, X.lt, r);
   belag(g, m, b, s1, it.w / 2 + 0.1, X.lt, r);
@@ -646,8 +671,8 @@ function gedeckt(g, m, p, seg, it, ctx, s0, s1, X, r) {
     const u = lerp(a, b, i / k);
     if (J_ === 0) {
       const y = Math.min(un(u, -hw), un(u, hw), un(u)) - 0.6;
-      for (const e of [-1, 1]) P.masonry(g, { at: (x, v, o) => m.at(u - 0.5 + x, v, e * (hw - 0.1 + o)) }, 1, y, -0.45, X.c, r, { t: 0.3, row: 0.34, len: 0.5 });
-      for (const e of [-1, 1]) P.masonry(g, { at: (x, v, o) => m.at(u + e * (0.5 + o), v, x - hw + 0.1) }, 2 * hw - 0.2, y, -0.45, X.c, r, { t: 0.3, row: 0.34, len: 0.6 });
+      for (const e of [-1, 1]) mauer(g, { at: (x, v, o) => m.at(u - 0.5 + x, v, e * (hw - 0.1 + o)) }, 1, y, -0.45, X.c, r, { t: 0.3, row: 0.34, len: 0.5 });
+      for (const e of [-1, 1]) mauer(g, { at: (x, v, o) => m.at(u + e * (0.5 + o), v, x - hw + 0.1) }, 2 * hw - 0.2, y, -0.45, X.c, r, { t: 0.3, row: 0.34, len: 0.6 });
       steinig(g, () => {
         for (const e of [-1, 1]) {
           const q = (v, z) => [m.at(u - 0.5, v, e * (hw - 0.15)), m.at(u + 0.5, v, e * (hw - 0.15)), m.at(u + 0.08, v, e * (hw + z)), m.at(u - 0.08, v, e * (hw + z))];
@@ -801,7 +826,8 @@ function gedeckt(g, m, p, seg, it, ctx, s0, s1, X, r) {
   g.out.top = bg + 2.5;
 }
 // ---------- Einstieg ----------
-export function umbau(g, m, p, seg, it, ctx) {
+export function umbau(ziel, m, p, seg, it, ctx) {
+  const g = new Spar(it.seed, ctx.lo);
   const R = (...a) => rng(it.seed, 601, ...a),
     c = PAL.stone[R(1).i(5)],
     rk = it.roof || R(2).p(it.ba === 'dach' ? ['schindel', 'schindel', 'ziegel', 'schiefer', 'stroh'] : ['ziegel', 'ziegel', 'schiefer', 'schindel']),
@@ -829,4 +855,6 @@ export function umbau(g, m, p, seg, it, ctx) {
   if (it.ba === 'kraem') kraemer(g, m, seg, it, ctx, s0, s1, X, r);
   else if (it.ba === 'turm') tuerme(g, m, seg, it, ctx, s0, s1, X, r);
   else gedeckt(g, m, p, seg, it, ctx, s0, s1, X, r);
+  ziel.add(g);
+  for (const k in g.out) ziel.out[k] = Array.isArray(g.out[k]) ? [...(ziel.out[k] || []), ...g.out[k]] : g.out[k];
 }

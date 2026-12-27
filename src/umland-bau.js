@@ -1,13 +1,16 @@
 // Wachturm aus Holz und Zollhaus mit Schlagbaum
 import { G, Frame, K, M, rectSides, wallMap } from './geo.js';
-import { hex, vary, rng, lerp, clamp, TAU, mixc, hyp, local, FOOT } from './util.js';
+import { hex, vary, rng, lerp, clamp, TAU, mixc, hyp, local, FOOT, LEICHT } from './util.js';
+import { WL } from './shade.js';
 import * as P from './parts.js';
 import { house } from './house.js';
 import { bar, holz, steinig, laterne, waren } from './harbor-parts.js';
 import { mini, DECO } from './props.js';
 import { pyramid, toPath, cloth } from './build2.js';
 import { schild } from './umland-bruecke.js';
+import { Spar, mauer, hausplan } from './umland-spar.js';
 const { PAL, IRON, GOLD, DARK } = P;
+Object.assign(LEICHT, { zoll: 1, wacht: 1 });
 Object.assign(FOOT, { wacht: 1, zoll: 1 });
 const FEUER = [hex(0xffa028), hex(0xff6a12), hex(0xffd45a)],
   ROT = hex(0xb23a2c),
@@ -43,7 +46,7 @@ function feuerkorb(g, f, r, s = 1) {
 const rund = (g, a, b, R, col, n = 7) => g.tube(a, b, R, col, n);
 // ---------- Wachturm ----------
 export function wacht(it, ctx) {
-  const g = new G(it.seed),
+  const g = new Spar(it.seed, ctx.lo),
     R = (...a) => rng(it.seed, 642, ...a),
     fo = wachtForm(it),
     r = R(1),
@@ -255,8 +258,20 @@ export function wacht(it, ctx) {
 }
 const FRISCH = hex(0xc9a066);
 // ---------- Zollhaus ----------
+// Fußboden: am Hang steckt die Rückseite ein Stück im Berg, dafür bleibt der Sockel vorn niedrig
+function sohle(it, ctx) {
+  const weg = toPath(it, ctx),
+    s = weg ? weg.s : 0,
+    [W, D] = s % 2 ? [it.d, it.w] : [it.w, it.d],
+    F = new Frame(it.x, 0, it.z, (it.rot || 0) + (s * Math.PI) / 2),
+    y = (z) => [-W / 2, 0, W / 2].map((x) => ((p) => ctx.h(p[0], p[2]))(F.p(x, 0, z))),
+    vorn = Math.max(...y(D / 2)),
+    rest = Math.max(...y(0), ...y(-D / 2));
+  return Math.min(ctx.y0, Math.max(vorn + 0.15, rest - 1.05, WL + 0.45));
+}
 // Schlagbäume im Dorf: {x, z, r Reichweite, auf 0..1}. umland.js öffnet sie, wenn jemand kommt
 export function zoll(it, ctx) {
+  ctx = { ...ctx, y0: sohle(it, ctx) };
   const R = (...a) => rng(it.seed, 652, ...a),
     fo = zollForm(it),
     weg = toPath(it, ctx),
@@ -272,7 +287,7 @@ export function zoll(it, ctx) {
     rn = it.roof && it.rc ? it.rc : 1 + R(3).i(5),
     // das Haus selbst baut house.js, die Tür zeigt zum Weg
     H = { t: 'house', id: it.id, x: c[0], z: c[2], rot: F.r, w: W, d: HD, h, seed: it.seed, mat, roof: rk, rc: rn, wc: it.wc || 1 + R(4).i(8) },
-    g = house(H, { ...ctx, J: null, paths: [{ w: 2, pts: [-1, 0, 1].map((k) => ((p) => ({ x: p[0], z: p[2] }))(F.p(k, 0, D / 2 + 1.4))) }], nearPath: () => ({ d: 1.4, x: F.p(0, 0, D / 2 + 1.4)[0], z: F.p(0, 0, D / 2 + 1.4)[2], p: { w: 2 } }), free: () => false }),
+    g = house(H, { ...ctx, G: hausplan(ctx.y0 + h * 2.6 - 0.1, ctx.lo), J: null, paths: [{ w: 2, pts: [-1, 0, 1].map((k) => ((p) => ({ x: p[0], z: p[2] }))(F.p(k, 0, D / 2 + 1.4))) }], nearPath: () => ({ d: 1.4, x: F.p(0, 0, D / 2 + 1.4)[0], z: F.p(0, 0, D / 2 + 1.4)[2], p: { w: 2 } }), free: () => false }),
     r = R(5),
     tc = PAL.timber[R(6).i(5)],
     pt = R(7).is(0.5) ? ROT : PAL.paint[R(7, 1).i(7)],
@@ -286,12 +301,21 @@ export function zoll(it, ctx) {
   // Sockel der Laube
   const y = 0.16,
     un = Math.min(0, ...[-W / 2, 0, W / 2].map((x) => boden(x, D / 2))) - 0.5;
-  for (const [k, m] of rectSides(F.sub(0, 0, D / 2 - vor / 2), W / 2, vor / 2, 0).entries()) if (k !== 2) P.masonry(g, m, m.L, un, y - 0.02, sc, r, { t: 0.4, row: 0.32, len: 0.7 });
+  for (const [k, m] of rectSides(F.sub(0, 0, D / 2 - vor / 2), W / 2, vor / 2, 0).entries()) if (k !== 2) mauer(g, m, m.L, un, y - 0.02, sc, r, { t: 0.4, row: 0.32, len: 0.7 });
   steinig(g, () => {
     const n = Math.round(W / 0.55),
       k = Math.round(vor / 0.55);
     for (let i = 0; i < n; i++) for (let j = 0; j < k; j++) g.box(F, -W / 2 + ((i + 0.5) * W) / n, y - 0.1, z0 + ((j + 0.5) * vor) / k, W / n - 0.02, 0.12 + r() * 0.02, vor / k - 0.02, vary(r, lt, 0.14));
   });
+  // hoher Sockel: unten steht er breiter, mit schräger Abdeckung
+  for (const [k, m] of rectSides(F.sub(0, 0, D / 2 - vor / 2), W / 2, vor / 2, 0).entries()) {
+    const v = un * 0.5;
+    if (k === 2 || v > -0.55) continue;
+    mauer(g, { at: (a, b, o) => m.at(a, b, o + 0.2) }, m.L, un, v, sc, r, { t: 0.3, row: 0.36, len: 0.8 });
+    steinig(g, () => {
+      for (let i = 0, N = Math.max(1, Math.round(m.L / 0.8)); i < N; i++) g.hq(m, (i * m.L) / N - (i ? 0 : 0.24), ((i + 1) * m.L) / N + (i < N - 1 ? -0.01 : 0.24), (i * m.L) / N - (i ? 0 : 0.06), ((i + 1) * m.L) / N + (i < N - 1 ? -0.01 : 0.06), v, v + 0.17, -0.1, 0.27, vary(r, lt, 0.12), 0, 0.08);
+    });
+  }
   const n = Math.max(2, Math.round(W / 1.9)),
     bw = W / n,
     yt = 2.45,
@@ -304,7 +328,7 @@ export function zoll(it, ctx) {
         { u: (i + 0.5) * bw, v: sp, h: A.rise, w: bw * 0.72, half: (v) => A.half(v) },
         { u: (i + 0.5) * bw, v: y - 0.3, w: bw * 0.72, h: sp - y + 0.3 },
       ]);
-    P.masonry(g, m, W, y, yt, sc, r, { t: 0.34, row: 0.32, len: 0.5, both: true, op });
+    mauer(g, m, W, y, yt, sc, r, { t: 0.34, row: 0.32, len: 0.5, both: true, op });
     for (let i = 0; i < n; i++) A.ring(g, m, (i + 0.5) * bw, sp, 0.2, -0.38, 0.07, () => P.stoneC(r, lt, 0.5));
     steinig(g, () => {
       for (let i = 0; i <= n; i++) g.hx(m, i * bw - 0.28 + (i ? 0 : 0.28), i * bw + 0.28 - (i < n ? 0 : 0.28), sp - 0.12, sp + 0.04, -0.4, 0.08, vary(r, lt, 0.1));
@@ -321,6 +345,13 @@ export function zoll(it, ctx) {
       }
       for (let i = 0; i < n; i++) g.hx(m, i * bw - (i ? 0 : 0.1), (i + 1) * bw + (i < n - 1 ? 0 : 0.1), yt - 0.2, yt, -0.13, 0.12, vary(r, tc, 0.08));
     });
+  // ---------- Treppe vor die Laube ----------
+  // vor dem Bogen, der der Haustür am nächsten liegt: geradeaus, oder an der Laube entlang, wenn dort der Weg liegt
+  const tx = g.out.door ? local({ x: F.x, z: F.z, rot: F.r }, g.out.door[0], g.out.door[2])[0] : 0,
+    fach = clamp(Math.round((tx + W / 2) / bw - 0.5), n > 2 ? 1 : 0, n - 1),
+    xt = (fach + 0.5) * bw - W / 2,
+    tw = Math.min(bw * 0.72, 1.5),
+    treppe = stufen(g, F, D / 2, xt, tw, y, boden, frei, (x, z, m) => ctx.paths.some((p) => p.pts.some((q) => ((l) => Math.abs(l[0] - x) < m && l[1] - z < p.w / 2 + 0.15)(local({ x: F.x, z: F.z, rot: F.r }, q.x, q.z)))), W, { sc, lt, tc }, r);
   // Pultdach der Laube
   {
     const y1 = Math.min(3.05, h * 2.6 - 0.1) + 0.12,
@@ -347,7 +378,7 @@ export function zoll(it, ctx) {
       e = F.sub((R(10).is(0.5) ? 1 : -1) * (W / 2 - 0.1), 0, z0 - 0.1),
       hh = h * 2.6 + 1.9,
       q = P.polyMap(e, rr, rr, hh, 0, 8);
-    P.masonry(g, { ...q }, q.L, un, hh, sc, r, { t: 0.3, row: 0.34, len: 0.5, seg: q.L / 8 });
+    mauer(g, { ...q }, q.L, un, hh, sc, r, { t: 0.3, row: 0.34, len: 0.5, seg: q.L / 8 });
     for (let k = 0; k < h + 1; k++) P.win(g, q, q.L * (0.07 + 0.06 * k), k * 2.3 + 1.3, 0.42, 0.85, r, { kind: 'slit', frame: lt });
     P.battle(g, { ...P.polyMap(e, rr + 0.12, rr + 0.12, 1, hh, 8) }, P.polyMap(e, rr + 0.12, rr + 0.12, 1, hh, 8).L, 0.1, r, sc, {});
     P.coneRoof(g, e, hh + 0.75, rr + 0.12, (rr + 0.4) * 2.4, rk === 'stroh' ? 'schindel' : rk, rc, r, { flag: pt, poly: 8 });
@@ -358,7 +389,7 @@ export function zoll(it, ctx) {
     const dep = 1.25,
       w = Math.min(W * 0.6, 3.2),
       x0 = -W / 2 + w / 2 + 0.2;
-    if (frei(x0, D / 2 + dep)) {
+    if (frei(x0, D / 2 + dep) && !(treppe && Math.abs(treppe.x - x0) < (treppe.w + w) / 2)) {
       cloth(g, (u, v) => F.p(x0 + (u - 0.5) * w, lerp(yt - 0.2, yt - 0.62, v) - Math.sin(u * Math.PI) * 0.07 * v, D / 2 - 0.1 + v * dep), 10, 3, (i) => vary(r, i % 2 ? pt : WEISS, 0.05), F.p(x0, yt, D / 2), (u, v) => 0.05 + 0.1 * v);
       cloth(g, (u, v) => F.p(x0 + (u - 0.5) * w, yt - 0.62 - Math.sin(u * Math.PI) * 0.07 - v * 0.24, D / 2 - 0.1 + dep), 10, 1, (i) => vary(r, i % 2 ? pt : WEISS, 0.05), F.p(x0, yt, D / 2 + dep), (u, v) => v * 0.5);
       holz(g, () => {
@@ -391,19 +422,86 @@ export function zoll(it, ctx) {
     const l = local({ x: F.x, z: F.z, rot: F.r }, A[0], A[1]),
       Z = clamp(l[1] - 0.95, D / 2 + 0.75, D / 2 + 4),
       X = clamp(l[0] + (l[0] > 0 ? 1 : -1) * 1.2, -W / 2 - 1.2, W / 2 + 1.2);
-    if (l[1] > D / 2 + 1.7 && frei(X, Z)) schilderhaus(g, F.sub(X, boden(X, Z), Z), r, pt, tc);
+    if (l[1] > D / 2 + 1.7 && frei(X, Z) && !(treppe && Math.abs(X - treppe.x) < treppe.w / 2 + 0.6 && Math.abs(Z - treppe.z) < treppe.d / 2 + 0.6)) schilderhaus(g, F.sub(X, boden(X, Z), Z), r, pt, tc);
   } else {
     // ohne Weg steht der Schlagbaum vor dem Haus
-    const x = W / 2 - 0.3,
-      z = D / 2 + 1.1,
+    // und endet vor der Treppe, läuft sie an der Laube entlang, liegt er davor
+    const seit = treppe && treppe.d <= 1,
+      z = D / 2 + (seit ? 1.75 : 1.1),
+      platz = (s) => Math.min(3, W / 2 + 0.3 - (treppe && !seit ? s * treppe.x + treppe.w / 2 + 0.4 : -9)),
+      s = platz(1) >= 1.7 || platz(1) >= platz(-1) ? 1 : -1,
+      l = platz(s),
+      x = s * (W / 2 + (l < 3 ? 0.3 : -0.3)),
       a = F.p(x, 0, z),
-      e = F.p(x - 3, 0, z);
-    if (frei(x, z) && frei(x - 3, z)) baum(g, [a[0], a[2]], [e[0], e[2]], ctx.h(a[0], a[2]), ctx.h(e[0], e[2]), r, pt, tc, lt, it);
+      e = F.p(x - s * l, 0, z);
+    if (l >= 1.7 && frei(x, z) && frei(x - s * l, z)) baum(g, [a[0], a[2]], [e[0], e[2]], ctx.h(a[0], a[2]), ctx.h(e[0], e[2]), r, pt, tc, lt, it);
   }
   P.banner(g, F, -W / 2 - 0.05, yt + 0.5, D / 2 + 0.1, pt, 2.2, 1.3);
   if (R(12).is(0.6) && frei(-W / 2 - 0.9, D / 2 + 0.6)) DECO.sign(g, F.sub(-W / 2 - 0.9, boden(-W / 2 - 0.9, D / 2 + 0.6), D / 2 + 0.6), r);
   if (R(13).is(0.7) && frei(W / 2 + 0.95, 0)) waren(g, F.sub(W / 2 + 0.95, boden(W / 2 + 0.95, 0), 0, Math.PI / 2), r, 0.6);
   return g;
+}
+// Stufen von der Höhe y hinab auf die Wiese. Liefert den belegten Platz {x, z, w, d}
+function stufen(g, F, z0, x, w, y, boden, frei, weg, W, { sc, lt, tc }, r) {
+  const T = 0.3,
+    // gerade nach vorn
+    vorn = (() => {
+      let n = 1;
+      while (n < 14 && y - n * 0.18 > boden(x, z0 + n * T + 0.1)) n++;
+      return n;
+    })(),
+    H = y - boden(x, z0 + 0.3);
+  if (H < 0.24) return null;
+  const gerade = frei(x, z0 + vorn * T) && frei(x, z0 + vorn * T * 0.5) && !weg(x, z0 + vorn * T, w / 2 + 0.2) && vorn < 14;
+  let e = x > 0 ? -1 : 1,
+    n = vorn,
+    M,
+    b = w / 2;
+  if (gerade) M = (a, v, o) => F.p(x + o, v, z0 + a);
+  else {
+    // Podest vor dem Bogen, die Stufen laufen an der Laube entlang, lieber bergauf
+    const lang = (e) => {
+      let n = 1;
+      while (n < 14 && y - n * 0.18 > boden(x + e * (w / 2 + n * T + 0.1), z0 + 0.5)) n++;
+      return n;
+    };
+    const [l, q] = [lang(-1), lang(1)];
+    e = l === q ? e : l < q ? -1 : 1;
+    n = Math.min(l, q);
+    b = 0.48;
+    M = (a, v, o) => F.p(x + e * (w / 2 + a), v, z0 + 0.5 + o);
+    const m = wallMap(F, x - w / 2, z0 + 0.98, x + w / 2, z0 + 0.98, 0),
+      un = Math.min(boden(x - w / 2, z0 + 1), boden(x + w / 2, z0 + 1)) - 0.3;
+    mauer(g, m, w, un, y - 0.14, sc, r, { t: 0.3, row: 0.32, len: 0.6 });
+    mauer(g, { at: (u, v, o) => F.p(x - e * (w / 2 + o), v, z0 + (e > 0 ? u : 0.98 - u)) }, 0.98, un, y - 0.14, sc, r, { t: 0.3, row: 0.32, len: 0.6 });
+    steinig(g, () => {
+      for (let i = 0; i < 3; i++) g.box(F, x + (i - 1) * (w / 3), y - 0.14, z0 + 0.5, w / 3 - 0.012, 0.14, 1.06, vary(r, lt, 0.12));
+    });
+  }
+  const m = { at: M },
+    h = (y - boden(...(gerade ? [x, z0 + n * T] : [x + e * (w / 2 + n * T), z0 + 0.5]))) / n;
+  steinig(g, () => {
+    for (let i = 0; i < n; i++) {
+      const v = y - (i + 1) * h,
+        [a, c] = [M(i * T, 0, -b), M(i * T, 0, b)],
+        fu = Math.min(...[a, c].map((p) => ((l) => boden(l[0], l[1]))(local({ x: F.x, z: F.z, rot: F.r }, p[0], p[2])))) - 0.3;
+      if (v < fu + 0.2) continue;
+      for (let k = 0; k < 2; k++) {
+        const [o0, o1] = [lerp(-b, b, k / 2), lerp(-b, b, (k + 1) / 2)].map((o, j) => o + (j ? -0.006 : 0.006));
+        g.hx(m, i * T - 0.02, (i + 1) * T + 0.03, v - 0.13, v, o0, o1, vary(r, lt, 0.12));
+      }
+      for (let q = fu; q < v - 0.14; q += 0.36) g.hx(m, i * T, (i + 1) * T, q, Math.min(v - 0.13, q + 0.35), -b + 0.05, b - 0.05, vary(r, sc, 0.15));
+    }
+  });
+  if (H > 0.75)
+    holz(g, () => {
+      for (const s of gerade ? [-1, 1] : [1]) {
+        const o = s * (b - 0.05);
+        for (const i of [0, n - 0.6]) g.hx(m, i * T + 0.04, i * T + 0.13, y - (i + 1) * h - 0.05, y - (i + 1) * h + 0.95, o - 0.045, o + 0.045, vary(r, tc, 0.1));
+        g.beam(m, 0.02, y - h + 0.9, (n - 0.6) * T + 0.1, y - (n + 0.4) * h + 0.9, 0.09, o - 0.05, o + 0.05, vary(r, tc, 0.1));
+      }
+    });
+  return gerade ? { x, z: z0 + (n * T) / 2, w, d: n * T } : { x: x + (e * n * T) / 2, z: z0 + 0.5, w: w + n * T, d: 1 };
 }
 // Stelle auf dem Weg vor dem Haus, möglichst neben der Tür
 function wegBei(ctx, F, D) {

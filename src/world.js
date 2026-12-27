@@ -2,7 +2,7 @@
 import * as T from 'three';
 import { takt, G, Frame } from './geo.js';
 import { pieceMat, bauU, SIZE, WL, U } from './shade.js';
-import { hyp, inside, half, FOOT, sample, rng, clamp, TAU, hex, local } from './util.js';
+import { hyp, inside, half, FOOT, LEICHT, sample, rng, clamp, TAU, hex, local } from './util.js';
 import { joins, solid, stamp } from './join.js';
 import { house, tower, keep, mill } from './house.js';
 import { church } from './church.js';
@@ -132,6 +132,7 @@ export class World {
     let i = 0;
     for (const id of ids) {
       this.draft.delete(id);
+      this.lite.delete(id);
       if (!this.get(id)) continue;
       this.sites.set(id, { id, at: this.now + 0.05 + i++ * step * (calm ? 0.4 : 1), t: -1, T: 1, dy: 0, done: false, calm });
       const n = this.M.get(id);
@@ -143,6 +144,8 @@ export class World {
   voll(id) {
     this.lite.delete(id);
     for (const v of this.virt.values()) if (v.of === id) this.hot.push(bb(v));
+    const it = this.byId.get(id);
+    if (it && !TEILE[it.t]) this.hot.push(bb(it));
     this.sync();
   }
   // Steht das Haus fertig da?
@@ -335,6 +338,12 @@ export class World {
         return { id: it.id, key: k, w: it.w, it, b: B.get(it.id), pts: pathHeights(it, (x, z) => this.T.h(x, z)) };
       });
     if (act && TEILE[act.t]) this.lite.set(act.id, this.lite.get(act.id) === Infinity ? Infinity : performance.now());
+    // schwere Bauten erst leicht, wenn wirklich gezogen wird: ein einzelner Klick baut gleich fertig
+    if (act && LEICHT[act.ba || act.t]) {
+      const t = performance.now();
+      if (this.hand || (this.zug?.id === act.id && t - this.zug.t < 500)) this.lite.set(act.id, t);
+      this.zug = { id: act.id, t };
+    }
     this.virt = new Map();
     for (const it of this.items)
       if (TEILE[it.t] && (!it.pts || it.pts.length > 1)) for (const p of TEILE[it.t](it, this)) this.virt.set(p.id, p), this.byId.set(p.id, p);
@@ -386,7 +395,7 @@ export class World {
       else
         for (let i = 0; i <= 4; i++)
           for (let j = 0; j <= 4; j++) hh += this.T.h(b[0] + ((b[2] - b[0]) * i) / 4, b[1] + ((b[3] - b[1]) * j) / 4).toFixed(1);
-      const sig = J.get(it.id) + nb.map((o) => J.get(o.id)).join() + (this.draft.has(it.id) ? 'roh' : this.lite.has(it.of) ? 'leicht' : ''),
+      const sig = J.get(it.id) + nb.map((o) => J.get(o.id)).join() + (this.draft.has(it.id) ? 'roh' : this.lite.has(it.of) || this.lite.has(it.id) ? 'leicht' : ''),
         key = sig + hh + (this.J.get(it.id)?.key ?? ''),
         m = this.M.get(it.id);
       // Steht das Gelände wieder still, kommt neu, was unterwegs gebaut wurde: sonst hinge die Form von der Zahl der Bilder ab
@@ -473,7 +482,7 @@ export class World {
       ps = this.paths.filter((p) => (p.id === it.id ? false : nb.some((o) => o.id === p.id))),
       ws = nb.filter((o) => (o.t === 'wall' && o.pts.length > 1) || o.of).map((o) => (o.pts ? { pts: sample(o.pts, 0.7), it: o } : { pts: [o], it: { th: o.r || o.w / 2 } }));
     const c = this.ctx(it, bs, ws, ps);
-    c.lo = this.lite.has(it.of);
+    c.lo = this.lite.has(it.of) || this.lite.has(it.id);
     if (it.t === 'path') {
       c.self = this.paths.find((p) => p.id === it.id)?.pts;
       if (!c.self) return;
@@ -668,7 +677,7 @@ export class World {
     }
     // Mauer zur Ruhe gekommen: jetzt in voller Pracht
     for (const [id, t] of this.lite)
-      if (t0 - t > 260 && t < Infinity) {
+      if (t0 - t > 260 && t < Infinity && !(this.hand && this.zug?.id === id)) {
         this.voll(id);
       }
     // Bodenmasken höchstens alle 50 ms neu malen

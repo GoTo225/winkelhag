@@ -117,6 +117,8 @@ export const local = (b, x, z) => {
     dz = z - b.z;
   return [dx * c - dz * s, dx * s + dz * c];
 };
+// schwere Bauten, die beim Ziehen eine leichte Fassung haben (ctx.lo)
+export const LEICHT = {};
 export const FOOT = { house: 1, barn: 1, keep: 1, church: 1, tower: 1, mill: 1, abbey: 1, inn: 1, smithy: 1, ruin: 1, market: 1 };
 export const half = (b) => (b.r ? [b.r, b.r] : [b.w / 2, b.d / 2]);
 export function inside(b, x, z, m = 0) {

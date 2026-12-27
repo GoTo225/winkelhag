@@ -206,13 +206,18 @@ export class G {
   }
   // Teile eines anderen Bauplans anhängen
   add(b) {
-    const w = [12, 16, 6, 1, 1];
-    this.D = this.D.map((o, i) => {
-      const n = new o.constructor(Math.max(512, this.n + b.n) * w[i]);
-      n.set(o.subarray(0, this.n * w[i]));
-      n.set(b.D[i].subarray(0, b.n * w[i]), this.n * w[i]);
-      return n;
-    });
+    const w = [12, 16, 6, 1, 1],
+      N = this.n + b.n;
+    // auf Vorrat wachsen: wer viele Teile anhängt, kopierte sonst jedes Mal alles
+    if (N > this.D[3].length) {
+      const z = Math.max(512, N, this.D[3].length * 2);
+      this.D = this.D.map((o, i) => {
+        const n = new o.constructor(z * w[i]);
+        n.set(o.subarray(0, this.n * w[i]));
+        return n;
+      });
+    }
+    this.D.forEach((o, i) => o.set(b.D[i].subarray(0, b.n * w[i]), this.n * w[i]));
     this.n += b.n;
     return this;
   }
