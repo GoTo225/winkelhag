@@ -1135,6 +1135,28 @@ export const WORTE = {
   'Zieh den Grundriss auf. Hier wird geforscht, geheilt und gefeiert.': 'Drag out the floor plan. This is where people study, heal and celebrate.',
 
   // gilde.js: Gilden: Bäckerei, Brauerei, Glashütte, Seilerei, Glockengießerei, Münze
+  Bäckerei: 'Bakery',
+  Brauerei: 'Brewery',
+  Glashütte: 'Glassworks',
+  Seilerei: 'Ropewalk',
+  Glockengießerei: 'Bell foundry',
+  Münze: 'Mint',
+  'Hoher Giebel': 'Tall gable',
+  Bogenlaube: 'Arcade',
+  Sudhaus: 'Brewhouse',
+  Riesenfass: 'Giant barrel',
+  Biergarten: 'Beer garden',
+  Kegel: 'Cone',
+  'Zwei Kegel': 'Two cones',
+  'Lange Halle': 'Long hall',
+  'Unter freiem Himmel': 'Open air',
+  'Mit Seilturm': 'With rope tower',
+  'Hohe Halle': 'High hall',
+  Glockenstuhl: 'Bell frame',
+  Tretradkran: 'Treadwheel crane',
+  Schatzturm: 'Treasure tower',
+  Wehrhof: 'Walled court',
+  Goldkuppel: 'Golden dome',
   // Ende gilde.js
 
   // gelehrt.js: Wissen und Heilen: Apotheke, Bibliothek, Sternwarte, Alchemistenturm, Spital, Theater
