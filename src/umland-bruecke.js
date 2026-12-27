@@ -1,15 +1,15 @@
 // Brücken mit Aufbau: Krämerbrücke (Häuser auf Bögen), gedeckte Holzbrücke, Turmbrücke. it.ba am Weg wählt die Art, it.bf die Form.
 // brueckenlauf legt die Höhe fest (Rampe, eben, Rampe), umbau zeichnet. Beides ruft lines.js für jeden Brückenabschnitt eines Wegs.
-import { G, Frame, K, M, boxMap, rectSides } from './geo.js';
+import { G, Frame, K, M, rectSides } from './geo.js';
 import { hex, vary, rng, lerp, clamp, TAU, mixc, hyp, smooth } from './util.js';
 import { WL } from './shade.js';
 import * as P from './parts.js';
 import * as J from './join.js';
 import { house, tower } from './house.js';
-import { bar, holz, steinig, laterne } from './harbor-parts.js';
+import { bar, holz, steinig } from './harbor-parts.js';
 import { mini } from './props.js';
 import { pyramid } from './build2.js';
-const { PAL, IRON, GOLD, DARK } = P;
+const { PAL, IRON, GOLD } = P;
 export const BA = { kraem: 'Krämerbrücke', dach: 'Gedeckte Brücke', turm: 'Turmbrücke' },
   FORMEN = {
     kraem: ['Häuserreihen', 'Mit Torkapelle', 'Mit Schwibbogen'],
@@ -267,9 +267,7 @@ function torturm(g, f, W, B, T, n, kopf, S, r, unten = 0) {
         g.hx(m, B + x - 0.035, B + x + 0.035, y0, sp + A.half ? sp + Math.sqrt(Math.max(0.02, 1 - (x / W) ** 2)) * A.rise + 0.1 : y0 + 1, -0.5, -0.43, IRON);
       }
     // Wappen über dem Tor, Laternen und Behänge daneben
-    const q = m.at(B, H0 + 0.05, 0.12);
     schild(g, m, B, H0 + 0.24, 0.34, r, pt);
-    void q;
     for (const e of [-1, 1]) {
       P.lantern(g, m, B + e * (W + 0.36), 2.1, r);
       if (S.tuch && B > 2) P.drape(g, m, B + e * (B - 0.5), H0 + 2.15, 0.62, 1.75, pt, r, 0.17);
@@ -831,5 +829,4 @@ export function umbau(g, m, p, seg, it, ctx) {
   if (it.ba === 'kraem') kraemer(g, m, seg, it, ctx, s0, s1, X, r);
   else if (it.ba === 'turm') tuerme(g, m, seg, it, ctx, s0, s1, X, r);
   else gedeckt(g, m, p, seg, it, ctx, s0, s1, X, r);
-  void laterne, boxMap, DARK;
 }
