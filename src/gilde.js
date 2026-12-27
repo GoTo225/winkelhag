@@ -4,6 +4,7 @@ import { FOOT, LEICHT, FELD } from './util.js';
 import { feld } from './werk-teile.js';
 import { baecker, BAECK } from './gilde-back.js';
 import { brauer, BRAU } from './gilde-brau.js';
+import { glashuette, GLAS } from './gilde-glas.js';
 const box = (name, t, h, w, d, pic) => ({ name, kind: 'box', o: { t, h }, w, d, pic: { seed: 3, ...pic } }),
   WAND = [[null, 'Zufall'], ['fach', 'Fachwerk'], ['ziegel', 'Backstein'], ['stein', 'Stein'], ['putz', 'Putz']],
   wahl = (formen, wand) => (it, { chips }) => {
@@ -15,6 +16,7 @@ const box = (name, t, h, w, d, pic) => ({ name, kind: 'box', o: { t, h }, w, d, 
 const ALLE = [
   [baecker, 'baecker', 'Bäckerei', (b) => 3 + b.h * 2.6 + kurz(b) * 0.55, box('Bäckerei', 'baecker', 2, 9, 8.5, { w: 8, d: 7.5, h: 1, bo: 'giebel' }), wahl(BAECK, WAND)],
   [brauer, 'brauer', 'Brauerei', (b) => 5.5 + b.h * 2.2 + kurz(b) * 0.5, box('Brauerei', 'brauer', 2, 11, 9.5, { w: 10, d: 8.5, h: 1, bo: 'fass' }), wahl(BRAU, WAND)],
+  [glashuette, 'glashuette', 'Glashütte', (b) => 3 + b.h * 0.9 + kurz(b) * 0.75, box('Glashütte', 'glashuette', 2, 10, 10, { w: 8.5, d: 8.5, h: 1, bo: 'kegel' }), wahl(GLAS)],
 ];
 export const GILDE = { build: {}, names: {}, hoch: {}, panel: {}, menu: { werk: [], leben: [] } };
 for (const [bau, t, name, hoch, eintrag, panel] of ALLE) {
