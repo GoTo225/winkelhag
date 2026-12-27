@@ -8,8 +8,9 @@ import { imkerei, IMKER } from './weite-imker.js';
 import { darre, DARRE } from './weite-darre.js';
 import { almhaus, ALM } from './weite-alm.js';
 import { raeucherei, FISCHE } from './weite-fisch.js';
-const build = { imkerei, darre, almhaus, raeucherei },
-  FORM = { imkerei: IMKER, darre: DARRE, almhaus: ALM, raeucherei: FISCHE },
+import { gradier, SALZ } from './weite-salz.js';
+const build = { imkerei, darre, almhaus, raeucherei, gradier },
+  FORM = { imkerei: IMKER, darre: DARRE, almhaus: ALM, raeucherei: FISCHE, gradier: SALZ },
   bild = (o) => (ctx) => build[o.t]({ x: 0, z: 0, rot: 0.4, seed: 7, h: 1, ...o }, { ...ctx, pic: true, bs: [] }),
   alle = (v) => Object.fromEntries(Object.keys(build).map((t) => [t, v]));
 Object.assign(FOOT, alle(1));
@@ -17,8 +18,8 @@ Object.assign(LEICHT, alle(1));
 Object.assign(FELD, alle(feld));
 export const WEITE = {
   build,
-  names: { imkerei: 'Imkerei', darre: 'Hopfendarre', almhaus: 'Almkäserei', raeucherei: 'Fischräucherei' },
-  hoch: { imkerei: (it) => ({ turm: 4.6, mauer: 3.6 }[it.form] || 3.8), darre: () => 7, almhaus: (it) => (it.h || 2) * 1.9 + 2, raeucherei: () => 5 },
+  names: { imkerei: 'Imkerei', darre: 'Hopfendarre', almhaus: 'Almkäserei', raeucherei: 'Fischräucherei', gradier: 'Gradierwerk' },
+  hoch: { imkerei: (it) => ({ turm: 4.6, mauer: 3.6 }[it.form] || 3.8), darre: () => 7, almhaus: (it) => (it.h || 2) * 1.9 + 2, raeucherei: () => 5, gradier: (it) => 4.5 + (it.h || 2) * 0.75 },
   flach: { imkerei: true, darre: true, raeucherei: true },
   offen: alle(1),
   paint: alle(bodenMalen),
@@ -30,6 +31,9 @@ export const WEITE = {
     ],
     hafen: [
       { name: 'Fischräucherei', kind: 'box', o: { t: 'raeucherei', h: 1 }, w: 7.5, d: 6.5, bild: bild({ t: 'raeucherei', w: 6.4, d: 5, seed: 4, form: 'kamine' }) },
+    ],
+    werk: [
+      { name: 'Gradierwerk', kind: 'box', o: { t: 'gradier', h: 2 }, w: 14, d: 7.5, bild: bild({ t: 'gradier', w: 9.6, d: 4.4, seed: 6, h: 2, form: 'turm' }) },
     ],
   },
   panel: Object.fromEntries(Object.entries(FORM).map(([t, l]) => [t, (it, { chips }) => chips('form', [[null, 'Zufall'], ...l], 'Bauform')])),

@@ -1159,6 +1159,9 @@ export const WORTE = {
   'Hohe Kamine': 'Tall chimneys',
   Räucherhütten: 'Smoke huts',
   'Runder Ofen': 'Round oven',
+  Gradierwerk: 'Graduation works',
+  'Mit Wandelgang': 'With walkway',
+  'Zwei Wände': 'Two walls',
   // Ende weite.js
 
   // wunder.js: Spiel und Wunder: Falknerei, Turnierplatz, Heckenlabyrinth, Gauklerlager, Stelzenhaus, Pilzhaus
