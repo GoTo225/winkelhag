@@ -7,7 +7,8 @@ import * as B2 from './build2.js';
 import * as T from './rathaus-teile.js';
 import { mini } from './props.js';
 import { hausplatz, feld, bar, klotz, plaetze } from './werk-teile.js';
-import { dreh, ast } from './zierde-teile.js';
+import { dreh, ast, busch } from './zierde-teile.js';
+import { baum } from './kapelle-teile.js';
 import { kugel } from './hof-teile.js';
 const { PAL, IRON, GOLD, DARK, stoneC } = P,
   { ab, vor, holz, stein, sims } = T;
@@ -545,11 +546,34 @@ export function standlampe(g, f, r, h = 2.2) {
 // Freie Plätze im Hof füllen: Liste [Halbmesser, (Rahmen, r) => {}]
 export function fuelle(O, pl, r, liste, n, B, y = 0.05) {
   if (O.g.lo) return;
+  // Weite Höfe bekommen runde Beete mit Baum und Blumen, sonst wirken sie kahl
+  const weit = O.L * O.D - 190;
+  if (weit > 0)
+    for (let i = 0, m = clamp(Math.round(weit / 42), 1, 7), q = O.R(241); i < m; i++) {
+      const R = q.r(1.3, 2),
+        p = pl.such(q, R + 0.2, R + 0.2, B);
+      if (p) beet(O.g, O.F.sub(p[0], y, p[1], q() * TAU), R, q);
+    }
   for (let i = 0; i < n; i++) {
     const [a, fn] = liste[i % liste.length],
       p = pl.such(r, a, a, B);
     if (p) fn(O.F.sub(p[0], y, p[1], r.r(-0.4, 0.4) + (r.i(4) * Math.PI) / 2), r);
   }
+}
+function beet(g, f, R, r) {
+  const n = 12,
+    p = (k, q, y) => f.p(Math.sin((k * TAU) / n) * q, y, Math.cos((k * TAU) / n) * q),
+    c = hex(0x86a83c);
+  for (let i = 0; i < n; i++) {
+    const s = stoneC(r, PAL.stone[0], 0.6),
+      h = r.r(0.24, 0.32);
+    g.quad(p(i, R, 0), p(i + 1, R, 0), p(i + 1, R, h), p(i, R, h), s);
+    g.quad(p(i, R, h), p(i + 1, R, h), p(i + 1, R - 0.24, h), p(i, R - 0.24, h), s);
+    g.quad(p(i, R - 0.2, 0.2), p(i + 1, R - 0.2, 0.2), p(0, 0, 0.3), p(0, 0, 0.3), vary(r, c, 0.12));
+  }
+  const kr = R * r.r(0.62, 0.8);
+  baum(g, f.sub(0, 0.2, 0), r, r.r(1.7, 2.3), kr, 'linde', Math.round(150 * kr * kr + 110));
+  for (let i = 0, a = r() * TAU; i < 5; i++) busch(g, f.p(Math.sin(a + i * 1.26) * R * 0.66, 0.36, Math.cos(a + i * 1.26) * R * 0.66), r.r(0.2, 0.3), r, { n: 12, b: 8 });
 }
 export const misch = (l, r) => l.map((e) => [e, r()]).sort((a, b) => a[1] - b[1]).map((e) => e[0]);
 // Bank ohne Lehne und Tisch, sparsam

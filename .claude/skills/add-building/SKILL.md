@@ -21,6 +21,8 @@ Read the header of `src/extra.js`: it lists every hook an area can provide. Then
 | `src/werk.js` | `werk` Crafts | `wagner` (simple), `wmuehle` (reacts to water, moving wheel) |
 | `src/hof.js` | `hof` Farm | `backhaus` (small), `kelter` |
 | `src/umland.js` | varies | `wacht` (round footprint), `zoll` (light version) |
+| `src/gilde.js` | `werk`, `leben` Town life | `baecker` (moving parts, workers, light version) |
+| `src/weite.js` | `hof`, `hafen` Harbor | `raeucherei` (reacts to the shore), `almhaus` (digs into a slope) |
 
 A new area is one file exporting such an object, added to `EXTRA` in `src/extra.js`.
 
@@ -28,7 +30,9 @@ Done when you can name the area, the model, and what makes the new building reco
 
 ### 2. Write the plan
 
-Build the silhouette first (footprint, walls, roof), register it (step 3), look at it (step 4), then add detail. Use the shared parts in `src/parts.js` for walls, windows, doors and roofs, so the building matches the village.
+Build the silhouette first (footprint, walls, roof), register it (step 3), look at it (step 4), then add detail. Use shared parts so the building matches the village: `src/rathaus-teile.js` for whole storeys, roofs and the light version, `src/parts.js` for single walls, windows and doors, `src/werk-teile.js` for yards and goods, `src/gilde-teile.js` for people at work and embers, `src/harbor-parts.js` for jetties.
+
+Import three.js from `../vendor/three.webgpu.js`: plans also run in a worker, which knows no import map.
 
 Done when every rule under [Rules for plans](#rules-for-plans) holds.
 
@@ -37,7 +41,10 @@ Done when every rule under [Rules for plans](#rules-for-plans) holds.
 - [ ] `build`, `names`, `menu` (with `bild`), `hoch` in the area object
 - [ ] `panel`: one row of chips per variant the player may choose, first chip `[null, 'Zufall']`
 - [ ] `FOOT` for a building, or `KLEIN` for an ornament (both in `src/util.js`). Without one of them, neighbors build through it
-- [ ] English for every new text in `src/en.js`
+- [ ] `MIN` in `src/main.js` if the building needs more than 2.6 m to look right. The largest size is 22 m, round ones go from a radius of 1.2 to 4.5
+- [ ] `FELD` (`feld` and `hausplatz` from `src/werk-teile.js`) if there is a yard, so the scaffolding surrounds the house only
+- [ ] `OFFEN` in `src/util.js` if people may walk across the plot
+- [ ] English for every new text in `src/en.js`. Search for the German text first, many exist already
 - [ ] The building in the README or `docs/TECHNICAL.md` if they list its area
 - [ ] Optional: `src/gen.js` and `src/weiler.js`, so random villages use it. This changes what existing map codes produce, so ask the user first
 
@@ -90,11 +97,18 @@ All positions are in world coordinates.
 - `top`: height of the highest point, required
 - `door`: a point just in front of the door. Villagers use it
 - `lamps`: `[x, z, radius, y]`, `smoke`: `[x, y, z]`, `fire`: `[x, y, z, 0]`
-- `anim`: moving parts with their own mesh, for example `{ k: 'teil', g, p, r, f }`
+- `anim`: moving parts with their own mesh, for example `{ k: 'teil', g, p, r, f }`. Buildings that have them are built on the main thread instead of the worker, so keep the plan light
+- When `ctx.pic` is set, the menu picture is made: put moving parts into the building itself, or they are missing there
 
 ### Fields the side panel adds by itself
 
 Every type in `FOOT` gets chips for roof (`it.roof`), roof color (`it.rc`) and plaster color (`it.wc`), both colors counted from 1. The plan honors them, or you add the type to the exceptions beside `FOOT[b]` in `src/main.js`. The height handle changes `it.h` (floors) unless the type is in `flach`.
+
+### Surfaces
+
+- The shader tints everything up to 0.75 m above the ground mossy brown. Brighten light paving first, like `hellauf` in `src/gilde-teile.js`.
+- Keep surfaces that lie above each other at least 5 cm apart, otherwise they flicker from afar.
+- A yard on a 22 m plot needs something to look at, like the planted beds in `fuelle` in `src/gilde-teile.js`.
 
 ### Weight
 
@@ -108,4 +122,4 @@ A plan runs in one go and delays that frame, so spend triangles where the player
 
 ### Import order
 
-Areas are loaded in a circle with `src/site.js` and `src/world.js`. Take shared tables (`FOOT`, `KLEIN`, `LEICHT`, `FELD`) from `src/util.js`. `FELD` tells the building site which part of a large plot the scaffolding surrounds.
+Areas are loaded in a circle with `src/site.js` and `src/world.js`. Take shared tables (`FOOT`, `KLEIN`, `LEICHT`, `FELD`, `OFFEN`) from `src/util.js`.
