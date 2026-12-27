@@ -1,6 +1,6 @@
 // Umrisse über dem Bild: Vorschau, Auswahl, gemeinsame Kanten. Als SVG, damit sie immer scharf sind.
 import { umriss } from './square.js';
-import * as T from 'three';
+import * as T from '../vendor/three.webgpu.js';
 import { WL } from './shade.js';
 import { half, sample, TAU, KLEIN } from './util.js';
 import { Frame } from './geo.js';

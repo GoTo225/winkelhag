@@ -1,4 +1,4 @@
-import * as T from 'three';
+import * as T from '../vendor/three.webgpu.js';
 import { sea, seaAt, shore } from './sea.js';
 import { G, Frame, K, M as WS, SOFT } from './geo.js';
 import { FACH, MEHR, STUFE, WEIT } from './mass.js';
@@ -605,6 +605,7 @@ export class Nature {
   }
   // zone: Umkreise aller Änderungen seit dem letzten Mal, null heißt alles prüfen
   sync(w, now, zone = null) {
+    this.spaet = false;
     this.coast();
     // Große Karten: Bäume abseits der Änderungen behalten ihr Ergebnis, bei Tausenden wäre jedes Prüfen beim Ziehen zu spüren
     const alt = STUFE && zone && this.stand,
@@ -646,7 +647,9 @@ export class Nature {
     if (this.born.size > 2000 + this.own.length) for (const id of this.born.keys()) if (!w.get(id)) this.born.delete(id);
     const k = STUFE ? 0 : this.own.map((t) => [t.k, t.x, t.z, t.s].join()).join();
     if (STUFE) this.floor();
+    else if ((this.spaet = k !== this.fk && w.hand && this.fk && performance.now() - this.ft < 300)); // beim Ziehen seltener, world.tick holt es nach
     else if (k !== this.fk) {
+      this.ft = performance.now();
       this.fk = k;
       this.floor();
     }

@@ -1,5 +1,5 @@
-import * as T from 'three';
-import { renderGroup, texture, uniform } from 'three/tsl';
+import * as T from '../vendor/three.webgpu.js';
+import { renderGroup, texture, uniform } from '../vendor/three.tsl.js';
 import { U, SIZE, WL } from './shade.js';
 import { fbm, clamp, lerp, smooth, hyp } from './util.js';
 import { changed, shape, join } from './land.js';
@@ -181,6 +181,7 @@ export class Terrain {
       }
     }
     this.G.set(this.roh);
+    this.gv = (this.gv || 0) + 1; // Stand der Wiese, für faden.js
     this.gk = null;
     this.feats.clear();
     this.mv = null;
@@ -200,6 +201,7 @@ export class Terrain {
   // Wiese aus einem Speicherstand. soft: hingleiten statt springen
   load(h, soft) {
     this.G.set(h);
+    this.gv++;
     this.gk = null;
     this.feats.clear();
     this.all = true;
@@ -351,6 +353,7 @@ export class Terrain {
       j0 = ci(z0 - 1),
       j1 = ci(z1 + 1);
     let wet = false;
+    this.hx = join(this.hx, [x0, z0, x1, z1]); // was faden.js nachreichen muss
     for (let j = j0; j <= j1; j++)
       for (let i = i0; i <= i1; i++) {
         const a = j * N + i,
@@ -380,6 +383,7 @@ export class Terrain {
     this.tex.needsUpdate = true;
   }
   brush(x, z, r, mode, amt, ref) {
+    this.gv++;
     this.gk = null;
     const c = (v) => clamp(Math.round((v + SIZE / 2) / S), 0, N - 1);
     for (let j = c(z - r); j <= c(z + r); j++)

@@ -1,5 +1,5 @@
 // Fotomodus: Unschärfe, Blickwinkel, Uhrzeit, Format, Bild sichern
-import * as T from 'three';
+import * as T from '../vendor/three.webgpu.js';
 import { txt, uhr } from './sprache.js';
 const $ = (s) => document.querySelector(s);
 const FMT = [

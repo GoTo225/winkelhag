@@ -1,5 +1,5 @@
 // Baukasten: jedes Bauteil (Stein, Balken, Ziegel) ist ein eigener kleiner Körper in einer gemeinsamen Geometrie.
-import * as T from 'three';
+import * as T from '../vendor/three.webgpu.js';
 import { hyp, lerp, TAU, vary, rng } from './util.js';
 export const K = { solid: 0, glow: 1, cloth: 2, leaf: 3, fire: 4 };
 // Stoff mit eigenem Angelpunkt (cen) weht wie eine Fahne: fest am Angelpunkt, weiter weg immer stärker.
@@ -64,6 +64,14 @@ export const rectSides = (f, hw, hd, y) => [
   wallMap(f, hw, -hd, -hw, -hd, y),
   wallMap(f, -hw, -hd, -hw, hd, y),
 ];
+// Ebene Fläche als Zahlen und zurück, Funktionen kommen nicht durch den Nebenfaden. null: nicht eben
+export const alsZahl = ({ at, ...m }) => {
+  const p = at(0, 0, 0),
+    e = [at(1, 0, 0), at(0, 1, 0), at(0, 0, 1)].map((q) => q.map((v, i) => v - p[i])),
+    n = { ...m, p, e };
+  return at(3, 2, 1).every((v, i) => Math.abs(v - alsKarte(n).at(3, 2, 1)[i]) < 1e-4) ? n : null;
+};
+export const alsKarte = ({ p, e, ...m }) => ({ ...m, at: (u, v, o) => p.map((k, i) => k + e[0][i] * u + e[1][i] * v + e[2][i] * o) });
 export const boxMap = (f) => ({ at: (u, v, o) => f.p(u, v, o) });
 const F = [
   [0, 1, 2, 3],
@@ -446,8 +454,11 @@ export class G {
   }
   // 32 Byte je Ecke. aP = (Angelpunkt - Ecke) / 16, (Art + Zufall) / 8; zurückrechnen mit pivot()
   geometry() {
-    const g = new T.BufferGeometry(),
-      n = this.n,
+    return netz(this.daten());
+  }
+  // Nur die Zahlen, ohne three: so kommen sie auch aus dem Nebenfaden (faden.js)
+  daten() {
+    const n = this.n,
       [DP, DA, DM, DS, DW] = this.D,
       P = DP.slice(0, n * 12),
       N = new Int8Array(n * 16),
@@ -503,18 +514,22 @@ export class G {
       I[i + 2] = I[i + 4] = a + 2;
       I[i + 5] = a + 3;
     }
-    g.setAttribute('position', new T.BufferAttribute(P, 3));
-    g.setAttribute('normal', new T.BufferAttribute(N, 4, true));
-    // dieselben Bytes als echte halbe Zahlen, sonst liest WebGPU sie als ganze
-    g.setAttribute('color', new T.BufferAttribute(self.Float16Array ? new Float16Array(C.buffer, C.byteOffset, C.length) : Float32Array.from(C, T.DataUtils.fromHalfFloat), 4));
-    g.setAttribute('aP', new T.BufferAttribute(A, 4, true));
-    g.setIndex(new T.BufferAttribute(I, 1));
-    g.boundingBox = new T.Box3(new T.Vector3(x0, y0, z0), new T.Vector3(x1, y1, z1));
-    const s = (g.boundingSphere = g.boundingBox.getBoundingSphere(new T.Sphere()));
-    s.radius += 0.4;
-    g.userData.n = n;
-    return g;
+    return { n, P, N, C, A, I, b: [x0, y0, z0, x1, y1, z1] };
   }
+}
+export function netz({ n, P, N, C, A, I, b }) {
+  const g = new T.BufferGeometry();
+  g.setAttribute('position', new T.BufferAttribute(P, 3));
+  g.setAttribute('normal', new T.BufferAttribute(N, 4, true));
+  // dieselben Bytes als echte halbe Zahlen, sonst liest WebGPU sie als ganze
+  g.setAttribute('color', new T.BufferAttribute(self.Float16Array ? new Float16Array(C.buffer, C.byteOffset, C.length) : Float32Array.from(C, T.DataUtils.fromHalfFloat), 4));
+  g.setAttribute('aP', new T.BufferAttribute(A, 4, true));
+  g.setIndex(new T.BufferAttribute(I, 1));
+  g.boundingBox = new T.Box3(new T.Vector3(b[0], b[1], b[2]), new T.Vector3(b[3], b[4], b[5]));
+  const s = (g.boundingSphere = g.boundingBox.getBoundingSphere(new T.Sphere()));
+  s.radius += 0.4;
+  g.userData.n = n;
+  return g;
 }
 // Angelpunkt der Ecke v einer fertigen Geometrie
 export const pivot = (g, v) => {

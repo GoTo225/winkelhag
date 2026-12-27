@@ -1,5 +1,5 @@
 // Gras und Blumen in TSL. Jeder Halm und jede Blüte fragt selbst nach, ob an ihrem Ort etwas wachsen darf (Wege, Häuser, Wasser, Jahreszeit).
-import * as T from 'three';
+import * as T from '../vendor/three.webgpu.js';
 import {
   Fn,
   If,
@@ -30,7 +30,7 @@ import {
   vec2,
   vec3,
   vec4,
-} from 'three/tsl';
+} from '../vendor/three.tsl.js';
 import { rng, TAU } from './util.js';
 import { FACH, STUFE } from './mass.js';
 import { Sicht } from './sieb.js';

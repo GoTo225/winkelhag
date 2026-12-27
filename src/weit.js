@@ -1,7 +1,7 @@
 // Große Karten von weitem: ruhende Bauwerke einer Zelle liegen zusätzlich in einem gemeinsamen Mesh, denn jeder einzelne
 // Zeichenaufruf kostet den Hauptfaden etwa 20 µs. Es enthält nur die Flächen, die lod.js auf diesen Abstand ohnehin noch zeichnet,
 // darum sieht man den Wechsel nicht. Die Bauwerke selbst bleiben, wie sie sind. Je Bild: vor() tauscht, nach() tauscht zurück.
-import * as T from 'three';
+import * as T from '../vendor/three.webgpu.js';
 import { SIZE, STUFE } from './mass.js';
 import { WL } from './shade.js';
 import { sea } from './sea.js';

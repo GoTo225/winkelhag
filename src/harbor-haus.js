@@ -1,6 +1,6 @@
 // Baupläne der einzelnen Bauten am Hafen: Leuchtturm, Speicher am Kai, Kran, Bootswerft
-import * as T from 'three';
-import { Fn, abs, attribute, cameraPosition, cameraProjectionMatrix, cameraViewMatrix, dot, mat3, max, modelWorldMatrix, normalGeometry, normalize, positionGeometry, pow, sin, smoothstep, varyingProperty, vec3, vec4 } from 'three/tsl';
+import * as T from '../vendor/three.webgpu.js';
+import { Fn, abs, attribute, cameraPosition, cameraProjectionMatrix, cameraViewMatrix, dot, mat3, max, modelWorldMatrix, normalGeometry, normalize, positionGeometry, pow, sin, smoothstep, varyingProperty, vec3, vec4 } from '../vendor/three.tsl.js';
 import { WL, U } from './shade.js';
 import { rng, vary, lerp, clamp, TAU, mixc, hex } from './util.js';
 import { roundMap, wallMap, phase } from './geo.js';

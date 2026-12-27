@@ -1,7 +1,7 @@
 // Was zwischen den Häusern entsteht: Gartenmauern, Hoftore, Überbauten, Schuppen, Beete, Leinen, dazu Trampelpfade zur Straße.
 // Nichts davon steht in der Liste der Dinge. Es folgt allein aus der Nachbarschaft und verschwindet mit ihr.
 import { LAND } from './land.js';
-import * as T from 'three';
+import * as T from '../vendor/three.webgpu.js';
 import { G, Frame, wallMap } from './geo.js';
 import { hex, vary, rng, lerp, clamp, hyp, inside, local, FOOT, KLEIN, half, TAU } from './util.js';
 import * as P from './parts.js';
@@ -111,14 +111,16 @@ export class Between {
     }
     return b;
   }
-  sync() {
+  // In Häppchen: nach jedem yield darf ein neues Bild kommen. Getauscht wird erst am Ende in einem Zug, vorher gilt das Alte
+  *schritte() {
     const W = this.W,
       I = W.items,
       bs = I.filter((i) => YES[i.t] && W.ready(i.id)),
       all = I.filter((i) => i.t !== 'flower' && !LAND[i.t] && !(i.pts && i.pts.length < 2)),
-      want = new Map();
-    this.ways = [];
-    this.yards = [];
+      want = new Map(),
+      ways = [],
+      yards = [],
+      neu = new Map();
     // Linien mit Kasten, alles andere in Fächern von 40 Metern: so wird nur Nahes genau geprüft, in alter Reihenfolge
     const lang = [],
       F = new Map(),
@@ -153,9 +155,12 @@ export class Between {
           o = this.C.get(k),
           c = o?.sig === sig ? o : { sig, v: fn() };
         C.set(k, c);
+        this.C.set(k, c); // auch für den nächsten Anlauf, falls dieser abbricht
         return c.v;
       };
-    for (let i = 0; i < bs.length; i++)
+    yield;
+    for (let i = 0; i < bs.length; i++) {
+      yield;
       for (let j = i + 1; j < bs.length; j++) {
         let [A, B] = [bs[i], bs[j]];
         if (A.r) [A, B] = [B, A];
@@ -171,21 +176,18 @@ export class Between {
         cnt.set(B, (cnt.get(B) || 0) + 1);
         want.set(A.id + ':' + B.id, l);
       }
+    }
     for (const b of bs) {
+      yield;
       this.near = near(b.x, b.z, 9);
       const e = memo('e' + b.id, [b], () => this.edge(b));
-      if (e.way) this.ways.push(e.way);
+      if (e.way) ways.push(e.way);
       if (e.key) want.set('e' + b.id, e);
     }
-    this.C = C;
-    for (const [k, m] of this.M)
-      if (want.get(k)?.key !== m.key) {
-        this.drop(m);
-        this.M.delete(k);
-      }
     for (const [k, l] of want) {
-      if (l.yard) this.yards.push(l.yard);
-      if (this.M.has(k)) continue;
+      if (l.yard) yards.push(l.yard);
+      if (this.M.get(k)?.key === l.key) continue;
+      yield;
       const g = new G(l.seed);
       try {
         l.build(g);
@@ -197,9 +199,20 @@ export class Between {
       if (!g.empty) {
         mesh = new T.Mesh(g.geometry(), W.mat);
         mesh.castShadow = mesh.receiveShadow = true;
-        W.s.add(mesh);
       }
-      this.M.set(k, { key: l.key, mesh, out: g.out });
+      neu.set(k, { key: l.key, mesh, out: g.out });
+    }
+    this.C = C;
+    this.ways = ways;
+    this.yards = yards;
+    for (const [k, m] of this.M)
+      if (want.get(k)?.key !== m.key) {
+        this.drop(m);
+        this.M.delete(k);
+      }
+    for (const [k, m] of neu) {
+      if (m.mesh) W.s.add(m.mesh);
+      this.M.set(k, m);
     }
   }
   drop(m) {

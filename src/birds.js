@@ -1,5 +1,5 @@
 // Vögel: kleine Trupps sitzen auf Firsten, picken auf der Wiese, fliegen auf und ziehen weiter. Dazu ein Schwarm hoch oben.
-import * as T from 'three';
+import * as T from '../vendor/three.webgpu.js';
 import {
   Fn,
   If,
@@ -28,7 +28,7 @@ import {
   vec2,
   vec3,
   vec4,
-} from 'three/tsl';
+} from '../vendor/three.tsl.js';
 import { F } from './fx-shade.js';
 import { WL, pool } from './shade.js';
 import { hyp, clamp, lerp, TAU } from './util.js';

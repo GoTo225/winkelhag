@@ -1,5 +1,5 @@
 // Griffe an der Auswahl: verschieben, drehen, Größe, Höhe, Punkte von Linien
-import * as T from 'three';
+import * as T from '../vendor/three.webgpu.js';
 import { WL } from './shade.js';
 import { PLAY } from './terrain.js';
 import { topOf } from './world.js';

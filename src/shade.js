@@ -1,5 +1,5 @@
 // Gemeinsame Uniforms und Shader-Bausteine in TSL: Jahreszeit, Wind, Schnee, Nässe, Lampenlicht am Boden.
-import * as T from 'three';
+import * as T from '../vendor/three.webgpu.js';
 import {
   array,
   normalView,
@@ -68,7 +68,7 @@ import {
   vec3,
   vec4,
   vertexIndex,
-} from 'three/tsl';
+} from '../vendor/three.tsl.js';
 import { SIZE, MEHR, WEIT } from './mass.js';
 export { SIZE };
 export const WL = -0.5;

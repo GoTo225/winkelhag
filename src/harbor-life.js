@@ -1,5 +1,5 @@
 // Leben im Hafen: Möwen kreisen und sitzen auf Pfählen, eine Ramme auf dem Floß schlägt Pfähle, solange gebaut wird.
-import * as T from 'three';
+import * as T from '../vendor/three.webgpu.js';
 import { WL, U } from './shade.js';
 import { G, Frame } from './geo.js';
 import { rng, clamp, lerp, hyp, sample, hex, vary } from './util.js';

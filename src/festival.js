@@ -1,5 +1,5 @@
 // Dorffest: Wimpelketten zwischen den Häusern, Bühne, Tanz, Himmelslaternen und kleines Feuerwerk
-import * as T from 'three';
+import * as T from '../vendor/three.webgpu.js';
 import { Frame, K } from './geo.js';
 import { Rig } from './rig.js';
 import { himmelslaternen, feuerwerk, festStoff } from './festival-shade.js';

@@ -1,5 +1,5 @@
 // Kleine Werft auf dem Wasser: Flöße, Helling, Gerüst und Material, solange ein Schiff gebaut wird.
-import * as T from 'three';
+import * as T from '../vendor/three.webgpu.js';
 import { K, takt } from './geo.js';
 import { hex, rng, vary, lerp, clamp, TAU } from './util.js';
 import { IRON } from './parts.js';

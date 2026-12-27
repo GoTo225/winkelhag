@@ -1,5 +1,5 @@
 // Shader des Festes in TSL: Wimpel und Girlanden, Himmelslaternen, Feuerwerk
-import * as T from 'three';
+import * as T from '../vendor/three.webgpu.js';
 import {
   Fn,
   If,
@@ -34,7 +34,7 @@ import {
   vec2,
   vec3,
   vec4,
-} from 'three/tsl';
+} from '../vendor/three.tsl.js';
 import { U, h22, lampL } from './shade.js';
 const { uTime, uNight, uWet, uWind } = U;
 // aS: x schwingt am Seil, y flattert, z Takt. aK: Art, 1 leuchtet, 2 Stoff

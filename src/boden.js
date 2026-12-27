@@ -1,5 +1,5 @@
 // Boden und Wasser in TSL: Wiese, Sand, Fels, Wege, Pflaster, Schnee, Pfützen; See und Meer mit Spiegel, Wellen und Eis.
-import * as T from 'three';
+import * as T from '../vendor/three.webgpu.js';
 import {
   Discard,
   Fn,
@@ -41,7 +41,7 @@ import {
   vec2,
   vec3,
   vec4,
-} from 'three/tsl';
+} from '../vendor/three.tsl.js';
 import { U, WL, fA, fb, grassC, h21, inW, lampL, seeAt, snowAt, vn, waldAt, wuv } from './shade.js';
 const { uTime, uSeason, uSnow, uWet, uNight, uHt, uM1, uM2, uM3, uGr, uNz, uPl: Pl } = U;
 // ---------- Pflaster: ein Muster aus Steinen. Liefert Farbe, joint = Farbe der Fuge ----------

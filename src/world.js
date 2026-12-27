@@ -1,6 +1,6 @@
 // Welt: Liste von Dingen. Ändert sich etwas, werden nur die Bauten neu erzeugt, deren Umgebung betroffen ist.
-import * as T from 'three';
-import { takt, G, Frame } from './geo.js';
+import * as T from '../vendor/three.webgpu.js';
+import { takt, G, Frame, netz } from './geo.js';
 import { pieceMat, bauU, SIZE, WL, U } from './shade.js';
 import { BILD, STUFE } from './mass.js';
 import { hyp, inside, half, FOOT, KLEIN, LEICHT, sample, rng, clamp, TAU, hex, local } from './util.js';
@@ -16,6 +16,7 @@ import { Fugen } from './fuge.js';
 import { PAL } from './parts.js';
 import { plan, stages, quick, works, AFTER, strecke } from './site.js';
 import { Crew } from './crew.js';
+import { Faden } from './faden.js';
 const WIND = 0.65,
   HALME = new Set(['field', 'gartenbeet', 'obstgarten']),
   NIX = new T.Vector3();
@@ -74,23 +75,23 @@ const bb = (it) => {
 const n0 = (it) => JSON.stringify({ ...it, x: 0, z: 0 });
 const near = (a, b, m) => a[0] - m < b[2] && a[2] + m > b[0] && a[1] - m < b[3] && a[3] + m > b[1];
 // Kennung eines Teils: sein Angelpunkt, gerundet
-const pid = (g, v) => {
-  const P = g.attributes.position.array,
-    A = g.attributes.aP.array,
-    q = (i) => Math.round((P[v * 3 + i] + (A[v * 4 + i] * 16) / 32767) * 40 + 0.23);
-  return (q(0) * 73856093) ^ (q(1) * 19349663) ^ (q(2) * 83492791);
+export const pids = (P, A, n) => {
+  const o = new Int32Array(n),
+    q = (v, i) => Math.round((P[v * 3 + i] + (A[v * 4 + i] * 16) / 32767) * 40 + 0.23);
+  for (let i = 0, v = 0; i < n; i++, v += 4) o[i] = (q(v, 0) * 73856093) ^ (q(v, 1) * 19349663) ^ (q(v, 2) * 83492791);
+  return o;
 };
+const pid = (g) => (g.userData.pid ??= g.attributes.aP ? pids(g.attributes.position.array, g.attributes.aP.array, g.userData.n) : null);
 // Was ist neu? Liefert die Kennungen der neuen Teile, null heißt: nichts zu zeigen
-function fresh(old, geo, still, all) {
-  if (!old.attributes.aP || !geo.attributes.aP) return null;
-  const S = new Set(),
+export function fresh(old, neu, still, all) {
+  if (!old || !neu) return null;
+  const S = new Set(old),
     F = new Set(),
-    n = geo.userData.n,
+    n = neu.length,
     on = new Uint8Array(n);
   let k = 0;
-  for (let i = 0, m = old.userData.n; i < m; i++) S.add(pid(old, i * 4));
   for (let i = 0; i < n; i++) {
-    const h = pid(geo, i * 4);
+    const h = neu[i];
     if (!S.has(h) || still?.has(h)) {
       F.add(h);
       on[i] = 1;
@@ -188,6 +189,11 @@ export class World {
     mesh.userData.bau = !!g;
     mesh.userData.bu = g?.u;
   }
+  // Ab jetzt rechnet ein Nebenfaden die Baupläne
+  nebenher() {
+    this.faden ??= new Faden(this);
+    this.sacht = true;
+  }
   add(it) {
     it.id ??= this.id++;
     it.seed ??= (Math.random() * 1e6) | 0;
@@ -205,7 +211,12 @@ export class World {
     for (const p of this.paths) {
       if (p.id === self || x < p.b[0] - m || x > p.b[2] + m || z < p.b[1] - m || z > p.b[3] + m) continue;
       const w = p.w / 2 + m;
-      for (const q of p.pts) if (hyp(q.x - x, q.z - z) < w) return true;
+      for (const q of p.pts) {
+        // erst grob ohne Wurzel
+        const a = q.x - x,
+          b = q.z - z;
+        if (a < w && a > -w && b < w && b > -w && hyp(a, b) < w) return true;
+      }
     }
     return false;
   }
@@ -332,15 +343,6 @@ export class World {
       this.seenTv = this.tv;
     }
     for (const id of this.draft) if (!this.byId.has(id)) this.draft.delete(id);
-    const old = new Map(this.paths.map((p) => [p.id, p]));
-    this.paths = this.items
-      .filter((i) => i.t === 'path' && i.pts.length > 1)
-      .map((it) => {
-        const k = J.get(it.id) + this.tv + '.' + (this.pv.get(it.id) || 0),
-          o = old.get(it.id);
-        if (o && o.key === k) return o;
-        return { id: it.id, key: k, w: it.w, it, b: B.get(it.id), pts: pathHeights(it, (x, z) => this.T.h(x, z)) };
-      });
     if (act && TEILE[act.t]) this.lite.set(act.id, this.lite.get(act.id) === Infinity ? Infinity : performance.now());
     // schwere Bauten erst leicht, wenn wirklich gezogen wird: ein einzelner Klick baut gleich fertig
     if (act && LEICHT[act.ba || act.t]) {
@@ -348,16 +350,7 @@ export class World {
       if (this.hand || (this.zug?.id === act.id && t - this.zug.t < 500)) this.lite.set(act.id, t);
       this.zug = { id: act.id, t };
     }
-    this.virt = new Map();
-    for (const it of this.items)
-      if (TEILE[it.t] && (!it.pts || it.pts.length > 1)) for (const p of TEILE[it.t](it, this)) this.virt.set(p.id, p), this.byId.set(p.id, p);
-    // Wege, die zu einem Ganzen gehören (Auffahrt zur Festung)
-    for (const it of this.virt.values())
-      if (it.t === 'path') {
-        const k = JSON.stringify(it) + it.gm + (this.pv.get(it.id) || 0),
-          o = old.get(it.id);
-        this.paths.push(o?.key === k ? o : { id: it.id, key: k, w: it.w, it, b: bb(it), pts: pathHeights(it, (x, z) => this.T.hz(x, z)) });
-      }
+    this.netze(J, B);
     const solid = [...this.items.filter((i) => i.t !== 'tree' && i.t !== 'flower' && !LAND[i.t] && !TEILE[i.t]), ...[...this.virt.values()].filter((i) => i.t !== 'tree')],
       alive = new Set(solid.map((i) => i.id)),
       ext = solid.filter((o) => o.t !== 'deco' && KLEIN[o.t] !== 1 && !(o.of && this.lite.has(o.of))),
@@ -403,25 +396,78 @@ export class World {
         key = sig + hh + (this.J.get(it.id)?.key ?? ''),
         m = this.M.get(it.id);
       // Steht das Gelände wieder still, kommt neu, was unterwegs gebaut wurde: sonst hinge die Form von der Zahl der Bilder ab
-      if (m && m.key === key && !(m.fliesst && !this.T.mv)) continue;
-      const job = { it, key, sig, hh, nb, act: it === act, pj: it.of && J.get(it.id) };
+      if (m && m.key === key && !(m.fliesst && !this.T.mv)) {
+        // ein älterer Auftrag für einen anderen Stand ist damit hinfällig
+        this.queue = this.queue.filter((q) => q.it.id !== it.id || q.key === key);
+        continue;
+      }
+      const job = { it, key, sig, hh, nb, act: it === act, pj: it.of && J.get(it.id), J: this.J.get(it.id), fl: it.gm === undefined && this.T.unruhig(bb(it), 4) };
       if (this.draft.has(it.id) && OFFEN[it.t] !== 2) this.shell(job);
       else if (act && it.of === act.id && performance.now() - t0 < 6) {
         this.make(job);
         this.queue = this.queue.filter((q) => q.it.id !== it.id);
-      } else if (it === act) this.glide(m, it) || this.make(job);
-      else {
-        const i = this.queue.findIndex((q) => q.it.id === it.id);
-        i >= 0 ? (this.queue[i] = job) : this.queue.push(job);
+      } else if (it === act) {
+        if (this.glide(m, it)) continue;
+        // gleitet weiter, während im Nebenfaden der neue Stand entsteht
+        if (this.faden?.kann(job) && this.glide(m, it, true)) {
+          if (!this.queue.some((q) => q.it.id === it.id)) this.queue.unshift(job);
+          continue;
+        }
+        this.queue = this.queue.filter((q) => q.it.id !== it.id);
+        this.make(job);
+      } else {
+        const i = this.queue.findIndex((q) => q.it.id === it.id),
+          q = this.queue[i];
+        // derselbe Auftrag ist schon unterwegs
+        if (q?.an && q.key === key && !(q.fl && !this.T.mv)) q.it = it;
+        else i >= 0 ? (this.queue[i] = job) : this.queue.push(job);
       }
     }
     this.queue = this.queue.filter((q) => alive.has(q.it.id));
-    if (full) this.nat.sync(this, this.now, zone);
+    if (this.faden) this.queue.length ? this.faden.lage() : (this.faden.steht = false);
+    this.eben = this.hand;
+    // angefangene Zwischenräume gelten nicht mehr
+    if (this.zw) {
+      this.zw = null;
+      this.dirty = true;
+    }
+    if (full) {
+      // Aufgeschobene Bereiche sammeln, null heißt alles
+      this.natZ = !zone || this.natZ === null ? null : [...(this.natZ || []), ...zone];
+      if (this.hand) this.nat.spaet = true;
+      else this.baeume(this.now);
+    }
     this.masks();
   }
+  baeume(now) {
+    this.nat.sync(this, now, this.natZ);
+    this.natZ = undefined;
+  }
+  // Wege samt Höhen und die Teile zusammengesetzter Dinge, auch im Nebenfaden
+  netze(J, B) {
+    const old = new Map(this.paths.map((p) => [p.id, p]));
+    this.paths = this.items
+      .filter((i) => i.t === 'path' && i.pts.length > 1)
+      .map((it) => {
+        const k = J.get(it.id) + this.tv + '.' + (this.pv.get(it.id) || 0),
+          o = old.get(it.id);
+        if (o && o.key === k) return o;
+        return { id: it.id, key: k, w: it.w, it, b: B ? B.get(it.id) : bb(it), pts: pathHeights(it, (x, z) => this.T.h(x, z)) };
+      });
+    this.virt = new Map();
+    for (const it of this.items)
+      if (TEILE[it.t] && (!it.pts || it.pts.length > 1)) for (const p of TEILE[it.t](it, this)) if (!p.pts || p.pts.length > 1) this.virt.set(p.id, p), this.byId.set(p.id, p); // eine Auffahrt aus einem Punkt ist keine
+    // Wege, die zu einem Ganzen gehören (Auffahrt zur Festung)
+    for (const it of this.virt.values())
+      if (it.t === 'path') {
+        const k = JSON.stringify(it) + it.gm + (this.pv.get(it.id) || 0),
+          o = old.get(it.id);
+        this.paths.push(o?.key === k ? o : { id: it.id, key: k, w: it.w, it, b: bb(it), pts: pathHeights(it, (x, z) => this.T.hz(x, z)) });
+      }
+  }
   // Wird etwas nur verschoben, gleitet das fertige Modell mit; neu gebaut wird dabei nur so oft, wie es flüssig bleibt
-  glide(m, it) {
-    if (!m?.mesh || m.roh || it.pts || (m.jk ?? '') !== (this.J.get(it.id)?.key ?? '') || n0(it) !== m.shape || performance.now() - m.t > Math.max(40, m.cost * 5)) return false;
+  glide(m, it, egal) {
+    if (!m?.mesh || m.roh || it.pts || (m.jk ?? '') !== (this.J.get(it.id)?.key ?? '') || n0(it) !== m.shape || (!egal && performance.now() - m.t > Math.max(40, m.cost * 5))) return false;
     const y = this.T.h(it.x, it.z) - this.T.h(m.x, m.z);
     m.mesh.position.set(it.x - m.x, y, it.z - m.z);
     for (const [a] of m.anim) a.position.copy(a.userData.p).add(m.mesh.position);
@@ -479,9 +525,8 @@ export class World {
     g.u.uLit.value = 1;
     this.wear(n.mesh, g);
   }
-  make({ it, key, sig, hh, nb, act, pj }) {
-    const t0 = performance.now();
-    if (this.late === it) this.late = null;
+  // Bauplan ausführen: Bauteile, Umgebung und Häuser nebenan
+  werk({ it, nb }) {
     const bs = nb.filter((o) => FOOT[o.t]),
       ps = this.paths.filter((p) => (p.id === it.id ? false : nb.some((o) => o.id === p.id))),
       ws = nb.filter((o) => (o.t === 'wall' && o.pts.length > 1) || o.of).map((o) => (o.pts ? { pts: sample(o.pts, 0.7), it: o } : { pts: [o], it: { th: o.r || o.w / 2 } }));
@@ -491,26 +536,43 @@ export class World {
       c.self = this.paths.find((p) => p.id === it.id)?.pts;
       if (!c.self) return;
     }
-    const fr = FREI[it.t];
-    if (fr) Object.assign(c, { roh: this.draft.has(it.id), bau: this.sites.has(it.id), W: this });
-    let g;
+    if (FREI[it.t]) Object.assign(c, { roh: this.draft.has(it.id), bau: this.sites.has(it.id), W: this });
     try {
-      g = buildAny(it, c);
+      const g = buildAny(it, c);
+      if (c.h0) c.h = c.h0;
+      return { g, c, bs };
     } catch (e) {
       console.error('Bau', it.t, it.k || '', e);
       (this.errors ??= []).push(it.t + ': ' + e.message);
-      return;
     }
-    if (c.h0) c.h = c.h0;
-    const o = this.M.get(it.id);
+  }
+  // Ist nur der Boden anders, wird still getauscht. Sonst zeigt fresh, was neu ist: was braucht der Nebenfaden dafür?
+  vorab({ it, sig, hh, act }) {
+    const o = this.M.get(it.id),
+      s = this.sites.get(it.id);
+    if (s && !s.done) return { s: true };
+    if (!o?.mesh || o.roh || o.lo || this.lite.has(it.of) || this.lite.has(it.id) || (o.grow !== null && !o.new) || (o.sig === sig && (o.hh !== hh || o.fliesst) && o.grow === null)) return {};
+    return { alt: { pid: pid(o.mesh.geometry), new: o.new, all: !act || o.h !== it.h } };
+  }
+  // f: fertig gerechnet aus dem Nebenfaden
+  make(job, f) {
+    const { it, key, sig, hh, act, pj } = job,
+      t0 = performance.now(),
+      fr = FREI[it.t];
+    if (this.late === it && (!f || (f.x === it.x && f.z === it.z))) this.late = null;
+    const w = f ? { g: { n: f.n, D: f.D, out: f.out, empty: !f.n }, c: { h: (x, z) => (it.gm !== undefined ? this.T.hz(x, z) : this.T.h(x, z)), y0: f.y0, ymin: f.ymin, J: job.J, lo: this.lite.has(it.of) || this.lite.has(it.id) }, bs: job.nb.filter((o) => FOOT[o.t]) } : this.werk(job);
+    if (!w) return;
+    const { g, c, bs } = w,
+      o = this.M.get(it.id);
     let mesh = null;
     if (!g.empty) {
-      mesh = new T.Mesh(g.geometry(), this.mat);
+      mesh = new T.Mesh(f ? netz(f.netz) : g.geometry(), this.mat);
+      if (f) mesh.geometry.userData.pid = f.netz.pid;
       mesh.castShadow = mesh.receiveShadow = true;
       mesh.userData.id = it.id;
       this.s.add(mesh);
     }
-    const n = { key, sig, hh, fliesst: !fr && it.gm === undefined && this.T.unruhig(bb(it), 4), jk: c.J?.key, mesh, out: g.out, anim: [], pj, lo: c.lo, roh: c.roh };
+    const n = { key, sig, hh, fliesst: f ? job.fl : !fr && it.gm === undefined && this.T.unruhig(bb(it), 4), jk: c.J?.key, mesh, out: g.out, anim: [], pj, lo: c.lo, roh: c.roh };
     if (mesh) fr?.setz(mesh, it, g, this);
     if (mesh && it.of && !(STUFE && it.t !== 'wall')) mesh.geometry.userData.grob = 2.4; // lange Mauern aus vielen Teilen dürfen fern gröber werden
     else if (STUFE && mesh && HALME.has(it.t)) mesh.geometry.userData.grob = 0.4; // Halme sind schmal, ohne sie wäre das Feld braun
@@ -540,20 +602,20 @@ export class World {
     n.grow = null;
     n.h = it.h;
     if (c.roh) n.grow = o ? o.grow : this.now;
-    else if (s && mesh) this.raise(n, s, it, c, g, bs, o);
+    else if (s && mesh) this.raise(n, s, it, c, g, bs, o, f && job);
     else if (!o || o.roh) n.grow = this.now;
     else if (c.lo || o.lo) n.grow = c.lo ? o.grow : null;
     else if (o.grow !== null && !o.new) n.grow = o.grow;
     // nur das Gelände hat sich bewegt: still austauschen
     else if (o.sig === sig && (o.hh !== hh || o.fliesst) && o.grow === null) n.grow = null;
     else if (o.mesh && mesh) {
-      const f = fresh(o.mesh.geometry, mesh.geometry, o.new, !act || o.h !== it.h);
+      const f = job.alt === o ? job.neu : fresh(pid(o.mesh.geometry), pid(mesh.geometry), o.new, !act || o.h !== it.h);
       if (f) {
         const b = mesh.geometry.boundingBox,
           lo = Math.max(b.min.y, b.max.y - 14);
         n.new = f.F;
         n.grow = o.grow ?? this.now;
-        mesh.geometry.setAttribute('aS', quick(g, (q) => f.on[q], lo, Math.max(1, b.max.y - lo)));
+        mesh.geometry.setAttribute('aS', job.alt === o ? takt(job.aS, 2) : quick(g, (q) => f.on[q], lo, Math.max(1, b.max.y - lo)));
         n.gm = this.mats();
         n.gm.u.uPop.value.z = n.gm.u.uLit.value = 1;
         this.wear(mesh, n.gm);
@@ -562,13 +624,15 @@ export class World {
     if (n.grow !== null && mesh && !n.gm) this.pop(n);
     n.dur = 1.1;
     if (o) this.drop(o);
-    Object.assign(n, { art: it.k, x: it.x, z: it.z, shape: n0(it), t: performance.now(), cost: performance.now() - t0 });
+    Object.assign(n, { art: it.k, x: f ? f.x : it.x, z: f ? f.z : it.z, shape: n0(it), t: performance.now(), cost: performance.now() - t0 });
     this.M.set(it.id, n);
+    if (f && (n.x !== it.x || n.z !== it.z)) this.glide(n, it, true); // inzwischen weitergezogen
+    if (key === '?') this.hot.push(bb(it)); // Umgebung stimmte nicht ganz: beim nächsten Abgleich noch einmal
     this.dirty = true;
     this.on('built', it, n);
   }
   // Baustelle einrichten oder nach einer Änderung anpassen, die Uhr läuft weiter
-  raise(n, s, it, c, g, bs, o) {
+  raise(n, s, it, c, g, bs, o, job) {
     const S = FREI[it.t]?.plan(it, g, n) || plan(it, c.J, c, n.mesh.geometry.boundingBox.max.y);
     S.gy = c.h;
     S.sides ??= [];
@@ -585,7 +649,7 @@ export class World {
     // die Tür zählt erst, wenn das Haus steht
     n.door = n.out.door;
     n.out.door = null;
-    n.mesh.geometry.setAttribute('aS', S.aS || stages(g, S));
+    n.mesh.geometry.setAttribute('aS', S.aS || (job?.aS ? takt(job.aS, 2) : stages(g, S)));
     const m = (n.gm = this.mats()),
       u = m.u;
     u.uPop.value.set(0, 1, 1);
@@ -601,7 +665,8 @@ export class World {
       n.ex = o.mesh;
       o.mesh = null;
     }
-    n.todo = () => this.extras(n, s, S, m, this.env(c, bs, s));
+    const umgebung = () => this.env(c, bs, s);
+    n.todo = () => (job?.aS && this.faden && !S.ex ? this.faden.geruest(job.an, n, s, S, m, umgebung, this.nachbarn(S)) : this.extras(n, s, S, m, umgebung()));
     if (!roh) this.finish(n);
     else this.todo.push(n);
   }
@@ -612,14 +677,26 @@ export class World {
   }
   extras(n, s, S, m, env) {
     const e = S.ex || works(S, true, env).g;
+    this.aufbau(n, s, S, m, !e.empty && e.geometry(), !e.empty && e.aS());
+  }
+  // Wie weit sind die Häuser nebenan? In Zahlen für den Nebenfaden
+  nachbarn(S) {
+    const o = {},
+      { state } = this.env({}, [], null);
+    for (const { O } of S.P?.rel || []) {
+      const s = state(O.it.id);
+      o[O.it.id] = s.S ? { at: s.at, S: { P: !!s.S.P, T: s.S.T, ridge: s.S.ridge, lv: s.S.lv?.map((l) => ({ y: l.y })) } } : s;
+    }
+    return o;
+  }
+  aufbau(n, s, S, m, geo, aS) {
     if (n.ex) {
       n.ex.removeFromParent();
       n.ex.geometry.dispose();
       n.ex = null;
     }
-    if (e.empty) return;
-    const geo = e.geometry();
-    geo.setAttribute('aS', e.aS());
+    if (!geo) return;
+    geo.setAttribute('aS', aS.isBufferAttribute ? aS : takt(aS, 4));
     n.ex = new T.Mesh(geo, m.m);
     n.ex.userData.bau = true;
     n.ex.userData.id = s.id;
@@ -674,8 +751,22 @@ export class World {
     // Gerüste und neue Häuser nicht im selben Bild, das hält die Bilder kurz
     const ex = this.todo.length;
     for (const t of this.lite.values()) if (t === Infinity) budget = Math.min(budget, 4);
+    const F = this.faden;
+    F?.nehmen(Math.min(budget, 2.5));
     while (this.todo.length && performance.now() - t0 < budget) this.finish(this.todo.shift());
-    while (!ex && this.queue.length && performance.now() - t0 < budget) this.make(this.queue.shift());
+    if (this.queue.length) {
+      const hier = [];
+      for (const q of this.queue) {
+        if (q.an) continue;
+        if (!F || q.hier || !F.kann(q)) hier.push(q);
+        else if (!F.voll) F.schick(q);
+      }
+      while (!ex && hier.length && performance.now() - t0 < budget) {
+        const q = hier.shift();
+        this.queue.splice(this.queue.indexOf(q), 1);
+        this.make(q);
+      }
+    }
     if (this.late && t0 - (this.M.get(this.late.id)?.t ?? 0) > 120) {
       const it = this.late;
       this.late = null;
@@ -686,16 +777,32 @@ export class World {
       if (t0 - t > 260 && t < Infinity && !(this.hand && this.zug?.id === id)) {
         this.voll(id);
       }
-    // Bodenmasken höchstens alle 50 ms neu malen
-    if (this.maskDirty && t0 - (this.maskT || 0) > 50) this.paint();
+    // Bodenmasken höchstens alle 50 ms neu malen, beim Ziehen seltener
+    // und nicht im selben Bild wie ein Abgleich, so bleibt beim Ziehen jedes Bild kurz
+    const ruhig = !this.eben || t0 - this.nebT > 200;
+    this.eben = false;
+    if (ruhig) this.nebT = t0;
+    if (ruhig && this.maskDirty && t0 - (this.maskT || 0) > (this.hand ? 90 : 50)) this.paint();
     // auf großen Karten beim Ziehen nicht in jedem Bild
-    if (this.dirty && !this.queue.length && !(STUFE && this.hand && t0 - this.zwT < 160)) {
+    else if (ruhig && this.dirty && !this.queue.length && !(STUFE && this.hand && t0 - this.zwT < 160)) {
       this.dirty = false;
       this.zwT = t0;
-      this.btw.sync();
-      this.fuge.lief = true;
-      this.masks();
-      this.on('settled');
+      this.zw = this.btw.schritte();
+    } else if (ruhig && this.nat.spaet && (!this.hand || t0 - (this.natT || 0) > 120)) {
+      this.natT = t0;
+      this.baeume(now);
+    }
+    if (this.zw) {
+      const t = performance.now();
+      let z;
+      do z = this.zw.next();
+      while (!z.done && !(this.sacht && performance.now() - t > 3));
+      if (z.done) {
+        this.zw = null;
+        this.fuge.lief = true;
+        this.masks();
+        this.on('settled');
+      }
     }
     let mv = false;
     for (const n of this.M.values()) {

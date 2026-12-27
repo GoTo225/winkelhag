@@ -1,8 +1,8 @@
 // Bewegte Figuren: alle Leute, Tiere und Wagen stecken in einer einzigen Geometrie. Jedes Körperteil hängt an einem Knochen,
 // die Knochen liegen als 3x4 Matrizen in einem Speicherpuffer. So bleibt es bei einem Zeichenaufruf, egal wie viele unterwegs sind.
-import * as T from 'three';
+import * as T from '../vendor/three.webgpu.js';
 import { G, K } from './geo.js';
-import { Fn, If, attribute, cameraViewMatrix, cos, diffuseColor, dot, floor, fract, int, normalGeometry, normalize, positionGeometry, sin, smoothstep, step, storage, varying, varyingProperty, vec2, vec3, vec4 } from 'three/tsl';
+import { Fn, If, attribute, cameraViewMatrix, cos, diffuseColor, dot, floor, fract, int, normalGeometry, normalize, positionGeometry, sin, smoothstep, step, storage, varying, varyingProperty, vec2, vec3, vec4 } from '../vendor/three.tsl.js';
 import { U, fb, lampL, wuv } from './shade.js';
 import { TAU, hyp } from './util.js';
 export class Rig extends G {

@@ -1,5 +1,5 @@
-import * as T from 'three';
-import { Fn, If, Loop, Continue, uniform, varying, positionGeometry, renderGroup, cameraProjectionMatrix, cameraViewMatrix, float, vec2, vec3, vec4, abs, atan, clamp as cl, dot, floor, fract, length, max, min, mix, mod, normalize, pow, sin, smoothstep, step } from 'three/tsl';
+import * as T from '../vendor/three.webgpu.js';
+import { Fn, If, Loop, Continue, uniform, varying, positionGeometry, renderGroup, cameraProjectionMatrix, cameraViewMatrix, float, vec2, vec3, vec4, abs, atan, clamp as cl, dot, floor, fract, length, max, min, mix, mod, normalize, pow, sin, smoothstep, step } from '../vendor/three.tsl.js';
 import { U, h21, h22, vA, fA } from './shade.js';
 import { lerp, clamp, smooth, TAU } from './util.js';
 import { MEHR } from './mass.js';

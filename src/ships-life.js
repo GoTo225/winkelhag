@@ -1,6 +1,6 @@
 // Flotte: Lage und Fahrt der Schiffe, Segel, Mannschaft, Kielwasser, Leinen und Laternen.
-import * as T from 'three';
-import { Discard, Fn, If, attribute, cameraProjectionMatrix, cameraViewMatrix, clamp as cl, distance, mix, positionGeometry, smoothstep, varyingProperty, vec2, vec3, vec4 } from 'three/tsl';
+import * as T from '../vendor/three.webgpu.js';
+import { Discard, Fn, If, attribute, cameraProjectionMatrix, cameraViewMatrix, clamp as cl, distance, mix, positionGeometry, smoothstep, varyingProperty, vec2, vec3, vec4 } from '../vendor/three.tsl.js';
 import { U, WL, vn } from './shade.js';
 import { hex, clamp, lerp, smooth, hyp, TAU, rng } from './util.js';
 import { MEHR } from './mass.js';
