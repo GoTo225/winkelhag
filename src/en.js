@@ -1169,5 +1169,33 @@ export const WORTE = {
   // Ende weite.js
 
   // wunder.js: Spiel und Wunder: Falknerei, Turnierplatz, Heckenlabyrinth, Gauklerlager, Stelzenhaus, Pilzhaus
+  Falknerei: 'Falconry',
+  Rundvoliere: 'Round aviary',
+  Greifenturm: 'Hawk tower',
+  Vogelhaus: 'Bird hall',
+  Turnierplatz: 'Tournament ground',
+  Lanzenstechen: 'Joust',
+  Königsloge: 'Royal box',
+  Ringstechen: 'Ring tilting',
+  Schwertkampf: 'Sword fight',
+  Heckenlabyrinth: 'Hedge maze',
+  Verwachsen: 'Overgrown',
+  Aussichtsturm: 'Lookout tower',
+  'In der Mitte': 'In the middle',
+  Gauklerlager: 'Travelling show',
+  Zirkuszelt: 'Big top',
+  Wagenburg: 'Circle of wagons',
+  Seiltanz: 'Tightrope',
+  Stelzenhaus: 'Stilt house',
+  Fischerhütte: 'Fishing hut',
+  Hüttendorf: 'Cluster of huts',
+  'Schiefer Turm': 'Crooked tower',
+  Netzhaus: 'Lift net house',
+  Pilzhaus: 'Mushroom house',
+  Riesenpilz: 'Giant mushroom',
+  Pilzfamilie: 'Mushroom family',
+  'Spitzer Hut': 'Pointed cap',
+  'Alter Baumstumpf': 'Old tree stump',
+  'Titel: Hutfarbe': 'Cap color',
   // Ende wunder.js
 };
