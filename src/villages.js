@@ -1,4 +1,4 @@
-// Dörfer: Dialog mit Bildchen, automatisches Sichern des offenen Dorfs, Dateien, zwei Fenster
+// Karten und Spielstände: Dialog mit Bildchen, automatisches Sichern der offenen Karte, Dateien, zwei Fenster
 import { Saves } from './saves.js';
 const $ = (s) => document.querySelector(s);
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
@@ -45,7 +45,7 @@ export function villages(c) {
     cur.own = false;
     banner('Dieses Dorf wird in einem anderen Fenster gebaut. Hier wird nichts mehr gesichert.', 'Hier weiterbauen', takeOver);
   };
-  S.onda = () => hint('Der Speicher ist wieder da. Deine Dörfer findest du im Menü Dörfer.', 9000);
+  S.onda = () => hint('Der Speicher ist wieder da. Deine Karten findest du im Menü Karten.', 9000);
   S.onlost = (id) => id === cur.id && lost();
   S.onask = async (id) => {
     if (id !== cur.id) return;
@@ -69,8 +69,8 @@ export function villages(c) {
     warned = performance.now();
     hint(
       e?.name === 'QuotaExceededError'
-        ? 'Der Speicher ist voll. Lösch alte Dörfer oder sicher dieses als Datei.'
-        : 'Automatisch sichern geht gerade nicht. Sicher dein Dorf im Menü Dörfer als Datei.',
+        ? 'Der Speicher ist voll. Lösch alte Karten oder Spielstände oder sicher diese Karte als Datei.'
+        : 'Automatisch sichern geht gerade nicht. Sicher deine Karte im Menü Karten als Datei.',
       9000,
     );
   };
@@ -269,15 +269,91 @@ export function villages(c) {
     e.preventDefault();
     if (e.dataTransfer?.files[0]) readFile(e.dataTransfer.files[0]);
   });
+  // ---------- Spielstände: feste Abbilder einer Karte ----------
+  const AUTO = 'Vor dem letzten Laden';
+  const ablegen = async (id, name, auto) => {
+    const t = c.thumb();
+    if (t) cur.thumb = t;
+    if (auto) await S.del(id);
+    await S.put({ id, art: 'stand', auto: !!auto, von: cur.id, name, thumb: cur.thumb, view: { ...c.view }, n: c.count() }, c.pack(), 0);
+  };
+  const sichern = async () => {
+    c.settle();
+    try {
+      // die Karte selbst muss auch liegen, sonst hinge der Spielstand in der Luft
+      if (!(await flush(!cur.rev)) && cur.own) return false;
+      const l = (await S.staende(cur.id)).map((i) => i.name);
+      let n = l.length + 1;
+      while (l.includes('Spielstand ' + n)) n++;
+      await ablegen('s' + uid(), 'Spielstand ' + n);
+      if (S.blocked) full();
+      else hint(`Spielstand ${n} gesichert. Du findest ihn unter Spielstände.`);
+      return true;
+    } catch (e) {
+      warned = 0;
+      full(e);
+      return false;
+    }
+  };
+  // Spielstand öffnen. Der jetzige Stand wird vorher beiseitegelegt, damit nichts verloren geht
+  const laden = async (id) => {
+    const i = await S.one('info', id),
+      d = await S.one('dorf', id);
+    let s;
+    try {
+      s = c.unpack(d);
+    } catch {
+      return ask('Das geht leider nicht', 'Dieser Spielstand ist beschädigt und lässt sich nicht öffnen.', 'Gut', () => {}, null);
+    }
+    if (i.von !== cur.id) {
+      await openId(i.von);
+      if (i.von !== cur.id) return;
+    }
+    if (!cur.own) return hint('Diese Karte ist in einem anderen Fenster offen. Bau erst hier weiter, dann kannst du laden.');
+    c.settle();
+    try {
+      await ablegen('auto' + cur.id, AUTO, true);
+    } catch (e) {
+      warned = 0;
+      return full(e);
+    }
+    c.show(s, null, i.view);
+    box.close();
+    dirty = true;
+    await flush(true);
+    thumbLater();
+    hint(i.auto ? 'Du bist wieder dort, wo du vor dem Laden warst.' : `Geladen: ${i.name}. Dein Stand von eben heißt jetzt „${AUTO}“.`, 7000);
+  };
   // ---------- Dialog ----------
-  let ren = null;
+  let ren = null,
+    von = null; // zeigt die Spielstände dieser Karte
+  const drawStaende = async () => {
+    const l = await S.staende(von),
+      k = von === cur.id ? cur : await S.one('info', von),
+      t = (a, k, n) => `<button data-a="${a}" title="${n}" aria-label="${n}">${ic(k)}</button>`;
+    box.innerHTML = `<div class="hd"><h2>Spielstände<small>${esc(k?.name || '')}</small></h2>${t('x', 'x', 'Schließen')}</div>
+<div class="new">${von === cur.id ? `<button data-a="jetzt">${ic('save')}Jetzt sichern</button>` : ''}<button data-a="back">${ic('dorf')}Alle Karten</button></div>
+${l.length ? '' : `<p>Noch keine Spielstände. ${von === cur.id ? 'Mit „Jetzt sichern“ hältst du fest, wie deine Karte gerade aussieht. Später kommst du mit einem Klick dorthin zurück.' : 'Öffne die Karte, um einen anzulegen.'}</p>`}
+<ul>${l
+      .map((i) => {
+        const n = esc(i.name);
+        return `<li data-id="${esc(i.id)}"><button class="pic" data-a="lade" aria-label="${n} laden">${i.thumb ? `<img src="${esc(i.thumb)}" alt="">` : '<span></span>'}</button>
+${ren === i.id ? `<form><input type="text" maxlength="40" value="${n}" aria-label="Name"><button data-a="ok">Fertig</button></form>` : `<b>${n}</b>`}
+<small>${when(i.changed)}</small><div class="tl">${t('lade', 'load', 'Laden')}${i.auto ? '' : t('ren', 'pen', 'Umbenennen')}${t('save', 'datei', 'Als Datei sichern')}${t('del', 'del', 'Löschen')}</div></li>`;
+      })
+      .join('')}</ul>`;
+    feld();
+  };
   const draw = async () => {
+    if (von) return drawStaende();
     const l = await S.list(),
-      busy = await S.busy();
+      busy = await S.busy(),
+      zahl = {};
+    for (const i of await S.staende()) zahl[i.von] = (zahl[i.von] || 0) + 1;
     if (!l.some((i) => i.id === cur.id)) l.unshift({ id: cur.id, name: cur.name, thumb: cur.thumb, changed: 0 });
     const t = (a, k, n) => `<button data-a="${a}" title="${n}" aria-label="${n}">${ic(k)}</button>`;
-    box.innerHTML = `<div class="hd"><h2>Dörfer</h2>${t('x', 'x', 'Schließen')}</div>
-<div class="new"><button data-a="empty">${ic('new')}Leere Wiese</button><button data-a="rand">${ic('dice')}Zufallsdorf</button><button data-a="load">${ic('load')}Datei öffnen</button></div>
+    box.innerHTML = `<div class="hd"><h2>Karten</h2>${t('x', 'x', 'Schließen')}</div>
+<div class="new"><button data-a="neu">${ic('new')}Neue Karte</button><button data-a="load">${ic('load')}Datei öffnen</button></div>
 ${S.blocked ? '<p class="warn">Dein Browser lässt hier kein Sichern zu. Sicher dein Dorf als Datei, bevor du das Fenster schließt.</p>' : ''}
 <ul>${l
       .map((i) => {
@@ -285,10 +361,14 @@ ${S.blocked ? '<p class="warn">Dein Browser lässt hier kein Sichern zu. Sicher 
           n = esc(i.name);
         return `<li data-id="${esc(i.id)}"${on ? ' class="on"' : ''}><button class="pic" data-a="open" aria-label="${n} öffnen">${i.thumb ? `<img src="${esc(i.thumb)}" alt="">` : '<span></span>'}</button>
 ${ren === i.id ? `<form><input type="text" maxlength="40" value="${n}" aria-label="Name"><button data-a="ok">Fertig</button></form>` : `<b>${n}</b>`}
-<small>${on ? 'Gerade offen' : busy.has(i.id) ? 'In anderem Fenster offen' : when(i.changed)}</small>
-<div class="tl">${t('ren', 'pen', 'Umbenennen')}${t('dup', 'copy', 'Kopie anlegen')}${t('save', 'save', 'Als Datei sichern')}${t('del', 'del', 'Löschen')}</div></li>`;
+<small>${on ? 'Gerade offen' : busy.has(i.id) ? 'In anderem Fenster offen' : when(i.changed)}${zahl[i.id] ? ` · ${zahl[i.id]} ${zahl[i.id] === 1 ? 'Spielstand' : 'Spielstände'}` : ''}</small>
+<div class="tl">${t('st', 'save', 'Spielstände')}${t('ren', 'pen', 'Umbenennen')}${t('dup', 'copy', 'Kopie anlegen')}${t('save', 'datei', 'Als Datei sichern')}${t('del', 'del', 'Löschen')}</div></li>`;
       })
       .join('')}</ul>`;
+    feld();
+  };
+  // Eingabefeld beim Umbenennen
+  const feld = () => {
     const inp = box.querySelector('form input');
     if (inp) {
       inp.focus();
@@ -330,8 +410,30 @@ ${ren === i.id ? `<form><input type="text" maxlength="40" value="${n}" aria-labe
     const a = b.dataset.a,
       id = b.closest('li')?.dataset.id;
     if (a === 'x') return box.close();
-    if (a === 'empty') return fresh({});
-    if (a === 'rand') return fresh({ seed: (Math.random() * 1e6) | 0 });
+    if (a === 'neu') {
+      box.close();
+      return c.neueKarte();
+    }
+    if (a === 'st') {
+      von = id;
+      return draw();
+    }
+    if (a === 'back') {
+      von = ren = null;
+      return draw();
+    }
+    if (a === 'jetzt') {
+      if (await sichern()) await draw();
+      return;
+    }
+    if (a === 'lade') return laden(id);
+    if (von && a === 'del') {
+      const n = b.closest('li').querySelector('b')?.textContent || 'Spielstand';
+      return ask(`${esc(n)} löschen?`, 'Der Spielstand ist dann für immer weg. Die Karte bleibt.', 'Löschen', async () => {
+        await S.del(id).catch(full);
+        draw();
+      });
+    }
     if (a === 'load') return importFile();
     if (a === 'open') return openId(id);
     if (a === 'ren') {
@@ -360,7 +462,9 @@ ${ren === i.id ? `<form><input type="text" maxlength="40" value="${n}" aria-labe
     if (a === 'del') {
       if ((await S.busy()).has(id)) return hint('Dieses Dorf ist in einem anderen Fenster offen. Schließ es dort zuerst.');
       const n = b.closest('li').querySelector('b')?.textContent || 'Dieses Dorf';
-      ask(`${esc(n)} löschen?`, 'Das Dorf ist dann für immer weg.', 'Löschen', async () => {
+      const st = await S.staende(id);
+      ask(`${esc(n)} löschen?`, st.length ? `Die Karte und ${st.length === 1 ? 'ihr Spielstand sind' : `ihre ${st.length} Spielstände sind`} dann für immer weg.` : 'Die Karte ist dann für immer weg.', 'Löschen', async () => {
+        for (const i of st) await S.del(i.id).catch(full);
         if (id !== cur.id) {
           await S.del(id).catch(full);
           return draw();
@@ -382,9 +486,11 @@ ${ren === i.id ? `<form><input type="text" maxlength="40" value="${n}" aria-labe
       });
     }
   };
-  const open = async () => {
+  // wo: true zeigt gleich die Spielstände der offenen Karte
+  const open = async (wo) => {
     c.settle();
     ren = null;
+    von = wo === true ? cur.id : null;
     if (cur.rev || dirty) {
       thumb();
       if (dirty) await flush();
@@ -445,7 +551,7 @@ ${ren === i.id ? `<form><input type="text" maxlength="40" value="${n}" aria-labe
                 'Hier weiterbauen',
                 takeOver,
                 () => open(),
-                'Anderes Dorf',
+                'Andere Karte',
               ),
             );
           }
@@ -474,7 +580,9 @@ ${ren === i.id ? `<form><input type="text" maxlength="40" value="${n}" aria-labe
   };
   return {
     boot,
-    open,
+    open: () => open(),
+    staende: () => open(true),
+    sichern,
     dirt,
     flush,
     fresh,

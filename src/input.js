@@ -412,7 +412,7 @@ export function input(c) {
     W.site(l, clamp(7 / l.length, 0.35, 0.9));
     snd.clack(7);
     c.save();
-    if (!rowTold) hint('Zieh an der Ecke des letzten Hauses weiter, dann wächst die Zeile. Rechtsklick wählt ein Haus aus.', 7000);
+    if (!rowTold) hint('Zieh an der Ecke des letzten Hauses weiter, dann wächst die Zeile. Ein Rechtsklick legt das Werkzeug weg.', 7000);
     rowTold = true;
   }
   let rowTold = false;
@@ -472,7 +472,7 @@ export function input(c) {
     if (a?.kind || S.hd || ghost) for (const l of S.docks) ov.line('dock', l);
     ov.end();
     H.place();
-    cv.style.cursor = a?.cam ? 'grabbing' : c.tool.id === 'sel' || c.photo.on ? (hover && isMouse() ? 'pointer' : 'default') : 'crosshair';
+    cv.style.cursor = S.randl ? ['nw', 'n', 'ne', 'w', '', 'e', 'sw', 's', 'se'][(S.randl[1] + 1) * 3 + S.randl[0] + 1] + '-resize' : a?.cam ? (a.cam === 'orb' ? 'move' : 'grabbing') : c.tool.id === 'sel' || c.photo.on ? (hover && isMouse() ? 'pointer' : 'default') : 'crosshair';
   };
   // Pinselkreis: Punkt auf dem Boden oder null
   S.brush = () => (c.tool.size && ['land', 'spray'].includes(c.cur()?.kind) && S.ptr && !S.act?.cam && !c.photo.on ? ground(S.ptr) : null);
@@ -515,7 +515,8 @@ export function input(c) {
     if (pts.size > 2) return;
     if (e.button === 2 || e.button === 1) {
       if (S.act) return;
-      S.act = { cam: e.button === 1 || e.shiftKey ? 'pan' : 'orb', x: e.clientX, y: e.clientY, m: 0, right: e.button === 2 };
+      // Mausrad gedrückt dreht, rechts schiebt
+      S.act = { cam: e.button === 1 ? 'orb' : 'pan', x: e.clientX, y: e.clientY, m: 0, right: e.button === 2 };
       return;
     }
     if (e.button) return;
@@ -541,8 +542,8 @@ export function input(c) {
           return;
         }
       }
-      S.act = { cam: 'orb', x: e.clientX, y: e.clientY, click: it, m: 0, dead: touch ? 12 : 4, add: e.shiftKey };
-      // Wasser und Hügel wählt nur ein Klick, Ziehen dreht weiter die Ansicht
+      S.act = { cam: touch ? 'orb' : 'pan', x: e.clientX, y: e.clientY, click: it, m: 0, dead: touch ? 12 : 4, add: e.shiftKey };
+      // Wasser und Hügel wählt nur ein Klick, Ziehen bewegt weiter die Ansicht
       if (!it) S.act.click = pickLand(e, !c.sel);
       if (touch && it) hold(e, it);
       return;
@@ -654,14 +655,38 @@ export function input(c) {
       if (first) break;
     }
   }
+  // Karte am Fensterrand schieben, wie in Anno. rand: letzte Mausstelle im Fenster, null = Maus ist draußen
+  const RAND = 12;
+  let rand = null,
+    randK = 0;
+  addEventListener('pointermove', (e) => (rand = e.pointerType === 'mouse' ? [e.clientX, e.clientY] : null), true);
+  document.documentElement.addEventListener('mouseleave', () => (rand = null));
+  addEventListener('blur', () => (rand = null));
+  // Richtung [x, z] mit weichem Anlauf, null: keine
+  S.kante = (dt) => {
+    const [x, y] = rand || [99, 99],
+      u = !rand ? 0 : x < RAND ? -1 : x > innerWidth - RAND ? 1 : 0,
+      v = !rand ? 0 : y < RAND ? -1 : y > innerHeight - RAND ? 1 : 0,
+      an = (u || v) && c.rand() && !S.act?.cam && !S.hd && !c.photo.on && document.hasFocus() && !document.querySelector('dialog[open]');
+    randK = an ? Math.min(1, randK + dt * 2.6) : 0;
+    S.randl = an && randK > 0.25 ? [u, v] : null;
+    // kurz warten: wer nur über den Rand huscht, verschiebt nichts
+    return S.randl && [(u * (randK - 0.25)) / 0.75, (v * (randK - 0.25)) / 0.75];
+  };
+  // Die Karte ist unter der Maus weitergewandert: was gerade gezogen wird, kommt mit
+  S.nach = () => {
+    if (S.ptr && S.act?.kind && S.act.kind !== 'arm') drag(S.ptr);
+  };
   const orbit = (dx, dy) => {
       goal.a -= dx * 0.005;
       goal.e = clamp(goal.e + dy * 0.004, 0.09, 1.45);
     },
     pan = (dx, dy) => {
-      const k = view.d * 0.0011,
+      // die Stelle unter der Maus bleibt unter der Maus
+      const k = (2 * Math.tan((cam.fov * Math.PI) / 360) * view.d) / innerHeight,
         C = Math.cos(view.a),
         s = Math.sin(view.a);
+      dy /= Math.max(0.4, Math.sin(view.e));
       goal.x += (-dx * C - dy * s) * k;
       goal.z += (dx * s - dy * C) * k;
       const l = hyp(goal.x, goal.z);
@@ -926,10 +951,9 @@ export function input(c) {
     if (a.cam) {
       if (a.right) {
         if (a.m <= 5 && !c.photo.on) {
-          // Rechtsklick: das Ding unter der Maus wählen, daneben zurück zum Auswählen
-          const it = pick(e, true) || pickLand(e, true);
+          // Rechtsklick bricht ab: Werkzeug weglegen, sonst Auswahl aufheben
           if (c.tool.id !== 'sel') c.setTool(c.TOOLS[0]);
-          c.select(it);
+          else c.select(null);
         }
         return;
       }
@@ -989,6 +1013,8 @@ export function input(c) {
     c.save();
   };
   cv.oncontextmenu = (e) => e.preventDefault();
+  cv.onmousedown = (e) => e.button === 1 && e.preventDefault(); // sonst rollt der Browser selbst
+  cv.onauxclick = (e) => e.preventDefault();
   cv.onpointerleave = () => {
     if (!S.act) S.ptr = null;
     if (!S.act && !S.hd) S.docks = [];
@@ -1082,6 +1108,11 @@ export function input(c) {
       return;
     }
     if (e.ctrlKey || e.metaKey) {
+      if (k === 's') {
+        e.preventDefault();
+        if (!e.repeat && !S.act && !S.hd) c.sichern();
+        return;
+      }
       if (!'zyd'.includes(k)) return;
       e.preventDefault();
       if (S.act || S.hd) {
@@ -1130,6 +1161,8 @@ export function input(c) {
     if (k === 'f') c.photo.open();
     if (k === 'g') S.toggleSnap();
     if (k === 'o') c.villages();
+    if (k === 'n') c.neueKarte();
+    if (k === 'home') (goal.a = Math.round(goal.a / TAU) * TAU), (goal.e = 0.75);
   });
   addEventListener('keyup', (e) => {
     const k = e.key.toLowerCase();

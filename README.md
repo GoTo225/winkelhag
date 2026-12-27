@@ -4,6 +4,8 @@ Ein ruhiges Bauspiel für mittelalterliche Dörfer, inspiriert von Tiny Glade. K
 
 **Starten:** Doppelklick auf `Winkelhag.cmd` (braucht Node und Chrome oder Edge). Ohne Internet spielbar.
 
+**Maus:** links bauen und auswählen, Mausrad gedrückt dreht, Fensterrand oder rechts ziehen schiebt die Karte, Rechtsklick legt das Werkzeug weg, `Strg+S` sichert einen Spielstand.
+
 ## Grafik
 
 Das Spiel zeichnet mit WebGPU (three.js 0.188, `WebGPURenderer`). Alle Shader sind in TSL geschrieben, GLSL gibt es nicht mehr. Fehlt WebGPU, läuft es auf WebGL 2 weiter, dort startet es beim ersten Mal langsamer, und statt Sonnenstrahlen gibt es gleichmäßigen Dunst. `#webgl` in der Adresse erzwingt diesen Weg zum Testen.
@@ -36,8 +38,8 @@ Das Spiel zeichnet mit WebGPU (three.js 0.188, `WebGPURenderer`). Alle Shader si
 - `src/gen.js` Zufallsdorf, `src/life.js` Wetter, Rauch und der Takt fürs Leben im Dorf, `src/shade.js` und `src/post.js` Aussehen
 - `src/people.js` und `src/figure.js` Leute, `src/beasts.js` Tiere, `src/wheels.js` Wagen und Boote, `src/festival.js` Dorffest, `src/nav.js` Wege zu Fuß, `src/rig.js` Gelenke, `src/audio.js` Klang
 - `src/input.js` Maus, Finger, Tasten, `src/row.js` Häuserzeilen, `src/snap.js` Einrasten und Andocken, `src/handles.js` Griffe, `src/overlay.js` Umrisse
-- `src/villages.js` und `src/saves.js` mehrere Dörfer, `src/guide.js` erste Schritte, `src/photo.js` Fotomodus
-- Dörfer werden automatisch im Browserprofil (IndexedDB) gesichert, zusätzlich gehen sie als Datei. `#neu` in der Adresse startet frisch und rührt kein gesichertes Dorf an.
+- `src/villages.js` und `src/saves.js` Karten und Spielstände, `src/karten.js` Landschaften für neue Karten samt Skizze (alles gewöhnliche Dinge: Fluss, See, Hügel, Meer, Bäume), `src/guide.js` erste Schritte, `src/photo.js` Fotomodus
+- Karten werden automatisch im Browserprofil (IndexedDB) gesichert, zusätzlich gehen sie als Datei. Spielstände liegen in denselben Tabellen mit `art: 'stand'` und `von` (Karte). `#neu` in der Adresse startet frisch und rührt kein gesichertes Dorf an.
 - `src/build2.js` Kloster, Gasthof, Schmiede, Markthalle, Ruine, Steg, `src/between.js` Verbindungen zwischen Häusern, `src/join.js` zusammengewachsene Häuser
 - `src/werk.js` Handwerk: Menü, Auswahl und Gischt. Gebaut wird in `src/werk-wasser.js` (Wassermühle, Sägemühle), `src/werk-hof.js` (Töpferei, Färberei, Gerberei) und `src/werk-wald.js` (Köhlerei, Wagnerei), gemeinsame Bausteine in `src/werk-teile.js`
 - `src/hof.js` Bauernhof: meldet alles an. `src/hof-plan.js` teilt Gutshof, Ställe, Garten und Obstwiese auf, `src/hof-haus.js` baut die Gebäude, `src/hof-garten.js` Hofplatz, Koppel, Beete und Obst, `src/hof-teile.js` Kleinteile (Zaun, Hoftor, Heu, Mist), `src/hof-leben.js` die Tiere in ihren Gehegen

@@ -73,9 +73,16 @@ export class Saves {
   async one(store, id) {
     return this.db ? rq(this.db.transaction(store).objectStore(store).get(id)) : this.mem[store].get(id);
   }
-  async list() {
+  async alles() {
     const l = this.db ? await rq(this.db.transaction('info').objectStore('info').getAll()) : [...this.mem.info.values()];
     return l.sort((a, b) => b.changed - a.changed);
+  }
+  // Karten. Spielstände (art 'stand', von = Karte) liegen in derselben Tabelle
+  async list() {
+    return (await this.alles()).filter((i) => i.art !== 'stand');
+  }
+  async staende(von) {
+    return (await this.alles()).filter((i) => i.art === 'stand' && (!von || i.von === von));
   }
   // rev = Stand, auf dem dieses Fenster aufbaut. Gibt den neuen Stand zurück
   async put(info, data, rev) {

@@ -9,6 +9,7 @@ import { ruhe, ruhig } from './ruhe.js';
 import { Life } from './life.js';
 import { Sound } from './audio.js';
 import { village } from './gen.js';
+import { KARTEN, WALD, anlegen, skizze } from './karten.js';
 import { treeG, TREES } from './nature.js';
 import { BAU, TURM, HELM, CHOR, FORM, GLAS, MOTIV } from './church.js';
 import { magic } from './magic.js';
@@ -179,7 +180,8 @@ const I = {
   redo: '<path d="M15 7l5 5-5 5M20 12H10a6 6 0 0 0-6 6"/>',
   dice: '<rect x="4" y="4" width="16" height="16" rx="3"/><path d="M8.500 8.500h.01M15.500 15.500h.01M12 12h.01M15.500 8.500h.01M8.500 15.500h.01" stroke-width="2.600"/>',
   new: '<path d="M6 3h8l4 4v14H6zM14 3v4h4"/>',
-  save: '<path d="M12 3v12m-4-4l4 4 4-4M4 20h16"/>',
+  save: '<path d="M4 4h13l3 3v13H4zM8 4v5h7V4M8 20v-6h8v6"/>',
+  datei: '<path d="M12 3v12m-4-4l4 4 4-4M4 20h16"/>',
   load: '<path d="M12 15V3m-4 4l4-4 4 4M4 20h16"/>',
   cam: '<path d="M4 8h4l2-3h4l2 3h4v11H4z"/><circle cx="12" cy="13" r="3.500"/>',
   snd: '<path d="M4 10v4h4l5 4V6L8 10zM17 9c1.500 2 1.500 4 0 6M19.500 6.500c3 4 3 7 0 11"/>',
@@ -210,12 +212,14 @@ const I = {
   lake: '<path d="M3 13c0-5 6-3 9-5s9 0 9 5-6 6-10 6-8-2-8-6zM8 13h4M12 16h4"/>',
   hill: '<path d="M2 19c5 0 6-10 10-10s5 10 10 10zM12 6V2M10 4l2-2 2 2"/>',
   fest: '<path d="M2.500 5c5 4 14 4 19 0M5 6.600l1 6 3-4.600M10 8l2 6 2-6M15 8l3 4.600 1-6"/><path d="M12 18v3M7 18l-1.500 2M17 18l1.500 2"/>',
+  voll: '<path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"/>',
+  buch: '<path d="M6 3h12v18l-6-4-6 4z"/>',
   gear: '<path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/>',
 };
 const ic = (k) => `<svg viewBox="0 0 24 24" aria-hidden="true">${I[k]}</svg>`;
 const B = (name, o, w, d) => ({ name, kind: 'box', o, w, d });
 const TOOLS = [
-  { id: 'sel', name: 'Auswählen', icon: 'sel', hint: 'Klick ein Bauwerk an, um es zu ändern. Leere Wiese ziehen dreht die Ansicht.', list: null },
+  { id: 'sel', name: 'Auswählen', icon: 'sel', hint: 'Klick ein Bauwerk an, um es zu ändern. Mausrad drücken dreht die Ansicht, am Fensterrand schiebt sich die Karte.', list: null },
   {
     id: 'haus',
     name: 'Häuser',
@@ -622,13 +626,13 @@ const setTool = (t, again) => {
 const SYS = [
   ['undo', 'Rückgängig (Strg+Z)', () => undo()],
   ['redo', 'Wiederholen (Strg+Y)', () => redo()],
-  ['dorf', 'Dörfer (O)', () => vil.open()],
+  ['dorf', 'Karten (O)', () => vil.open()],
   [
     'new',
-    'Neue leere Wiese',
-    () =>
-      ask('Mit leerer Wiese anfangen?', 'Dein jetziges Dorf bleibt unter Dörfer gesichert.', 'Neue Wiese', () => vil.blank()),
+    'Neue Karte (N)',
+    () => neueKarte(),
   ],
+  ['save', 'Spielstände (Strg+S sichert sofort)', () => vil.staende()],
   ['cam', 'Fotomodus (F)', () => pho.open()],
   [
     'gear',
@@ -641,6 +645,7 @@ const SYS = [
       store.set('env', E);
     },
   ],
+  ['voll', 'Vollbild an oder aus', () => (document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen().catch(() => hint('Vollbild geht hier nicht.')))],
   ['snd', 'Ton an oder aus (M)', () => sound()],
   ['help', 'Hilfe (H)', () => help()],
 ];
@@ -726,9 +731,10 @@ const help = () => {
   const maus = `<h4>Maus</h4>${dl([
     ['Links', 'Bauen, malen, auswählen'],
     ['Links ziehen', 'Bauwerke verschieben, Häuser und ganze Zeilen aufziehen'],
-    ['Rechts ziehen', 'Ansicht drehen und neigen'],
-    ['Rechtsklick', 'Bauwerk auswählen, egal welches Werkzeug. Beim Ziehen: neu würfeln oder Zeile auf die andere Seite'],
-    ['Mitte', 'Ansicht verschieben'],
+    ['Mausrad drücken', 'Ansicht drehen und neigen'],
+    ['Maus am Rand', 'Karte verschieben'],
+    ['Rechts ziehen', 'Karte verschieben'],
+    ['Rechtsklick', 'Werkzeug weglegen oder Auswahl aufheben. Beim Bauen: neu würfeln oder Zeile auf die andere Seite'],
     ['Rad', 'Näher heran. Beim Ziehen eines Hauses: Stockwerke'],
     ['Umschalt und Klick', 'Mehrere Dinge auswählen'],
     ['Umschalt beim Ziehen', 'Gerade Linien mit rechten Winkeln'],
@@ -740,18 +746,28 @@ const help = () => {
   ])}`;
   dlg.innerHTML = `<h2>So baust du</h2><div class="cols"><section>${document.body.classList.contains('touch') ? finger + maus : maus + finger}</section><section><h4>Tasten</h4>${dl([
     ['1 bis 0, X', 'Werkzeuge. Nochmal drücken: nächste Variante'],
-    ['WASD, Q, E', 'Ansicht verschieben und drehen'],
+    ['WASD, Q, E', 'Karte verschieben und drehen'],
+    ['Pos1', 'Ansicht gerade ausrichten'],
     ['Pfeile', 'Auswahl schieben, mit Umschalt weiter'],
     ['Bild auf, Bild ab', 'Höher oder niedriger'],
     ['Komma, Punkt', 'Auswahl drehen'],
     ['Strg+D, R, Entf', 'Kopieren, neu würfeln, abreißen'],
     ['Strg+Z, Strg+Y', 'Rückgängig, wiederholen'],
     ['G, Alt halten', 'Einrasten aus und an'],
-    ['O, F, M', 'Dörfer, Fotomodus, Ton'],
-  ])}</section></div><h4>Probier das aus</h4><p>Zieh unter Land einen Fluss quer über eine Straße: Die Brücke baut sich von selbst. Klick ihn später an, um seinen Lauf und seine Breite zu ändern. Hügel ziehst du mit gedrückter Maus aus dem Boden. Das Mausrad ändert dabei die Größe. Brücken über Täler gibt es unter Wege.</p><p>Zieh einen Weg durch ein Haus, durch eine Burgmauer und über einen Fluss. Stell ein Haus ans Wasser. Setz Häuser dicht an eine Straße, dann ziehen Bäcker, Schmied oder Wirt ein. Doppelklick auf einen Punkt entfernt ihn aus der Linie.</p><button class="ok" id="ok">Losbauen</button> <button class="ok no" id="tour">Erste Schritte zeigen</button>`;
+    ['Strg+S', 'Spielstand sichern'],
+    ['N, O', 'Neue Karte, alle Karten'],
+    ['F, M', 'Fotomodus, Ton'],
+  ])}</section></div><h4>Probier das aus</h4><p>Zieh unter Land einen Fluss quer über eine Straße: Die Brücke baut sich von selbst. Klick ihn später an, um seinen Lauf und seine Breite zu ändern. Hügel ziehst du mit gedrückter Maus aus dem Boden. Das Mausrad ändert dabei die Größe. Brücken über Täler gibt es unter Wege.</p><p>Zieh einen Weg durch ein Haus, durch eine Burgmauer und über einen Fluss. Stell ein Haus ans Wasser. Setz Häuser dicht an eine Straße, dann ziehen Bäcker, Schmied oder Wirt ein. Doppelklick auf einen Punkt entfernt ihn aus der Linie.</p><button class="ok" id="ok">Losbauen</button> <button class="ok no" id="tour">Erste Schritte zeigen</button> <button class="ok no" id="rand"></button>`;
   dlg.showModal();
   dlg.scrollTop = 0;
   $('#ok').onclick = () => dlg.close();
+  const rand = () => ($('#rand').textContent = 'Karte am Rand schieben: ' + (E.rand === false ? 'aus' : 'an'));
+  rand();
+  $('#rand').onclick = () => {
+    E.rand = E.rand === false;
+    store.set('env', E);
+    rand();
+  };
   $('#tour').onclick = () => {
     dlg.close();
     select(null);
@@ -1143,6 +1159,9 @@ const inp = input({
   help,
   sound,
   villages: () => vil.open(),
+  sichern: () => vil.sichern(),
+  neueKarte: () => neueKarte(),
+  rand: () => E.rand !== false,
   // Klick auf Tier oder Mensch, solange kein Bau davor steht
   pet(rc) {
     const e = life.touch(rc.ray, W.pick(rc)?.d ?? 1e3, time);
@@ -1208,7 +1227,13 @@ const show = (s, seed, v, first) => {
   if (inp.act || inp.hd) inp.cancel();
   select(null);
   try {
-    if (!s && seed !== null) build(seed);
+    if (seed?.art) {
+      put(null);
+      const d = anlegen(W, seed);
+      W.tv++;
+      W.sync();
+      Object.assign(goal, { x: 0, z: 0, d, a: 0.7, e: 0.62 });
+    } else if (!s && seed !== null) build(seed);
     else {
       put(s);
       Object.assign(goal, { x: 0, z: 0, d: 62, a: 0.7, e: 0.52 });
@@ -1224,7 +1249,65 @@ const show = (s, seed, v, first) => {
   fut = [];
   btns();
 };
+// ---------- Neue Karte: Landschaft, Wald und Name wählen ----------
+const neueKarte = () => {
+  let art = 'wiese',
+    wald = null,
+    name = '';
+  const s0 = {};
+  for (const k in KARTEN) s0[k] = (Math.random() * 1e6) | 0;
+  const w = () => wald ?? KARTEN[art].wald;
+  dlg.onclose = null;
+  const malen = () => {
+    dlg.querySelectorAll('.lk button').forEach((b) => {
+      b.setAttribute('aria-pressed', b.dataset.k === art);
+      const v = b.dataset.k === art ? w() : (KARTEN[b.dataset.k].wald ?? 0),
+        z = s0[b.dataset.k] + '/' + v;
+      if (b.dataset.z !== z) skizze(b.querySelector('canvas'), { art: b.dataset.k, seed: s0[b.dataset.k], wald: v });
+      b.dataset.z = z;
+    });
+    const fest = art === 'dorf';
+    dlg.querySelectorAll('.wd button').forEach((b, i) => {
+      b.setAttribute('aria-pressed', !fest && i === w());
+      b.disabled = fest;
+    });
+  };
+  dlg.innerHTML = `<h2>Neue Karte</h2><p>Such dir eine Landschaft aus. Deine jetzige Karte bleibt gesichert.</p>
+<div class="lk">${Object.entries(KARTEN)
+    .map(([k, o]) => `<button data-k="${k}"><canvas width="176" height="116" aria-hidden="true"></canvas><b>${o.n}</b><small>${o.t}</small></button>`)
+    .join('')}</div>
+<div class="nk"><div><small>Bäume</small><div class="wd">${WALD.map((n) => `<button>${n}</button>`).join('')}</div></div>
+<label><small>Name</small><input type="text" id="kname" maxlength="40" placeholder="Wird sonst ausgesucht" autocomplete="off"></label></div>
+<button class="ok" id="ok">Karte anlegen</button> <button class="ok no" id="wuerfel">Anders würfeln</button> <button class="ok no" id="no">Abbrechen</button>`;
+  dlg.querySelector('.lk').onclick = (e) => {
+    const b = e.target.closest('button');
+    if (!b) return;
+    art = b.dataset.k;
+    malen();
+  };
+  dlg.querySelector('.wd').onclick = (e) => {
+    const i = [...dlg.querySelectorAll('.wd button')].indexOf(e.target);
+    if (i < 0) return;
+    wald = i;
+    malen();
+  };
+  $('#wuerfel').onclick = () => {
+    s0[art] = (Math.random() * 1e6) | 0;
+    malen();
+  };
+  $('#no').onclick = () => dlg.close();
+  $('#kname').onkeydown = (e) => e.key === 'Enter' && $('#ok').click();
+  $('#ok').onclick = () => {
+    name = $('#kname').value.trim();
+    dlg.close();
+    vil.fresh({ name: name || undefined, seed: art === 'dorf' ? s0.dorf : { art, seed: s0[art], wald: w() } });
+  };
+  if (!dlg.open) dlg.showModal();
+  dlg.scrollTop = 0;
+  malen();
+};
 const vil = villages({
+  neueKarte,
   store,
   hint,
   ask,
@@ -1416,9 +1499,14 @@ function frame(ms, once) {
   // Kamera
   const v = dt * view.d * 0.75,
     c = Math.cos(view.a),
-    s = Math.sin(view.a),
-    kx = (keys.has('d') || keys.has('arrowright')) - (keys.has('a') || keys.has('arrowleft')),
+    s = Math.sin(view.a);
+  let kx = (keys.has('d') || keys.has('arrowright')) - (keys.has('a') || keys.has('arrowleft')),
     kz = (keys.has('s') || keys.has('arrowdown')) - (keys.has('w') || keys.has('arrowup'));
+  const ka = booting || once ? null : inp.kante(dt);
+  if (ka) {
+    kx += ka[0] * 0.55;
+    kz += ka[1] * 0.55;
+  }
   if (kx || kz) {
     goal.x += (kx * c + kz * s) * v;
     goal.z += (-kx * s + kz * c) * v;
@@ -1437,6 +1525,7 @@ function frame(ms, once) {
   cam.position.y = Math.max(cam.position.y, ter.h(clamp(cam.position.x, -71, 71), clamp(cam.position.z, -71, 71)) + 1.2);
   cam.lookAt(view.x, view.y, view.z);
   cam.updateMatrixWorld();
+  if (kx || kz) inp.nach();
   // Zeit und Wetter
   if (E.run) {
     E.t = (E.t + (dt * 24) / 240) % 24;
@@ -1581,13 +1670,14 @@ function frame(ms, once) {
       }
       $('#load').classList.add('off');
       if (tour) gui.start();
-      else if (!soon.length) hint(document.body.classList.contains('touch') ? 'Willkommen in Winkelhag. Zwei Finger bewegen die Ansicht.' : 'Willkommen in Winkelhag. Rechte Maustaste dreht die Ansicht, H zeigt die Hilfe.', 8000);
+      else if (!soon.length) hint(document.body.classList.contains('touch') ? 'Willkommen in Winkelhag. Zwei Finger bewegen die Ansicht.' : 'Willkommen in Winkelhag. Mausrad drücken und ziehen dreht die Ansicht, am Fensterrand schiebt sich die Karte. H zeigt die Hilfe.', 8000);
       soon.splice(0).forEach((f) => f());
     }
   }
 }
 const build = (seed) => {
   W.items = [];
+  W.sync(); // räumt auch ein altes Meer weg
   ter.reset();
   const v = village(W, seed);
   W.tv++;
