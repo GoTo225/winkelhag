@@ -875,7 +875,8 @@ function dachMuster({ rs, rp, sd }, kind, n) {
 // Ziegelreihen auf einer geneigten Fläche
 export function tiles(g, m, S, lim, kind, c, r, round = false) {
   const T = { ziegel: [0.4, 0.33, 0.05], schiefer: [0.41, 0.36, 0.032], stroh: [0.62, 0.34, 0.012], schindel: [0.46, 0.31, 0.045] }[kind],
-    n = Math.max(1, Math.round(S / T[0])),
+    gr = g.gross || 1, // gröbere Ziegel für kleine, eng stehende Häuser
+    n = Math.max(1, Math.round(S / (T[0] * gr))),
     h = S / n,
     th = T[2],
     deck = kind === 'stroh' ? c.map((x) => x * 0.75) : [c[0] * 0.5, c[1] * 0.46, c[2] * 0.44],
@@ -918,7 +919,7 @@ export function tiles(g, m, S, lim, kind, c, r, round = false) {
       for (let k = 0; k < z; k++) g.hq(m, lerp(a0, b0, k / z), lerp(a0, b0, (k + 1) / z), lerp(ao, bo, k / z), lerp(ao, bo, (k + 1) / z), v0, vo, st ? -0.2 : -0.13, st ? -0.06 : -0.03, deck);
     }
     g.mk = st ? M.wood : form;
-    const cnt = Math.max(round ? 5 : 1, Math.round(L / T[1])),
+    const cnt = Math.max(round ? 5 : 1, Math.round(L / (T[1] * gr))),
       off = i % 2 ? 0.5 : 0,
       row = 1 + (r() - 0.5) * 0.07,
       nah = g.nah && !round;

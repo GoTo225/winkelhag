@@ -1,10 +1,11 @@
 // Stadtbauten im Menü Besonderes: Rathaus, Zunfthaus, Uhrturm, Badehaus, Kornhaus und Schule.
 // rathaus-teile.js hat die Bausteine, rathaus-bau.js Rathaus und Zunfthaus, rathaus-stadt.js die übrigen
-import { FOOT } from './util.js';
+import { FOOT, LEICHT } from './util.js';
 import { rathaus, zunfthaus, HAUBEN, ZUNFT } from './rathaus-bau.js';
 import { uhrturm, badehaus, kornhaus, schule } from './rathaus-stadt.js';
 import { uhrzeit } from './rathaus-teile.js';
 Object.assign(FOOT, { rathaus: 1, zunfthaus: 1, uhrturm: 1, badehaus: 1, kornhaus: 1, schule: 1 });
+Object.assign(LEICHT, { rathaus: 1, zunfthaus: 1, uhrturm: 1, badehaus: 1, kornhaus: 1, schule: 1 }); // leichte Fassung beim Ziehen, siehe ctx.lo
 const GIEBEL = [[null, 'Zufall'], ['treppe', 'Treppe'], ['volute', 'Schnecken'], ['welle', 'Geschweift'], ['spitz', 'Spitz'], ['fach', 'Fachwerk']],
   WAND = [[null, 'Zufall'], ['fach', 'Fachwerk'], ['ziegel', 'Backstein'], ['stein', 'Stein'], ['putz', 'Putz']],
   zufall = (l) => [[null, 'Zufall'], ...Object.entries(l)],
@@ -12,7 +13,6 @@ const GIEBEL = [[null, 'Zufall'], ['treppe', 'Treppe'], ['volute', 'Schnecken'],
 export const RATHAUS = {
   build: { rathaus, zunfthaus, uhrturm, badehaus, kornhaus, schule },
   names: { rathaus: 'Rathaus', zunfthaus: 'Zunfthaus', uhrturm: 'Uhrturm', badehaus: 'Badehaus', kornhaus: 'Kornhaus', schule: 'Schule' },
-  leicht: { rathaus: 1, zunfthaus: 1, uhrturm: 1, badehaus: 1, kornhaus: 1, schule: 1 },
   hoch: {
     rathaus: (b) => 3.4 + b.h * 2.8 + Math.min(b.w, b.d) * 0.6,
     zunfthaus: (b) => 3.1 + b.h * 2.6 + Math.min(b.w, b.d) * 0.6,

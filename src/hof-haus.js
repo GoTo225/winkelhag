@@ -4,8 +4,8 @@ import { Frame, wallMap, rectSides, boxMap, K, M } from './geo.js';
 import { hex, vary, rng, lerp, clamp, TAU, mixc, hyp } from './util.js';
 import * as P from './parts.js';
 import { mini, DECO } from './props.js';
-import { base, roof, lean, toPath, at, sfr, creeper, barrels, dormer, paving, steps, pyramid } from './build2.js';
-import { stil, wand, stueck, dunkel, boxentuer, scheunentor, heuluke, streu, fluegel, angel, rahmen, bar, holz, steinig, misthaufen, gabel, eimer, heu, heuhaufen, traenke, raufe, schubkarre, sprossen, obstkorb, taube, storchennest, hackklotz, wandwerkzeug, HEU, STROH, WEISS, WASSER } from './hof-teile.js';
+import { base, lean, toPath, at, sfr, creeper, barrels, dormer, paving, steps, pyramid } from './build2.js';
+import { stil, wand, stueck, dunkel, boxentuer, scheunentor, heuluke, streu, fluegel, angel, rahmen, bar, holz, steinig, misthaufen, gabel, hofdach, rampe, sohle, kugel, kiesel, eimer, heu, heuhaufen, traenke, raufe, schubkarre, sprossen, obstkorb, taube, storchennest, hackklotz, wandwerkzeug, HEU, STROH, WEISS, WASSER } from './hof-teile.js';
 const { PAL, IRON, DARK } = P;
 const Q = Math.PI / 2;
 // Haus in Trauflage. F: Mitte, L entlang x. mats, ops, fen je Seite: vorn, rechts, hinten, links
@@ -13,7 +13,7 @@ function haus(g, F, { L, D, h, st, r, mats, ops = [[], [], [], []], fen = [0, 0,
   const S = rectSides(F, L / 2, D / 2, y);
   S.forEach((m, i) => w[i] && wand(g, m, h, st, r, { mat: mats[i], ops: ops[i], fen: fen[i], laden, frei: frei[i] || (() => true), sill, gr, box, ecken }));
   const top = gm || mats[1],
-    RF = roof(g, F, {
+    RF = hofdach(g, F, {
       L,
       D: D / 2,
       y: y + h,
@@ -95,7 +95,7 @@ export function stall(g, F, it, ctx, st, r) {
         wand(g, m, kn, st, r, { mat: 'fach', ops: i ? [] : lk, rand: false });
       });
       for (const o of lk) heuluke(g, u[0], o.u, o.v, st, r, { w: o.w, h: o.h, kran: false });
-      RF = roof(g, B, { L: w + 0.12, D: D / 2 + 0.06, y: H + kn, p: r.r(0.8, 1), ov: 0.6, kind: st.rk, col: st.rc, mat: 'fach', pc: st.pc, tc: st.tc, seed: r.i(1e6), style: st.bs, winr: 0, gable: st.rk === 'stroh' ? 3 : st.gb, hip: r.p([0, 0, 0.42]) });
+      RF = hofdach(g, B, { L: w + 0.12, D: D / 2 + 0.06, y: H + kn, p: r.r(0.8, 1), ov: 0.6, kind: st.rk, col: st.rc, mat: 'fach', pc: st.pc, tc: st.tc, seed: r.i(1e6), style: st.bs, winr: 0, gable: st.rk === 'stroh' ? 3 : st.gb, hip: r.p([0, 0, 0.42]) });
       S = W;
     } else if (lb) {
       // Laubengang: das Dach läuft vorn über die Pfosten
@@ -103,7 +103,7 @@ export function stall(g, F, it, ctx, st, r) {
       wand(g, W[2], H, st, r, { mat: stein, fen: 0.7, frei: aussen(ctx, W[2]) });
       const FS = rectSides(F, w / 2, d / 2, 0);
       for (const e of [1, 3]) wand(g, W[e], H, st, r, { mat: stein, ops: e === 1 ? se : [], fen: 0.6, frei: aussen(ctx, W[e]) });
-      RF = roof(g, F, { L: w, D: d / 2, y: H, p: clamp(6.2 / d, 0.8, 1.15), ov: 0.45, kind: st.rk, col: st.rc, mat: 'holz', pc: st.wc, tc: st.tc, seed: r.i(1e6), style: st.bs, winr: 0, gable: st.rk === 'stroh' ? 0 : st.gb, hip: r.p([0, 0.42, 0]) });
+      RF = hofdach(g, F, { L: w, D: d / 2, y: H, p: clamp(6.2 / d, 0.8, 1.15), ov: 0.45, kind: st.rk, col: st.rc, mat: 'holz', pc: st.wc, tc: st.tc, seed: r.i(1e6), style: st.bs, winr: 0, gable: st.rk === 'stroh' ? 0 : st.gb, hip: r.p([0, 0.42, 0]) });
       holz(g, () => {
         const k = n + 1,
           z = d / 2 - 0.14;
@@ -129,6 +129,7 @@ export function stall(g, F, it, ctx, st, r) {
     for (const o of se) boxentuer(g, S[1], o, st, r, art);
     aus.front = S[0];
     aus.tuer = op;
+    aus.vor = lb;
     G2 = B;
   }
   if (r.is(0.35)) reiter(g, form === 'laube' ? F : G2, RF, st, r, r.r(-0.12, 0.12) * w);
@@ -160,7 +161,7 @@ function gaube(g, F, RF, x, z0, st, r) {
     P.boards(g, a, 1.7, -0.1, h, [], st.wc, r);
   }
   holz(g, () => { for (const u of [0, 2 * w]) g.hx(m, u - 0.08, u + 0.08, -0.15, h, -0.08, 0.09, st.tc); });
-  roof(g, F.sub(x, 0, z - 0.95, Q), { L: 2.1, D: w, y: yb + h, p: 0.95, ov: 0.26, ox: 0.35, kind: st.rk, col: st.rc, mat: 'holz', pc: st.wc, tc: st.tc, seed: r.i(1e6), winr: 0, ends: [0, 1] });
+  hofdach(g, F.sub(x, 0, z - 0.95, Q), { L: 2.1, D: w, y: yb + h, p: 0.95, ov: 0.26, ox: 0.35, kind: st.rk, col: st.rc, mat: 'holz', pc: st.wc, tc: st.tc, seed: r.i(1e6), winr: 0, ends: [0, 1] });
   heuluke(g, m, w, 0.3, st, r, { w: 0.85, h: 0.95 });
 }
 // ---------- Scheune ----------
@@ -170,6 +171,7 @@ export function scheune(g, F, it, ctx, st, r) {
     form = f0 === 'giebel' && w > 9 ? 'quer' : f0 === 'remise' && w < 6.4 ? 'quer' : f0,
     unten = it.mat || r.p(['stein', 'holz', 'fach', 'stein', 'ziegel']),
     H = clamp(3.1 + (w * d) / 90, 3.2, 4.1);
+  if (st.ms === 2 && w > 13) st = { ...st, ms: 0 }; // lange Wände aus größeren Steinen
   let RF, S, G2 = F, m, tor;
   if (form === 'giebel') {
     G2 = F.sub(0, 0, 0, -Q);
@@ -189,7 +191,7 @@ export function scheune(g, F, it, ctx, st, r) {
     tor = { u: L * (re ? 0.5 : r.p([0.5, 0.5, 0.36, 0.64])), v: 0, w: clamp(L * 0.42, 2, 3.2), h: 2.95, arch: unten !== 'holz' && unten !== 'fach' && r.is(0.5) };
     const nt = L > 7.5 && !re ? [{ u: tor.u > L / 2 ? L * 0.17 : L * 0.83, v: 0, w: 1.05, h: 2.1 }] : [];
     W.forEach((k, i) => wand(g, k, H, st, r, { mat: unten, ops: i ? [] : [tor, ...nt], fen: i ? 0.45 : 0.3, sill: 1.75, gr: [0.5, 0.5], frei: aussen(ctx, k) }));
-    RF = roof(g, F, { L: w, D: d / 2, y: H, p: clamp(7 / d, 0.95, 1.35), ov: st.rk === 'stroh' ? 0.65 : 0.55, kind: st.rk, col: st.rc, hip: r.p([0, 0.42, 0.42, 1]), mat: unten === 'fach' ? 'fach' : 'holz', pc: unten === 'fach' ? st.pc : st.wc, tc: st.tc, seed: r.i(1e6), style: st.bs, winr: 0, sag: st.rk === 'stroh' ? 0 : 0.08, gable: st.rk === 'stroh' ? 3 : st.gb });
+    RF = hofdach(g, F, { L: w, D: d / 2, y: H, p: clamp(7 / d, 0.95, 1.35), ov: st.rk === 'stroh' ? 0.65 : 0.55, kind: st.rk, col: st.rc, hip: r.p([0, 0.42, 0.42, 1]), mat: unten === 'fach' ? 'fach' : 'holz', pc: unten === 'fach' ? st.pc : st.wc, tc: st.tc, seed: r.i(1e6), style: st.bs, winr: 0, sag: st.rk === 'stroh' ? 0 : 0.08, gable: st.rk === 'stroh' ? 3 : st.gb });
     for (const o of nt) {
       dunkel(g, W[0], o.u, 0, o.w, o.h, 0.2);
       fluegel(g, angel(W[0], o.u - 0.52, 0.04, 1, 0, -0.06), 1, 1.02, 2.04, r, st.tor, st.hell);
@@ -418,12 +420,12 @@ export function backhaus(it, ctx) {
   const g = new ctx.G(it.seed),
     r = rng(it.seed, 5),
     st = stil(it, ['ziegel', 'ziegel', 'stroh', 'schindel']),
-    F = new Frame(it.x, ctx.y0, it.z, it.rot || 0),
+    F = new Frame(it.x, sohle(it, ctx), it.z, it.rot || 0),
     { w, d } = it,
     form = it.form ?? ['giebel', 'kuppel', 'fach'][rng(it.seed, 6).i(3)],
     mat = it.mat || r.p(['stein', 'stein', 'putz']);
   g.fm = st.fm;
-  base(g, F, w, d, ctx.ymin, ctx.y0, st.sc, r);
+  base(g, F, w, d, ctx.ymin, F.y, st.sc, r);
   let RF, f = F, m;
   const kamin = (E, x, y0, z, hoch) => P.chimney(g, E, x, y0, z, hoch, r, st.ms ? st.bc : st.sc);
   if (form === 'kuppel') {
@@ -445,7 +447,7 @@ export function backhaus(it, ctx) {
       }
       for (let i = 0; i < n; i++) g.box(F, lerp(-w / 2 + 0.14, w / 2 - 0.14, i / (n - 1)), H - 0.02, 0, 0.18, 0.18, d - 0.1, vary(r, st.tc, 0.1));
     });
-    RF = roof(g, F, { L: w, D: d / 2, y: H + 0.05, p: clamp(4.6 / d, 0.8, 1.15), ov: 0.45, kind: st.rk, col: st.rc, hip: r.p([0, 1, 0.42]), mat: 'holz', pc: st.wc, tc: st.tc, seed: r.i(1e6), winr: 0, gable: st.gb });
+    RF = hofdach(g, F, { L: w, D: d / 2, y: H + 0.05, p: clamp(4.6 / d, 0.8, 1.15), ov: 0.45, kind: st.rk, col: st.rc, hip: r.p([0, 1, 0.42]), mat: 'holz', pc: st.wc, tc: st.tc, seed: r.i(1e6), winr: 0, gable: st.gb });
     // Sockel und Kuppel
     const k = { L: TAU * (R + 0.1), round: 1, at: (u, v, o) => E.p(Math.sin(u / (R + 0.1)) * (R + 0.1 + o), v, Math.cos(u / (R + 0.1)) * (R + 0.1 + o)) };
     P.stone(g, k, k.L, 0, 0.8, [], st.sc, r, { row: 0.27, len: 0.45 });
@@ -491,7 +493,7 @@ export function backhaus(it, ctx) {
       dunkel(g, S[0], D / 2, 0, 0.95, 2, 0.2);
       fluegel(g, angel(S[0], D / 2 - 0.47, 0.04, 1, 0, -0.06), 1, 0.92, 1.92, r, st.tor, st.hell);
     }
-    RF = roof(g, f, { L: d, D: w / 2, y: H, p: clamp(4.6 / w, 0.95, 1.4), ov: 0.42, ox: 0.4, kind: st.rk, col: st.rc, hip: [r.p([0, 0.42]), 0], mat: fach ? 'fach' : r.is(0.5) ? 'holz' : mat, pc: fach || mat === 'putz' ? st.pc : st.sc, tc: st.tc, seed: r.i(1e6), style: st.bs, winr: 0, gable: st.gb });
+    RF = hofdach(g, f, { L: d, D: w / 2, y: H, p: clamp(4.6 / w, 0.95, 1.4), ov: 0.42, ox: 0.4, kind: st.rk, col: st.rc, hip: [r.p([0, 0.42]), 0], mat: fach ? 'fach' : r.is(0.5) ? 'holz' : mat, pc: fach || mat === 'putz' ? st.pc : st.sc, tc: st.tc, seed: r.i(1e6), style: st.bs, winr: 0, gable: st.gb });
     ofenloch(g, S[1], uo, st, r);
     // Vordach auf Pfosten
     holz(g, () => {
@@ -608,7 +610,7 @@ export function buette(g, f, r, R = 0.55, h = 0.7, inhalt = null) {
 }
 const TRAUBE = [hex(0x4a2358), hex(0x5c2a4a), hex(0x9fb04a), hex(0x34284f)];
 function traube(g, p, r, c, s = 1) {
-  for (let i = 0; i < 7; i++) g.sphere([p[0] + r.r(-0.05, 0.05) * s, p[1] - i * 0.032 * s, p[2] + r.r(-0.05, 0.05) * s], 0.045 * s, 0.045 * s, 0.045 * s, vary(r, c, 0.15), 0, 5, 4);
+  for (let i = 0; i < 7; i++) kugel(g, [p[0] + r.r(-0.05, 0.05) * s, p[1] - i * 0.032 * s, p[2] + r.r(-0.05, 0.05) * s], 0.045 * s, 0.045 * s, 0.045 * s, vary(r, c, 0.15));
 }
 // Weinstock an einer Wand oder Säule, dann waagerecht über den Türen
 function wandwein(g, m, u, L, h, r, tc) {
@@ -643,10 +645,22 @@ function fassreihe(g, m, u0, u1, r, z = 0.6, doppelt = true) {
     const c = vary(r, PAL.wood[r.i(3)], 0.12),
       q = (a, R, o) => m.at(u + Math.sin(a) * R, v + Math.cos(a) * R, o),
       N = 12,
-      P5 = [[0.34, z - 0.46], [0.41, z - 0.16], [0.41, z + 0.16], [0.34, z + 0.46]];
-    holz(g, () => { for (let j = 0; j < 3; j++) for (let i = 0; i < N; i++) g.quad(q((i / N) * TAU, ...P5[j]), q(((i + 1) / N) * TAU, ...P5[j]), q(((i + 1) / N) * TAU, ...P5[j + 1]), q((i / N) * TAU, ...P5[j + 1]), vary(r, c, 0.1), 0, m.at(u, v, z)); });
-    for (const o of [z - 0.38, z - 0.17, z + 0.12, z + 0.35]) g.arc(m, u, v, 0.33, Math.abs(o - z) < 0.2 ? 0.425 : 0.375, 0, TAU, 12, o, o + 0.05, IRON);
-    g.arc(m, u, v, 0, 0.335, 0, TAU, 12, z + 0.39, z + 0.42, vary(r, c, 0.1).map((x) => x * 1.12));
+      P5 = [[0.34, z - 0.46], [0.41, z - 0.16], [0.41, z + 0.16], [0.34, z + 0.46]],
+      M5 = m.at(u, v, z),
+      ring = (R, a, b, c) => { for (let i = 0; i < N; i++) g.quad(q((i / N) * TAU, R, a), q(((i + 1) / N) * TAU, R, a), q(((i + 1) / N) * TAU, R, b), q((i / N) * TAU, R, b), c, 0, M5); };
+    holz(g, () => { for (let j = 0; j < 3; j++) for (let i = 0; i < N; i++) g.quad(q((i / N) * TAU, ...P5[j]), q(((i + 1) / N) * TAU, ...P5[j]), q(((i + 1) / N) * TAU, ...P5[j + 1]), q((i / N) * TAU, ...P5[j + 1]), vary(r, c, 0.1), 0, M5); });
+    // Reifen, vorn mit Kante, dann der Boden aus Dauben
+    for (const o of [z - 0.17, z + 0.12]) ring(0.424, o, o + 0.05, IRON);
+    ring(0.378, z + 0.33, z + 0.47, IRON);
+    const B = (a, R, o) => q(a, R, o);
+    for (let i = 0; i < N; i++) g.quad(B((i / N) * TAU, 0.378, z + 0.47), B(((i + 1) / N) * TAU, 0.378, z + 0.47), B(((i + 1) / N) * TAU, 0.325, z + 0.47), B((i / N) * TAU, 0.325, z + 0.47), IRON, 0, M5);
+    holz(g, () => {
+      for (let i = 0; i < 6; i++) {
+        const y = (k) => -0.33 + (k * 0.66) / 6,
+          x = (k) => Math.sqrt(Math.max(0, 0.335 ** 2 - y(k) ** 2));
+        g.quad(m.at(u - x(i), v + y(i), z + 0.42), m.at(u + x(i), v + y(i), z + 0.42), m.at(u + x(i + 1), v + y(i + 1) - 0.008, z + 0.42), m.at(u - x(i + 1), v + y(i + 1) - 0.008, z + 0.42), vary(r, c, 0.12).map((x) => x * 1.12), 0, M5);
+      }
+    });
     g.hx(m, u - 0.035, u + 0.035, v - 0.26, v - 0.19, z + 0.42, z + 0.56, PAL.wood[2]);
   };
   for (let i = 0; i < n; i++) eins(u0 + 0.46 + i * 0.92, 0.53);
@@ -656,14 +670,14 @@ export function kelter(it, ctx) {
   const g = new ctx.G(it.seed),
     r = rng(it.seed, 5),
     st = stil(it, ['ziegel', 'schiefer', 'ziegel', 'schindel']),
-    F = new Frame(it.x, ctx.y0, it.z, it.rot || 0),
+    F = new Frame(it.x, sohle(it, ctx), it.z, it.rot || 0),
     { w, d } = it,
     f0 = it.form ?? ['halle', 'keller', 'winkel'][rng(it.seed, 6).i(3)],
     form = f0 === 'winkel' && w < 7 ? 'halle' : f0,
     tc = r.p(TRAUBE),
     mat = it.mat || r.p(['stein', 'putz', 'stein']);
   g.fm = st.fm;
-  base(g, F, w, d, ctx.ymin, ctx.y0, st.sc, r);
+  base(g, F, w, d, ctx.ymin, F.y, st.sc, r);
   let RF, f = F, m;
   if (form === 'halle') {
     // Offene Presshalle mit Steinpfeilern, hinten das Fasslager
@@ -685,7 +699,7 @@ export function kelter(it, ctx) {
       g.box(F, 0, H - 0.3, z, w, 0.32, 0.3, vary(r, st.tc, 0.1));
       for (let x = -w / 2 + 0.5; x < w / 2; x += 1.3) g.box(F, x, H - 0.05, 0, 0.18, 0.2, d - 0.3, vary(r, st.tc, 0.1));
     });
-    RF = roof(g, F, { L: w, D: d / 2, y: H, p: clamp(6 / d, 0.85, 1.2), kind: st.rk, col: st.rc, hip: r.p([0, 0, 0.42, 1]), mat: mat === 'putz' ? 'fach' : 'stein', pc: mat === 'putz' ? st.pc : st.sc, tc: st.tc, seed: r.i(1e6), style: st.bs, winr: 0, gable: st.gb });
+    RF = hofdach(g, F, { L: w, D: d / 2, y: H, p: clamp(6 / d, 0.85, 1.2), kind: st.rk, col: st.rc, hip: r.p([0, 0, 0.42, 1]), mat: mat === 'putz' ? 'fach' : 'stein', pc: mat === 'putz' ? st.pc : st.sc, tc: st.tc, seed: r.i(1e6), style: st.bs, winr: 0, gable: st.gb });
     baumkelter(g, F.sub(w > 6 ? -w * 0.1 : 0, 0.05, d * 0.06), Math.min(w - 1.2, 4.6), r, st);
     fassreihe(g, wallMap(F, -w / 2 + 0.5, -d / 2 + 0.35, w / 2 - 0.5, -d / 2 + 0.35, 0.04), 0, w - 1, r, 0.55, d > 4.5);
     m = S[0];
@@ -714,7 +728,7 @@ export function kelter(it, ctx) {
         g.hx(q, -0.08, q.L + 0.08, -0.14, 0.08, -0.35, 0.09, vary(r, st.tc, 0.1));
         wand(g, q, 2.4, st, r, { mat: om, ops: i === k && td ? [td] : [], fen: 0.75, laden: st.pt, box: 0.7, sill: 0.85, gr: [0.72, 0.95], frei: aussen(ctx, q) });
       });
-      RF = roof(g, f, { L: L + 0.2, D: D / 2 + 0.1, y: sock + 2.4, p: clamp(6.5 / D, 0.95, 1.3), kind: st.rk, col: st.rc, hip: r.p([0, 0, 0.42]), mat: om, pc: st.pc, tc: st.tc, seed: r.i(1e6), style: st.bs, winr: 0.8, gable: st.gb });
+      RF = hofdach(g, f, { L: L + 0.2, D: D / 2 + 0.1, y: sock + 2.4, p: clamp(6.5 / D, 0.95, 1.3), kind: st.rk, col: st.rc, hip: r.p([0, 0, 0.42]), mat: om, pc: st.pc, tc: st.tc, seed: r.i(1e6), style: st.bs, winr: 0.8, gable: st.gb });
       m = S[k];
       // Kellertor halb offen, dahinter Fassböden
       dunkel(g, m, tor.u, 0, tor.w, tor.h, 1.5);
@@ -897,7 +911,7 @@ export function heuschober(it, ctx) {
       return [p, [(p[0] - o[0]) / R, J > 1 ? 1 : 0.25, (p[2] - o[2]) / R]];
     }, Math.min(1500, w * d * 62), r);
     if (Math.abs(w - d) < 1.4 && st.rk !== 'ziegel') P.coneRoof(g, F, dy, Math.max(w, d) * 0.62, Math.max(w, d) * 0.55, st.rk, st.rc, r, { poly: 8 });
-    else roof(g, F, { L: w, D: d / 2, y: dy, p: 0.75, ov: 0.35, ox: 0.35, hip: 1, kind: st.rk, col: st.rc, tc: st.tc, pc: st.wc, mat: 'holz', seed: r.i(1e6), winr: 0 });
+    else hofdach(g, F, { L: w, D: d / 2, y: dy, p: 0.75, ov: 0.35, ox: 0.35, hip: 1, kind: st.rk, col: st.rc, tc: st.tc, pc: st.wc, mat: 'holz', seed: r.i(1e6), winr: 0 });
     top = Math.max(hoch + 1, dy + d * 0.7);
     sprossen(g, boden(F, ctx, w * 0.22, d / 2 + 0.95), F.p(w * 0.22, y + hh * 0.85, d / 2 - 0.12), r);
   } else {
@@ -963,7 +977,7 @@ export function heuschober(it, ctx) {
           sprossen(g, boden(F, ctx, tw * 0.9, d / 2 + 0.8), m.at(Lu / 2 + tw * 0.8, H * 0.55, 0.12), r);
         }
       }
-      const RF = roof(g, B, { L: w, D: D / 2, y: Y + H, p: clamp(4.4 / D, 0.7, 1.15), ov: 0.55, ox: 0.55, kind: st.rk, col: st.rc, mat: 'holz', pc: c, tc: st.tc, seed: r.i(1e6), winr: 0, gable: st.rk === 'schindel' ? r.p([3, 2, 0]) : 0, hip: r.p([0, 0, 0.42]) });
+      const RF = hofdach(g, B, { L: w, D: D / 2, y: Y + H, p: clamp(4.4 / D, 0.7, 1.15), ov: 0.55, ox: 0.55, kind: st.rk, col: st.rc, mat: 'holz', pc: c, tc: st.tc, seed: r.i(1e6), winr: 0, gable: st.rk === 'schindel' ? r.p([3, 2, 0]) : 0, hip: r.p([0, 0, 0.42]) });
       if (st.rk === 'schindel' && r.is(0.7))
         // Steine beschweren die Schindeln
         steinig(g, () => {
@@ -971,7 +985,7 @@ export function heuschober(it, ctx) {
             for (let x = -w / 2 + 0.3; x < w / 2; x += 0.95) {
               const z = e * D * 0.3;
               const q = B.p(x, RF.at(x, z) + 0.12, z);
-              g.sphere(q, 0.17, 0.1, 0.15, P.stoneC(r, st.sc, 0.8), 0, 6, 4);
+              kiesel(g, q, 0.17, 0.1, 0.15, P.stoneC(r, st.sc, 0.8));
             }
         });
       top = RF.ridge;
@@ -1096,7 +1110,7 @@ export function taubenturm(it, ctx) {
     if (poly === 8) P.coneRoof(g, F.sub(0, 0, 0, a0 + Math.PI / 8), y - 0.03, (ap + vk) / Math.cos(Math.PI / 8) + 0.38, R * r.r(1.3, 2), st.rk, st.rc, r, { poly: 8 });
     else if (r.is(0.6)) pyramid(g, E, W + vk + 0.42, y - 0.1, W * r.r(1.3, 2.1), st, r);
     else {
-      const RF = roof(g, E, { L: 2 * (W + vk), D: W + vk, y, p: 1.15, ov: 0.35, ox: 0.35, kind: st.rk, col: st.rc, mat: om, pc: om === 'fach' ? st.pc : st.wc, tc: st.tc, seed: r.i(1e6), winr: 0, gable: st.rk === 'stroh' ? 0 : r.p([0, 3, 5]) });
+      const RF = hofdach(g, E, { L: 2 * (W + vk), D: W + vk, y, p: 1.15, ov: 0.35, ox: 0.35, kind: st.rk, col: st.rc, mat: om, pc: om === 'fach' ? st.pc : st.wc, tc: st.tc, seed: r.i(1e6), winr: 0, gable: st.rk === 'stroh' ? 0 : r.p([0, 3, 5]) });
       sitz.push([{ at: (u, v, o) => E.p(u, RF.ridge + 0.06, 0) }, r.r(-0.6, 0.6) * W, 0], [{ at: (u) => E.p(u, RF.ridge + 0.06, 0) }, r.r(-0.6, 0.6) * W, 0]);
     }
     top = y + W * 1.9;
@@ -1127,9 +1141,11 @@ export function hofbau(it, ctx) {
   const g = new ctx.G(it.seed),
     r = rng(it.seed, 5),
     st = stil(it),
-    F = new Frame(it.x, ctx.y0, it.z, it.rot || 0);
+    F = new Frame(it.x, it.k === 'huehnerhaus' ? ctx.y0 : sohle(it, ctx), it.z, it.rot || 0);
   g.fm = st.fm;
-  if (it.k !== 'huehnerhaus') base(g, F, it.w, it.d, ctx.ymin, ctx.y0, st.sc, r);
-  ART[it.k](g, F, it, ctx, st, r);
+  g.out.lo = ctx.lo;
+  if (it.k !== 'huehnerhaus') base(g, F, it.w, it.d, ctx.ymin, F.y, st.sc, r);
+  const a = ART[it.k](g, F, it, ctx, st, r);
+  if (it.k !== 'huehnerhaus' && a?.front) rampe(g, a.front, a.tuer, ctx, st, rng(it.seed, 15), a.vor || 0);
   return g;
 }

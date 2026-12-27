@@ -3,7 +3,7 @@ import { Frame, wallMap, boxMap, K, M } from './geo.js';
 import { hex, vary, rng, lerp, clamp, TAU, mixc, hyp } from './util.js';
 import * as P from './parts.js';
 import { mini } from './props.js';
-import { style, at, sfr, swing } from './build2.js';
+import { style, at, sfr, swing, roof } from './build2.js';
 import { bar, seil, holz, steinig } from './harbor-parts.js';
 const { PAL, IRON, DARK, LEAF } = P;
 export const HEU = hex(0xd0a850),
@@ -14,8 +14,136 @@ export const HEU = hex(0xd0a850),
   FELL = [hex(0x6b4226), hex(0x8a8177), hex(0x3d2a1e), hex(0xb08a58), hex(0xcfc4b4)],
   KUH = [hex(0x7a4326), hex(0xe9e0d0), hex(0xa5683a), hex(0x3a2f2b)];
 export { bar, seil, holz, steinig, at, sfr };
+// Kleine Kugel aus wenigen Flächen: Beere, Rose, Frucht
+export function kugel(g, p, rx, ry, rz, c, k = 0, n = 5) {
+  const w = g.r() * 0.98,
+    R = [];
+  for (let i = 0; i <= n; i++) {
+    const a = (i / n) * TAU + w * 6;
+    R.push([p[0] + Math.sin(a) * rx, p[1], p[2] + Math.cos(a) * rz]);
+  }
+  const o = [p[0], p[1] + ry, p[2]],
+    u = [p[0], p[1] - ry, p[2]];
+  for (let i = 0; i < n; i++) {
+    const a = ((i + 0.5) / n) * TAU + w * 6;
+    g.quad(R[i], u, R[i + 1], o, c, k, null, w, [Math.sin(a) * 0.86, 0.5, Math.cos(a) * 0.86]);
+  }
+}
+// Rundlicher Stein am Boden, unten offen
+export function kiesel(g, p, rx, ry, rz, c, n = 6, k0 = 0) {
+  const w = g.r() * 0.98,
+    ph = w * 6,
+    q = (i, k, y) => {
+      const a = ((i % n) / n) * TAU + ph;
+      return [p[0] + Math.sin(a) * rx * k, p[1] + y * ry, p[2] + Math.cos(a) * rz * k];
+    },
+    m = [p[0], p[1] - ry, p[2]];
+  for (let i = 0; i < n; i++) {
+    g.quad(q(i, 0.92, -0.8), q(i + 1, 0.92, -0.8), q(i + 1, 1, 0.2), q(i, 1, 0.2), c, k0, m, w);
+    g.quad(q(i, 1, 0.2), q(i + 1, 1, 0.2), q(i + 1, 0.58, 0.88), q(i, 0.58, 0.88), c, k0, m, w);
+  }
+  for (let i = 1; i < n - 1; i += 2) g.quad(q(0, 0.58, 0.88), q(i, 0.58, 0.88), q(i + 1, 0.58, 0.88), q(i + 2, 0.58, 0.88), c, k0, m, w);
+}
+// Bodenhöhe des Hauses: auch in der Mitte darf keine Wiese durch das Pflaster schauen
+export function sohle(it, ctx) {
+  const F = new Frame(it.x, 0, it.z, it.rot || 0);
+  let y = ctx.y0;
+  for (let i = 0; i <= 6; i++) for (let j = 0; j <= 6; j++) {
+    const p = F.p((i / 6 - 0.5) * it.w, 0, (j / 6 - 0.5) * it.d);
+    y = Math.max(y, ctx.h(p[0], p[2]) + 0.05);
+  }
+  return Math.min(y, ctx.y0 + 0.5);
+}
+// Dach: auf großen Häusern etwas größere Ziegel, beim Ziehen (g.out.lo) nur glatte Streifen
+export function hofdach(g, f, o) {
+  const { L, D, y, p, ov = 0.45, ox = 0.4, hip = 0 } = o,
+    W = D + ov,
+    H = p * W,
+    S = hyp(W, H);
+  if (!g.out.lo) return roof(g, f, o, clamp(Math.sqrt(((L + 2 * ox) * S * 2) / 85), 1, 1.3));
+  const m = boxMap(f),
+    yt = y - p * ov + 0.05,
+    X = L / 2 + ox,
+    n = Math.max(2, Math.round(S / 0.8)),
+    h = [hip].flat().map((k) => (k ? (k === 1 ? 0.85 : 0.42) * W : 0)),
+    [h0, h1] = [h[0], h[1] ?? h[0]],
+    r = rng(o.seed, 3),
+    k0 = g.qk;
+  g.qk = M.tile;
+  for (let i = 0; i < n; i++) {
+    const a = i / n,
+      b = (i + 1) / n,
+      c = vary(r, o.col, 0.1),
+      P4 = (x0, x1, x2, x3, z0, z1, z2, z3) => g.quad(m.at(x0, yt + a * H, z0), m.at(x1, yt + a * H, z1), m.at(x2, yt + b * H, z2), m.at(x3, yt + b * H, z3), c);
+    for (const s of [1, -1]) {
+      const e = (t, q) => s * (X - (q * s > 0 ? h0 : h1) * t) * q;
+      P4(e(a, -1), e(a, 1), e(b, 1), e(b, -1), s * W * (1 - a), s * W * (1 - a), s * W * (1 - b), s * W * (1 - b));
+      const k = s > 0 ? h0 : h1;
+      if (k) P4(s * (X - k * a), s * (X - k * a), s * (X - k * b), s * (X - k * b), s * W * (1 - a), -s * W * (1 - a), -s * W * (1 - b), s * W * (1 - b));
+    }
+  }
+  g.qk = 0;
+  for (const s of [1, -1]) if (!(s > 0 ? h0 : h1)) g.quad(m.at((s * L) / 2, yt, -W), m.at((s * L) / 2, yt, W), m.at((s * L) / 2, yt + H, 0.01), m.at((s * L) / 2, yt + H, -0.01), o.pc);
+  g.qk = k0;
+  return { re: Math.max(0, L / 2 - Math.max(h0, h1)), ridge: yt + H, H, at: (x, z) => yt + H * (1 - Math.abs(z) / W) };
+}
+// Wo der Boden vor einer Tür abfällt, führt eine Rampe hinauf: vor Ställen aus Bohlen mit Trittleisten,
+// vor dem Scheunentor aus Erde zwischen Bruchstein. T: Türen, o0: Vorderkante des Bodens
+export function rampe(g, m, T, ctx, st, r, o0 = 0) {
+  const y = m.at(0, 0, 0)[1];
+  for (const { u, w } of T || []) {
+    const fall = (o, e = 0) => ((p) => y - ctx.h(p[0], p[2]))(m.at(u + e, 0, o0 + o));
+    if (fall(0.5) < 0.38) continue;
+    const breit = w > 1.8,
+      B = w / 2 + (breit ? 0.3 : 0.06),
+      k = breit ? 0.5 : 0.72,
+      lm = breit ? 4 : 3;
+    let l = 0.8;
+    while (l < lm && fall(l) > l * k) l += 0.1;
+    const t = fall(l) - 0.04, // Höhe, die sie überwindet
+      hang = t > l * 1.05, // zu steil: endet auf einem Absatz aus Stein
+      T1 = hang ? l * 1.05 : t,
+      p = (e, q, dy = 0) => m.at(u + e * B, 0.03 - T1 * q + dy, o0 + 0.03 + l * q),
+      boden = (v) => [v[0], Math.min(v[1] - 0.05, ctx.h(v[0], v[2]) - 0.3), v[2]];
+    // Tiere und Leute gehen darum herum
+    for (let o = 0.5; o < l; o += 0.8) ((v) => (g.out.obst ??= []).push([v[0], v[2], B]))(m.at(u, 0, o0 + o));
+    if (breit) {
+      const N = 5;
+      for (let j = 0; j < N; j++) for (const [e, f] of [[-1, -0.3], [-0.3, 0.35], [0.35, 1]])
+        g.quad(p(e, j / N), p(f, j / N), p(f, (j + 1) / N), p(e, (j + 1) / N), vary(r, hex(0xb0905f), 0.1), 0, null, null, [0, 1, 0]);
+      steinig(g, () => {
+        for (const e of [-1, 1]) for (let j = 0; j < N; j++) {
+          const a = p(e, j / N), b = p(e, (j + 1) / N);
+          g.quad(boden(a), boden(b), b, a, vary(r, st.sc, 0.14), 0, m.at(u, -1, o0 + l / 2));
+          for (const q of [0.25, 0.75]) kiesel(g, p(e, (j + q) / N, -0.03), r.r(0.22, 0.28), r.r(0.13, 0.18), r.r(0.22, 0.3), P.stoneC(r, st.sc, 0.6));
+        }
+      });
+    } else holz(g, () => {
+      // Bohlen längs, darunter zwei Wangen und Pfosten
+      for (let i = 0; i < 4; i++) {
+        const e = -0.75 + i * 0.5;
+        bar(g, p(e, 0), p(e, 1), (B * 2) / 4 - 0.02, 0.07, vary(r, PAL.wood[1], 0.16));
+      }
+      if (!g.out.lo) for (let q = 0.3 / l; q < 0.97; q += 0.36 / l) bar(g, p(-0.92, q, 0.055), p(0.92, q, 0.055), 0.07, 0.05, vary(r, PAL.wood[0], 0.12));
+      for (const e of [-0.86, 0.86]) {
+        bar(g, p(e, 0, -0.11), p(e, 1, -0.11), 0.09, 0.14, vary(r, st.tc, 0.1));
+        for (const q of l > 1.8 ? [0.35, 0.7] : [0.45]) {
+          const a = p(e, q, -0.14), b = boden(a);
+          if (a[1] - b[1] > 0.45) bar(g, b, a, 0.12, 0.12, vary(r, st.tc, 0.1));
+        }
+      }
+    });
+    if (hang) steinig(g, () => {
+      const a = p(0, 1);
+      g.box(new Frame(a[0], 0, a[2], 0), 0, boden(a)[1], 0, B * 2 + 0.2, a[1] - boden(a)[1] - 0.05, 0.7, P.stoneC(r, st.sc, 0.5));
+    });
+  }
+}
 // Heu und Stroh: ein dünner, leicht geknickter Halm an p, N zeigt vom Haufen weg
-export function heu(g, p, N, r, c = HEU, l = r.r(0.22, 0.42)) {
+export function heu(g, p, N, r0, c = HEU, l = 0) {
+  if (g.out.lo) return;
+  const r = g.r;
+  l ||= r.r(0.22, 0.42);
   const a = r() * TAU,
     t = [Math.cos(a), r.r(-0.5, 0.35), Math.sin(a)],
     k = (t[0] * N[0] + t[1] * N[1] + t[2] * N[2]) * 0.8,
@@ -60,11 +188,17 @@ export function steinbogen(g, m, { u, v, w, h }, st, r) {
 }
 // Wand mit Öffnungen ops {u, v, w, h, arch} und Fenstern. Baut nur, was vor der Hand liegt: Wand, Ecken, Rahmen, Fenster
 export function wand(g, m, h, st, r, { mat = 'stein', ops = [], fen = 0, sp = 1.8, sill = 1, gr = [0.6, 0.62], ecken = true, frei = () => true, laden = null, box = 0, rand = true } = {}) {
+  r = rng(r.i(1e9)); // eigener Zufall, damit die leichte Fassung denselben Hof ergibt
   const L = m.L,
     lie = ops.map((o) => (o.v < 0.12 ? { ...o, v: -0.3, h: o.h + o.v + 0.3 } : o)),
     F = [],
     leer = (u, w) => ops.every((o) => Math.abs(o.u - u) > (o.w + w) / 2 + 0.3) && u > w / 2 + 0.35 && u < L - w / 2 - 0.35 && frei(u);
-  if (mat === 'fach') {
+  if (g.out.lo) {
+    // beim Ziehen nur gemaltes Mauerwerk
+    g.same = 1;
+    P.plaster(g, m, L, 0, h, lie, mat === 'holz' ? st.wc : mat === 'ziegel' ? st.bc : mat === 'stein' ? st.sc : st.pc, r, 9, 0.2, st.sc, 0, mat === 'holz' ? M.wood : mat === 'ziegel' ? M.verband : mat === 'stein' ? M.bruch : M.putz);
+    g.same = 0;
+  } else if (mat === 'fach') {
     P.plaster(g, m, L, 0, h, lie, st.pc, r);
     // Balken in Stücken zwischen den Toren
     const tor = ops.filter((o) => o.v < 0.12).sort((a, b) => a.u - b.u);
@@ -118,7 +252,7 @@ export function wand(g, m, h, st, r, { mat = 'stein', ops = [], fen = 0, sp = 1.
       if (o.arch) steinbogen(g, m, o, st, r);
       else rahmen(g, m, o, st, r, { unten: o.v > 0.12 });
   const stein = mat === 'stein' || mat === 'ziegel' || mat === 'putz';
-  for (const u of F) P.win(g, m, u, sill, gr[0] * r.r(0.92, 1.1), gr[1] * r.r(0.92, 1.12), r, { frame: stein ? st.lt : st.tc, kind: stein && r.is(0.4) ? 'arch' : 'rect', sh: stein ? 0.075 : 0, paint: laden, box: r.is(box) });
+  if (!g.out.lo) for (const u of F) P.win(g, m, u, sill, gr[0] * r.r(0.92, 1.1), gr[1] * r.r(0.92, 1.12), r, { frame: stein ? st.lt : st.tc, kind: stein && r.is(0.4) ? 'arch' : 'rect', sh: stein ? 0.075 : 0, paint: laden, box: r.is(box) });
 }
 // Türflügel aus Brettern: F steht an der Angel, der Flügel läuft nach dir (1 rechts, -1 links)
 export function fluegel(g, F, dir, w, h, r, c, leiste, z = 1) {
@@ -301,8 +435,8 @@ export function zaun(g, pts, ctx, r, { art = 'riegel', h = 1.15, tor = null, zu 
             }
           } else {
             // Flechtwerk: Ruten laufen abwechselnd vor und hinter den Stäben
-            const k = Math.round((h * 0.88) / 0.105),
-              j = 3;
+            const k = Math.round((h * 0.88) / (g.out.lo ? 0.3 : 0.155)),
+              j = g.out.lo ? 1 : 3;
             for (let y = 0; y < k; y++) {
               const f = vary(r, y % 3 ? c : PAL.wood[3], 0.22),
                 v = 0.09 + (y * h * 0.86) / k;

@@ -15,10 +15,10 @@ export const BAU = { saal: 'Saal', kreuz: 'Kreuz', schiff: 'Basilika' },
 const PALS = Object.keys(GLAS),
   MOT = { rund: 0, teppich: 1, figur: 2, blume: 4 };
 // Kennzahl fürs Buntglas, siehe shade.js: Breite, Farben, Motiv
-const glas = (w, pal, mot) => 100 + clamp(Math.round(w * 10) - 2, 0, 29) * 30 + pal * 5 + mot;
+export const glas = (w, pal, mot) => 100 + clamp(Math.round(w * 10) - 2, 0, 29) * 30 + pal * 5 + mot;
 const WHITE = [0.8, 0.8, 0.8];
 // Fensteröffnung zum Ausschneiden aus der Wand
-const loch = (u, v, w, h, e) => {
+export const loch = (u, v, w, h, e) => {
   const A = P.mkArch(w, e * w),
     s = h - A.rise;
   return { u, v, w, h, e, A, s, half: (y) => (y <= s ? w / 2 : A.half(y - s)) };
@@ -32,7 +32,7 @@ const scheibe = (g, m, l, o, piv, code) => {
 };
 const kreis = (u, v, R, N = 12) => [...Array(N)].map((_, i) => [[u, v], ...[i, i + 0.5, i + 1].map((k) => [u + Math.cos((k / N) * TAU) * R, v + Math.sin((k / N) * TAU) * R])]);
 // Großes Fenster: n Bahnen, darüber Maßwerk. k = Loch aus loch()
-const fenster = phase(function (g, m, k, r, { fr, form, pal, mot, n = 1 }) {
+export const fenster = phase(function (g, m, k, r, { fr, form, pal, mot, n = 1 }) {
   const { u, v, w, A, s, e } = k,
     y = v + s,
     o = -0.15,
@@ -78,7 +78,7 @@ const fenster = phase(function (g, m, k, r, { fr, form, pal, mot, n = 1 }) {
   for (let z = v + 0.7; z < y - 0.3; z += 0.8) g.hx(m, u - w / 2, u + w / 2, z - 0.012, z + 0.012, o, o + 0.03, IRON);
 }, 1);
 // Rosenfenster: Blütenblätter aus Stein vor buntem Glas, liegt leicht vor der Wand
-const rose = phase(function (g, m, u, v, R, r, { fr, pal }) {
+export const rose = phase(function (g, m, u, v, R, r, { fr, pal }) {
   const o = 0.12,
     n = R > 1.1 ? 12 : R > 0.65 ? 8 : 6,
     col = () => P.stoneC(r, fr, 0.5),
@@ -134,7 +134,7 @@ function zier(g, f, c, k = 1) {
   g.sphere(f.p(0, 0.22 * k, 0), 0.15 * k, 0.07 * k, 0.15 * k, c, 0, 6, 4);
   g.sphere(f.p(0, 0.4 * k, 0), 0.07 * k, 0.1 * k, 0.07 * k, c, 0, 5, 4);
 }
-function fiale(g, f, c, h = 1.3, b = 0.2) {
+export function fiale(g, f, c, h = 1.3, b = 0.2) {
   g.box(f, 0, -0.15, 0, b * 2, h * 0.35 + 0.15, b * 2, c);
   g.box(f, 0, h * 0.35, 0, b * 2.5, 0.07, b * 2.5, c);
   g.cyl(f, 0, h * 0.35 + 0.07, 0, b * 1.25, 0.03, h * 0.65, 4, c);
@@ -568,4 +568,4 @@ const uhr = phase(function (g, m, u, v, R) {
   g.beam(m, u, v, u + R * 0.36, v + R * 0.42, 0.065, 0.14, 0.18, IRON);
   g.beam(m, u, v, u - R * 0.1, v + R * 0.75, 0.05, 0.14, 0.18, IRON);
 }, 2);
-export { loch, fenster as glasfenster, rose as rosette, fiale as fiale2, zier as kreuzblume, schall as schallloch };
+export { fenster as glasfenster, rose as rosette, fiale as fiale2, zier as kreuzblume, schall as schallloch };

@@ -45,6 +45,7 @@ export function villages(c) {
     cur.own = false;
     banner('Dieses Dorf wird in einem anderen Fenster gebaut. Hier wird nichts mehr gesichert.', 'Hier weiterbauen', takeOver);
   };
+  S.onda = () => hint('Der Speicher ist wieder da. Deine Dörfer findest du im Menü Dörfer.', 9000);
   S.onlost = (id) => id === cur.id && lost();
   S.onask = async (id) => {
     if (id !== cur.id) return;

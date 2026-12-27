@@ -14,10 +14,10 @@ const EIS = hex(0xcfe4f2),
   SEIL = hex(0xbfa878),
   LEINEN = [hex(0xeee6d2), hex(0xe5dcc4), hex(0xc9d3d8), hex(0xb8574a), hex(0x4f6f86)];
 // Stand und Vorlieben des Hauses, einmal je Haus
-export function stand(X, n, R, barn) {
+export function stand(X, n, R, barn, schlicht) {
   const q = R(120),
     w = q() + (n > 2 ? 0.2 : n < 2 ? -0.28 : 0) + ({ stein: 0.08, holz: -0.22 }[X.mat] || 0),
-    r = barn ? 0 : w < 0.3 ? 0 : w < 0.74 ? 1 : 2;
+    r = barn ? 0 : w < 0.3 ? 0 : w < 0.74 || schlicht ? 1 : 2;
   return {
     r,
     sockel: q.p([0.5, 0.62, 0.74]),
@@ -563,7 +563,7 @@ export function wand(g, F, c) {
     } else if (k && schau && glatt && !F.hat.uhr && b.w > 1.3) {
       // ein ruhiges Zeichen je Haus: große Sonnenuhr oder blindes Fenster
       F.hat.uhr = 1;
-      F.uhr ? sonnenuhr(g, m, b.u, h * 0.55, q, X) : blende(g, m, b.u, q, X, lt);
+      F.uhr ? sonnenuhr(g, m, b.u, h * 0.55, q, X, c.ctx?.werk) : blende(g, m, b.u, q, X, lt);
     } else if (!k && (m0 === 'holz' || m0 === 'fach' || !F.r) && !F.hat.leiter && b.w > 1.4 && q.is(0.25)) {
       F.hat.leiter = 1;
       leiter(g, m, b.u, Math.min(1.7, b.w), q);
@@ -772,7 +772,8 @@ function blende(g, m, u, q, X, lt) {
   for (const y of [v + 0.2, w - 0.3]) g.hx(m, a + 0.03, b - 0.03, y, y + 0.1, 0.03, 0.06, p.map((x) => x * 0.7));
   g.mk = mk;
 }
-function sonnenuhr(g, m, u, v, q, X) {
+// werk: an der Krämerbrücke geht ein Uhrwerk, sonst wandert der Schatten über die untere Hälfte
+function sonnenuhr(g, m, u, v, q, X, werk) {
   const c = mixc(PAL.plaster[3], X.pc, 0.2),
     d = mixc(X.pt, IRON, 0.3),
     mk = g.mk;
@@ -780,11 +781,12 @@ function sonnenuhr(g, m, u, v, q, X) {
   g.arc(m, u, v, 0.43, 0.52, 0, TAU, 14, -0.02, 0.05, () => vary(q, mixc(X.sc, c, 0.4), 0.08));
   g.mk = 0;
   g.arc(m, u, v, 0.01, 0.43, 0, TAU, 12, -0.02, 0.02, c);
-  for (let i = 0; i < 7; i++) {
+  for (let i = 0; i < (werk ? 12 : 7); i++) {
     const a = Math.PI + (i / 6) * Math.PI;
     g.beam(m, u + Math.cos(a) * 0.2, v + Math.sin(a) * 0.2, u + Math.cos(a) * 0.38, v + Math.sin(a) * 0.38, 0.025, 0, 0.03, d);
   }
-  g.tube(m.at(u, v + 0.22, 0.02), m.at(u, v - 0.1, 0.32), 0.014, IRON, 4);
+  if (werk) for (const [a, l, w] of [[q() * TAU, 0.33, 0.028], [q() * TAU, 0.22, 0.042]]) g.beam(m, u - Math.cos(a) * 0.05, v - Math.sin(a) * 0.05, u + Math.cos(a) * l, v + Math.sin(a) * l, w, 0.02, 0.05, IRON);
+  else g.tube(m.at(u, v + 0.22, 0.02), m.at(u, v - 0.1, 0.32), 0.014, IRON, 4);
   g.mk = mk;
 }
 function leiter(g, m, u, w, q) {
