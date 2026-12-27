@@ -2,6 +2,7 @@ import * as T from 'three';
 import { Fn, If, Loop, Continue, uniform, varying, positionGeometry, renderGroup, cameraProjectionMatrix, cameraViewMatrix, float, vec2, vec3, vec4, abs, atan, clamp as cl, dot, floor, fract, length, max, min, mix, mod, normalize, pow, sin, smoothstep, step } from 'three/tsl';
 import { U, h21, h22, vA, fA } from './shade.js';
 import { lerp, clamp, smooth, TAU } from './util.js';
+import { MEHR } from './mass.js';
 const uni = (v) => uniform(v).setGroup(renderGroup); // gilt für den ganzen Durchgang
 const c = (h) => new T.Color(h);
 // Uhrzeit, Zenit, Horizont, Lichtfarbe, Lichtstärke, Umgebungsstärke, Schattenfarbe, Licht vom Boden, Ton der Tiefen, Ton der Lichter
@@ -161,7 +162,8 @@ export class Sky {
     scene.fog = new T.FogExp2(0xffffff, 0.0042);
     this.ext = 0;
   }
-  set(t, grey, snow) {
+  // weit: so viel weiter als sonst möglich steht die Kamera weg, dann ist der Dunst dünner
+  set(t, grey, snow, weit = 1) {
     let i = 0;
     while (i < KEYS.length - 2 && KEYS[i + 1][0] <= t) i++;
     const a = KEYS[i],
@@ -205,14 +207,15 @@ export class Sky {
     this.h.groundColor.copy(this.bo).multiplyScalar((1 - grey * 0.5) * (1 + snow * 0.4));
     this.h.intensity = A * 1.55;
     this.scene.fog.color.copy(this.hor).lerp(this.sh, 0.35).multiplyScalar(0.8);
-    this.scene.fog.density = 0.0036 + grey * 0.004;
+    this.scene.fog.density = (0.0036 + grey * 0.004) / weit;
     // Lichtinseln: Stärke und Versatz gegen die Sonne
     U.uCk.value.set(this.dir.x / this.dir.y, this.dir.z / this.dir.y, (1 - grey * 0.85) * (1 - n * 0.35));
     this.u.uCloud.value = 0.4 + grey * 0.42;
     this.u.uGrey.value = grey;
   }
   follow(p, d) {
-    const e = clamp(Math.ceil((d * 0.75) / 12) * 12, 24, 84),
+    const e = clamp(Math.ceil((d * 0.75) / 12) * 12, 24, 84 + MEHR),
+      fern = Math.max(1, e / 84),
       q = e / 16,
       x = Math.round(p.x / q) * q,
       z = Math.round(p.z / q) * q;
@@ -224,10 +227,10 @@ export class Sky {
     c.left = c.bottom = -e;
     c.right = c.top = e;
     c.near = 1;
-    c.far = 320;
+    c.far = 320 * fern;
     c.updateProjectionMatrix();
     this.l.target.position.set(x, 0, z);
-    this.l.position.set(x, 0, z).addScaledVector(this.dir, 150);
+    this.l.position.set(x, 0, z).addScaledVector(this.dir, 150 * fern);
     this.l.target.updateMatrixWorld();
     return true;
   }

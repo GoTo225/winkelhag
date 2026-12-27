@@ -1,6 +1,7 @@
 // Flüsse, Seen und Hügel: Dinge wie Häuser, die das Gelände formen. Rechnet nur Höhen, zeichnet nichts.
 import { rng, clamp, lerp, smooth, hyp, noise, sample, TAU } from './util.js';
 import { WL } from './shade.js';
+import { MEHR, STUFE } from './mass.js';
 import { moat, damm } from './fort-plan.js';
 import { FORM, formBox, fuss, form, formen, steigen, imBau, sd } from './castle-plan.js';
 import { sea, field, shore, seaAt } from './sea.js';
@@ -25,7 +26,7 @@ const rim = (seed, amp) => {
   return (a) => 1 + f.reduce((s, [n, p, k]) => s + Math.sin(a * n + p) * k, 0);
 };
 const box = (it) => {
-  if (it.t === 'sea') return [-99, -99, 99, 99];
+  if (it.t === 'sea') return [-99 - MEHR, -99 - MEHR, 99 + MEHR, 99 + MEHR];
   if (FORM[it.t]) return formBox(it);
   if (it.pts) {
     const m = it.w * 0.65 + REACH,
@@ -81,13 +82,17 @@ export function changed(items, old) {
     const b = box(it);
     m ||= it.t === 'sea';
     now.set(it.id, { k, b, it: JSON.parse(k) });
+    if (STUFE && it.t === 'sea') continue; // field misst selbst, wo sich etwas ändert
     d = join(d, (it.pts && !FORM[it.t] && part(o?.it, it)) || join(b, o?.b));
   }
   for (const [id, o] of old) if (!now.has(id)) {
-      d = join(d, o.b);
+      if (!STUFE || o.it.t !== 'sea') d = join(d, o.b);
       m ||= o.it.t === 'sea';
     }
-  if (m) field([...now.values()].map((o) => o.it).filter((i) => i.t === 'sea'));
+  if (m) {
+    const b = field([...now.values()].map((o) => o.it).filter((i) => i.t === 'sea'));
+    if (b) d = join(d, b);
+  }
   // Festungen, Terrassen und Gräben immer im Ganzen, ihre Höhe hängt am Boden ringsum
   if (d)
     for (let i = 0, l = [...now.values()].filter((o) => FORM[o.it.t]); i < l.length; i++) {
@@ -105,7 +110,11 @@ export function shape(G, T, feats, z, { N, S, SIZE }) {
     c = (v) => Math.round((v + SIZE / 2) / S),
     area = [X(i0), X(j0), X(i1), X(j1)];
   for (let j = j0; j <= j1; j++) for (let a = j * N + i0, e = j * N + i1; a <= e; a++) T[a] = G[a];
-  if (sea.on) for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) T[j * N + i] = shore(G[j * N + i], X(i), X(j));
+  if (sea.on)
+    for (let j = j0; j <= j1; j++) {
+      const z = j * S - SIZE / 2;
+      for (let i = i0; i <= i1; i++) T[j * N + i] = shore(G[j * N + i], i * S - SIZE / 2, z);
+    }
   const each = (b, f) => {
     for (let j = Math.max(j0, c(b[1])); j <= Math.min(j1, c(b[3])); j++) for (let i = Math.max(i0, c(b[0])); i <= Math.min(i1, c(b[2])); i++) f(j * N + i, X(i), X(j), i, j);
   };
@@ -140,22 +149,30 @@ export function shape(G, T, feats, z, { N, S, SIZE }) {
     if (it.t === 'river')
       for (const p of sample(it.pts, 0.5)) {
         const hw = (it.w / 2) * (0.88 + 0.36 * noise(p.x * 0.11 + it.seed, p.z * 0.11)),
-          m = hw + REACH;
-        each([p.x - m, p.z - m, p.x + m, p.z + m], (a, x, z, i, j) => {
-          const d = hyp(x - p.x, z - p.z) - hw,
-            k = (j - j0) * w + i - i0;
-          if (d < B[k]) {
-            B[k] = d;
-            HW[k] = hw;
+          m = hw + REACH,
+          a0 = Math.max(i0, c(p.x - m)),
+          a1 = Math.min(i1, c(p.x + m));
+        for (let j = Math.max(j0, c(p.z - m)), je = Math.min(j1, c(p.z + m)); j <= je; j++) {
+          const dz = j * S - SIZE / 2 - p.z;
+          for (let i = a0, k = (j - j0) * w + i - i0; i <= a1; i++, k++) {
+            // erst grob ohne Wurzel: die meisten Punkte haben schon einen näheren
+            const dx = i * S - SIZE / 2 - p.x,
+              g = B[k] + hw + 0.001;
+            if (dx * dx + dz * dz > g * g) continue;
+            const d = hyp(dx, dz) - hw;
+            if (d < B[k]) {
+              B[k] = d;
+              HW[k] = hw;
+            }
           }
-        });
+        }
       }
   }
   for (let j = j0, k = 0; j <= j1; j++)
     for (let i = i0; i <= i1; i++, k++) {
       if (B[k] >= REACH) continue;
       const a = j * N + i,
-        f = smooth(67, 61, hyp(X(i), X(j))); // am Kartenrand läuft das Wasser aus
+        f = smooth(67 + MEHR, 61 + MEHR, hyp(X(i), X(j))); // am Kartenrand läuft das Wasser aus
       if (f > 0) T[a] = lerp(T[a], bank(B[k], HW[k], T[a]), f);
     }
   aushub(T, l, each);

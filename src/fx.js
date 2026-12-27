@@ -2,6 +2,7 @@
 // Farben kommen aus Himmel und Sonne (uAmb, uSunC), darum passt alles zu jeder Tageszeit.
 import * as T from 'three';
 import { U, SIZE, WL } from './shade.js';
+import { FACH, MEHR, STUFE } from './mass.js';
 import { rng, hyp, clamp, lerp, smooth, sample, inside, TAU } from './util.js';
 import { Frame } from './geo.js';
 import { PAL } from './parts.js';
@@ -9,7 +10,7 @@ import { topOf } from './world.js';
 import { Birds } from './birds.js';
 import { F, FX, ID, noShadow, smokeMat, burstMat, airMat, critterMat, mistMat, topMat } from './fx-shade.js';
 export { F, FX }; // Uniforms und Hilfsfunktionen für andere Wesen in der Luft
-const N = 512, // Kantenlänge der Dachkarte
+const N = STUFE ? 1024 : 512, // Kantenlänge der Dachkarte
   RING = 1400, // Platz für kurzlebige Teilchen
   COL = new T.Color();
 const quad = () => {
@@ -41,6 +42,7 @@ const LEAFC = [
     [0.9, 0.88, 0.85],
     [0.5, 0.4, 0.85],
   ],
+  F2 = FACH * FACH, // Falter, Dunst und Laub je Fläche gleich viele
   EARTH = [0.42, 0.31, 0.2],
   DUST = [0.86, 0.78, 0.64],
   WATER = [0.75, 0.88, 0.95],
@@ -670,12 +672,12 @@ export class Fx {
       flowers = W.items.filter((i) => i.t === 'flower' || (i.t === 'field' && /lavendel|sonne|kohl/.test(i.crop)));
     // Schmetterlinge: Blumen zuerst, der Rest über Wiesen
     const wild = [];
-    for (let i = 0; i < 400 && wild.length < 26; i++) {
-      const x = r.r(-52, 52),
-        z = r.r(-52, 52);
+    for (let i = 0; i < 400 * F2 && wild.length < 26 * F2; i++) {
+      const x = r.r(-52 - MEHR, 52 + MEHR),
+        z = r.r(-52 - MEHR, 52 + MEHR);
       if (free(x, z) && !W.pathNear(x, z, 1)) wild.push([x, z, r.r(2.5, 5)]);
     }
-    for (let i = 0; i < 46 * k; i++) {
+    for (let i = 0; i < 46 * k * F2; i++) {
       const f = flowers.length && r.is(0.65) ? r.p(flowers) : null,
         p = f ? [f.x, f.z, Math.max(1.2, f.r || Math.min(f.w, f.d) / 2)] : wild.length ? r.p(wild) : null;
       if (p) l.push([0, p[0], 0, p[1], r(), p[2], f?.crop === 'sonne' ? 1.35 : 0.42, r.r(0.095, 0.15)]);
@@ -688,34 +690,34 @@ export class Fx {
       const o = f && hyp(f.x - h.x, f.z - h.z) < 16 ? [f.x, f.z] : [h.x + r.r(-4, 4), h.z + r.r(3, 6)];
       for (let i = 0; i < 16 * k; i++) l.push([1, h.x, T_.h(h.x, h.z) + 0.75, h.z, r(), o[0], o[1], i % 5 < 3 ? 1 : 0]);
     }
-    for (const f of flowers) for (let i = 0; i < 2 * k && l.length < 220; i++) l.push([1, f.x + r.r(-1, 1), T_.h(f.x, f.z) + (f.crop === 'sonne' ? 1.4 : 0.55), f.z + r.r(-1, 1), r(), 0, 0, 1]);
+    for (const f of flowers) for (let i = 0; i < 2 * k && l.length < 220 * F2; i++) l.push([1, f.x + r.r(-1, 1), T_.h(f.x, f.z) + (f.crop === 'sonne' ? 1.4 : 0.55), f.z + r.r(-1, 1), r(), 0, 0, 1]);
     // Wasser: Libellen am Ufer, Dunst darüber
     const wet = [],
       mA = [],
       mB = [];
-    for (let x = -58; x < 58; x += 2.6)
-      for (let z = -58; z < 58; z += 2.6) {
+    for (let x = -58 - MEHR; x < 58 + MEHR; x += 2.6)
+      for (let z = -58 - MEHR; z < 58 + MEHR; z += 2.6) {
         const X = x + r.r(-1, 1),
           Z = z + r.r(-1, 1),
           h = T_.h(X, Z);
         if (h < WL - 0.12 && this.roof(X, Z) < WL + 0.4) wet.push([X, Z, h]);
       }
-    for (let i = 0, s = Math.max(1, wet.length / (90 * k)); i < wet.length; i += s) {
+    for (let i = 0, s = Math.max(1, wet.length / (90 * k * F2)); i < wet.length; i += s) {
       mA.push(wet[i | 0][0], r.r(0.9, 1.7), wet[i | 0][1], r.r(2.6, 5));
       mB.push(r());
     }
     this.set(this.mg, { iA: [4, mA], iB: [1, mB] });
     const shore = wet.filter((p) => p[2] > WL - 0.75);
-    for (let i = 0; i < Math.min(18 * k, shore.length); i++) {
+    for (let i = 0; i < Math.min(18 * k * F2, shore.length); i++) {
       const p = r.p(shore);
       l.push([2, p[0], 0, p[1], r(), r.r(1.2, 2.6), 0, r.r(0.15, 0.2)]);
     }
     // Glühwürmchen: Ufer, Büsche, Waldrand, Wiesen
     const trees = W.items.filter((i) => i.t === 'tree' && i.k !== 'fels');
-    for (let i = 0, n = 0; i < 1400 && n < 230 * k; i++) {
+    for (let i = 0, n = 0; i < 1400 * F2 && n < 230 * k * F2; i++) {
       const q = r();
-      let x = r.r(-54, 54),
-        z = r.r(-54, 54);
+      let x = r.r(-54 - MEHR, 54 + MEHR),
+        z = r.r(-54 - MEHR, 54 + MEHR);
       if (q < 0.3 && shore.length) [x, z] = r.p(shore);
       else if (q < 0.62 && trees.length) ({ x, z } = r.p(trees));
       x += r.r(-3, 3);
@@ -730,18 +732,18 @@ export class Fx {
       for (const q of n.out.lamps) if (q[3] !== undefined && r.is(0.75)) for (let i = 0; i < 2; i++) l.push([5, q[0], q[3] + 0.12, q[1], r(), 0, 0, r.r(0.04, 0.06)]);
       for (const f of n.out.fire) for (let i = 0, m = f[3] ? 14 : 18; i < m; i++) l.push([f[3] ? 7 : 6, f[0], f[1], f[2], r(), Math.abs(f[0] * 7.3) % 1, 0, 0]);
     }
-    for (let i = 0, n = Math.min(190 * k, this.eaves.length * 0.4); i < n; i++) {
+    for (let i = 0, n = Math.min(190 * k * F2, this.eaves.length * 0.4); i < n; i++) {
       const e = r.p(this.eaves);
       l.push([8, e[0], e[1], e[2], r(), e[3], 0, 0]);
     }
     this.anchor(l);
     // Laub und Blüten aus den Kronen
-    const cr = [W.nat.own, W.nat.wood].flatMap((L) => L.filter((t) => hyp(t.x, t.z) < 78 && !/^(tanne|fels|busch)/.test(t.k)));
+    const cr = [W.nat.own, W.nat.wood].flatMap((L) => L.filter((t) => hyp(t.x, t.z) < 78 + MEHR && !/^(tanne|fels|busch)/.test(t.k)));
     this.fall.forEach((m, j) => {
       const iT = [],
         iR = [],
         L = (j ? cr.filter((t) => /^obst/.test(t.k)) : cr).sort((a, b) => !!b.id - !!a.id),
-        max = (j ? 500 : 1700) * k;
+        max = (j ? 500 : 1700) * k * F2;
       // eigene Bäume zuerst und reichlich, der Waldrand bekommt den Rest
       const own = L.filter((t) => t.id).length,
         per = clamp((max * 0.8) / Math.max(1, own), 5, 55);
@@ -791,7 +793,7 @@ export class Fx {
     // mit etwas Spiel, damit es beim Zoomen nicht hin und her springt
     const far = cam.position.distanceTo(F.uC.value) * 1.25,
       box = F.uBox.value;
-    if (far > box * 1.15 || far < box * 0.6) F.uBox.value = far < 34 ? 30 : far < 60 ? 46 : 72;
+    if (far > box * 1.15 || far < box * 0.6) F.uBox.value = far < 34 ? 30 : far < 60 ? 46 : STUFE && far > 200 ? 72 + MEHR : 72;
     // geheizt wird morgens und abends, im Winter immer
     const eve = Math.max(smooth(5, 6.5, h) * smooth(10, 8, h), smooth(16.5, 18, h) * smooth(23.5, 21.5, h)),
       sleep = h > 22.5 || h < 4.5 ? 0.22 : 0;
@@ -829,7 +831,7 @@ export class Fx {
     this.crit.visible = this.cg.instanceCount > 0 && K.some((v) => v > 0.02);
     const m = clamp(smooth(4, 5.2, h) * smooth(8.6, 6.8, h) + 0.45 * smooth(20.2, 21.5, h) + 0.35 * smooth(4.2, 2, h) + this.drip * dry * 0.6 + S.z * 0.18 * smooth(10, 7, h)) * (1 - snow * 0.75) * (1 - env.rain * 0.6);
     show(this.mist, this.ter.lake ? m : 0, this.mg.userData.n);
-    this.birds.tick(t, dt, env, still);
+    this.birds.tick(t, dt, env, still, tgt);
     // Neues hochladen
     if (this.fresh[1] >= 0) {
       const [a, b] = this.fresh;
