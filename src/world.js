@@ -2,9 +2,8 @@
 import * as T from 'three';
 import { takt, G, Frame } from './geo.js';
 import { pieceMat, bauU, SIZE, WL, U } from './shade.js';
-import { BILD } from './mass.js';
+import { BILD, STUFE } from './mass.js';
 import { hyp, inside, half, FOOT, KLEIN, LEICHT, sample, rng, clamp, TAU, hex, local } from './util.js';
-import { STUFE } from './mass.js';
 import { joins, solid, stamp } from './join.js';
 import { house, tower, keep, mill } from './house.js';
 import { church } from './church.js';
@@ -18,6 +17,7 @@ import { PAL } from './parts.js';
 import { plan, stages, quick, works, AFTER, strecke } from './site.js';
 import { Crew } from './crew.js';
 const WIND = 0.65,
+  HALME = new Set(['field', 'gartenbeet', 'obstgarten']),
   NIX = new T.Vector3();
 import { LAND, verbaut, nasseGraeben } from './land.js';
 import { segD } from './fort-plan.js';
@@ -416,7 +416,7 @@ export class World {
       }
     }
     this.queue = this.queue.filter((q) => alive.has(q.it.id));
-    if (full) this.nat.sync(this, this.now);
+    if (full) this.nat.sync(this, this.now, zone);
     this.masks();
   }
   // Wird etwas nur verschoben, gleitet das fertige Modell mit; neu gebaut wird dabei nur so oft, wie es flüssig bleibt
@@ -512,13 +512,15 @@ export class World {
     }
     const n = { key, sig, hh, fliesst: !fr && it.gm === undefined && this.T.unruhig(bb(it), 4), jk: c.J?.key, mesh, out: g.out, anim: [], pj, lo: c.lo, roh: c.roh };
     if (mesh) fr?.setz(mesh, it, g, this);
-    if (mesh && it.of) mesh.geometry.userData.grob = 2.4; // lange Mauern aus vielen Teilen dürfen fern gröber werden
+    if (mesh && it.of && !(STUFE && it.t !== 'wall')) mesh.geometry.userData.grob = 2.4; // lange Mauern aus vielen Teilen dürfen fern gröber werden
+    else if (STUFE && mesh && HALME.has(it.t)) mesh.geometry.userData.grob = 0.4; // Halme sind schmal, ohne sie wäre das Feld braun
     for (const a of g.out.anim) {
       const m = a.k === 'wheel' ? new T.Mesh(this.wheelG, this.mat) : a.k === 'teil' ? new T.Mesh(a.g.isBufferGeometry ? a.g : a.g.geometry(), a.m || this.mat) : this.sails(a);
       m.position.set(...a.p);
       m.rotation.order = 'YXZ';
       m.rotation.y = a.r;
       m.castShadow = m.receiveShadow = true;
+      if (STUFE && a.k !== 'teil') m.geometry.userData.grob = 0.4; // Flügel und Räder sind schmal
       if (a.k === 'wheel') m.scale.setScalar(a.R / 1.75);
       if (a.k === 'teil') {
         m.scale.setScalar(a.s || 1);

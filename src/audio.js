@@ -8,6 +8,15 @@ export class Sound {
     this.on = false;
     this.t = 0;
   }
+  // Hinter dem Ladebild alles anlegen, angehalten und stumm: beim ersten Klick stand das Bild dafür bis zu einer Sekunde
+  vor() {
+    if (this.c) return;
+    this.start();
+    this.on = false;
+    this.m.gain.cancelScheduledValues(0);
+    this.m.gain.value = 0;
+    this.c.suspend();
+  }
   start() {
     if (this.c) {
       this.c.resume();

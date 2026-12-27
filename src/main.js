@@ -6,6 +6,7 @@ import { World, buildAny, freeCtx } from './world.js';
 import { Sky } from './sky.js';
 import { Post } from './post.js';
 import { Lod } from './lod.js';
+import { Weit } from './weit.js';
 import { ruhe, ruhig } from './ruhe.js';
 import { Life } from './life.js';
 import { Sound } from './audio.js';
@@ -21,7 +22,7 @@ import { DECOS } from './props.js';
 import { PAL } from './parts.js';
 import { ell, joins } from './join.js';
 import { Frame } from './geo.js';
-import { clamp, lerp, hyp, FOOT, sample, inside } from './util.js';
+import { smooth, clamp, lerp, hyp, FOOT, sample, inside } from './util.js';
 import { input } from './input.js';
 import { pathHeights } from './lines.js';
 import { shift } from './handles.js';
@@ -78,6 +79,7 @@ const scene = new T.Scene(),
   sky = new Sky(scene),
   post = new Post(R),
   lod = new Lod(R),
+  weit = STUFE ? new Weit(scene, W.mat, lod, ter) : null,
   life = new Life(scene, W),
   snd = new Sound();
 cam.coordinateSystem = R.coordinateSystem;
@@ -1499,6 +1501,8 @@ function spiegeln(y, ziel, uRM, nur) {
   P[14] = clip.w;
   rcam.projectionMatrixInverse.copy(rcam.projectionMatrix).invert();
   const hid = [ter.wmesh, cursor, life.smoke, life.glow, ...ter.chunks, ...life.parts].filter((o) => o.visible);
+  if (weit && y === WL && !nur) hid.push(...weit.trocken(cam));
+  if (weit && view.d > 120) hid.push(...scene.children.filter((o) => o.visible && o.material?.name === 'figur')); // zu klein, um sie im Wasser zu sehen
   hid.forEach((o) => (o.visible = false));
   R.setRenderTarget(ziel);
   R.setClearColor(0, 1);
@@ -1603,7 +1607,7 @@ function frame(ms, once) {
   U.uSeason.value.copy(wx.s);
   U.uTime.value = time;
   Object.assign(env, { t: E.t, fest: !!E.fest, season: E.season, cold: E.season === 3, rain: wx.rain, snowfall: wx.snow, wind: U.uWind.value - 0.8, night: U.uNight.value, warm: E.season < 2, birds: E.season < 3 });
-  sky.set(E.t, wx.grey, U.uSnow.value, MEHR ? Math.max(1, view.d / 150) : 1);
+  sky.set(E.t, wx.grey, U.uSnow.value, MEHR ? Math.max(1, view.d / 62) : 1); // auf großen Karten am Blickpunkt immer gleich klar
   const sm = sky.follow(view, view.d);
   if (sm) W.nat.schein(sky.l);
   const w = ter.wu;
@@ -1644,7 +1648,7 @@ function frame(ms, once) {
     cursor.position.set(br.x, Math.max(ter.h(br.x, br.z), WL) + 0.3, br.z);
     cursor.scale.setScalar(size[tool.id]);
   }
-  if (sm || fr % curQ.n === 0 || once || act || fl) sky.l.shadow.needsUpdate = true;
+  if (sm || fr % (STUFE && view.d > 120 ? curQ.n * 2 : curQ.n) === 0 || once || act || fl) sky.l.shadow.needsUpdate = true;
   W.nat.view(cam, curQ.leaf, ter.lake || ter.hoch !== null ? wl : null);
   if (lodNew || fr % 90 === 0) {
     lodNew = false;
@@ -1667,14 +1671,21 @@ function frame(ms, once) {
   if (!once && malt && ms > lodWait && !(booting && wart)) lod.tick(raw < 21 ? 4 : raw < 34 ? 2 : 1);
   const tan = Math.tan((cam.fov * Math.PI) / 360) * 2;
   lod.k = window.__g.k ?? curQ.lod;
+  const fern = STUFE ? smooth(80, 190, view.d) : 0; // große Karten von weit oben: gröber, seltener
+  lod.k *= 1 + fern;
   lod.shadow = (sky.l.shadow.camera.right * 2) / curQ.sh;
   R.info.reset();
   lod.px = (tan / ter.refl.height) * 2; // im gekräuselten Wasser reicht grob
   zugleich = booting;
+  if (weit) {
+    if (!booting && !lod.jobs.length && ms > lodWait && fr % 2) weit.ruhe(ms);
+    weit.vor(cam);
+  }
   if (once || (booting ? malt && ++mb % curQ.w === 0 : fr % curQ.w === curQ.w - 1)) mirror(once); // versetzt, damit Schatten und Spiegelung nicht im selben Bild anfallen
   lod.px = tan / post.h;
   if (malt) post.render(scene, cam, { foc: pho.foc(view.d), dof: pho.on ? pho.dof : curQ.dof * (once || view.d < 120 ? 1 : 0.4), night: U.uNight.value, ao: curQ.ao, aoN: curQ.aoN || 14, t: time, sky, rays: curQ.ray || 0 });
   zugleich = false;
+  weit?.nach();
   if (booting && malt && !once) unterwegs();
   if (knips && !once) {
     knips();
@@ -1788,6 +1799,7 @@ let glatt = 0, // flüssige Bilder in Folge beim Laden
   tour = false;
 window.__g = {
   ruhe,
+  weit,
   R,
   post,
   sky,
@@ -1824,6 +1836,7 @@ window.__g = {
   subI,
   ready: () => !booting && !W.queue.length,
 };
+if (!muted) snd.vor();
 const bilder = thumbs();
 // #neu startet immer frisch und rührt kein gesichertes Dorf an
 const how = await vil.boot(location.hash === '#neu');

@@ -603,14 +603,28 @@ export class Nature {
     }
     for (const k in map) map[k].visible = map[k].count > 0;
   }
-  sync(w, now) {
+  // zone: Umkreise aller Änderungen seit dem letzten Mal, null heißt alles prüfen
+  sync(w, now, zone = null) {
     this.coast();
+    // Große Karten: Bäume abseits der Änderungen behalten ihr Ergebnis, bei Tausenden wäre jedes Prüfen beim Ziehen zu spüren
+    const alt = STUFE && zone && this.stand,
+      stand = STUFE && new Map(),
+      fern = (t) => zone.every((b) => t.x < b[0] - 20 || t.x > b[2] + 20 || t.z < b[1] - 20 || t.z > b[3] + 20);
     this.vis = [];
     this.own = [];
     for (const f of DECKER) f.vor?.();
     const fest = w.items.filter((b) => FOOT[b.t] || KLEIN[b.t] === 2);
     for (const t of [...w.items, ...w.virt.values()]) {
       if (t.t !== 'tree') continue;
+      const a = alt && alt.get(t.id);
+      if (a && a.x === t.x && a.z === t.z && a.s === t.s && a.k === t.k && a.seed === t.seed && fern(t)) {
+        stand.set(t.id, a);
+        if (!a.o) continue;
+        this.own.push(a.o);
+        this.vis.push(t);
+        continue;
+      }
+      if (stand) stand.set(t.id, { x: t.x, z: t.z, s: t.s, k: t.k, seed: t.seed, o: null });
       const y = w.T.h(t.x, t.z);
       if (
         y < WL - (t.k === 'fels' ? 1.2 : 0.05) ||
@@ -625,8 +639,10 @@ export class Nature {
       o.id = t.id;
       this.own.push(o);
       this.vis.push(t);
+      if (stand) stand.get(t.id).o = o;
     }
     for (const f of DECKER) f.nach?.();
+    this.stand = stand;
     if (this.born.size > 2000 + this.own.length) for (const id of this.born.keys()) if (!w.get(id)) this.born.delete(id);
     const k = STUFE ? 0 : this.own.map((t) => [t.k, t.x, t.z, t.s].join()).join();
     if (STUFE) this.floor();
