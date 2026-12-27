@@ -33,7 +33,7 @@ Timber frames go up first, then walls and roofs. Workers climb the scaffolding, 
 
 ![Castle on an island](docs/bilder/schloss.jpg)
 
-Every building is created in code, with its own roof, facade and small details. There is a lot to build: houses, castles, churches, harbors, farms, workshops, bridges, gardens and more.
+Every building is created in code, with its own roof, facade and small details. There is a lot to build: houses, castles, churches, harbors, farms, workshops, bridges and gardens, but also a tournament ground, a glassworks, an observatory, a hedge maze and a mushroom house.
 
 ### A living world
 

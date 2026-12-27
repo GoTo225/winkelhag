@@ -69,6 +69,10 @@ How to add one, with rules and checks: [`.claude/skills/add-building/SKILL.md`](
 - `src/umland.js`: bridges with buildings on them, and buildings in the countryside. `src/umland-bruecke.js`: merchants' bridge, covered bridge and tower bridge (field `ba` on the path). `src/umland-aqua.js`: aqueduct. `src/umland-berg.js`: mine and quarry with their terrain. `src/umland-bau.js`: watchtower and customs house. `src/umland-spar.js` saves hidden faces and builds the light version while dragging
 - `src/kapelle.js`: quiet places: chapel and round chapel. It also registers `src/stabkirche.js` (stave church with dragon heads), `src/friedhof.js` (graveyard and stone circle, which follow the terrain and have no shell stage, see `offen` in `src/extra.js`) and `src/waldhaus.js` (hermitage, tree house and witch's house). `src/kapelle-teile.js`: shared parts such as candles, lanterns, ridge turrets, old trees and crooked frames
 - `src/werk.js`: crafts menu, selection and spray. Built in `src/werk-wasser.js` (watermill, sawmill), `src/werk-hof.js` (pottery, dye works, tannery) and `src/werk-wald.js` (charcoal burner, wheelwright), with shared parts in `src/werk-teile.js`
+- `src/gilde.js`: guild houses: bakery, brewery, glassworks, ropewalk, bell foundry, mint. One file each (`src/gilde-*.js`), shared parts in `src/gilde-teile.js`
+- `src/gelehrt.js`: knowledge and healing: apothecary, library, observatory, alchemist's tower, hospital, theater (`src/gelehrt-*.js`)
+- `src/weite.js`: the countryside: beekeeper, hop kiln, alpine dairy, smokehouse, graduation works, forester's lodge (`src/weite-*.js`)
+- `src/wunder.js`: games and wonders: falconry, tournament ground, hedge maze, jugglers' camp, stilt house, mushroom house (`src/wunder-*.js`)
 - `src/hof.js` registers the farm. `src/hof-plan.js` lays out manor farm, stables, garden and orchard. `src/hof-haus.js`: buildings. `src/hof-garten.js`: yard, paddock, beds and fruit trees. `src/hof-teile.js`: small parts (fence, gate, hay, manure). `src/hof-leben.js`: animals in their enclosures
 
 **Life and atmosphere**

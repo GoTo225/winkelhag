@@ -43,7 +43,7 @@ Done when every rule under [Rules for plans](#rules-for-plans) holds.
 - [ ] `FOOT` for a building, or `KLEIN` for an ornament (both in `src/util.js`). Without one of them, neighbors build through it
 - [ ] `MIN` in `src/main.js` if the building needs more than 2.6 m to look right. The largest size is 22 m, round ones go from a radius of 1.2 to 4.5
 - [ ] `FELD` (`feld` and `hausplatz` from `src/werk-teile.js`) if there is a yard, so the scaffolding surrounds the house only
-- [ ] `OFFEN` in `src/util.js` if people may walk across the plot
+- [ ] `offen` in the area object if people may walk across the plot
 - [ ] English for every new text in `src/en.js`. Search for the German text first, many exist already
 - [ ] The building in the README or `docs/TECHNICAL.md` if they list its area
 - [ ] Optional: `src/gen.js` and `src/weiler.js`, so random villages use it. This changes what existing map codes produce, so ask the user first
@@ -122,4 +122,4 @@ A plan runs in one go and delays that frame, so spend triangles where the player
 
 ### Import order
 
-Areas are loaded in a circle with `src/site.js` and `src/world.js`. Take shared tables (`FOOT`, `KLEIN`, `LEICHT`, `FELD`, `OFFEN`) from `src/util.js`.
+Areas are loaded in a circle with `src/site.js` and `src/world.js`. Take shared tables (`FOOT`, `KLEIN`, `LEICHT`, `FELD`) from `src/util.js`.
