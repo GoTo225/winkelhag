@@ -1160,6 +1160,34 @@ export const WORTE = {
   // Ende gilde.js
 
   // gelehrt.js: Wissen und Heilen: Apotheke, Bibliothek, Sternwarte, Alchemistenturm, Spital, Theater
+  Apotheke: 'Apothecary',
+  Trockenboden: 'Drying loft',
+  Glashaus: 'Glasshouse',
+  Kuppelsaal: 'Domed hall',
+  Lesesaal: 'Reading hall',
+  Büchergalerie: 'Book gallery',
+  Sternwarte: 'Observatory',
+  Kuppelhaus: 'Domed house',
+  Alchemistenturm: 'Alchemist’s tower',
+  'Schiefer Turm': 'Crooked tower',
+  Kupferkessel: 'Copper boiler',
+  Glaskuppel: 'Glass dome',
+  Dämpfe: 'Vapors',
+  Spital: 'Hospital',
+  'Offener Hof': 'Open courtyard',
+  'Große Halle': 'Great hall',
+  'Über Eck': 'Corner wings',
+  Dachmuster: 'Roof pattern',
+  Zickzack: 'Zigzag',
+  Rundbau: 'Playhouse',
+  Halbrund: 'Half circle',
+  Wanderbühne: 'Traveling stage',
+  Grünspan: 'Verdigris',
+  Kupfer: 'Copper',
+  Nachtblau: 'Midnight blue',
+  Blei: 'Lead',
+  Streifen: 'Stripes',
+  Vorhang: 'Curtain',
   // Ende gelehrt.js
 
   // weite.js: Draußen: Imkerei, Hopfendarre, Almkäserei, Räucherei, Gradierwerk, Forsthaus

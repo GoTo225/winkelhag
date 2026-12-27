@@ -64,6 +64,7 @@ try {
     document.body.classList.add('bare');
   });
   const size = Math.max(item.w || 0, item.d || 0, (item.r || 0) * 2, 4),
+    tall = Math.max(size, Math.max(...rows.map((r) => r.top || 0)) * 0.75), // high towers need more distance
     scene = async (list) => {
       await run((l) => {
         const W = __g.W;
@@ -82,7 +83,7 @@ try {
   await shot('1-variants');
   await scene([at(0, 0, 3)]);
   for (const [n, a, t] of [['2-front', 0.5, 15.5], ['3-back', 3.6, 10], ['4-night', 0.5, 22]]) {
-    await look({ x: 0, z: 0, d: size * 3.2, a, e: 0.45 }, { t });
+    await look({ x: 0, z: 0, d: tall * 3.2, a, e: 0.45 }, { t });
     await wait(1200);
     await shot(n);
   }
@@ -117,7 +118,7 @@ try {
         return h;
       }),
     direct = await sum();
-  await look({ x: 0, z: 0, d: size * 3.4, a: 0.5, e: 0.45 }, { t: 15.5 });
+  await look({ x: 0, z: 0, d: tall * 3.4, a: 0.5, e: 0.45 }, { t: 15.5 });
   await run(() => {
     const W = __g.W,
       it = W.items[0];
