@@ -412,9 +412,14 @@ ${ren === i.id ? `<form><input type="text" maxlength="40" value="${n}" aria-labe
     }
     if (!force) {
       let l = [];
-      try {
-        l = await S.list();
-      } catch {}
+      for (let n = 0; n < 3; n++)
+        try {
+          l = await S.list();
+          break;
+        } catch (e) {
+          console.warn('Dörfer nicht lesbar', e?.message);
+          await new Promise((r) => setTimeout(r, 300));
+        }
       first = !l.length && !old;
       let want = null;
       try {
