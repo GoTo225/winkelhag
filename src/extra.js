@@ -22,11 +22,16 @@ import { HARBOR } from './harbor.js';
 import { SHIPS } from './ships.js';
 import { SPEICHER } from './speicher.js';
 import { FASSADE } from './fassade-leben.js';
-export const EXTRA = [SQUARE, FORT, CASTLE, HARBOR, SPEICHER, SHIPS, FASSADE];
+import { UMLAND } from './umland.js';
+export const EXTRA = [SQUARE, FORT, CASTLE, HARBOR, SPEICHER, SHIPS, FASSADE, UMLAND];
 const all = (k) => Object.assign({}, ...EXTRA.map((e) => e[k]));
 export const BUILD = all('build'),
   NAMES = all('names'),
-  PANEL = all('panel'),
+  // zwei Bereiche dürfen dieselbe Art ergänzen, etwa Pflaster und Brücken am Weg
+  PANEL = EXTRA.reduce((o, e) => {
+    for (const [k, f] of Object.entries(e.panel || {})) o[k] = ((g) => (g ? (...a) => (g(...a), f(...a)) : f))(o[k]);
+    return o;
+  }, {}),
   GRIFFE = all('handles'),
   MASS = all('measure'),
   TEILE = all('parts'),

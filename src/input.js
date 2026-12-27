@@ -394,6 +394,7 @@ export function input(c) {
       it.pts = smoothLine(a.raw);
     }
     W.sync(a.kind === 'bridge' ? it : null);
+    if (it.ba) W.site([it.id]);
     snd.clack(5);
     c.save();
     c.select(it);

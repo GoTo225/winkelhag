@@ -13,6 +13,7 @@ import { treeG, TREES } from './nature.js';
 import { BAU, TURM, HELM, CHOR, FORM, GLAS, MOTIV } from './church.js';
 import { magic } from './magic.js';
 import { menu, NAMES, PANEL } from './extra.js';
+import { brueckenName } from './umland.js';
 import { DECOS } from './props.js';
 import { PAL } from './parts.js';
 import { ell, joins } from './join.js';
@@ -905,7 +906,7 @@ function selHTML() {
         'Dachform',
       );
     if (it.roof) sw('rc', PAL[it.roof], 'Dachfarbe');
-    if (b === 'church' ? it.mat === 'putz' : b !== 'barn' && b !== 'keep' && b !== 'speicher') sw('wc', PAL.plaster, 'Putzfarbe');
+    if (b === 'church' ? it.mat === 'putz' : !['barn', 'keep', 'speicher', 'wacht', 'mine', 'bruch'].includes(b)) sw('wc', PAL.plaster, 'Putzfarbe');
     if (b === 'church' && it.mat === 'ziegel') sw('wc', PAL.brick, 'Ziegelfarbe');
   }
   if (b === 'wall')
@@ -986,7 +987,7 @@ function selHTML() {
   if (b === 'deco') chips('k', Object.entries(DECOS), 'Stück');
   if (b === 'tree') chips('k', Object.entries(TREES), 'Art');
   $('#sel').innerHTML =
-    head(b === 'deco' ? DECOS[it.k] : b === 'tree' ? TREES[it.k] : NAME[b] || it.t) + `<div class="opts">${o.join('')}</div>` + acts;
+    head(b === 'deco' ? DECOS[it.k] : b === 'tree' ? TREES[it.k] : brueckenName(it) || NAME[b] || it.t) + `<div class="opts">${o.join('')}</div>` + acts;
 }
 $('#sel').onclick = (e) => {
   const b = e.target.closest('button');
@@ -1080,7 +1081,7 @@ const reroll = () => {
     snd.clack();
     save();
   };
-const MIN = { house: 2.8, barn: 3.5, keep: 4, church: 4, field: 2.5, abbey: 10, inn: 8, smithy: 4, ruin: 3, market: 4 };
+const MIN = { house: 2.8, barn: 3.5, keep: 4, church: 4, field: 2.5, abbey: 10, inn: 8, smithy: 4, ruin: 3, market: 4, mine: 8, bruch: 8, zoll: 4.6 };
 const cursor = new T.Mesh(
   new T.RingGeometry(0.94, 1, 64).rotateX(-Math.PI / 2),
   new T.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.75, depthTest: false }),

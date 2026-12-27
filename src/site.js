@@ -34,6 +34,7 @@ const ti = (t) => clamp(Math.round((t + 20) * 250), 1, 65535),
 // Alle Ziegelarten; und Bemaltes, das erst auf die fertige Wand darf
 const ziegel = (m) => m >= M.tile && m <= M.pfanne,
   farbe = (m) => (m >= M.zier && m < M.verband) || (m >= M.fries && m < M.schuppe);
+export const FELD = {}; // art: (it, S) => Teil des Grundstücks, an dem Gerüst und Leute stehen
 export const AFTER = 2.6; // so lange bleibt der Richtkranz nach dem letzten Handgriff
 // Eckdaten eines Baus. P = Bauplan aus join.js, sonst grob nach Höhe
 export function plan(it, P, c, top) {
@@ -56,6 +57,7 @@ export function plan(it, P, c, top) {
     Object.assign(S, { round: r, f: new Frame(it.x, c.y0, it.z, it.rot || 0), hw: r || (it.w || 1.4) / 2, hd: r || (it.d || 1.4) / 2, eave: e, ridge: h });
     // Bootswerft: Gerüst und Leute nur um das Dach am Land, davor ist Wasser
     if (it.t === 'werft') Object.assign(S, { f: S.f.sub(-it.w * 0.12, 0, 2.3 - it.d / 2), hw: Math.min(it.w * 0.36, 2.5), hd: 2.1 });
+    if (FELD[it.t]) Object.assign(S, FELD[it.t](it, S));
     S.lv = [...Array(n)].map((_, k) => ({ y: (k * e) / n, h: e / n, hw: S.hw, hd: S.hd }));
     S.T = clamp(4 + h * 0.36 + (S.hw * S.hd) / 26, 5.2, 10);
   }

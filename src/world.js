@@ -820,7 +820,8 @@ export class World {
       c.fillRect(q(x - r), q(z - r), 2 * r * k, 2 * r * k);
     };
     for (const b of this.all) {
-      if (b.t === 'ruin') box(c1, b, 0.3, 'rgb(0,48,0)');
+      if (FOOT[b.t] === 2); // malt seinen Boden selbst, siehe umland-berg.js
+      else if (b.t === 'ruin') box(c1, b, 0.3, 'rgb(0,48,0)');
       else if (FOOT[b.t]) {
         box(c1, b, 0.9, 'rgb(0,50,0)');
         box(c1, b, 0.5, 'rgb(0,60,0)');
