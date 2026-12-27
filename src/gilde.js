@@ -6,6 +6,7 @@ import { baecker, BAECK } from './gilde-back.js';
 import { brauer, BRAU } from './gilde-brau.js';
 import { glashuette, GLAS } from './gilde-glas.js';
 import { seiler, SEILER } from './gilde-seil.js';
+import { giesser, GIESSER } from './gilde-guss.js';
 const box = (name, t, h, w, d, pic) => ({ name, kind: 'box', o: { t, h }, w, d, pic: { seed: 3, ...pic } }),
   WAND = [[null, 'Zufall'], ['fach', 'Fachwerk'], ['ziegel', 'Backstein'], ['stein', 'Stein'], ['putz', 'Putz']],
   wahl = (formen, wand) => (it, { chips }) => {
@@ -19,6 +20,7 @@ const ALLE = [
   [brauer, 'brauer', 'Brauerei', (b) => 5.5 + b.h * 2.2 + kurz(b) * 0.5, box('Brauerei', 'brauer', 2, 11, 9.5, { w: 10, d: 8.5, h: 1, bo: 'fass' }), wahl(BRAU, WAND)],
   [glashuette, 'glashuette', 'Glashütte', (b) => 3 + b.h * 0.9 + kurz(b) * 0.75, box('Glashütte', 'glashuette', 2, 10, 10, { w: 8.5, d: 8.5, h: 1, bo: 'kegel' }), wahl(GLAS)],
   [seiler, 'seiler', 'Seilerei', (b) => 6 + b.h * 1.8, box('Seilerei', 'seiler', 2, 18, 5.5, { w: 12, d: 5, h: 2, bo: 'offen' }), wahl(SEILER, [...WAND, ['holz', 'Holz']])],
+  [giesser, 'giesser', 'Glockengießerei', (b) => 6.5 + b.h * 1.2 + kurz(b) * 0.3, box('Glockengießerei', 'giesser', 2, 11, 10, { w: 9, d: 8.5, h: 1, bo: 'stuhl' }), wahl(GIESSER, WAND)],
 ];
 export const GILDE = { build: {}, names: {}, hoch: {}, panel: {}, menu: { werk: [], leben: [] } };
 for (const [bau, t, name, hoch, eintrag, panel] of ALLE) {
