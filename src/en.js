@@ -1162,6 +1162,10 @@ export const WORTE = {
   Gradierwerk: 'Graduation works',
   'Mit Wandelgang': 'With walkway',
   'Zwei Wände': 'Two walls',
+  Forsthaus: 'Forester’s lodge',
+  'Mit Veranda': 'With veranda',
+  'Mit Ausguck': 'With lookout',
+  'Auf Steinsockel': 'On a stone base',
   // Ende weite.js
 
   // wunder.js: Spiel und Wunder: Falknerei, Turnierplatz, Heckenlabyrinth, Gauklerlager, Stelzenhaus, Pilzhaus

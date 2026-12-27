@@ -9,8 +9,9 @@ import { darre, DARRE } from './weite-darre.js';
 import { almhaus, ALM } from './weite-alm.js';
 import { raeucherei, FISCHE } from './weite-fisch.js';
 import { gradier, SALZ } from './weite-salz.js';
-const build = { imkerei, darre, almhaus, raeucherei, gradier },
-  FORM = { imkerei: IMKER, darre: DARRE, almhaus: ALM, raeucherei: FISCHE, gradier: SALZ },
+import { forsthaus, FORST } from './weite-forst.js';
+const build = { imkerei, darre, almhaus, raeucherei, gradier, forsthaus },
+  FORM = { imkerei: IMKER, darre: DARRE, almhaus: ALM, raeucherei: FISCHE, gradier: SALZ, forsthaus: FORST },
   bild = (o) => (ctx) => build[o.t]({ x: 0, z: 0, rot: 0.4, seed: 7, h: 1, ...o }, { ...ctx, pic: true, bs: [] }),
   alle = (v) => Object.fromEntries(Object.keys(build).map((t) => [t, v]));
 Object.assign(FOOT, alle(1));
@@ -18,8 +19,8 @@ Object.assign(LEICHT, alle(1));
 Object.assign(FELD, alle(feld));
 export const WEITE = {
   build,
-  names: { imkerei: 'Imkerei', darre: 'Hopfendarre', almhaus: 'Almkäserei', raeucherei: 'Fischräucherei', gradier: 'Gradierwerk' },
-  hoch: { imkerei: (it) => ({ turm: 4.6, mauer: 3.6 }[it.form] || 3.8), darre: () => 7, almhaus: (it) => (it.h || 2) * 1.9 + 2, raeucherei: () => 5, gradier: (it) => 4.5 + (it.h || 2) * 0.75 },
+  names: { imkerei: 'Imkerei', darre: 'Hopfendarre', almhaus: 'Almkäserei', raeucherei: 'Fischräucherei', gradier: 'Gradierwerk', forsthaus: 'Forsthaus' },
+  hoch: { imkerei: (it) => ({ turm: 4.6, mauer: 3.6 }[it.form] || 3.8), darre: () => 7, almhaus: (it) => (it.h || 2) * 1.9 + 2, raeucherei: () => 5, gradier: (it) => 4.5 + (it.h || 2) * 0.75, forsthaus: (it) => 4 + (it.h || 1) },
   flach: { imkerei: true, darre: true, raeucherei: true },
   offen: alle(1),
   paint: alle(bodenMalen),
@@ -34,6 +35,9 @@ export const WEITE = {
     ],
     werk: [
       { name: 'Gradierwerk', kind: 'box', o: { t: 'gradier', h: 2 }, w: 14, d: 7.5, bild: bild({ t: 'gradier', w: 9.6, d: 4.4, seed: 6, h: 2, form: 'turm' }) },
+    ],
+    bes: [
+      { name: 'Forsthaus', kind: 'box', o: { t: 'forsthaus', h: 1 }, w: 9, d: 8, bild: bild({ t: 'forsthaus', w: 7.6, d: 6.4, seed: 5, h: 1, form: 'turm' }) },
     ],
   },
   panel: Object.fromEntries(Object.entries(FORM).map(([t, l]) => [t, (it, { chips }) => chips('form', [[null, 'Zufall'], ...l], 'Bauform')])),
