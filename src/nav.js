@@ -2,6 +2,7 @@
 import { rectSides, Frame } from './geo.js';
 import { WL } from './shade.js';
 import { gestaut } from './land.js';
+import { tore, SEICHT } from './durchfahrt.js';
 import { hyp, clamp, half, FOOT, KLEIN, inside, sample } from './util.js';
 export const CS = 0.5,
   NN = 268,
@@ -35,6 +36,8 @@ export class Nav {
     this.v = 0;
     this.csize = [];
     this.wsize = [];
+    this.tore = []; // Durchfahrten unter Brücken
+    this.wgr = []; // so viel Wasser hängt über Durchfahrten zusammen
   }
   // Umriss eines Baus auf Körperhöhe aus seiner Geometrie lesen
   shape(n) {
@@ -74,7 +77,7 @@ export class Nav {
   }
   tausch() {
     const N = this.neu;
-    for (const k of ['c', 'solid', 'pi', 'pk', 'pd', 'd', 'wd', 'comp', 'wcomp', 'csize', 'wsize', 'lines', 'brk', 'fields']) [this[k], N[k]] = [N[k], this[k]];
+    for (const k of ['c', 'solid', 'pi', 'pk', 'pd', 'd', 'wd', 'comp', 'wcomp', 'csize', 'wsize', 'lines', 'brk', 'fields', 'tore', 'wgr']) [this[k], N[k]] = [N[k], this[k]];
     this.v++;
     this.Q = this.Q.filter((q) => (q.cb(null), false));
     this.job = null;
@@ -243,7 +246,70 @@ export class Nav {
     for (let k = 0; k < n; k++) if (c[k] && this.d[k] <= 3) c[k] += 6;
     this.label(this.comp, this.csize, c, 0);
     yield;
-    this.label(this.wcomp, this.wsize, this.wd, 7);
+    this.label(this.wcomp, this.wsize, this.wd, SEICHT - 1);
+    this.tore = tore(W, this);
+    const up = this.wsize.map((_, i) => i),
+      root = (i) => (up[i] === i ? i : root(up[i]));
+    for (const t of this.tore) up[root(this.wcomp[this.k(...t.e[0])])] = root(this.wcomp[this.k(...t.e[1])]);
+    const s = this.wsize.map(() => 0);
+    this.wsize.forEach((q, i) => (s[root(i)] += q));
+    this.wgr = up.map((_, i) => s[root(i)]);
+  }
+  // Freie Sicht übers Wasser?
+  wfrei(x, z, X, Z) {
+    const d = hyp(X - x, Z - z),
+      n = Math.ceil(d / 0.4);
+    for (let i = 1; i <= n; i++) if (this.wd[this.k(x + ((X - x) * i) / n, z + ((Z - z) * i) / n)] < SEICHT) return false;
+    return true;
+  }
+  // Nächste befahrbare Zelle, falls ein Boot etwas zu dicht ans Ufer getrieben ist. -1: keine
+  wnah(x, z) {
+    let b = this.k(x, z),
+      bd = 9;
+    if (this.wcomp[b] >= 0) return b;
+    b = -1;
+    for (let u = -2; u <= 2; u += CS)
+      for (let v = -2; v <= 2; v += CS) {
+        const k = this.k(x + u, z + v),
+          d = hyp(u, v);
+        if (this.wcomp[k] >= 0 && d < bd) {
+          bd = d;
+          b = k;
+        }
+      }
+    return b;
+  }
+  // Weg übers Wasser als kurze Liste von Punkten [x, z], ohne den Start. null: kein Weg
+  wasserweg(x, z, X, Z) {
+    if (this.wfrei(x, z, X, Z)) return [[X, Z]];
+    const s = this.wnah(x, z),
+      e = this.k(X, Z),
+      { wd, wcomp } = this;
+    if (s < 0 || wcomp[s] !== wcomp[e]) return null;
+    // vom Ziel her fluten, dann dem kürzesten Weg folgen und Ecken abschneiden
+    const v = (this.wv ??= new Int32Array(NN * NN)).fill(-1),
+      q = (this.wq ??= new Int32Array(NN * NN));
+    let n = 1;
+    q[0] = v[e] = e;
+    for (let i = 0; i < n && v[s] < 0; i++)
+      for (const d of [1, -1, NN, -NN]) {
+        const f = q[i] + d;
+        if (v[f] >= 0 || wd[f] < SEICHT) continue;
+        v[f] = q[i];
+        q[n++] = f;
+      }
+    if (v[s] < 0) return null;
+    const l = [];
+    let a = [x, z],
+      b = null;
+    for (let k = s; ; k = v[k]) {
+      const p = k === e ? [X, Z] : [cc(k % NN), cc((k / NN) | 0)];
+      if (b && !this.wfrei(...a, ...p)) l.push((a = b));
+      b = p;
+      if (k === e) break;
+    }
+    l.push(b);
+    return l;
   }
   dist(d, src) {
     const n = NN * NN;

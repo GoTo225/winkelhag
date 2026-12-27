@@ -26,8 +26,8 @@ export const kapsel = (x, z, a, L, B) => {
     c = Math.cos(a) * e;
   return [x - s, z - c, x + s, z + c, B / 2];
 };
-// Alles, was im Wasser steht, außer Schiffen
-export function sperren(W) {
+// Alles, was im Wasser steht, außer Schiffen. tore: hier ist die Brücke offen (nur für Boote ohne Mast)
+export function sperren(W, tore = []) {
   const l = [];
   for (const it of W.items) {
     const kopf = it.t === 'jetty' && W.M?.get(it.id)?.out.kopf;
@@ -40,7 +40,7 @@ export function sperren(W) {
       for (let i = a; i < b; i += 3) {
         const u = p.pts[i],
           v = p.pts[Math.min(b, i + 3)];
-        if (u && v) l.push([u.x, u.z, v.x, v.z, p.w / 2 + 0.15]);
+        if (u && v && !tore.some((t) => t.id === p.id && Math.abs(((u.x + v.x) / 2 - t.x) * t.nz - ((u.z + v.z) / 2 - t.z) * t.nx) < t.w / 2)) l.push([u.x, u.z, v.x, v.z, p.w / 2 + 0.15]);
       }
   for (const o of Hafen.sperre?.(W) || []) l.push([o.x, o.z, o.x, o.z, o.r]);
   return l;
@@ -93,8 +93,8 @@ const PL = [
   [-0.9, 0.35],
 ];
 // Umgebung für viele Prüfungen hintereinander. self: das Schiff selbst zählt nicht
-export function lage(W, self, andere = []) {
-  const H = [...sperren(W), ...andere],
+export function lage(W, self, andere = [], tore) {
+  const H = [...sperren(W, tore), ...andere],
     tief = (x, z, t) => x * x + z * z < RAND * RAND && W.T.h(x, z) < WL - t;
   const passt = (x, z, a, L, B, luft = 0.1) => {
     const t = L < 5 ? 0.24 : 0.36,

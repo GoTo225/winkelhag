@@ -7,6 +7,7 @@ import { PAL, IRON } from './parts.js';
 import { quad, pose4, K4, QB } from './beasts.js';
 import { Q, stand, pose, HAND } from './figure.js';
 import { cc, NN } from './nav.js';
+import { spur, SEICHT } from './durchfahrt.js';
 const Z0 = new Frame(),
   rr = (a, b) => a + Math.random() * (b - a),
   wrap = (d) => {
@@ -413,16 +414,31 @@ export class Wheels {
     });
     // Boote: nur Wasser mit genug Breite, Brücken und andere Boote sind Grenzen
     this.sea = [];
-    for (let k = 0; k < NN * NN; k += 3) if (nav.wd[k] >= 10 && nav.wsize[nav.wcomp[k]] > 260) this.sea.push(k);
-    const want = Math.min(this.boats.length, Math.floor(this.sea.length / 45));
+    for (let k = 0; k < NN * NN; k += 3) if (nav.wd[k] >= 10 && nav.wgr[nav.wcomp[k]] > 260) this.sea.push(k);
+    const want = Math.min(this.boats.length, Math.max(Math.floor(this.sea.length / 60), nav.tore.length && this.sea.length > 30 ? 2 : 0));
     this.boats.forEach((b, i) => {
       if (i >= want) return this.offB(b);
-      if (b.on && nav.wd[nav.k(b.x, b.z)] >= 8 && !this.schute(b.x, b.z)) return;
+      // wer gerade unter einer Brücke ist, fährt weiter, solange es sie noch gibt
+      const alt = b.tor;
+      b.tor = (b.on && alt && nav.tore.find((q) => hyp(q.x - alt.x, q.z - alt.z) < 0.8 && Math.abs(q.nx * alt.nx + q.nz * alt.nz) > 0.95)) || null;
+      if (b.tor) {
+        b.tor.wer = b;
+        if (b.tor.nx * alt.nx + b.tor.nz * alt.nz < 0) b.ts = -b.ts;
+        return;
+      }
+      b.plan = null;
+      b.weg = null;
+      if (b.on && nav.wd[nav.k(b.x, b.z)] >= SEICHT && !this.schute(b.x, b.z)) {
+        if (b.st === 'fahr') b.t = 0;
+        return;
+      }
       for (let j = 0; j < 60; j++) {
         const k = this.sea[(Math.random() * this.sea.length) | 0],
           x = cc(k % NN),
           z = cc((k / NN) | 0);
         if (this.boats.some((q) => q !== b && q.on && hyp(q.x - x, q.z - z) < 9) || this.schute(x, z)) continue;
+        // die ersten beiden dorthin, wo es unter Brücken hindurchgeht
+        if (i < 3 && j < 40 && nav.tore.length && !nav.tore.some((t) => t.e.some((e) => nav.wcomp[nav.k(...e)] === nav.wcomp[k]))) continue;
         Object.assign(b, { x, z, a: Math.random() * TAU, on: true, st: 'neu', v: 0 });
         return;
       }
@@ -436,6 +452,7 @@ export class Wheels {
     this.C.hide(c.man.b, 15);
   }
   offB(b) {
+    this.gib(b);
     b.on = false;
     this.C.hide(b.b, 3);
     this.C.hide(b.man.b, 15);
@@ -727,6 +744,36 @@ export class Wheels {
       return hyp(x - X - s * u, z - Z - c * u) < 1.7;
     });
   }
+  // Durchfahrt freigeben
+  gib(b) {
+    for (const o of [b.tor, b.plan?.t]) if (o?.wer === b) o.wer = null;
+    b.tor = b.plan = null;
+  }
+  // Nächste Brücke aussuchen, am liebsten nicht gleich wieder dieselbe
+  zurBruecke(b) {
+    const nav = this.nav,
+      hier = nav.wcomp[nav.wnah(b.x, b.z)],
+      l = [];
+    if (hier === undefined || Math.random() < 0.15) return false;
+    for (const t of nav.tore) {
+      if (t.wer?.on || this.W.schiffe?.nah(t.x, t.z, 6) || (b.kind === 'kahn' && t.h < 1.2)) continue;
+      const alt = b.letzt && hyp(t.x - b.letzt[0], t.z - b.letzt[1]) < 1;
+      for (const s of [0, 1]) if (nav.wcomp[nav.k(...t.e[s])] === hier) l.push({ t, s, c: (alt ? 40 : 0) + hyp(t.e[s][0] - b.x, t.e[s][1] - b.z) + Math.random() * 12 });
+    }
+    l.sort((p, q) => p.c - q.c);
+    const z = l[0];
+    if (!z || (z.c > 40 && Math.random() < 0.6)) return false;
+    const w = nav.wasserweg(b.x, b.z, ...z.t.e[z.s]);
+    if (!w) return false;
+    let d = 0;
+    [[b.x, b.z], ...w].forEach((p, i, a) => i && (d += hyp(p[0] - a[i - 1][0], p[1] - a[i - 1][1])));
+    b.plan = z;
+    z.t.wer = b;
+    b.weg = w;
+    b.st = 'fahr';
+    b.t = 20 + d * 3;
+    return true;
+  }
   row(b, t, dt, env, people) {
     const nav = this.nav,
       C = this.C;
@@ -738,8 +785,8 @@ export class Wheels {
     }
     if (b.t < 0) {
       if (b.st === 'ruh') {
-        // neues Ziel, zu dem freies Wasser führt
-        for (let j = 0; j < 12; j++) {
+        // meist lockt die nächste Brücke, sonst ein neues Ziel, zu dem freies Wasser führt
+        for (let j = this.zurBruecke(b) ? 12 : 0; j < 12; j++) {
           const k = this.sea[(Math.random() * this.sea.length) | 0];
           if (k === undefined) break;
           const x = cc(k % NN),
@@ -747,31 +794,92 @@ export class Wheels {
             d = hyp(x - b.x, z - b.z);
           if (d < 4 || d > 26 || nav.wcomp[k] !== nav.wcomp[nav.k(b.x, b.z)] || !far(x, z) || this.schute(x, z)) continue;
           let ok = true;
-          for (let u = 0.5; u < d && ok; u += 0.5) ok = nav.wd[nav.k(lerp(b.x, x, u / d), lerp(b.z, z, u / d))] >= 8 && (u < 2.5 || !this.schute(lerp(b.x, x, u / d), lerp(b.z, z, u / d)));
+          for (let u = 0.5; u < d && ok; u += 0.5) ok = nav.wd[nav.k(lerp(b.x, x, u / d), lerp(b.z, z, u / d))] >= SEICHT && (u < 2.5 || !this.schute(lerp(b.x, x, u / d), lerp(b.z, z, u / d)));
           if (!ok) continue;
-          b.tx = x;
-          b.tz = z;
+          b.weg = [[x, z]];
           b.st = 'fahr';
           b.t = 60;
           break;
         }
         if (b.st === 'ruh') b.t = rr(1, 4);
-      } else {
+      } else if (!b.tor) {
         b.st = 'ruh';
+        this.gib(b);
         b.t = b.kind === 'fischer' ? rr(15, 45) : rr(2, 12);
       }
     }
     let go = 0;
-    if (b.st === 'fahr') {
-      const dx = b.tx - b.x,
-        dz = b.tz - b.z,
+    let ein = 0; // wie weit unter der Brücke
+    if (b.tor) {
+      // auf der Achse der Durchfahrt bleiben: immer auf einen Punkt kurz voraus zuhalten
+      const o = b.tor,
+        X = b.x - o.x,
+        Z = b.z - o.z,
+        u = (X * o.nx + Z * o.nz) * b.ts,
+        U = (u + 1.4) * b.ts,
+        V = spur(o, U),
+        v = X * o.nz - Z * o.nx - spur(o, u * b.ts),
+        e = wrap(Math.atan2(o.x + o.nx * U + o.nz * V - b.x, o.z + o.nz * U - o.nx * V - b.z) - b.a),
+        vorn = this.boats.some((q) => q !== b && q.on && hyp(q.x - b.x - Math.sin(b.a) * 2.6, q.z - b.z - Math.cos(b.a) * 2.6) < 1.6) || this.W.schiffe?.nah(b.x + Math.sin(b.a) * 2.6, b.z + Math.cos(b.a) * 2.6, 0.9);
+      b.st = 'fahr';
+      b.w = lerp(b.w || 0, clamp(e * 1.3, -0.55, 0.55), Math.min(1, dt * 3));
+      b.halt = vorn ? (b.halt || 0) + dt : 0;
+      go = (vorn && b.halt < 8) || (u < -o.B - 0.8 && Math.abs(e) > 0.3) ? 0 : b.kind === 'kahn' ? 0.55 : 0.75;
+      // kommt es nicht hinein, versucht es später eine andere
+      b.vor = u < -o.B - 0.6 ? (b.vor || 0) + dt : 0;
+      if (b.vor > 25 || (b.vor && u > -o.B - 1.2 && Math.abs(v) > 0.9)) {
+        b.letzt = [o.x, o.z];
+        this.gib(b);
+        b.st = 'ruh';
+        b.t = b.vor = 0;
+      }
+      ein = 1 - smooth(o.B + 0.7, o.B + 2.3, Math.abs(u));
+      if (u > Math.abs(o.sv[b.ts > 0 ? 1 : 0].s)) {
+        b.letzt = [o.x, o.z];
+        this.gib(b);
+        b.st = 'ruh';
+        b.t = b.kind === 'fischer' ? rr(2, 12) : 0;
+      }
+    } else if (b.st === 'fahr') {
+      const [tx, tz] = b.weg[0],
+        dx = tx - b.x,
+        dz = tz - b.z,
         d = hyp(dx, dz),
         e = wrap(Math.atan2(dx, dz) - b.a);
       b.w = lerp(b.w || 0, clamp(e * 0.9, -0.55, 0.55), Math.min(1, dt * 2));
-      go = Math.abs(e) < 0.5 && d > 1.2 ? (b.kind === 'kahn' ? 0.55 : 0.75) : 0.0;
-      if (d < 1.2 || !far(b.x + Math.sin(b.a) * 1.5, b.z + Math.cos(b.a) * 1.5)) b.t = Math.min(b.t, 0.01);
+      const nah = b.plan ? (b.weg.length > 1 ? 0.9 : 0.5) : 1.2;
+      go = Math.abs(e) < (b.plan ? 0.3 : 0.5) && d > nah ? (b.kind === 'kahn' ? 0.55 : 0.75) : 0.0;
+      if (b.plan && d < nah) {
+        if (b.weg.length > 1) b.weg.shift();
+        else {
+          b.tor = b.plan.t;
+          b.ts = b.plan.s ? -1 : 1;
+        }
+      } else if (d < nah || (!b.plan && !far(b.x + Math.sin(b.a) * 1.5, b.z + Math.cos(b.a) * 1.5))) b.t = Math.min(b.t, 0.01);
     } else b.w = lerp(b.w || 0, Math.sin(t * 0.13 + b.o) * 0.02, Math.min(1, dt));
-    b.go = lerp(b.go || 0, b.st === 'fahr' ? 1 : 0, Math.min(1, dt * 1.5));
+    // Begegnung: nach rechts ausweichen, wer sich trotzdem zu nah kommt, gleitet auseinander
+    for (const o of this.boats) {
+      if (o === b || !o.on || b.tor) continue;
+      const X = o.x - b.x,
+        Z = o.z - b.z,
+        d = hyp(X, Z) || 1,
+        vor = (X * Math.sin(b.a) + Z * Math.cos(b.a)) / d;
+      if (d < 4.5 && vor > 0.6 && go) b.w -= dt * 0.9;
+      if (d > 2.3) continue;
+      if (vor > 0.7) go *= 0.3;
+      const p = (2.3 - d) * dt * 0.5,
+        x = b.x - (X / d) * p,
+        z = b.z - (Z / d) * p;
+      if (nav.wd[nav.k(x, z)] >= 4) {
+        b.x = x;
+        b.z = z;
+      }
+    }
+    // Riemen einziehen und unter niedrigen Bögen den Kopf einziehen
+    b.ein = lerp(b.ein || 0, ein, Math.min(1, dt * 3));
+    if (b.tor) b.tief = clamp(((b.kind === 'kahn' ? 2.15 : 1.65) - b.tor.h) / 0.45);
+    b.duck = b.ein * (b.tief || 0);
+    b.go = lerp(b.go || 0, b.st === 'fahr' && ein < 0.3 ? 1 : 0, Math.min(1, dt * 1.5));
     // Schlag: Tempo schwillt mit jedem Zug an
     const st = (b.ph = (b.ph || 0) + dt * (b.kind === 'kahn' ? 1.5 : 2.3) * (0.4 + b.go * 0.6)),
       pull = Math.max(0, Math.sin(st));
@@ -779,13 +887,19 @@ export class Wheels {
     b.a += b.w * dt;
     const nx = b.x + Math.sin(b.a) * b.v * dt,
       nz = b.z + Math.cos(b.a) * b.v * dt;
-    if (nav.wd[nav.k(nx + Math.sin(b.a) * 0.8, nz + Math.cos(b.a) * 0.8)] >= 7 && (!this.schute(nx, nz) || this.schute(b.x, b.z))) {
+    if (b.tor || nav.wd[nav.k(nx + Math.sin(b.a) * 0.8, nz + Math.cos(b.a) * 0.8)] >= SEICHT - 1 && (!this.schute(nx, nz) || this.schute(b.x, b.z))) {
       b.x = nx;
       b.z = nz;
     } else {
       b.v = 0;
-      b.st = 'ruh';
-      b.t = Math.min(b.t, 1);
+      if (!b.plan) {
+        b.st = 'ruh';
+        b.t = Math.min(b.t, 1);
+      } else if (nav.wd[nav.k(nx, nz)] >= SEICHT - 2 && Math.abs(b.w) < 0.1) {
+        // Bug steht am Ufer: langsam weiter, der Weg selbst ist frei
+        b.x += Math.sin(b.a) * 0.2 * dt;
+        b.z += Math.cos(b.a) * 0.2 * dt;
+      }
     }
     const y = WL + 0.06 + Math.sin(t * 1.1 + b.o) * 0.02,
       punt = b.kind === 'kahn';
@@ -814,6 +928,15 @@ export class Wheels {
       q[Q.rx] = 0.24;
       q[Q.ry] = 0.12 + v * 0.1;
       q[Q.rz] = 0.22;
+      const k = b.duck;
+      if (k > 0.01) {
+        // in die Hocke
+        q[Q.hy] = lerp(q[Q.hy], 0.3, k);
+        q[Q.tp] = lerp(q[Q.tp], 0.95, k);
+        q[Q.np] = 0.3 * k;
+        q[Q.ly] = lerp(q[Q.ly], 0.05, k);
+        q[Q.ry] = lerp(q[Q.ry], 0.0, k);
+      }
       pose(C, m, q, env.cold && !m.robe);
       HAND(C, m.b, -1, V);
       HAND(C, m.b, 1, S);
@@ -824,6 +947,18 @@ export class Wheels {
       A[0] = S[0] + (V[0] - S[0]) / l;
       A[1] = S[1] + (V[1] - S[1]) / l;
       A[2] = S[2] + (V[2] - S[2]) / l;
+      if (b.ein > 0.01) {
+        // Stange flach übers Boot legen
+        const k = b.ein;
+        C.pt(b.b, 0.3, 0.36, -0.2, H1);
+        C.pt(b.b, 0.12, 0.4, 0.78, H2);
+        for (let i = 0; i < 3; i++) {
+          S[i] = lerp(S[i], H1[i], k);
+          A[i] = lerp(A[i], H2[i], k);
+        }
+        const l = hyp(A[0] - S[0], A[1] - S[1], A[2] - S[2]) || 1;
+        for (let i = 0; i < 3; i++) A[i] = S[i] + (A[i] - S[i]) / l;
+      }
       C.limb(b.b + 1, A, S, F, 1);
       C.M[(b.b + 1) * 12 + 3] = S[0];
       C.M[(b.b + 1) * 12 + 7] = S[1];
@@ -844,7 +979,8 @@ export class Wheels {
       q[Q.ap] = q[Q.bp] = -0.5;
       q[Q.sp] = -1.3;
       q[Q.sl] = 0.7;
-      q[Q.tp] = 0.12 + v * 0.36;
+      q[Q.tp] = lerp(0.12 + v * 0.36, 1.12, b.duck);
+      q[Q.np] = b.duck * 0.3;
       q[Q.lx] = -0.15;
       q[Q.rx] = 0.15;
       q[Q.ly] = q[Q.ry] = 0.12 - u * 0.05;
@@ -857,9 +993,10 @@ export class Wheels {
           dip = b.go > 0.1 ? u : -0.1;
         C.sub(b.b + (e < 0 ? 1 : 2), b.b, e * 0.56, 0.32, -0.28, 0, 0, 0, 1);
         C.pt(b.b, e * 0.56, 0.32, -0.28, S);
-        C.pt(b.b, e * (0.56 - 0.46), 0.42 + dip * 0.1, -0.28 - sw * 0.42, V);
+        const k = b.ein;
+        C.pt(b.b, e * lerp(0.56 - 0.46, 0.5, k), 0.42 + dip * 0.1, lerp(-0.28 - sw * 0.42, 0.16, k) - b.duck * 0.12, V);
         // Hände greifen das Riemenende (links und rechts vertauscht, er sitzt rückwärts)
-        C.pt(b.b, e * (0.56 + 1), 0.32 - 0.2 - dip * 0.22, -0.28 + sw * 0.9, A);
+        C.pt(b.b, e * (0.56 + lerp(1, 0.12, k)), lerp(0.32 - 0.2 - dip * 0.22, 0.24, k), lerp(-0.28 + sw * 0.9, -1.27, k), A); // eingezogen liegt er am Rumpf an
         F[0] = Math.sin(b.a);
         F[1] = 0.3;
         F[2] = Math.cos(b.a);
@@ -895,4 +1032,6 @@ const S = [0, 0, 0],
   F = [0, 0, 0],
   hL = [0, 0, 0],
   hR = [0, 0, 0],
+  H1 = [0, 0, 0],
+  H2 = [0, 0, 0],
   q2 = [0, 0];

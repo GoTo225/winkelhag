@@ -35,6 +35,7 @@ export class Flotte {
     W.schiffe = this;
     this.M = new Map();
     this.karte = new Karte(W);
+    this.karteB = new Karte(W); // für Ruderboote: dort sind hohe Brücken offen
     this.kv = '';
     this.S = null; // Eingabe: solange gezogen wird, bleibt der Wunsch im Spielstand unberührt
     this.t = 0;
@@ -93,12 +94,18 @@ export class Flotte {
       if (st.neu || !this.busy) Object.assign(st, { x: p.x, z: p.z, a: p.a });
     }
   }
+  // Brücken, unter denen ein Ruderboot durchpasst
+  get tore() {
+    return (this.life?.nav.tore || []).filter((t) => t.h >= 1.35 && t.w >= 3.1);
+  }
   seekarte() {
     const W = this.W,
-      v = [W.tv, W.lv, sea.nr, W.items.length, W.paths.length].join() + this.andere(null).map((k) => k.map((q) => q | 0)).join();
+      v = [W.tv, W.lv, sea.nr, W.items.length, W.paths.length, this.tore.map((t) => [t.x.toFixed(1), t.z.toFixed(1)])].join() + this.andere(null).map((k) => k.map((q) => q | 0)).join();
     if (v === this.kv) return;
     this.kv = v;
     this.karte.build(lage(W, null, this.andere(null)));
+    this.karteB.auf = !!this.tore.length;
+    if (this.karteB.auf) this.karteB.build(lage(W, null, this.andere(null), this.tore));
   }
   // Route legen: rechts fahren, an den Enden festmachen oder wenden
   linie(st) {
@@ -108,6 +115,7 @@ export class Flotte {
       k = it.k,
       B = breite(k, L),
       ring = rund(it.pts);
+    const karte = () => (k === 'boot' && this.karteB.auf ? this.karteB : this.karte);
     const E = this.lage(st),
       kai = [null, null],
       // Anfang und Ende dorthin, wo es wenden kann; liegt dort ein Kai oder Steg, macht es später fest
@@ -118,15 +126,15 @@ export class Flotte {
           const o = it.pts[e ? i - 1 : 1],
             q = platz(E, { x: p[0], z: p[1], a: Math.atan2(p[0] - o[0], p[1] - o[1]), L, k }, { weit: 0.4 });
           kai[e] = q?.b ? q : null;
-          return this.karte.nah(p[0], p[1], L * 0.45 + 0.2, q?.b ? 9 : 7) || p;
+          return karte().nah(p[0], p[1], L * 0.45 + 0.2, q?.b ? 9 : 7) || p;
         });
-    let w = this.karte.route(ziele(), B / 2 + 0.5, ring);
+    let w = karte().route(ziele(), B / 2 + 0.5, ring);
     // zu schmal: kleineres Schiff
-    for (let i = 0; i < 4 && L > 3 && (!w || w.some((p) => this.karte.luft(...p) < B / 2 + 0.05)); i++) {
+    for (let i = 0; i < 4 && L > 3 && (!w || w.some((p) => karte().luft(...p) < B / 2 + 0.05)); i++) {
       L = Math.max(2.9, L * 0.75);
       k = artFuer(L, k);
       B = breite(k, L);
-      w = this.karte.route(ziele(), B / 2 + 0.5, ring);
+      w = karte().route(ziele(), B / 2 + 0.5, ring);
     }
     if (!w || w.length < 4) {
       // kein Weg: am Anfang liegen
@@ -138,19 +146,32 @@ export class Flotte {
       st.ziel = [st.x, st.z, st.a];
       return;
     }
+    // unter Brücken auf der Achse der Durchfahrt bleiben
+    const mitte = (p) => {
+      if (k === 'boot')
+        for (const t of this.tore) {
+          const X = p[0] - t.x,
+            Z = p[1] - t.z,
+            v = X * t.nz - Z * t.nx,
+            q = (1 - smooth(t.B + 0.8, t.B + 4, Math.abs(X * t.nx + Z * t.nz))) * (Math.abs(v) < t.w / 2 + 0.6);
+          p = [p[0] - t.nz * v * q, p[1] + t.nx * v * q];
+        }
+      return p;
+    };
     const spur = (l, e) =>
       l.map((p, i) => {
         const a = l[Math.max(0, i - 1)],
           b = l[Math.min(l.length - 1, i + 1)],
           h = hyp(b[0] - a[0], b[1] - a[1]) || 1,
           u = ring ? 0 : Math.min(1, i / 6, (l.length - 1 - i) / 6),
-          o = clamp(this.karte.luft(...p) - B / 2 - 0.7, 0, B * 0.75) * u * e;
-        return [p[0] - ((b[1] - a[1]) / h) * o, p[1] + ((b[0] - a[0]) / h) * o];
+          o = clamp(karte().luft(...p) - B / 2 - 0.7, 0, B * 0.75) * u * e;
+        return mitte([p[0] - ((b[1] - a[1]) / h) * o, p[1] + ((b[0] - a[0]) / h) * o]);
       });
+    if (ring) w = w.map(mitte);
     const P = ring ? [w, w] : [spur(w, 1), spur(w.slice().reverse(), 1)];
     // wenden kann es nur, wo genug Platz ist. Fähren fahren einfach zurück
     const lag = st.st === 'warte' && !st.neu && !this.busy ? st.b : null,
-      kehr = k !== 'faehre' && (ring || P.every((l) => this.karte.luft(...l.at(-1)) > L * 0.42));
+      kehr = k !== 'faehre' && (ring || P.every((l) => karte().luft(...l.at(-1)) > L * 0.42));
     Object.assign(st, { P, L, k, B, ring, kehr, en: ring ? [] : [kai[1], kai[0]], trocken: false, b: null, heim: null, da: true });
     if (st.neu || this.busy) {
       let p = this.pose(st, 0, 0),
@@ -222,6 +243,8 @@ export class Flotte {
           entgegen = o.P && Math.cos(o.a - st.a) < -0.4;
         if (f > 0 && f < (st.L + o.L) / 2 + 3.5 && q < (st.B + o.B) / 2 + 0.6 && !(entgegen && st.id < o.id)) v = Math.min(v, entgegen ? 0.18 : 0);
       }
+      // ein kleines Boot ist gerade unter der Brücke voraus
+      if (st.k === 'boot' && this.life?.wheels.boats.some((b) => b.on && b.tor && hyp(b.x - st.x - s * 3, b.z - st.z - c * 3) < 2.6)) v = 0;
       if (eis) v = 0;
       st.v += clamp(v - st.v, -dt * 0.6, dt * 0.28);
       st.s += st.v * dt;
@@ -409,7 +432,13 @@ export class Flotte {
   // ---------- Bewegung je Bild ----------
   build() {
     // Gelände oder Nachbarn haben sich geändert: passt noch alles?
-    const v = [this.W.tv, this.W.lv, sea.nr].join() + JSON.stringify(this.W.items.filter((i) => IM_WEG.has(i.t)).map((i) => [i.pts || [i.x, i.z, i.rot], i.w]));
+    const v = [this.W.tv, this.W.lv, sea.nr].join() + JSON.stringify(this.W.items.filter((i) => IM_WEG.has(i.t)).map((i) => [i.pts || [i.x, i.z, i.rot], i.w, i.arch, i.ba, i.bf]));
+    // neue Durchfahrten: Ruderboote mit Route suchen ihren Weg neu
+    const tv = this.tore.map((t) => [t.x.toFixed(1), t.z.toFixed(1)]).join();
+    if (tv !== (this.tv ?? '')) {
+      this.tv = tv;
+      for (const st of this.M.values()) if (st.it.pts && st.it.k === 'boot') st.wish = '';
+    }
     if (v === this.bv) return;
     const erst = this.bv === undefined;
     this.bv = v;
@@ -560,7 +589,7 @@ export class Flotte {
   // Kleine Boote weichen aus
   boote(dt) {
     for (const b of this.life?.wheels.boats || []) {
-      if (!b.on) continue;
+      if (!b.on || b.tor) continue;
       for (const o of this.M.values()) {
         const dx = b.x - o.x,
           dz = b.z - o.z,

@@ -2,6 +2,7 @@
 import { imGraben, klettern } from './land.js';
 import { wegbau } from './castle-bau.js';
 import { brueckenlauf, umbau } from './umland-bruecke.js';
+import { boegen, oeffnung } from './durchfahrt.js';
 import { G, Frame, K, roundMap, boxMap, wallMap } from './geo.js';
 import { hex, vary, rng, lerp, clamp, TAU, mixc, hyp, sample, smooth, inside } from './util.js';
 import * as P from './parts.js';
@@ -107,18 +108,39 @@ export function path(it, ctx) {
       hw = W / 2 + 0.15;
     if (wood || zug) {
       for (let u = s0; u < s1; u += 0.26) g.hx(m, u + 0.012, u + 0.248, -0.1, 0.03 + r() * 0.03, -hw, hw, vary(r, PAL.wood[r.i(4)], 0.15));
-      for (let u = s0 + 0.3; u < s1; u += 1.7)
+      // in der Mitte reicht ein Pfostenpaar nicht bis ins Wasser, dort fahren Boote durch. Streben tragen es
+      const N = Math.ceil((L - 0.3) / 1.7),
+        mi = !zug && N > 3 ? N >> 1 : -1;
+      for (let k = 0; k < N; k++) {
+        const u = s0 + 0.3 + k * 1.7;
         for (const e of [-1, 1]) {
           const q = m.at(u, 0, e * hw);
-          g.hx(m, u - 0.07, u + 0.07, Math.min(-3, ctx.h(q[0], q[2]) - q[1] - 0.6), 1.05, e * hw - 0.07, e * hw + 0.07, vary(r, tc, 0.12));
+          g.hx(m, u - 0.07, u + 0.07, k === mi ? -0.3 : Math.min(-3, ctx.h(q[0], q[2]) - q[1] - 0.6), 1.05, e * hw - 0.07, e * hw + 0.07, vary(r, tc, 0.12));
+          if (k !== mi) continue;
+          g.hx(m, u - 1.7, u + 1.7, -0.24, -0.1, e * hw - 0.06, e * hw + 0.06, vary(r, tc, 0.12));
+          for (const d of [-1, 1]) g.tube(m.at(u + d * 1.68, -0.72, e * hw), m.at(u + d * 1.02, -0.2, e * hw), 0.055, vary(r, tc, 0.12), 5);
         }
+      }
+      if (mi > 0) {
+        const u = s0 + 0.3 + mi * 1.7;
+        oeffnung(g, m, u - 1.6, u + 1.6, hw, (v) => m.at(v, 0, 0)[1] - (Math.abs(v - u) > 1 ? 0.5 : 0.26));
+      }
       for (const e of [-1, 1])
         for (const y of [0.5, 0.95])
           for (let u = s0 + 0.3; u < s1 - 1.7; u += 1.7) g.hx(m, u, u + 1.7, y, y + 0.08, e * hw - 0.03, e * hw + 0.03, vary(r, tc, 0.12));
       continue;
     }
-    const n = Math.max(1, Math.round(L / 6.5)),
+    const n = boegen(L, 6.5),
       al = L / n;
+    for (let k = 0; k < n; k++) {
+      const mi = s0 + (k + 0.5) * al,
+        w = al * 0.41;
+      oeffnung(g, m, mi - w, mi + w, hw, (u) => {
+        const q = m.at(u, 0, 0),
+          spr = Math.max(WL - 0.25, ctx.h(q[0], q[2]) - 0.3, q[1] - al * 0.75);
+        return Math.min(q[1] - 0.32, spr + Math.sqrt(Math.max(0, 1 - ((u - mi) / (al * 0.43)) ** 2)) * Math.max(0.3, q[1] - spr - 0.4));
+      });
+    }
     for (let u = s0; u < s1 - 0.05; u += 0.3) {
       const w = Math.min(0.3, s1 - u),
         c = u + w / 2 - s0,

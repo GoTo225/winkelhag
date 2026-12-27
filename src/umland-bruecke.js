@@ -10,6 +10,7 @@ import { bar, holz, steinig } from './harbor-parts.js';
 import { mini } from './props.js';
 import { Spar, mauer, hausplan, gemerkt, leichtHaus } from './umland-spar.js';
 import { pyramid } from './build2.js';
+import { boegen, oeffnung } from './durchfahrt.js';
 const { PAL, IRON, GOLD } = P;
 export const BA = { kraem: 'Krämerbrücke', dach: 'Gedeckte Brücke', turm: 'Turmbrücke' },
   FORMEN = {
@@ -86,7 +87,7 @@ const frei = (d, plan = Spar) => ({
 // ---------- Bögen ----------
 const flach = (w, h) => P.mkArch(w, 0, h >= w / 2 ? 0 : (w * w * 0.25 - h * h) / (2 * h));
 // Brückenleib von u0 bis u1, halbe Breite B. Liefert die Pfeiler
-function bogenwerk(g, m, ctx, u0, u1, B, c, lt, r, weite = 0) {
+function bogenwerk(g, m, ctx, u0, u1, B, c, lt, r) {
   const L = u1 - u0,
     tief = (a, b) => {
       let y = 1e9;
@@ -95,7 +96,7 @@ function bogenwerk(g, m, ctx, u0, u1, B, c, lt, r, weite = 0) {
     },
     top = m.at((u0 + u1) / 2, 0, 0)[1],
     luft = clamp(top - WL, 1, 6), // über dem Wasser
-    n = Math.max(1, Math.round(L / (weite || clamp(luft * 2.1, 3.2, 6.6)))),
+    n = boegen(L, clamp(luft * 2.1, 3.2, 6.6)),
     bw = L / n,
     pw = clamp(bw * 0.24, 0.7, 1.35),
     pf = [];
@@ -116,6 +117,7 @@ function bogenwerk(g, m, ctx, u0, u1, B, c, lt, r, weite = 0) {
       // Schlussstein
       steinig(g, () => g.hq(q, bw / 2 - 0.13, bw / 2 + 0.13, bw / 2 - 0.2, bw / 2 + 0.2, sp + A.rise - 0.05, sp + A.rise + 0.42, 0, 0.17, vary(r, lt, 0.08)));
     }
+    oeffnung(g, m, a + pw / 2, a + bw - pw / 2, B, (u) => m.at(u, 0, 0)[1] + sp + Math.sqrt(Math.max(0, 1 - ((u - a - bw / 2) / (w / 2)) ** 2)) * A.rise);
     // Gewölbe
     const N = 10,
       a0 = [];
@@ -656,7 +658,7 @@ function gedeckt(g, m, p, seg, it, ctx, s0, s1, X, r) {
     bw = L / n,
     un = (u, o = 0) => ((q) => ctx.h(q[0], q[2]) - q[1])(m.at(u, 0, o)),
     J_ = X.joch, // 0 Stein, 1 Holz
-    k = Math.max(1, Math.round(L / 7)),
+    k = boegen(L, 7),
     tc = X.tc;
   // Widerlager
   for (const [u0, u1] of [[s0, a + 0.35], [b - 0.35, s1]]) rampe(g, m, ctx, u0, u1, hw, X.c, r);
@@ -695,6 +697,7 @@ function gedeckt(g, m, p, seg, it, ctx, s0, s1, X, r) {
         u1 = lerp(a, b, (i + 1) / k) - 0.42,
         v = -clamp(seg.H - WL - 0.25, 0.75, Math.min(2.1, sf * 0.34)),
         t = (u1 - u0) * 0.3;
+      oeffnung(g, m, u0, u1, hw + 0.35, (u) => m.at(u, 0, 0)[1] - 0.7 + (v + 0.6) * clamp(1 - Math.min(u - u0, u1 - u) / t));
       for (const o of [-hw + 0.12, 0, hw - 0.12]) {
         bar(g, m.at(u0 - 0.1, v, o), m.at(u0 + t, -0.46, o), 0.17, 0.2, vary(r, tc, 0.1));
         bar(g, m.at(u1 + 0.1, v, o), m.at(u1 - t, -0.46, o), 0.17, 0.2, vary(r, tc, 0.1));
