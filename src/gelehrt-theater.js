@@ -1,6 +1,6 @@
 // Theater: rundes Fachwerkhaus mit offenem Hof, halbrunde Ränge oder eine Wanderbühne. Auf der Bühne rollen gemalte Wellen, ein Schiff schaukelt
 import * as T from './gelehrt-teile.js';
-import { bunting } from './build2.js';
+import { bunting, courtTree } from './build2.js';
 import { kulisse, rampe, vorhang, maske, maskenschild, spieler, gast, BUNT } from './gelehrt-buehne.js';
 const { P, B, Frame, M, PAL, GOLD, TAU, vary, lerp, clamp, hex, wallMap, rectSides, holz, steinig, bar, mini } = T;
 export const THEATER = { rund: 'Rundbau', halb: 'Halbrund', wander: 'Wanderbühne' };
@@ -311,7 +311,7 @@ function wanderbuehne(A, it, ctx, w, d) {
   const { g, st, F, R } = A,
     r = R(10),
     n = clamp(it.h || 2, 1, 4),
-    W = clamp(w * 0.62, 3, 6.2),
+    W = clamp(w * 0.62, 3, w > 14 ? 8 : 6.2),
     zt = clamp(d * 0.26, 1.7, 2.8),
     bf = F.sub(0, 1.05, -d / 2 + zt + 0.35),
     Hb = clamp(W * 0.62, 2.4, 3.3),
@@ -385,9 +385,9 @@ function wanderbuehne(A, it, ctx, w, d) {
   // Ränge: Bänke, nach hinten höher
   const z0 = -d / 2 + zt + 1.75,
     z1 = d / 2 - 0.3,
-    k = Math.max(1, Math.min(2 + n, Math.floor((z1 - z0) / 0.85))),
+    k = Math.max(1, Math.min(2 + n + (d > 14 ? 3 : 0), Math.floor((z1 - z0) / 0.85))),
     tz = (z1 - z0) / k,
-    Lb = Math.min(w - 0.8, W * 1.15),
+    Lb = Math.min(w - 0.8, W * (w > 14 ? 1.45 : 1.15)),
     gang = 0.55,
     L = Lb / 2 - gang;
   for (let i = 0; i < k; i++) {
@@ -420,6 +420,28 @@ function wanderbuehne(A, it, ctx, w, d) {
     }
   for (const [a, b] of [[0, 1], [2, 3], [0, 2], [1, 3]]) bunting(g, mast[a], mast[b], r);
   for (const a of [0, 2]) B.haenger(g, [mast[a][0], mast[a][1] - 0.6, mast[a][2]], 0.25, r, 3.5, 1);
+  // großer Platz: Umkleidezelte und Bäume am Rand
+  const rand = w / 2 - x;
+  if (rand > 2)
+    for (const s of [-1, 1]) {
+      const cx = s * (x + rand / 2),
+        q = clamp(rand * 0.36, 0.8, 1.6);
+      for (let i = 0; i < 3; i++) {
+        const f = F.sub(cx, 0.03, lerp(-d / 2 + 2, d / 2 - 2, i / 2), i);
+        if (i % 2) courtTree(g, f, 3.4, r);
+        else {
+          for (let k = 0; k < 12; k++) {
+            const m = wallMap(f, ...ecke(12, q)(k), ...ecke(12, q)(k + 1), 0);
+            if (k) g.hq(m, 0, m.L, 0, m.L, 0, 1.75, -0.03, 0.02, k % 2 ? hell : BUNT[i + (s > 0 ? 1 : 0)]);
+          }
+          for (let k = 0; k < 12; k++) {
+            const [a, b] = [ecke(12, q + 0.2)(k), ecke(12, q + 0.2)(k + 1)];
+            g.quad(f.p(a[0], 1.65, a[1]), f.p(b[0], 1.65, b[1]), f.p(0, 1.75 + q * 1.3, 0), f.p(0, 1.75 + q * 1.3, 0), k % 2 ? hell : BUNT[i + (s > 0 ? 1 : 0)], 0, f.p(0, 1, 0), 0.4);
+          }
+          P.banner(g, f, 0, 1.7 + q * 1.3, 0, BUNT[(i + 2) % 5], 0.8, 0.5);
+        }
+      }
+    }
   // Kiste mit Requisiten
   if (w > 7.5) {
     const f = F.sub(-w / 2 + 0.75, 0.03, -d / 2 + 0.9, 0.5);
