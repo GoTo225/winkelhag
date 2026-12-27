@@ -1,2 +1,26 @@
-// Gilden: Bäckerei, Brauerei, Glashütte, Seilerei, Glockengießerei, Münze
-export const GILDE = {};
+// Gilden: Bäckerei, Brauerei, Glashütte, Seilerei, Glockengießerei, Münze. Menü, Auswahl und Größen
+// Gebaut wird in gilde-back.js, gilde-brau.js, gilde-glas.js, gilde-seil.js, gilde-guss.js und gilde-muenze.js, Bausteine stehen in gilde-teile.js
+import { FOOT, LEICHT, FELD } from './util.js';
+import { feld } from './werk-teile.js';
+import { baecker, BAECK } from './gilde-back.js';
+const box = (name, t, h, w, d, pic) => ({ name, kind: 'box', o: { t, h }, w, d, pic: { seed: 3, ...pic } }),
+  WAND = [[null, 'Zufall'], ['fach', 'Fachwerk'], ['ziegel', 'Backstein'], ['stein', 'Stein'], ['putz', 'Putz']],
+  wahl = (formen, wand) => (it, { chips }) => {
+    chips('bo', [[null, 'Zufall'], ...Object.entries(formen)], 'Bauform');
+    if (wand) chips('mat', wand, 'Wände');
+  },
+  kurz = (b) => Math.min(b.w, b.d);
+// Je Gebäude: Bau, Name, geschätzte Höhe, Menü, Auswahl
+const ALLE = [
+  [baecker, 'baecker', 'Bäckerei', (b) => 3 + b.h * 2.6 + kurz(b) * 0.55, box('Bäckerei', 'baecker', 2, 9, 8.5, { w: 8, d: 7.5, h: 1, bo: 'giebel' }), wahl(BAECK, WAND)],
+];
+export const GILDE = { build: {}, names: {}, hoch: {}, panel: {}, menu: { werk: [], leben: [] } };
+for (const [bau, t, name, hoch, eintrag, panel] of ALLE) {
+  FOOT[t] = LEICHT[t] = 1; // LEICHT: leichte Fassung beim Ziehen, siehe ctx.lo
+  FELD[t] = feld;
+  GILDE.build[t] = bau;
+  GILDE.names[t] = name;
+  GILDE.hoch[t] = hoch;
+  GILDE.panel[t] = panel;
+  GILDE.menu[t === 'muenze' ? 'leben' : 'werk'].push(eintrag);
+}
