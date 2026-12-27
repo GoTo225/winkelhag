@@ -494,6 +494,17 @@ async function thumbs() {
     ge.dispose();
   };
   const f = { ...freeCtx };
+  // Was das Bild zeigt: ein Ding in der Größe aus dem Menü
+  const ding = (e) => {
+    const it = { seed: e.name.length * 7 + 3, rot: 0, x: 0, z: 0, h: 2, ...e.o };
+    if (e.kind === 'box') {
+      it.w = e.w * (e.o.t === 'field' ? 0.55 : 1);
+      it.d = e.d * (e.o.t === 'field' ? 0.55 : 1);
+    }
+    Object.assign(it, e.pic);
+    if (e.kind === 'round') it.r = e.r;
+    return it;
+  };
     const zeichne = (e) => {
       if (e.icon) return;
       if (e.bild) {
@@ -508,13 +519,7 @@ async function thumbs() {
         shot(e, treeG(e.k, 2));
         return;
       }
-      const it = { seed: e.name.length * 7 + 3, rot: 0, x: 0, z: 0, h: 2, ...e.o };
-      if (e.kind === 'box') {
-        it.w = e.w * (e.o.t === 'field' ? 0.55 : 1);
-        it.d = e.d * (e.o.t === 'field' ? 0.55 : 1);
-      }
-      Object.assign(it, e.pic);
-      if (e.kind === 'round') it.r = e.r;
+      const it = ding(e);
       if (e.kind === 'line') {
         const L = e.o.t === 'path' ? 2.2 : e.o.t === 'jetty' ? 5 : it.h > 3 ? 4 : 1.8;
         it.pts = [
@@ -569,7 +574,13 @@ async function thumbs() {
       const e = da || offen.values().next().value;
       offen.delete(e);
       lauf.length = 0;
-      einzeln(e);
+      // Große Baupläne rechnet der Nebenfaden, hier wird dann nur gezeichnet
+      const ge = e.bild || ((e.kind === 'box' || e.kind === 'round') && !e.ell) ? await W.faden?.bild(e.bild ? { name: e.name } : { it: ding(e) }) : null;
+      if (ge) {
+        while (inp.act || inp.hd) await new Promise((r) => setTimeout(r, 60));
+        shot(e, { geometry: () => ge });
+        R.setRenderTarget(null);
+      } else einzeln(e);
       await Promise.all(lauf).catch((err) => console.error('Bildchen', e.name, err));
       const b = tool.list?.includes(e) && $(`#sub button[data-i="${tool.list.indexOf(e)}"] .ic`);
       if (b && e.img) b.outerHTML = pic(e);

@@ -5,8 +5,8 @@ self.matchMedia = () => ({ matches: false });
 const warten = [];
 onmessage = (e) => warten.push(e);
 try {
-  const [{ World, pids, fresh }, { Terrain }, { N, SIZE }, { PLATZ }, { pflege }, { tend }, { joins }, { plan, strecke, stages, quick, works }, { alsZahl }] = await Promise.all(
-    ['world', 'terrain', 'mass', 'square', 'speicher-plan', 'harbor-plan', 'join', 'site', 'geo', 'people'].map((n) => import(`./${n}.js`)),
+  const [{ World, pids, fresh, buildAny, freeCtx }, { MENUE }, { Terrain }, { N, SIZE }, { PLATZ }, { pflege }, { tend }, { joins }, { plan, strecke, stages, quick, works }, { alsZahl }] = await Promise.all(
+    ['world', 'extra', 'terrain', 'mass', 'square', 'speicher-plan', 'harbor-plan', 'join', 'site', 'geo', 'people'].map((n) => import(`./${n}.js`)),
   );
   // people steht nur dabei, weil es an Bänke und Fässer hängt, wo man sitzt und was im Weg steht
   // Gelände ohne Bild: Höhen kommen von drüben, das Ziel rechnet mold genauso selbst
@@ -119,13 +119,22 @@ try {
     }
     postMessage(o, weg);
   };
+  const bild = ({ nr, it, name }) => {
+    const e = name && MENUE.find((e) => e.name === name),
+      g = e ? e.bild({ ...freeCtx }) : it && buildAny(it, { ...freeCtx });
+    if (!g?.daten || g.empty) return postMessage({ bild: nr });
+    const o = g.daten();
+    postMessage({ bild: nr, netz: o }, [o.P, o.N, o.C, o.A, o.I].map((a) => a.buffer));
+  };
   const auf = ({ data: d }) => {
     try {
+      if (d.bild) return bild(d.bild);
       if (d.lage) lage(d.lage);
       else if (d.bau) bau(d.bau);
       else if (d.geruest) geruest(d.geruest);
     } catch (e) {
       if (d.lage) return postMessage({ fehler: e.stack });
+      if (d.bild) return postMessage({ bild: d.bild.nr });
       console.error('Nebenfaden', e);
       postMessage({ nr: d.bau ? d.bau.nr : 'g' + d.geruest.nr, nein: true });
     }

@@ -15,6 +15,7 @@ export class Faden {
     this.bereit = false;
     this.auf = new Map(); // unterwegs
     this.da = []; // zurück, noch nicht eingesetzt
+    this.bilder = new Map(); // Menübilder unterwegs
     this.nein = new Map(); // geht drüben nicht: Kennung, Zufallszahl
     this.zahl = { gebaut: 0, nein: 0, fremd: 0, alt: 0 };
     this.neu();
@@ -24,6 +25,10 @@ export class Faden {
         this.bereit = true;
         this.lage(); // das große Paket jetzt, nicht erst beim ersten Ziehen
       } else if (d.fehler) this.aus(d.fehler);
+      else if (d.bild) {
+        this.bilder.get(d.bild)?.(d.netz ? netz(d.netz) : null);
+        this.bilder.delete(d.bild);
+      }
       else this.da.push(d);
     };
     this.w.onerror = (e) => this.aus(e.message);
@@ -39,6 +44,8 @@ export class Faden {
     console.warn('Nebenfaden', e);
     this.w.terminate();
     this.W.faden = null;
+    for (const r of this.bilder.values()) r(null);
+    this.bilder.clear();
     for (const q of this.W.queue) q.an = 0;
     for (const a of this.auf.values()) if (a.n) this.selbst(a);
   }
@@ -48,6 +55,15 @@ export class Faden {
   }
   get voll() {
     return this.auf.size >= MAX;
+  }
+  // Modell für ein Menübild: it ist ein fertiges Ding, name ein Eintrag mit eigenem Bild. null: bitte selbst bauen
+  bild(m) {
+    if (!this.bereit) return null;
+    return new Promise((r) => {
+      const nr = 'b' + ++this.nr;
+      this.bilder.set(nr, r);
+      this.w.postMessage({ bild: { nr, ...m } });
+    });
   }
   // Welt drüben auf Stand bringen
   lage() {

@@ -71,7 +71,9 @@ const play = async (name, root, round) => {
   try {
     if (opt('--map')) await p.newMap(opt('--map'));
     await p.look({ x: 38, z: 30, d: 48, a: 0.7, e: 0.6 });
-    await p.wait(10000); // pictures for the menus and distant views are made after loading
+    // Pictures for the menus and distant views are made in the first quiet minute after loading
+    await p.wait(8000);
+    await p.until(() => __g.TOOLS.every((t) => (t.list || []).every((e) => e.icon || e.img)), 'menu pictures', 60).catch(() => {});
     await p.run(() => {
       window.__f = [];
       let t = performance.now();

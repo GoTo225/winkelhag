@@ -52,5 +52,6 @@ export const BUILD = all('build'),
   OFFEN = all('offen'),
   FREI = all('frei'),
   menu = (g) => EXTRA.flatMap((e) => e.menu?.[g] || []),
+  MENUE = EXTRA.flatMap((e) => Object.values(e.menu || {}).flat()), // alle Werkzeuge, für den Nebenfaden
   kinds = (S, c, h) => Object.assign({}, ...EXTRA.map((e) => e.kinds?.(S, c, h))),
   life = (...a) => EXTRA.map((e) => e.life?.(...a)).filter(Boolean);

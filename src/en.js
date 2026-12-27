@@ -1237,7 +1237,6 @@ export const WORTE = {
   Stelzenhaus: 'Stilt house',
   Fischerhütte: 'Fishing hut',
   Hüttendorf: 'Cluster of huts',
-  'Schiefer Turm': 'Crooked tower',
   Netzhaus: 'Lift net house',
   Pilzhaus: 'Mushroom house',
   Riesenpilz: 'Giant mushroom',
