@@ -690,6 +690,8 @@ export class Fx {
       const o = f && hyp(f.x - h.x, f.z - h.z) < 16 ? [f.x, f.z] : [h.x + r.r(-4, 4), h.z + r.r(3, 6)];
       for (let i = 0; i < 16 * k; i++) l.push([1, h.x, T_.h(h.x, h.z) + 0.75, h.z, r(), o[0], o[1], i % 5 < 3 ? 1 : 0]);
     }
+    // Bienen einer Imkerei: vom Flugloch in ihre Wiese
+    for (const n of W.M.values()) for (const b of n.out.bienen || []) for (let i = 0; i < 6 * k; i++) l.push([1, b[0], b[1], b[2], r(), b[3], b[4], i % 5 < 3 ? 1 : 0]);
     for (const f of flowers) for (let i = 0; i < 2 * k && l.length < 220 * F2; i++) l.push([1, f.x + r.r(-1, 1), T_.h(f.x, f.z) + (f.crop === 'sonne' ? 1.4 : 0.55), f.z + r.r(-1, 1), r(), 0, 0, 1]);
     // Wasser: Libellen am Ufer, Dunst darüber
     const wet = [],

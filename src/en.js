@@ -1141,6 +1141,11 @@ export const WORTE = {
   // Ende gelehrt.js
 
   // weite.js: Draußen: Imkerei, Hopfendarre, Almkäserei, Räucherei, Gradierwerk, Forsthaus
+  Imkerei: 'Beekeeper’s yard',
+  'Körbe in Mauer': 'Hives in a wall',
+  Bienenturm: 'Bee tower',
+  Bienenwagen: 'Bee wagon',
+  Bienenhaus: 'Bee house',
   // Ende weite.js
 
   // wunder.js: Spiel und Wunder: Falknerei, Turnierplatz, Heckenlabyrinth, Gauklerlager, Stelzenhaus, Pilzhaus
