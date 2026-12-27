@@ -117,6 +117,8 @@ export const local = (b, x, z) => {
     dz = z - b.z;
   return [dx * c - dz * s, dx * s + dz * c];
 };
+// schwere Bauten, die beim Ziehen eine leichte Fassung haben (ctx.lo)
+export const LEICHT = {};
 export const FOOT = { house: 1, barn: 1, keep: 1, church: 1, tower: 1, mill: 1, abbey: 1, inn: 1, smithy: 1, ruin: 1, market: 1 };
 export const FELD = {}; // art: (it, S) => Teil des Grundstücks, an dem Gerüst und Leute stehen
 // Schmuck mit eigener Grundfläche, kein Gebäude: 2 hält Nachbarn auf Abstand, 1 steht nur sich selbst im Weg

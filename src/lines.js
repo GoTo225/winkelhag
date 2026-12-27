@@ -1,6 +1,7 @@
 // Linien: Wege (mit Brücken, Stufen, Laternen) und Mauern, Palisaden, Zäune, Hecken (mit Toren, wo Wege kreuzen)
 import { imGraben, klettern } from './land.js';
 import { wegbau } from './castle-bau.js';
+import { brueckenlauf, umbau } from './umland-bruecke.js';
 import { G, Frame, K, roundMap, boxMap, wallMap } from './geo.js';
 import { hex, vary, rng, lerp, clamp, TAU, mixc, hyp, sample, smooth, inside } from './util.js';
 import * as P from './parts.js';
@@ -51,7 +52,12 @@ export function pathHeights(it, h) {
   // Brücke von Hand: ein Bogen von Ende zu Ende, auch über ein trockenes Tal
   if (it.bridge && p.length > 5) br.splice(0, br.length, [1, p.length - 2]);
   const ys = [...gy];
-  for (const [a, b] of br) {
+  for (const g of br) {
+    const [a, b] = g;
+    if (it.ba && !g.zug) {
+      brueckenlauf(it, p, g, gy, ys);
+      continue;
+    }
     const l = p[b].s - p[a].s,
       ya = Math.max(gy[a], WL + 0.35),
       yb = Math.max(gy[b], WL + 0.35),
@@ -85,7 +91,12 @@ export function path(it, ctx) {
     lt = mixc(sc, PAL.plaster[3], 0.2),
     wood = W < 1.7,
     tc = PAL.timber[r.i(5)];
-  for (const { 0: a, 1: b, zug, art } of p.br) {
+  for (const seg of p.br) {
+    const { 0: a, 1: b, zug, art } = seg;
+    if (seg.ra) {
+      umbau(g, m, p, seg, it, ctx);
+      continue;
+    }
     if (art) {
       wegbau(g, m, p, a, b, art, it, ctx);
       continue;

@@ -2,6 +2,7 @@
 // Zeichnet nichts. Gelände in drei Stufen: G Wiese, Y mit Flüssen und Hügeln (Natur), Z auch mit Kais und Molen.
 import { WL } from './shade.js';
 import { sample, hyp, clamp, lerp, smooth } from './util.js';
+// PRESS.art.box: eigener Bereich, PRESS.art.key: was außer dem Ding selbst noch die Form bestimmt
 export const PRESS = { kai: 1, mole: 1, werft: 1, leuchtturm: 1 };
 export const OUT = 0.9, // so weit steht die Kaikante vor dem Ufer im Wasser
   DEEP = 1.3; // Wassertiefe vor der Kante
@@ -144,7 +145,7 @@ export function press(T, items, d) {
     const now = new Map();
     for (const it of items) {
       if (!PRESS[it.t] || (it.pts && it.pts.length < 2)) continue;
-      const k = JSON.stringify([it.pts, it.x, it.z, it.r, it.w, it.d, it.rot, it.hoch, !!it.sp, PRESS[it.t].box ? it.seed : 0]),
+      const k = JSON.stringify([it.pts, it.x, it.z, it.r, it.w, it.d, it.rot, it.hoch, !!it.sp, PRESS[it.t].box ? it.seed : 0, it.bf, PRESS[it.t].key?.(it, items)]),
         o = T.press.get(it.id);
       if (o?.k === k) now.set(it.id, o);
       else {

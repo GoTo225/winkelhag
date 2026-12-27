@@ -53,7 +53,8 @@ const part = (a, b) => {
 };
 let graben = [],
   werk = [];
-export const amWerk = (x, z) => werk.some((g) => x > g.b[0] && x < g.b[2] && z > g.b[1] && z < g.b[3] && g.l.some((p) => hyp(p.x - x, p.z - z) < g.r));
+export const OHNEFELS = []; // weitere Orte ohne gewachsenen Fels
+export const amWerk = (x, z) => OHNEFELS.some((f) => f(x, z)) || werk.some((g) => x > g.b[0] && x < g.b[2] && z > g.b[1] && z < g.b[3] && g.l.some((p) => hyp(p.x - x, p.z - z) < g.r));
 // Abstand zum Rand des nächsten Burggrabens, innen negativ
 export const imGraben = (x, z) => {
   let d = 99;

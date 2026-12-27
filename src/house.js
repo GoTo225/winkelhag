@@ -103,7 +103,7 @@ function foundation(g, sides, ymin, y0, c, r, skip = [], ops = []) {
       P.stone(g, { ...m, at: (u, v, o) => m.at(u, v, o + 0.1) }, m.L + 0, -d, 0.22, ops[s] || [], c, r, { t: 0.4, row: 0.34, len: 0.62, seg: m.round ? 0.9 : 9 });
 }
 export function house(it, ctx) {
-  const g = new G(it.seed),
+  const g = new (ctx.G || G)(it.seed),
     S = it.seed,
     R = (...a) => rng(S, ...a),
     r = R(1),
@@ -207,7 +207,7 @@ export function house(it, ctx) {
       avoid.push({ s, u, w: 1.3 });
     }
   // Schmuck: Schauseiten sind die Türseite und alles, was zu einem Weg schaut
-  const F = FA.stand(X, n, R, barn);
+  const F = FA.stand(X, n, R, barn, ctx.schlicht);
   S0.forEach((m, s) => {
     const p = m.at(m.L / 2, 0, 1.5),
       w = ctx.nearPath(p[0], p[2]);
@@ -1049,7 +1049,7 @@ const ZWIEBEL = [
   [0.04, 2.3],
 ];
 export function tower(it, ctx) {
-  const g = new G(it.seed),
+  const g = new (ctx.G || G)(it.seed),
     R = (...a) => rng(it.seed, ...a),
     q = R(1),
     f = new Frame(it.x, ctx.y0, it.z, it.rot || 0),

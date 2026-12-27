@@ -29,11 +29,16 @@ import { HOF } from './hof.js';
 import { RATHAUS } from './rathaus.js';
 import { KAPELLEN } from './kapelle.js';
 import { ZIERDE } from './zierde.js';
-export const EXTRA = [SQUARE, FORT, CASTLE, HARBOR, SPEICHER, SHIPS, FASSADE, WERK, HOF, RATHAUS, KAPELLEN, ZIERDE];
+import { UMLAND } from './umland.js';
+export const EXTRA = [SQUARE, FORT, CASTLE, HARBOR, SPEICHER, SHIPS, FASSADE, WERK, HOF, RATHAUS, KAPELLEN, ZIERDE, UMLAND];
 const all = (k) => Object.assign({}, ...EXTRA.map((e) => e[k]));
 export const BUILD = all('build'),
   NAMES = all('names'),
-  PANEL = all('panel'),
+  // zwei Bereiche dürfen dieselbe Art ergänzen, etwa Pflaster und Brücken am Weg
+  PANEL = EXTRA.reduce((o, e) => {
+    for (const [k, f] of Object.entries(e.panel || {})) o[k] = ((g) => (g ? (...a) => (g(...a), f(...a)) : f))(o[k]);
+    return o;
+  }, {}),
   GRIFFE = all('handles'),
   MASS = all('measure'),
   TEILE = all('parts'),
