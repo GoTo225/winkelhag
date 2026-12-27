@@ -6,7 +6,7 @@ import { topOf } from './world.js';
 import { Frame } from './geo.js';
 import { clamp, hyp, FOOT, half, local, sample } from './util.js';
 import { LAND } from './land.js';
-import { GRIFFE, FREI } from './extra.js';
+import { GRIFFE, FREI, FLACH } from './extra.js';
 import { stretch } from './snap.js';
 // Ding um dx, dz verschieben, s = Zustand vor dem Ziehen
 export const shift = (it, s, dx, dz) => {
@@ -269,7 +269,7 @@ export function makeHandles(c, S) {
       return;
     }
     mover(() => [at().x, y() + 0.6, at().z]);
-    if (FOOT[it.t] && it.t !== 'barn')
+    if (FOOT[it.t] && it.t !== 'barn' && !FLACH[it.t])
       add(
         '',
         'high',

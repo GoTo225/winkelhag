@@ -1096,7 +1096,7 @@ export const sfr = (f, k) => {
   return e;
 };
 // ---------- Gasthof ----------
-function trough(g, f, r) {
+export function trough(g, f, r) {
   g.box(f, 0, 0.1, 0, 1.5, 0.4, 0.5, vary(r, PAL.wood[1], 0.1));
   g.box(f, 0, 0.44, 0, 1.36, 0.07, 0.38, hex(0x2f6f78));
   for (const x of [-0.6, 0.6]) g.box(f, x, 0, 0, 0.12, 0.54, 0.6, vary(r, PAL.wood[3], 0.1));
