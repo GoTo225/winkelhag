@@ -398,6 +398,54 @@ const hint = (s, ms = 5200) => {
   clearTimeout(ht);
   ht = setTimeout(() => h.classList.remove('on'), ms);
 };
+let regung = 0; // letzte Eingabe
+for (const k of ['pointermove', 'pointerdown', 'wheel', 'keydown']) addEventListener(k, () => (regung = performance.now()), { passive: true, capture: true });
+// Gelesene Pixel im Nebenfaden entwickeln und packen, sonst stockt das Spiel je Bildchen bis 40 ms
+let labor,
+  nr = 0;
+const wartet = new Map();
+function bildchen(buf, S, oben) {
+  if (!labor) {
+    labor = new Worker(
+      URL.createObjectURL(
+        new Blob([
+          `const half = (h) => { const e = (h >> 10) & 31, m = h & 1023, s = h & 32768 ? -1 : 1; return s * (e ? (e === 31 ? 65504 : 2 ** (e - 15) * (1 + m / 1024)) : (m / 1024) * 2 ** -14); };
+          onmessage = async ({ data: { id, buf, S, oben } }) => {
+            try {
+              const c = new OffscreenCanvas(S, S), x = c.getContext('2d'), im = x.createImageData(S, S);
+              for (let j = 0; j < S; j++)
+                for (let i = 0; i < S; i++) {
+                  const a = ((oben ? j : S - 1 - j) * S + i) * 4, k = (j * S + i) * 4, A = half(buf[a + 3]);
+                  for (let n = 0; n < 3; n++) {
+                    const v = A ? (half(buf[a + n]) / A) * 0.8 : 0;
+                    im.data[k + n] = 255 * Math.min(1, Math.max(0, (v * (2.51 * v + 0.03)) / (v * (2.43 * v + 0.59) + 0.14))) ** (1 / 2.2);
+                  }
+                  im.data[k + 3] = A * 255;
+                }
+              x.putImageData(im, 0, 0);
+              postMessage({ id, u: new FileReaderSync().readAsDataURL(await c.convertToBlob({ type: 'image/webp', quality: 0.9 })) });
+            } catch (e) {
+              postMessage({ id, f: String(e) });
+            }
+          };`,
+        ]),
+      ),
+    );
+    labor.onmessage = ({ data: d }) => {
+      const [r, x] = wartet.get(d.id);
+      wartet.delete(d.id);
+      d.u ? r(d.u) : x(new Error(d.f));
+    };
+    labor.onerror = (e) => {
+      for (const [, x] of wartet.values()) x(new Error(e.message));
+      wartet.clear();
+    };
+  }
+  return new Promise((r, x) => {
+    wartet.set(++nr, [r, x]);
+    labor.postMessage({ id: nr, buf, S, oben });
+  });
+}
 // Vorschaubilder für die Leiste. Gezeichnet wird sofort, gelesen erst, wenn die Grafikkarte fertig ist
 async function thumbs() {
   const S = 128,
@@ -407,11 +455,7 @@ async function thumbs() {
     l = new T.DirectionalLight(0xfff0d8, 3.6);
   l.position.set(3, 5, 4);
   sc.add(l, new T.HemisphereLight(0xcfe2ff, 0x77704a, 1.5));
-  const m = pieceMat(),
-    o = document.createElement('canvas');
-  o.width = o.height = S * 2;
-  const x = o.getContext('2d'),
-    half = T.DataUtils.fromHalfFloat;
+  const m = pieceMat();
   const oben = R.coordinateSystem === T.WebGPUCoordinateSystem, // erste Zeile ist oben
     lauf = [];
   const shot = (e, g) => {
@@ -442,26 +486,9 @@ async function thumbs() {
     R.setClearColor(0, 0);
     R.clear();
     R.render(sc, c);
-    lauf.push(R.readRenderTargetPixelsAsync(rt, 0, 0, S * 2, S * 2).then((buf) => (e.img = malen(buf))));
+    lauf.push(R.readRenderTargetPixelsAsync(rt, 0, 0, S * 2, S * 2).then((buf) => bildchen(buf, S * 2, oben)).then((u) => (e.img = u)));
     sc.remove(me);
     ge.dispose();
-  };
-  const malen = (buf) => {
-    const im = x.createImageData(S * 2, S * 2);
-    for (let j = 0; j < S * 2; j++)
-      for (let i = 0; i < S * 2; i++) {
-        const a = ((oben ? j : S * 2 - 1 - j) * S * 2 + i) * 4,
-          k = (j * S * 2 + i) * 4,
-          A = half(buf[a + 3]);
-        for (let n = 0; n < 3; n++) {
-          const v = A ? (half(buf[a + n]) / A) * 0.8 : 0,
-            t = clamp((v * (2.51 * v + 0.03)) / (v * (2.43 * v + 0.59) + 0.14));
-          im.data[k + n] = 255 * Math.pow(t, 1 / 2.2);
-        }
-        im.data[k + 3] = A * 255;
-      }
-    x.putImageData(im, 0, 0);
-    return o.toDataURL('image/webp', 0.9);
   };
   const f = { ...freeCtx };
     const zeichne = (e) => {
@@ -533,7 +560,10 @@ async function thumbs() {
     while (offen.size) {
       await new Promise((r) => setTimeout(r, 60));
       if (inp.act || inp.hd || W.queue.length || document.hidden) continue;
-      const e = tool.list?.find((e) => offen.has(e)) || offen.values().next().value;
+      // was gerade zu sehen ist sofort, der Rest nur in einer Pause
+      const da = tool.list?.find((e) => offen.has(e));
+      if (!da && performance.now() - regung < 2500) continue;
+      const e = da || offen.values().next().value;
       offen.delete(e);
       lauf.length = 0;
       einzeln(e);
