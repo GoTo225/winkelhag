@@ -474,8 +474,9 @@ export const baumRegel = {
     if (l) g.out.lauf = { l, e: [A, C].map((p) => ({ k: p.id + '|' + p.i, x: p.x, y: p.y, z: p.z, r: p.r })) };
   },
   // Ausguck im nächsten großen Baum: Korb über dem Wipfel, dorthin führt eine Hängebrücke
-  baum: 2,
-  krone(v) {
+  linie: ['tree'],
+  hin: 2,
+  lose(v) {
     const { a, b: t } = v,
       ho = HOCH[t.k];
     if (!ho || t.s < 0.85 || rng(a.seed, 612).is(0.25)) return null;

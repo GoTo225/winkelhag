@@ -256,19 +256,80 @@ function aufgang(g, ctx, f, x, z, ri, platz_, r, st) {
   }
   return f.p(ex + ri * 0.7, yb, z + 0.5);
 }
-export function stelzenhaus(it, ctx) {
-  // im Wasser ohne Weg zeigt die Vorderseite zum Ufer
+// im Wasser ohne Weg zeigt die Vorderseite zum Ufer
+function vorn(it, ctx) {
   let vs = 0;
   if (ctx.wet && !toPath(it, ctx)) {
     const f = new Frame(it.x, 0, it.z, it.rot || 0),
       h = [[0, it.d / 2 + 1.5], [it.w / 2 + 1.5, 0], [0, -it.d / 2 - 1.5], [-it.w / 2 - 1.5, 0]].map(([x, z]) => ((p) => ctx.h(p[0], p[2]))(f.p(x, 0, z)));
     if (Math.max(...h) - Math.min(...h) > 0.15) vs = h.indexOf(Math.max(...h));
   }
+  return vs;
+}
+const deckhoehe = (it, ctx, fo, h) => Math.max((ctx.wet ? 1.0 : 1.25) + (fo === 'turm' ? 0 : (h - 2) * 0.55) + rng(it.seed, 845, 3).r(-0.1, 0.25), 0.75);
+// Podeste des Hüttendorfs
+function podeste(it, W, D, x0, x1, z0, z1, h) {
+  const sp_ = clamp(Math.round(W / 4), W >= D ? 2 : 1, 3),
+    ze = clamp(Math.round(D / 5.5), sp_ < 2 ? 2 : 1, 2),
+    n = sp_ * ze - (sp_ * ze > 4 && rng(it.seed, 845, 9).is(0.4) ? 1 : 0),
+    cw = (x1 - x0) / sp_,
+    cd = (z1 - z0) / ze,
+    l = [];
+  for (let i = 0; i < n; i++) {
+    const c = i % sp_,
+      e = (i / sp_) | 0,
+      y = i ? [0, 0.75, -0.3, 0.45, 0.1, 0.6][i] * (h > 1 ? 1 : 0.5) : 0,
+      // Podeste wachsen nur bis 5,6 m, danach werden die Brücken länger
+      gx = Math.max(0.45, (cw - 5.6) * (sp_ > 2 ? 0.75 : 1)),
+      a0 = c ? Math.max(x0 + c * cw + 0.45, x0 + c * cw + (c === sp_ - 1 ? cw - 5.6 : gx / 2)) : x0,
+      a1 = Math.min(x0 + (c + 1) * cw - (c < sp_ - 1 ? 0.45 : 0), a0 + 5.6),
+      b1 = z1 - e * cd - (e ? 0.45 : 0) - (c % 2 ? 0.35 : 0) - (e ? Math.max(0, cd - 6) : 0),
+      b0 = Math.max(z1 - (e + 1) * cd + (e < ze - 1 ? 0.45 : 0), b1 - 5.6);
+    l.push({ c, e, y, a0, a1, b0, b1, li: c === 0, re: c === sp_ - 1 || i === n - 1 });
+  }
+  return { sp_, ze, n, l };
+}
+// Wo ein Steg ansetzen kann, ohne das Haus zu bauen: { x, y, z, nx, nz Richtung hinaus, s Seite, u, v im Rahmen, p Podest }
+export function stelzLage(it, ctx) {
+  const weg = toPath(it, ctx),
+    s = it.vs ?? (weg ? weg.s : vorn(it, ctx)),
+    [W, D] = s % 2 ? [it.d, it.w] : [it.w, it.d],
+    fo = stelzenForm(it),
+    h = clamp(it.h || 2, 1, 6),
+    klein = Math.min(W, D) < 3.9,
+    f = new Frame(it.x, ctx.y0 + deckhoehe(it, ctx, fo, h), it.z, (it.rot || 0) + (s * Math.PI) / 2),
+    x0 = -W / 2 + 0.1,
+    x1 = W / 2 - 0.1,
+    z0 = -D / 2 + 0.1,
+    z1 = D / 2 - (klein ? 0.55 : 1),
+    o = [],
+    da = (S, u, v, y = 0, p = 0) => ((q, n) => o.push({ x: q[0], y: q[1], z: q[2], nx: n[0] - f.x, nz: n[2] - f.z, s: S, u, v, p }))(f.p(u, y, v), f.p(S === 1 ? 1 : -1, 0, 0));
+  if (fo === 'dorf' && !klein && W * D > 26)
+    podeste(it, W, D, x0, x1, z0, z1, h).l.forEach((q, i) => {
+      if (q.li) da(3, q.a0, q.b1 - 0.75, q.y, i);
+      if (q.re) da(1, q.a1, q.b1 - 0.75, q.y, i);
+    });
+  else {
+    // das Hebenetz braucht seine Seite für sich
+    let a = [x0, x1];
+    if (fo === 'netz' && W > 4.2) {
+      const nass = (x) => ((p) => ctx.h(p[0], p[2]) < WL - 0.1)(f.p(x, 0, 0)),
+        sp = rng(it.seed, 845, 4).is(0.5) ? -1 : 1,
+        sd = ctx.wet ? (nass(W / 2) && !nass(-W / 2) ? 1 : nass(-W / 2) && !nass(W / 2) ? -1 : sp) : sp;
+      a = sd > 0 ? [x0, null] : [null, x1];
+    }
+    if (a[0] !== null) da(3, a[0], z1 - 0.75);
+    if (a[1] !== null) da(1, a[1], z1 - 0.75);
+  }
+  return o;
+}
+export function stelzenhaus(it, ctx) {
+  const vs = vorn(it, ctx);
   const { g, R, r, F, W, D, st } = start(it, ctx, 845, ['schindel', 'schindel', 'stroh', 'ziegel', 'schindel'], vs),
     fo = stelzenForm(it),
     h = clamp(it.h || 2, 1, 6),
     nass = (x, z) => ((p) => ctx.h(p[0], p[2]) < WL - 0.1)(F.p(x, 0, z)),
-    dh = Math.max((ctx.wet ? 1.0 : 1.25) + (fo === 'turm' ? 0 : (h - 2) * 0.55) + R(3).r(-0.1, 0.25), 0.75),
+    dh = deckhoehe(it, ctx, fo, h),
     f = new Frame(F.x, ctx.y0 + dh, F.z, F.r),
     sp = R(4).is(0.5) ? -1 : 1,
     klein = Math.min(W, D) < 3.9,
@@ -282,28 +343,18 @@ export function stelzenhaus(it, ctx) {
     rand = [x0, x1], // Deck von links nach rechts
     tx = 0,
     tuer = null;
+  // Hier setzen Stege der Nachbarn an, siehe stelzLage
+  const stege = (p) => (ctx.verbund || []).filter((v) => v.p === p).map((v) => [v.s, v.u, v.v, 0.62]);
   const frei = []; // belegte Flächen auf einem großen Deck
   const laterne = (x, z, y = 0, a = 0) => H.laterne(g, f.sub(x, y, z, a), r, 1.95);
   if (fo === 'dorf' && !klein && W * D > 26) {
     // zwei bis vier Hütten auf eigenen Podesten, dazwischen Brücken
-    const sp_ = clamp(Math.round(W / 4), W >= D ? 2 : 1, 3),
-      ze = clamp(Math.round(D / 5.5), sp_ < 2 ? 2 : 1, 2),
-      n = sp_ * ze - (sp_ * ze > 4 && R(9).is(0.4) ? 1 : 0),
-      cw = (x1 - x0) / sp_,
-      cd = (z1 - z0) / ze,
+    const { sp_, ze, n, l: pl } = podeste(it, W, D, x0, x1, z0, z1, h),
       L = [];
     for (let i = 0; i < n; i++) {
-      const c = i % sp_,
-        e = (i / sp_) | 0,
-        y = i ? [0, 0.75, -0.3, 0.45, 0.1, 0.6][i] * (h > 1 ? 1 : 0.5) : 0,
-        // Podeste wachsen nur bis 5,6 m, danach werden die Brücken länger
-        gx = Math.max(0.45, (cw - 5.6) * (sp_ > 2 ? 0.75 : 1)),
-        a0 = c ? Math.max(x0 + c * cw + 0.45, x0 + c * cw + (c === sp_ - 1 ? cw - 5.6 : gx / 2)) : x0,
-        a1 = Math.min(x0 + (c + 1) * cw - (c < sp_ - 1 ? 0.45 : 0), a0 + 5.6),
-        b1 = z1 - e * cd - (e ? 0.45 : 0) - (c % 2 ? 0.35 : 0) - (e ? Math.max(0, cd - 6) : 0),
-        b0 = Math.max(z1 - (e + 1) * cd + (e < ze - 1 ? 0.45 : 0), b1 - 5.6),
+      const { c, e, y, a0, a1, b0, b1 } = pl[i],
         q = f.sub(0, y, 0),
-        lu = [];
+        lu = stege(i);
       if (c) lu.push([3, a0, (b0 + b1) / 2 + (b1 - b0) * 0.3, 0.8]);
       if (c < sp_ - 1 && i + 1 < n) lu.push([1, a1, (b0 + b1) / 2 + (b1 - b0) * 0.3, 0.8]);
       if (e) lu.push([0, (a0 + a1) / 2, b1, 0.9]);
@@ -365,7 +416,7 @@ export function stelzenhaus(it, ctx) {
       w = clamp(Math.min(W * 0.46, D * 0.5), 1.6, 3.4),
       cx = klein ? 0 : sp * (W / 2 - w / 2 - 0.65),
       cz = z0 + w / 2 + (klein ? 0.1 : 0.45);
-    deck(g, ctx, f, x0, x1, z0, z1, R(10), st, { luecke: [[0, -sp * (W / 2 - 1), z1, 1]] });
+    deck(g, ctx, f, x0, x1, z0, z1, R(10), st, { luecke: [[0, -sp * (W / 2 - 1), z1, 1], ...stege(0)] });
     let y = 0,
       e = f.sub(cx, 0, cz),
       b = w,
@@ -444,7 +495,7 @@ export function stelzenhaus(it, ctx) {
       a0 = sd > 0 ? x0 : x0 + nb,
       a1 = sd > 0 ? x1 - nb : x1;
     rand = [a0, a1];
-    deck(g, ctx, f, a0, a1, z0, z1, R(10), st, { gel: [1, nt && sd > 0 ? 0 : 1, 1, nt && sd < 0 ? 0 : 1], luecke: [[0, (a0 + a1) / 2 - sd * ((a1 - a0) / 2 - 0.7), z1, 0.95]] });
+    deck(g, ctx, f, a0, a1, z0, z1, R(10), st, { gel: [1, nt && sd > 0 ? 0 : 1, 1, nt && sd < 0 ? 0 : 1], luecke: [[0, (a0 + a1) / 2 - sd * ((a1 - a0) / 2 - 0.7), z1, 0.95], ...stege(0)] });
     const w = clamp((a1 - a0) * (nt ? 0.8 : 0.66), 1.6, 6.5),
       d = clamp((z1 - z0) * 0.58, 1.5, 4.8),
       cx = (a0 + a1) / 2 + (nt ? -sd * ((a1 - a0 - w) / 2 - 0.12) : sp * ((a1 - a0 - w) / 2 - 0.12)),

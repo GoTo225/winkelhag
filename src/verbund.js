@@ -3,6 +3,7 @@
 // Welche Arten sich wie verbinden, steht als verbund: { art: Regel } bei ihrem Bereich, siehe extra.js. Eine Regel:
 //   mit    [Arten]     Partner, fehlt es: die eigene Art
 //   weite  Meter       größter Abstand der Umrisse, nah: kleinster (0)
+//   linie  [Arten]     findet sonst noch einen von diesen in der Nähe: tree, jetty ... Dann entscheidet lose(v) statt plan(v), hin bis Zahl
 //   max    Zahl        höchstens so viele Verbindungen je Bau (3)
 //   plan   (v) => L    entscheidet, ohne zu bauen. null: hier geht es nicht. L hat
 //            weg    [[x, y, z], ...]  Mittellinie von a nach b, frei von Bauten, Mauern und anderen Verbindungen
@@ -23,7 +24,9 @@ import { VERBUND, TEILE } from './extra.js';
 import { segD } from './fort-plan.js';
 const NIX = new T.Vector3(),
   WEIT = 24; // größer ist keine Weite
+const PARTNER = new Set(Object.entries(VERBUND).flatMap(([t, r]) => (r ? [t, ...[r].flat().flatMap((e) => e.mit || [])] : [])));
 const liste = (t) => ((r) => (r ? [].concat(r) : []))(VERBUND[t]);
+// Bauten aus Teilen (Höfe, Ställe) und einzelne zählen gleich
 export const regel = (a, b) => liste(a.t).find((r) => (r.mit || [a.t]).includes(b.t));
 // Umriss als Punkte, rund oder eckig
 const rand = (b) => {
@@ -65,7 +68,10 @@ export function abstand(a, b) {
     }
   const k = l.filter((e) => e[0] < m + 0.12),
     mi = (i, j) => k.reduce((s, e) => s + e[i][j], 0) / k.length;
-  return { gap: m, P: [mi(1, 0), mi(1, 1)], Q: [mi(2, 0), mi(2, 1)] };
+  // breit: so weit liegen sich die Seiten gegenüber
+  const P = [mi(1, 0), mi(1, 1)],
+    breit = 2 * Math.max(...k.map((e) => hyp(e[1][0] - P[0], e[1][1] - P[1])));
+  return { gap: m, P, Q: [mi(2, 0), mi(2, 1)], breit };
 }
 const kreuzt = (a, b, c, d) => {
   const o = (p, q, r) => (q[0] - p[0]) * (r[2] - p[2]) - (q[2] - p[2]) * (r[0] - p[0]);
@@ -84,7 +90,7 @@ export class Verbund {
   // Wer verbindet sich mit wem? zone: geänderte Bereiche, null heißt alles neu prüfen
   sync(zone) {
     const W = this.W,
-      I = W.items.filter((i) => liste(i.t).length && i.x !== undefined && !W.draft.has(i.id)),
+      I = W.items.filter((i) => PARTNER.has(i.t) && i.x !== undefined && !W.draft.has(i.id)),
       F = new Map(),
       alt = zone && this.C,
       C = (this.C = new Map()),
@@ -130,10 +136,10 @@ export class Verbund {
       B.push(c);
       L.push(c);
     }
-    // Einzelne große Bäume als Ausguck, nur wo noch Platz ist
+    // Was kein Bau ist, etwa ein großer Baum als Ausguck, nur wo noch Platz ist
     for (const a of I)
       for (const R of liste(a.t)) {
-        if (!R.baum || (S.get(a.id)?.length || 0) >= R.baum) continue;
+        if (!R.linie || (S.get(a.id)?.length || 0) >= R.hin) continue;
         const c = this.krone(a, R, L, alt, fern);
         if (c) L.push(c);
       }
@@ -192,13 +198,14 @@ export class Verbund {
     if (!c) {
       c = { k, a, L: null };
       const t = this.W.items
-        .filter((t) => t.t === 'tree' && Math.abs(t.x - a.x) < a.r + 9 && Math.abs(t.z - a.z) < a.r + 9)
-        .map((t) => [hyp(t.x - a.x, t.z - a.z) - 2 * t.s, t])
+        .filter((t) => R.linie.includes(t.t))
+        .map((t) => [t.pts ? Math.min(...t.pts.map((p, i) => (i ? segD(t.pts[i - 1], p, a.x, a.z) : 1e9))) : hyp(t.x - a.x, t.z - a.z) - 2 * t.s, t])
+        .filter((e) => e[0] < 13)
         .sort((p, q) => p[0] - q[0] || p[1].seed - q[1].seed)
         .slice(0, 8);
       for (const [, b] of t) {
         const e = { k, a, b, R, gap: 0, L: null };
-        e.L = R.krone(this.werte(e));
+        e.L = R.lose(this.werte(e));
         if (e.L && !this.versperrt(e.L, e)) {
           c = e;
           break;
@@ -209,7 +216,7 @@ export class Verbund {
     c.a = a;
     if (!c.L || L.some((o) => c.L.weg.some((p, i) => i && o.L.weg.some((q, j) => j && kreuzt(c.L.weg[i - 1], p, o.L.weg[j - 1], q))))) return null;
     const an = (v) => ((d) => (d > 3.14159 ? 6.28319 - d : d))(Math.abs(v) % 6.28319);
-    return L.some((o) => (o.a === a || o.b === a) && ((n) => n && an(n.w - c.L.an[0].w) < 0.8)(o.L.an?.[o.a === a ? 0 : 1])) ? null : c;
+    return L.some((o) => (o.a === a || o.b === a) && ((n) => n && n.w !== undefined && an(n.w - c.L.an[0].w) < 0.8)(o.L.an?.[o.a === a ? 0 : 1])) ? null : c;
   }
   // Was im Weg stehen kann, in Fächern
   hindernis(x, z) {
