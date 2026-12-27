@@ -1,85 +1,94 @@
 # Winkelhag
 
-Ein ruhiges Bauspiel für mittelalterliche Dörfer, inspiriert von Tiny Glade. Kein Ziel, kein Geld, kein Verlieren.
+A calm building game for medieval villages, inspired by Tiny Glade. No goals, no money, no way to lose.
 
-![Dorf im Abendlicht](docs/bilder/dorf.jpg)
+![Village in the evening light](docs/bilder/dorf.jpg)
 
-Zieh mit der Maus Häuserzeilen, Stadtmauern, Flüsse und Burgen auf. Alles passt sich seiner Umgebung an: Häuser wachsen zusammen, Wege bekommen Brücken, Mauern bekommen Tore. Jedes Bauwerk sieht anders aus.
+Use the mouse to draw rows of houses, town walls, rivers and castles. Everything adapts to its surroundings: houses grow together, paths turn into bridges, walls get gates. No two buildings look the same.
 
 | | |
 |---|---|
-| ![Schloss auf einer Insel](docs/bilder/schloss.jpg) | ![Dorf bei Nacht](docs/bilder/nacht.jpg) |
-| ![Dorf im Winter](docs/bilder/winter.jpg) | ![Baustelle mit Gerüst](docs/bilder/baustelle.jpg) |
+| ![Castle on an island](docs/bilder/schloss.jpg) | ![Village at night](docs/bilder/nacht.jpg) |
+| ![Village in winter](docs/bilder/winter.jpg) | ![Building site with scaffolding](docs/bilder/baustelle.jpg) |
 
-## Einrichten
+The game's interface is in German. This page gives the German labels where you need them.
 
-**Das brauchst du**
+## Setup
 
-- Windows 10 oder 11
-- [Node.js](https://nodejs.org) in der aktuellen LTS-Version (geprüft mit 24)
-- Google Chrome oder Microsoft Edge in einer aktuellen Version
-- eine Grafikkarte mit WebGPU. Fehlt WebGPU, läuft das Spiel auf WebGL 2 weiter, nur einfacher
+**Requirements**
 
-Mehr musst du nicht installieren. Es gibt kein `npm install` und keinen Bauschritt, alle Bibliotheken liegen bei.
+- Windows 10 or 11
+- [Node.js](https://nodejs.org), current LTS version (tested with 24)
+- An up-to-date Google Chrome or Microsoft Edge
+- A graphics card with WebGPU support. Without WebGPU the game falls back to WebGL 2 with simpler graphics
 
-**1. Herunterladen**
+That is all. There is no `npm install` and no build step, all libraries are included.
+
+**1. Download**
 
 ```
 git clone https://github.com/GoTo225/winkelhag.git
 cd winkelhag
 ```
 
-Das Repository ist privat, du brauchst also Zugriff. Ohne Git geht auch *Code › Download ZIP* auf GitHub.
+The repository is private, so you need access to it. Without Git, use *Code › Download ZIP* on GitHub.
 
-**2. Starten**
+**2. Start**
 
-Doppelklick auf `Winkelhag.cmd`. Das Spiel öffnet sich in einem eigenen Fenster. Der erste Start dauert etwas länger. Schließt du das Fenster, ist alles beendet. Internet brauchst du zum Spielen nicht.
+Double-click `Winkelhag.cmd`. The game opens in its own window. The first start takes a little longer. Closing the window stops everything. You don't need an internet connection to play.
 
-**3. Aktualisieren**
+**3. Update**
 
 ```
 git pull
 ```
 
-Danach im Spiel einmal F5 drücken. Deine Karten bleiben erhalten.
+Then press F5 once in the game. Your maps are kept.
 
-**Andere Systeme:** `node server.mjs --no-open` startet nur den Server. Öffne dann `http://127.0.0.1:4517/` in Chrome oder Edge. Auf macOS und Linux ist das bisher nicht geprüft.
+**Other systems:** `node server.mjs --no-open` starts only the server. Then open `http://127.0.0.1:4517/` in Chrome or Edge. This has not been tested on macOS or Linux.
 
-**Wenn etwas nicht klappt**
+**Troubleshooting**
 
-| Problem | Lösung |
+| Problem | Solution |
 |---|---|
-| Im schwarzen Fenster steht, dass `node` nicht gefunden wurde | Node.js installieren und noch einmal starten |
-| Es öffnet sich kein Spielfenster | Chrome oder Edge installieren, oder die Adresse oben von Hand öffnen |
-| Es ruckelt | Oben auf das Reglersymbol klicken und eine niedrigere Bildqualität wählen |
-| Es erscheint etwas anderes als das Spiel | Ein anderes Programm nutzt den Anschluss 4517. In der Eingabeaufforderung `set PORT=4600` eingeben, dann `node server.mjs`. Karten gehören zu ihrer Adresse und erscheinen unter dem neuen Anschluss nicht |
+| The black window says that `node` was not found | Install Node.js and start again |
+| No game window opens | Install Chrome or Edge, or open the address above yourself |
+| The game stutters | Click the slider icon at the top (*Bildqualität*) to switch to a lower graphics quality |
+| Something other than the game appears | Another program is using port 4517. In a command prompt, run `set PORT=4600` and then `node server.mjs`. Maps belong to their address, so they won't show up under the new port |
 
-## Spielen
+## How to play
 
-| Maus | Wirkung |
+| Mouse | Action |
 |---|---|
-| Links | bauen, auswählen, aufziehen |
-| Mausrad drücken und ziehen | Ansicht drehen und neigen |
-| Maus am Rand oder rechts ziehen | Karte verschieben |
-| Mausrad drehen | näher und weiter weg |
-| Rechtsklick | Werkzeug weglegen |
+| Left button | Build, select, drag out |
+| Hold the wheel and drag | Rotate and tilt the view |
+| Move to the screen edge, or drag with the right button | Move the map |
+| Turn the wheel | Zoom |
+| Right click | Put the tool away |
 
-`F11` Vollbild ohne Rand, `N` neue Karte, `Strg+S` Spielstand, `F` Fotomodus, `Strg+Z` rückgängig, `H` zeigt alle Tasten.
+| Key | Action |
+|---|---|
+| `F11` | Borderless full screen |
+| `N` | New map |
+| `Ctrl+S` | Save the game |
+| `Ctrl+Z` | Undo |
+| `F` | Photo mode |
+| `H` | Show all keys |
 
-## Karten
+## Maps
 
-![Neue Karte anlegen](docs/bilder/karten.jpg)
+![Creating a new map](docs/bilder/karten.jpg)
 
-- **Landschaft und Größe wählen:** von der leeren Wiese über Küste und Insel bis zum fertigen Dorf.
-- **Seed:** Eine Zahl oder ein beliebiges Wort bestimmt den Zufall. Der Kartencode, etwa `insel-gross-viele-482913`, enthält alle Angaben. Gleicher Code, gleiche Karte.
-- **Spielstände:** Jede Karte kann beliebig viele haben. Gesichert wird außerdem laufend von selbst.
+- **Landscape and size:** choose anything from an empty meadow to a coast, an island or a finished village.
+- **Seed:** a number or any word decides how the map turns out. The map code, such as `insel-gross-viele-482913`, contains every setting. The same code gives the same map.
+- **Saved games** (*Spielstände*): each map can have as many as you like. The game also saves by itself all the time.
 
-## Wo liegen meine Karten?
+## Where are my maps?
 
-Im eigenen Browserprofil des Spiels unter `%LOCALAPPDATA%\Winkelhag`. Lösch diesen Ordner nicht, sonst sind sie weg. Unter *Karten* kannst du jede Karte als Datei sichern und auf einem anderen Rechner wieder öffnen.
+In the game's own browser profile at `%LOCALAPPDATA%\Winkelhag`. Don't delete this folder, or your maps are gone. Under *Karten* (maps) you can save any map as a file and open it on another computer.
 
-## Technik
+## Technology
 
-WebGPU mit three.js, alle Shader in TSL, reine JavaScript-Module ohne Bauschritt. Alle Modelle und Texturen entstehen im Code. Mehr dazu in [docs/TECHNIK.md](docs/TECHNIK.md).
+WebGPU with three.js, all shaders written in TSL, plain JavaScript modules without a build step. All models and textures are created in code. More in [docs/TECHNIK.md](docs/TECHNIK.md) (in German).
 
-three.js (MIT) und die Schriften Grenze Gotisch und Alegreya Sans (OFL) liegen in `vendor/`.
+three.js (MIT) and the fonts Grenze Gotisch and Alegreya Sans (OFL) are in `vendor/`.
