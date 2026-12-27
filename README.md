@@ -1,6 +1,6 @@
 # Winkelhag
 
-A calm building game for medieval villages, inspired by Tiny Glade. No goals, no money, no way to lose.
+A calm building game for medieval villages. No goals, no money, no way to lose.
 
 ![Village in the evening light](docs/bilder/dorf.jpg)
 
