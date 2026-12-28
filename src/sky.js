@@ -207,7 +207,7 @@ export class Sky {
     this.h.groundColor.copy(this.bo).multiplyScalar((1 - grey * 0.5) * (1 + snow * 0.4));
     this.h.intensity = A * 1.55;
     this.scene.fog.color.copy(this.hor).lerp(this.sh, 0.35).multiplyScalar(0.8);
-    this.scene.fog.density = (0.0036 + grey * 0.004) / weit;
+    this.scene.fog.density = 0.0036 / weit + (grey * 0.004) / (MEHR ? weit : 1); // Wolken und Regen bleiben auf kleinen Karten dicht
     // Lichtinseln: Stärke und Versatz gegen die Sonne
     U.uCk.value.set(this.dir.x / this.dir.y, this.dir.z / this.dir.y, (1 - grey * 0.85) * (1 - n * 0.35));
     this.u.uCloud.value = 0.4 + grey * 0.42;

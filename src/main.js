@@ -1726,7 +1726,7 @@ function frame(ms, once) {
   U.uSeason.value.copy(wx.s);
   U.uTime.value = time;
   Object.assign(env, { t: E.t, fest: !!E.fest, season: E.season, cold: E.season === 3, rain: wx.rain, snowfall: wx.snow, wind: U.uWind.value - 0.8, night: U.uNight.value, warm: E.season < 2, birds: E.season < 3 });
-  sky.set(E.t, wx.grey, U.uSnow.value, MEHR ? Math.max(1, view.d / 62) : 1); // auf großen Karten am Blickpunkt immer gleich klar
+  sky.set(E.t, wx.grey, U.uSnow.value, Math.max(1, view.d / 62)); // am Blickpunkt immer gleich klar, auch von weit oben
   const sm = sky.follow(view, view.d);
   if (sm) W.nat.schein(sky.l);
   const w = ter.wu;
