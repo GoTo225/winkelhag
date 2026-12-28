@@ -4,6 +4,8 @@ What is new for the player. Versions follow `MAJOR.MINOR.PATCH`: PATCH repairs o
 
 ## Unreleased
 
+## 1.2.2 (2026-12-28)
+
 - **Fixed:** building next to a harbor no longer stutters. Quays and warehouses were rebuilt with every movement of the mouse, now they adapt as soon as your hand rests
 
 ## 1.2.1 (2026-12-28)
