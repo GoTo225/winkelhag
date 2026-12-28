@@ -4,6 +4,8 @@ What is new for the player. Versions follow `MAJOR.MINOR.PATCH`: PATCH repairs o
 
 ## Unreleased
 
+## 1.0.0 (2026-12-28)
+
 The first numbered version. The game so far, and what came in last:
 
 - **Play in the browser:** the game now runs at https://goto225.github.io/winkelhag/ without a download
