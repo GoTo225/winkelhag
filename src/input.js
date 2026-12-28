@@ -17,6 +17,8 @@ import { LAND, landAt } from './land.js';
 import { side } from './sea.js';
 const m1 = (v) => (Math.round(v * 10) / 10).toLocaleString('de-DE');
 const seed = () => (Math.random() * 1e6) | 0;
+// Mauszeiger des Radierers, die Spitze ist seine untere Ecke
+const RADIERER = `url("data:image/svg+xml,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" stroke="#2b1c0c" stroke-width="1.6" stroke-linejoin="round"><path fill="#fff3dc" d="M3 21L17.500 6.500q2-2 4 0l5 5q2 2 0 4L13 29H8L3 24q-1.500-1.500 0-3z"/><path fill="#c4513a" d="M11.500 12.500l6-6q2-2 4 0l5 5q2 2 0 4l-6 6z"/></svg>')}") 6 27, crosshair`;
 export function input(c) {
   const { cv, cam, W, ter, view, goal, snd, MIN, size, hint } = c,
     $ = (s) => document.querySelector(s),
@@ -490,14 +492,14 @@ export function input(c) {
             ov.ghost(ghost, top(ghost));
           }
         } else S.docks = [];
-      } else if (c.tool.id === 'sel' || c.tool.id === 'weg-damit') {
+      } else if (c.tool.id === 'sel') {
         const n = performance.now();
         if (S.ptr !== hoverP && n - hoverT > 90) {
           hoverT = n;
           hoverP = S.ptr;
-          hover = pick(S.ptr, c.tool.id === 'weg-damit') || pickLand(S.ptr, false);
+          hover = pick(S.ptr) || pickLand(S.ptr, false);
         }
-        if (hover && W.get(hover.id) && !c.group.includes(hover)) ov.shape(c.tool.id === 'sel' ? 'over' : 'gone', hover);
+        if (hover && W.get(hover.id) && !c.group.includes(hover)) ov.shape('over', hover);
       }
     }
     if (a?.it && a.on) ov.shape('ghost', a.it, 0);
@@ -507,9 +509,10 @@ export function input(c) {
     if (a?.kind === 'row') for (const it of a.my.values()) ov.shape('ghost', it, 0);
     if (!c.photo.on) for (const it of c.group) ov.shape('sel', it);
     if (a?.kind || S.hd || ghost) for (const l of S.docks) ov.line('dock', l);
+    c.rad.male(ov);
     ov.end();
     H.place();
-    cv.style.cursor = S.randl ? ['nw', 'n', 'ne', 'w', '', 'e', 'sw', 's', 'se'][(S.randl[1] + 1) * 3 + S.randl[0] + 1] + '-resize' : a?.cam ? (a.cam === 'orb' ? 'move' : 'grabbing') : c.tool.id === 'sel' || c.photo.on ? (hover && isMouse() ? 'pointer' : 'default') : 'crosshair';
+    cv.style.cursor = S.randl ? ['nw', 'n', 'ne', 'w', '', 'e', 'sw', 's', 'se'][(S.randl[1] + 1) * 3 + S.randl[0] + 1] + '-resize' : a?.cam ? (a.cam === 'orb' ? 'move' : 'grabbing') : c.tool.id === 'sel' || c.photo.on ? (hover && isMouse() ? 'pointer' : 'default') : c.tool.id === 'weg-damit' ? RADIERER : 'crosshair';
   };
   // Pinselkreis: Punkt auf dem Boden oder null
   S.brush = () => (c.tool.size && ['land', 'spray'].includes(c.cur()?.kind) && S.ptr && !S.act?.cam && !c.photo.on ? ground(S.ptr) : null);
@@ -528,6 +531,7 @@ export function input(c) {
     S.dim(null);
     if (c.detail.on) return c.detail.ab();
     W.draft.clear();
+    if (a?.kind === 'del') c.rad.abbruch();
     if (a?.kind && a.kind !== 'arm') c.revert();
   };
   addEventListener(
@@ -628,15 +632,7 @@ export function input(c) {
     if (!p || p.out) return;
     if (c.tool.id === 'weg-damit') {
       c.mark();
-      S.act = { kind: 'del' };
-      if (!erase(e)) {
-        const l = pickLand(e, true);
-        if (l) {
-          W.del(l);
-          W.sync();
-          snd.clack(3, 0.5);
-        }
-      }
+      c.rad.druck(e, (S.act = { kind: 'del' }));
       return;
     }
     c.select(null);
@@ -672,14 +668,6 @@ export function input(c) {
       S.act = { kind: 'spot', it, p0: p, s: { x: p.x, z: p.z } };
     }
   }
-  const erase = (e) => {
-    const it = pick(e, true);
-    if (!it) return false;
-    W.del(it);
-    W.sync();
-    snd.clack(3, 0.5);
-    return true;
-  };
   function spray(p, first) {
     const k = S.act.t.k,
       r = size.natur;
@@ -835,7 +823,7 @@ export function input(c) {
   function drag(e) {
     const a = S.act;
     if (a.kind === 'zutat') return c.detail.zieh(e, a);
-    if (a.kind === 'del') return erase(e);
+    if (a.kind === 'del') return c.rad.zieh(e, a);
     // rechte Taste beim Ziehen: Zeile auf die andere Seite, Haus neu würfeln
     const two = (e.buttons & 2) > 0;
     if (two && !a.two && X[a.kind]) X[a.kind].right?.(a, e);
@@ -1035,6 +1023,7 @@ export function input(c) {
       S.tipp(e, a.take);
       return;
     }
+    if (a.kind === 'del') return c.rad.los(e, a);
     rest = [e.clientX, e.clientY];
     if (a.kind === 'move' && !a.st && S.tipp(e, c.sel)) return c.save();
     if (X[a.kind]) return X[a.kind].end(a, e);
@@ -1092,6 +1081,7 @@ export function input(c) {
       if (c.detail.on) return void (c.detail.rad(-Math.sign(e.deltaY), e) || c.detail.zoom(Math.exp(clamp(e.deltaY, -240, 240) * 0.0011), e));
       if (X[S.act?.kind]) return X[S.act.kind].wheel?.(-Math.sign(e.deltaY), S.act, e);
       if (LANDS.includes(S.act?.kind)) return landWheel(e);
+      if (S.act?.kind === 'del') return c.rad.rad(-Math.sign(e.deltaY));
       if (S.act?.kind === 'land') {
         size.land = clamp(size.land - Math.sign(e.deltaY), 2, 16);
         return;
@@ -1251,6 +1241,7 @@ export function input(c) {
   const H = makeHandles(c, S);
   S.handles = H.build;
   S.pick = pick;
+  S.pickLand = pickLand;
   S.V = T.Vector3; // für Prüfungen
   S.aim = (e) => (aim(e), rc);
   return S;

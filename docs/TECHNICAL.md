@@ -88,6 +88,20 @@ How to add one, with rules and checks: [`.claude/skills/add-building/SKILL.md`](
 - `src/life.js`: weather, smoke and the pace of village life. `src/fx.js`: smoke and particles. `src/sky.js`: light. `src/audio.js`: sound, `src/natur.js`: water, wind, birds and crickets, see "Sound"
 - `src/magic.js`: sparkles, notes and the ghost hand while building
 
+## The eraser
+
+`src/radierer.js` is the tool that removes things. `src/input.js` only passes on press, move, release and cancel.
+
+- **What lies under it.** `unter` returns a map from item to `null` (all of it) or to a piece of a line. The thing the ray hits comes first, then whatever has its center under the disc. Castles, town walls and the ground (rivers, lakes, the sea, hills, squares) only count when pointed at, and the ground only for a click, never while dragging. On a roof the disc lies on the roof
+- **Marks.** `reibMat` in `src/radierer-shade.js` draws a second mesh with the geometry of the real one, so the hatching follows every beam. Its light and dark stripes keep the same width on the screen, whatever the light or the zoom. Things without a model of their own (trees, paths, fields, water) get the hatching from the outline in the SVG overlay. Building sites have only the outline
+- **Resistance.** `zaeh` says how many seconds of rubbing a thing needs: none for trees and ornaments, up to 0.9 for a house, 1.2 for a castle. Moving counts 1.6 times. A press that does not move is a click and takes what was marked when it began, on release at the latest
+- **Lines.** `teile` in `src/radierer-linie.js` cuts a piece out of the points of a path or wall. Away from the cut the original points stay, close to it new ones lie on the curve, and the result is compared with the old line. The first rest keeps the id, a ring stays one item. Bridges go as a whole. Decorated walls, converted walls and bridges with buildings on them are not cut, because their parts are placed relative to the whole item
+- **Going.** The item leaves `W.items` at once. Its meshes leave `W.M` and collapse for up to 0.4 s before `W.drop`, trees do the same in `nature.js` (`faellt`). `W.sync` runs at most every 140 ms during a drag. Crumbs take their color from random corners of the model
+- **Steps.** `mark` before the press, `save` after the release, `revert` after `abbruch`
+- `W.pick` asks `src/strahl.js`, which tests boxes around groups of 32 quads before it tests faces. A ray through a village takes about 0.3 ms instead of 13
+
+`node tools/test.mjs eraser` plays all of this.
+
 ## Walls and buildings
 
 A town wall and the things around it connect by themselves. Nothing of it is saved: `layout` in `src/fort-plan.js` works it out from the positions on every sync, in the page and in the worker alike, and it disappears when something moves away.

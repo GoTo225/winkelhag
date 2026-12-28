@@ -1365,7 +1365,7 @@ const regung = (t, piv, kd, rd, fahne, n = null) => {
   });
 };
 // Lage der Ecke. tief: nur für die Schattenkarte
-const lage = ({ bau, leaf, decid, bloom }, tief) =>
+export const lage = ({ bau, leaf, decid, bloom }, tief) =>
   Fn((b) => {
     const inst = b.object.isInstancedMesh === true,
       DECID = float(decid),

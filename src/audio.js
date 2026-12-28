@@ -208,6 +208,43 @@ export class Sound {
       s.stop(t + 0.09);
     }
   }
+  // Radierer: ein kurzer weicher Strich, hin heller, her dunkler. k: wie kräftig
+  reibt(x, z, k = 0.5) {
+    if (!this.on) return;
+    this.strich = !this.strich;
+    const f = (this.strich ? 1250 : 820) * R(0.85, 1.2),
+      t = this.c.currentTime;
+    this.bei(x, z, () => {
+      this.puff(t, R(0.09, 0.15), f, 0.9, 0.05 * k * R(0.7, 1.1), f * (this.strich ? 1.35 : 0.75), 0.06, 0.035);
+      this.puff(t, 0.12, R(260, 340), 0.8, 0.03 * k, 220, 0.04, 0.04);
+    }, 0.4);
+  }
+  // Etwas ist wegradiert und zerbröselt: Laub raschelt, Holz klappert, Stein kullert. gross 0 bis 1.3
+  weg(x, z, art, gross = 0.3, warte = 0) {
+    if (!this.on) return;
+    const t = this.c.currentTime + 0.01 + warte,
+      now = this.c.currentTime;
+    // viele auf einmal: höchstens fünf auf eine Zehntelsekunde, sonst wird es ein Knall
+    this.weg_ = (this.weg_ || []).filter((q) => q > now - 0.1);
+    if (this.weg_.length > 4) return;
+    this.weg_.push(now);
+    const v = (0.45 + 0.55 * cl(gross)) / (1 + this.weg_.length * 0.25),
+      n = Math.round(R(2, 3.6) + gross * 4);
+    this.bei(x, z, () => {
+      if (art === 'laub' || art === 'stroh') {
+        for (let i = 0; i < 3; i++) this.puff(t + i * R(0.04, 0.09), R(0.09, 0.2), R(2100, 4200), 0.8, 0.05 * v, R(1500, 2600), 0.1, 0.02);
+        if (art === 'laub') this.puff(t, 0.06, R(420, 620), 3, 0.05 * v, 330, 0.15, 0.003);
+        return;
+      }
+      this.puff(t, 0.16 + gross * 0.18, R(240, 330), 0.7, 0.12 * v, 150, 0.15, 0.012);
+      const [lo, hi, q] = art === 'holz' ? [520, 1150, 5] : art === 'boden' ? [260, 520, 1.6] : [900, 2100, 3.2];
+      for (let i = 0, u = t + 0.02; i < n; i++) {
+        this.puff(u, R(0.035, 0.07), R(lo, hi), q, 0.085 * v * (1 - (i / n) * 0.7), R(lo, hi) * 0.8, 0.14, 0.002);
+        u += R(0.025, 0.075) * (1 + i * 0.12);
+      }
+      this.puff(t + 0.05, 0.3 + gross * 0.35, R(1300, 1900), 0.5, 0.022 * v, 800, 0.1, 0.08); // es rieselt nach
+    }, 1.2 + warte);
+  }
   tick(env, time, cam, view, life) {
     if (!this.on) return;
     const c = this.c,

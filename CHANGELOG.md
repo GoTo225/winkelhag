@@ -10,6 +10,10 @@ What is new for the player. Versions follow `MAJOR.MINOR.PATCH`: PATCH repairs o
 - **Sound has a place:** voices, animals, hammering, bells and water come from where they are on the screen, and get duller with distance
 - **Sound follows the zoom:** down in the village it is lively, from high up you hear mostly wind. Birds sing where trees stand, crickets chirp in meadows, rain patters when you are close
 - Building sounds like wood instead of glass
+- **An eraser instead of a demolition tool:** a soft disc under the mouse, and everything that would go is hatched and named before you click. Press and drag to rub things out: trees and ornaments go at once, a house gives way after a short rub, so a slip of the hand no longer costs you one. A simple click is as quick as before
+- **Rub out a piece** of a path or a wall instead of all of it. Hold Shift for the whole thing. A slider changes the size of the eraser, as does the wheel while you press
+- One drag with the eraser is one step to undo, and Esc during the drag brings everything back
+- Pointing at things in a full village takes far less computing time
 - **Share a map as a link:** the share button under *Maps* and *Saved games* copies a link that holds the whole map. Whoever opens it gets their own copy, nothing is uploaded. By @krdmllr
 
 ## 1.1.2 (2026-12-28)

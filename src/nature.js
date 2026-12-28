@@ -373,6 +373,7 @@ export class Nature {
     this.draw = {};
     this.cast = {};
     this.key = '';
+    this.weg = []; // gefällt: [Baum, ab wann, wie lange], schrumpfen noch kurz weiter
     this.mats = [pieceMat({ decid: 0, leaf: 1 }), pieceMat({ decid: 1, leaf: 1 }), pieceMat({ decid: 1, leaf: 1, bloom: 1 })];
     for (const k in TREES) for (let v = 0; v < V; v++) this.g[k + v] = prep(treeG(k, v + 1).geometry());
     this.wald();
@@ -541,6 +542,19 @@ export class Nature {
     wt.nr = (wt.nr || 0) + 1;
     wt.needsUpdate = true;
   }
+  // Aus der Liste ist er schon, im Bild sackt er noch zusammen
+  faellt(it, ab, T) {
+    const o = this.own.find((t) => t.id === it.id);
+    if (!o) return;
+    this.weg.push([{ ...o, id: undefined }, ab, T]);
+    this.own = this.own.filter((t) => t !== o);
+    this.vis = this.vis.filter((t) => t.id !== it.id);
+    this.until = Math.max(this.until || 0, ab + T + 0.1);
+  }
+  stehen() {
+    this.weg = [];
+    this.key = null;
+  }
   rec(k, x, y, z, a, s) {
     const b = this.g[k].boundingSphere;
     return { k, x, y, z, a, s, cy: y + b.center.y * s, r: (b.radius + 0.3) * s };
@@ -665,6 +679,14 @@ export class Nature {
       if (this.licht && !this.imLicht(t)) continue;
       (L[t.k + '|5'] ??= []).push(t);
     }
+    if (this.weg.length) {
+      this.weg = this.weg.filter(([, ab, T]) => now < ab + T);
+      for (const [t, ab, T] of this.weg) {
+        const u = clamp((now - ab) / T);
+        t.e = Math.max(0.001, (1 - u * u) * (1 + 0.1 * Math.sin(u * 9)));
+        (L[t.k + '|5'] ??= []).push(t);
+      }
+    }
     this.fill(this.cast, L);
     this.key = '';
   }
@@ -725,6 +747,7 @@ export class Nature {
         (L[t.k + '|' + v] ??= []).push(t);
       };
     for (const t of this.own) one(t, near);
+    for (const [t] of this.weg) one(t, near);
     for (const { l, s } of this.cells) if (see(s.center.x, s.center.y, s.center.z, s.radius)) for (const t of l) one(t, far);
     this.fill(this.draw, L);
   }

@@ -16,6 +16,7 @@ import { vollbild } from './vollbild.js';
 import { KARTEN, WALD, GROSS, anlegen, skizze, code, lies, echt, wuerfel } from './karten.js';
 import { treeG, TREES } from './nature.js';
 import { BAU, TURM, HELM, CHOR, FORM, GLAS, MOTIV } from './church.js';
+import { radierer } from './radierer.js';
 import { magic } from './magic.js';
 import { menu, NAMES, PANEL } from './extra.js';
 import { brueckenName } from './umland.js';
@@ -215,6 +216,7 @@ const I = {
   dig: '<path d="M3 9c3-3 6 3 9 0s6 3 9 0M3 15c3-3 6 3 9 0s6 3 9 0"/>',
   flower:
     '<circle cx="12" cy="8" r="2"/><path d="M12 6c0-4 4-3 2 1 4-1 4 3 0 2 2 4-2 5-2 1 0 4-4 3-2-1-4 1-4-3 0-2-2-4 2-5 2-1M12 11v10M12 17c-3 0-4-2-4-3"/>',
+  radier: '<path d="M4.600 13.800l8.600-8.600a2 2 0 0 1 2.800 0l3.600 3.600a2 2 0 0 1 0 2.800L13 18.200l-1.800 1.800H8.600l-4-3.400a2 2 0 0 1 0-2.800zM9.400 9l6.600 6.400M13 20h7"/>',
   del: '<path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v5M14 11v5"/>',
   undo: '<path d="M9 7L4 12l5 5M4 12h10a6 6 0 0 1 6 6"/>',
   redo: '<path d="M15 7l5 5-5 5M20 12H10a6 6 0 0 0-6 6"/>',
@@ -393,11 +395,11 @@ const TOOLS = [
     hint: 'Klick setzt das Stück und richtet es zum nächsten Weg aus.',
   },
   { id: 'leben', name: 'Stadtleben', list: menu('leben'), hint: 'Zieh den Grundriss auf. Hier wird geforscht, geheilt und gefeiert.' },
-  { id: 'weg-damit', name: 'Abreißen', icon: 'del', list: null, hint: 'Klick oder zieh über alles, was weg soll.' },
+  { id: 'weg-damit', name: 'Radierer', icon: 'radier', size: 1, list: null, hint: 'Klick nimmt weg, was markiert ist. Drücken und ziehen radiert, Großes braucht kurzes Reiben. Wege und Mauern gehen stückweise, mit Umschalt ganz.' },
 ].filter((t) => !t.list || t.list.length);
 let tool = TOOLS[0],
   subI = {},
-  size = { land: 6, natur: 3 };
+  size = { land: 6, natur: 3, 'weg-damit': 1 };
 const cur = () => tool.list?.[subI[tool.id] || 0];
 let ht = 0;
 const hint = (s, ms = 5200) => {
@@ -675,6 +677,7 @@ function subUI() {
     (tool.size && ['land', 'spray', 'hill'].includes(cur()?.kind)
       ? `<label>${txt('Pinselgröße')}<input type="range" id="size" min="${tool.id === 'land' ? 2 : 1}" max="${tool.id === 'land' ? 16 : 9}" step=".5" value="${size[tool.id]}"></label>`
       : '') +
+    (tool.id === 'weg-damit' ? `<label>${txt('Größe des Radierers')}<input type="range" id="size" min=".5" max="8" step=".5" value="${size[tool.id]}"></label>` : '') +
     (tool.list?.some((e) => e.kind === 'box' || e.kind === 'round' || e.kind === 'row')
       ? `<button id="snap" class="sn" aria-pressed="${inp.snap}" title="${txt('Einrasten an Nachbarn und Straßen (G). Alt gedrückt halten schaltet es kurz um.')}">${pic({ icon: 'snap' })}<span>${txt('Einrasten')}</span></button>`
       : '');
@@ -705,7 +708,7 @@ const FINGER = {
   land: 'Mal mit dem Finger. Senken unter den Wasserspiegel füllt sich mit Wasser.',
   natur: 'Tippen setzt eine Pflanze, Ziehen streut mehrere.',
   deko: 'Tippen setzt das Stück und richtet es zum nächsten Weg aus.',
-  'weg-damit': 'Tipp oder zieh über alles, was weg soll.',
+  'weg-damit': 'Tippen nimmt weg, Ziehen radiert. Großes braucht kurzes Reiben.',
 };
 // again: nochmal dieselbe Taste nimmt die nächste Variante
 const setTool = (t, again) => {
@@ -837,6 +840,7 @@ const help = () => {
     ['Rad', 'Näher heran. Beim Ziehen eines Hauses: Stockwerke'],
     ['Umschalt und Klick', 'Mehrere Dinge auswählen'],
     ['Umschalt beim Ziehen', 'Gerade Linien mit rechten Winkeln'],
+    ['Radierer', 'Klick nimmt das Markierte weg, Ziehen radiert. Mit Umschalt gehen Wege und Mauern ganz, das Rad ändert beim Drücken die Größe, Esc bringt alles zurück'],
   ])}`,
     finger = `<h4>${txt('Finger')}</h4>${dl([
     ['Ein Finger', 'Bauen. Mit „Auswählen“: Ansicht drehen und neigen'],
@@ -1303,6 +1307,33 @@ const inp = input({
   get detail() {
     return det;
   },
+  get rad() {
+    return rad;
+  },
+});
+const rad = radierer({
+  W,
+  ter,
+  cam,
+  view,
+  scene,
+  life,
+  snd,
+  size,
+  R,
+  inp,
+  hint,
+  save,
+  titel: (it) => titel(it),
+  get tool() {
+    return tool;
+  },
+  get photo() {
+    return pho;
+  },
+  get detail() {
+    return det;
+  },
 });
 const { keys } = inp;
 const pho = photo({
@@ -1617,7 +1648,7 @@ function spiegeln(y, ziel, uRM, nur) {
   P[10] = clip.z + (gl ? 1 : 0);
   P[14] = clip.w;
   rcam.projectionMatrixInverse.copy(rcam.projectionMatrix).invert();
-  const hid = [ter.wmesh, cursor, life.smoke, life.glow, ...ter.chunks, ...life.parts].filter((o) => o.visible);
+  const hid = [ter.wmesh, cursor, ...rad.dinge, life.smoke, life.glow, ...ter.chunks, ...life.parts].filter((o) => o.visible);
   if (weit && y === WL && !nur) hid.push(...weit.trocken(cam));
   if (weit && view.d > 120) hid.push(...scene.children.filter((o) => o.visible && o.material?.name === 'figur')); // zu klein, um sie im Wasser zu sehen
   hid.forEach((o) => (o.visible = false));
@@ -1761,6 +1792,7 @@ function frame(ms, once) {
   life.fx.vor = booting;
   life.tick(time, dt, cam, view, env, inp.act);
   (zauber ??= magic({ W, ter, life, snd, inp, cur, view })).tick(dt);
+  rad.tick(ms, dt, once);
   if (fr % 6 === 0) snd.tick(env, time, cam, view, life);
   const wl = ter.spiegel(cam);
   ter.lod(cam, curQ.g, wl, curQ.leaf[0]);
@@ -1946,6 +1978,7 @@ window.__g = {
   undo,
   redo,
   inp,
+  rad,
   vil,
   pho,
   det,
