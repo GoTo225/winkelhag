@@ -63,7 +63,7 @@ How to add one, with rules and checks: [`.claude/skills/add-building/SKILL.md`](
 - `src/lines.js`: paths, bridges, walls, gates. `src/props.js`: decorations and fields
 - `src/build2.js`: abbey, inn, smithy, market hall, ruin, jetty
 - `src/church.js`: churches and stained glass windows (the pictures in the glass are painted by `src/shade.js`)
-- `src/fort.js`: fortifications. `src/fort-verbund.js` works out how town walls meet buildings and each other, `src/fort-anbau.js` builds the pieces in between
+- `src/fort.js`: fortifications. `src/fort-verbund.js` works out how town walls meet buildings and each other, `src/fort-anbau.js` builds the pieces in between. `src/fort-hof.js` closes the gap where a building's outline is larger than its walls: a low yard wall runs from the end tower to the house wall, or along the edge of the yard. It finds the walls in the building's own plan (`ctx.bauplan`), so there is no list of buildings
 - `src/harbor.js`: harbor. `src/harbor-waren.js`: dock workers and their goods. `src/ware.js`: sacks, crates, barrels and baskets. `src/ships.js`: ships
 - `src/rathaus.js`: town hall, guild house, clock tower, bathhouse, granary and school. `src/rathaus-bau.js` and `src/rathaus-stadt.js` build them. `src/rathaus-teile.js`: gables, towers, stairs, arcades, clocks and guild signs. `src/rathaus-front.js`: facades and bases on slopes. `src/rathaus-sparen.js` saves hidden faces and provides the light version
 - `src/zierde.js`: ornaments for squares, courtyards and gardens, their variants and the decoration menu. Built in `src/zierde-brunnen.js` (fountains, washing place), `src/zierde-denkmal.js` (monuments), `src/zierde-fest.js` (linden tree, maypole, stage, banners, tents), `src/zierde-markt.js` (stalls, oven) and `src/zierde-garten.js` (arbors, seats, flowers, wood, laundry, doves, lanterns), with parts from `src/zierde-teile.js`. A new kind is one line in `ART`
@@ -114,7 +114,9 @@ Double click, V or "Verschönern" opens the detail mode, in which the player put
 - `src/zutat-wand.js` (`WAND`): parts for walls. The entries are in `src/zutat-tuer.js` (doors, windows, stairs, porches) and `src/zutat-schmuck.js` (decoration)
 - `src/zutat-dach.js` (`DACH`): on the slope (`dach`) and on the ridge (`first`). `src/zutat-boden.js` (`BODEN`): props, garden and animals
 - `src/zutat-teile.js`: `zutat(…)`, which makes an entry, and shared pieces such as steps, fruit baskets, lanterns, cats and swinging parts
-- `src/zutat-ort.js`: rays through a grid of the model's faces, seating, search for the nearest place
+- `src/zutat-ort.js`: rays through a grid of the model's faces, seating, search for the nearest place, and `rundung`, which measures the radius of a round wall
+- `src/zutat-rund.js`: bends a finished wall part around a tower. Flat things follow the curve, what stands far out stays straight in front. Straight walls never get here
+- `src/zutat-lauf.js`: high stairs and ramps on arches
 - `src/zutat.js`: `W.zu` builds the parts, one merged mesh per building, time-sliced. Only the building being decorated has one mesh per part. Lamps, smoke and moving parts go the same way as those of buildings
 - `src/detail.js`: the mode itself: camera, bar, preview, snapping, panel, keys and touch
 

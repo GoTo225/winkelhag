@@ -218,7 +218,8 @@ export function merken(S, z, s) {
   const F = S.F,
     p = zurueck(F, s.p[0] - F.x, s.p[2] - F.z),
     n = zurueck(F, s.n[0], s.n[2]);
-  return { ...z, p: [r3(p[0]), r3(s.p[1] - F.y), r3(p[1])], n: [r3(n[0]), r3(s.n[1]), r3(n[1])] };
+  const { rd, ...o } = z;
+  return { ...o, p: [r3(p[0]), r3(s.p[1] - F.y), r3(p[1])], n: [r3(n[0]), r3(s.n[1]), r3(n[1])], ...(s.rund ? { rd: s.rund } : {}) };
 }
 // Das Gebäude wurde anders aufgezogen (s vorher, it jetzt): was nicht mitwandert, bleibt in der Welt stehen, wo es ist
 export function halten(it, s) {
@@ -343,9 +344,72 @@ function firstBei(S, x, z, N, R) {
   const p = at(w);
   return { p: [p[0], (h(best.m, w)?.y ?? best.y) - 0.03, p[1]], neig: best.neig };
 }
+// Runde Wand? Aus den Richtungen der Steine quer zu N der Halbmesser, aus ihrer Tiefe der Beweis. Liefert {R, p, n} auf
+// dem Kreis vor P oder null. Gerade Wände und Ecken von Vielecken fallen durch und behalten ihre Ebene. Stört hier ein
+// Fenster oder eine Laterne, gilt die Rundung ein Stück darüber oder darunter
+export function rundung(S, P, N) {
+  for (const y of [0, 0.9, -0.9, 1.7]) {
+    const q = kreis(S, plus(P, [0, 1, 0], y), N);
+    if (q === 0) return null;
+    if (q) return (q.p[1] = P[1]), q;
+  }
+  return null;
+}
+const BREIT = [-0.8, -0.65, -0.5, -0.35, -0.2, 0, 0.2, 0.35, 0.5, 0.65, 0.8];
+// 0: gerade, null: unklar
+function kreis(S, P, N) {
+  const U = [N[2], 0, -N[0]],
+    ab = N.map((v) => -v),
+    h = (u, v) => {
+      const o = plus(plus(P, U, u), N, 0.7);
+      o[1] += v;
+      const k = strahl(S, o, ab, 2.2);
+      return k && dot(k.n, N) > 0.2 && Math.abs(k.n[1]) < 0.35 ? [u, 0.7 - k.t, dot(k.n, U) / hyp(k.n[0], k.n[2])] : null;
+    },
+    mitte = (l) => l.sort((a, b) => a - b)[l.length >> 1];
+  // Drehung der Steine je Meter zur Seite, der mittlere Wert vieler Paare: ein schiefer Stein zählt nicht
+  const steig = (l, d) => {
+    const st = [];
+    for (let i = 0; i < l.length; i++) for (let j = 0; j < i; j++) if (Math.abs(l[i][0] - l[j][0]) > d) st.push((l[i][2] - l[j][2]) / (l[i][0] - l[j][0]));
+    return st.length ? mitte(st) : 0;
+  };
+  // erst grob: gerade Wände kosten nur wenige Strahlen
+  const dreh = (e) => mitte([-0.3, 0, 0.3].flatMap((v) => [0.5, 0.65, 0.8].map((u) => h(u * e, v)?.[2])).filter((v) => v !== undefined));
+  if (!(dreh(1) - dreh(-1) > 0.12)) return 0;
+  const l = [];
+  for (const v of [-0.55, -0.37, -0.18, 0, 0.18, 0.37, 0.55]) for (const u of BREIT) {
+    const q = h(u, v);
+    if (q) l.push(q);
+  }
+  if (l.length < 40) return null;
+  const k = steig(l, 0.5),
+    R = Math.round(20 / k) / 20;
+  if (!(R > 0.85 && R < 9)) return null;
+  // an der Ecke eines Vielecks dreht sich alles auf einmal, links und rechts davon nichts
+  for (const e of [-1, 1]) if (steig(l.filter((q) => q[0] * e >= 0), 0.3) < k * 0.3) return null;
+  const u0 = mitte(l.map((q) => q[0] - q[2] * R)),
+    tief = l.map((q) => q[1] - Math.sqrt(Math.max(0, R * R - (q[0] - u0) ** 2))),
+    m = mitte([...tief]),
+    g = tief.filter((t) => Math.abs(t - m) < 0.11).sort((a, b) => a - b),
+    w = g[(g.length * 0.7) | 0], // lieber auf den Steinen als dahinter
+    s = -u0 / R,
+    c = Math.sqrt(1 - s * s),
+    n = [N[0] * c + U[0] * s, 0, N[2] * c + U[2] * s];
+  if (Math.abs(u0) > R * 0.6 || g.length < l.length * 0.7) return null;
+  return { R, n, p: plus(plus(plus(P, U, u0), N, w), n, R) };
+}
+// Punkt auf der Wand, x quer und y hoch ab dem Platz s, samt Richtung. Auf runden Wänden um den Turm herum
+const wandort = (s, x, y) => {
+  if (!s.rund) return { p: s.f.p(x, y, 0), n: s.n };
+  const t = x / s.rund,
+    a = Math.sin(t),
+    b = Math.cos(t);
+  return { p: s.f.p(a * s.rund, y, (b - 1) * s.rund), n: [s.n[0] * b + s.f.c * a, 0, s.n[2] * b - s.f.s * a] };
+};
 // ---------- Platz für ein Teil ----------
 // M = {x0, x1, y0, y1, z0, z1} Maße des Teils in seinem Rahmen. Liefert {f, p, n, neig} oder null
-export function platz(S, ort, M, P, N, a = 0) {
+// rund: gemerkter Halbmesser eines Teils, das hier schon saß. Ist die Wand noch dieselbe, bleibt es genau da
+export function platz(S, ort, M, P, N, a = 0, rund = 0) {
   if (ort === 'boden') {
     const b = boden(S, P[0], P[1], P[2]);
     if (b.erde && b.y < WL + 0.02) return null;
@@ -383,19 +447,25 @@ export function platz(S, ort, M, P, N, a = 0) {
     if (ort === 'wand' ? Math.abs(q.n[1]) > 0.32 : q.n[1] < 0.1 || q.n[1] > 0.975) continue;
     const n = ort === 'wand' ? norm([q.n[0], 0, q.n[2]]) : q.n,
       f = new Frame(...q.p, Math.atan2(n[0], n[2])),
-      s = { f, p: q.p, n, neig: Math.acos(clamp(q.n[1], 0, 1)) };
+      s = { f, p: q.p, n, neig: Math.acos(clamp(q.n[1], 0, 1)) },
+      rd = ort === 'wand' && rundung(U, q.p, n);
+    if (rd) {
+      const alt = rund && Math.abs(rd.R - rund) < rund * 0.35 && dot(rd.n, N) > 0.85 && hyp(rd.p[0] - P[0], rd.p[2] - P[2]) < 0.3 ? { R: rund, p: P, n: N } : rd;
+      s.treu = alt !== rd; // schon einmal für gut befunden, ein Grenzfall darf nicht kippen
+      Object.assign(s, { rund: alt.R, p: alt.p, n: alt.n, f: new Frame(...alt.p, Math.atan2(alt.n[0], alt.n[2])) });
+    }
     // nicht an die Innenseite einer Mauer
-    const v = plus(s.p, n, 0.5);
+    const v = plus(s.p, s.n, 0.5);
     if (haelt(U, ort, M, s) && !(ort === 'wand' && drin(S, v[0], v[1], v[2]))) return s;
   }
   return null;
 }
 // Liegt die Fläche s (Rahmen) an Stelle quer u, hoch v noch da?
-const da = (S, s, p, tol = 0.3, wand = false) => {
-  const h = strahl(S, plus(p, s.n, 0.6), s.n.map((v) => -v), 0.6 + tol);
+const da = (S, s, p, tol = 0.3, wand = false, n = s.n) => {
+  const h = strahl(S, plus(p, n, 0.6), n.map((v) => -v), 0.6 + tol);
   // nicht hinter eine Traufe oder in einen Erker
-  if (wand && strahl(S, plus(p, s.n, 0.35), s.n, 1.3, false)) return false;
-  return !!h && h.t > 0.6 - tol && dot(h.n, s.n) > 0.3 && !(wand && Math.abs(h.n[1]) > 0.45);
+  if (wand && strahl(S, plus(p, n, 0.35), n, 1.3, false)) return false;
+  return !!h && h.t > 0.6 - tol && dot(h.n, n) > 0.3 && !(wand && Math.abs(h.n[1]) > 0.45);
 };
 function haelt(S, ort, M, s) {
   let n = 0,
@@ -411,20 +481,24 @@ function haelt(S, ort, M, s) {
     }
     return k > 4;
   }
+  if (w > s.rund * 1.1) return false; // zu breit für diesen Turm
   for (const i of [-1, 0, 1])
     for (const j of [0.1, 0.5, 0.97]) {
-      const p = s.f.p(x + i * w, M.y0 + (M.y1 - M.y0) * j, 0),
-        v = plus(p, s.n, 0.3);
+      const { p, n: q } = wandort(s, x + i * w, M.y0 + (M.y1 - M.y0) * j),
+        v = plus(p, q, 0.3);
       if (p[1] < S.W.T.h(v[0], v[2]) + 0.03) continue;
       n++;
-      if (!da(S, s, p, 0.3, true)) continue;
+      if (!da(S, s, p, 0.3, true, q)) continue;
       k++;
       if (j > 0.8) oben++;
     }
   // oben darf das Teil nicht durch die Traufe oder in einen Erker stoßen
   const h = M.y1 - M.y0;
-  for (const i of [-1, 0, 1]) if (h > 0.5 && strahl(S, plus(s.f.p(x + i * w, M.y0 + h * 0.3, 0), s.n, 0.4), [0, 1, 0], h * 0.68, false)) return false;
-  return n > 2 && k >= n * 0.65 && oben > 1;
+  for (const i of [-1, 0, 1]) {
+    const { p, n: q } = wandort(s, x + i * w, M.y0 + h * 0.3);
+    if (h > 0.5 && strahl(S, plus(p, q, 0.4), [0, 1, 0], h * 0.68, false)) return false;
+  }
+  return n > 2 && k >= n * (s.treu ? 0.5 : 0.65) && oben > (s.treu ? 0 : 1);
 }
 // Stellen der Art ort im Umkreis R um P, die nächste zuerst: [Punkt, Richtung]
 export function stellen(S, ort, P, R, step, auge = null) {
@@ -464,7 +538,7 @@ export function sitz(S, ort, M, z) {
   if (!S.K.length) return null;
   const P = plus(S.F.p(z.p[0], z.p[1], z.p[2]), [0, 0, 0], 0),
     N = norm(hin(S.F, z.n)),
-    s = platz(S, ort, M, P, N, z.a);
+    s = platz(S, ort, M, P, N, z.a, z.rd);
   if (s) return s;
   let k = 0;
   for (const [, p, n] of stellen(S, ort, P, 5, 0.5)) {
@@ -554,6 +628,19 @@ export function weite(S, ort, M, s, max = 6) {
     },
     q = [s.f.c, 0, -s.f.s];
   const u = s.f.p(x, ort === 'wand' ? clamp(0.15, M.y0, M.y1) : 0, 0);
+  if (s.rund) {
+    // zur Seite um den Turm herum, höchstens ein gutes Stück der Rundung
+    const um = (e) => {
+      const g = Math.min(max, s.rund * 1.2);
+      let t = 0.3;
+      for (; t < g; t += 0.3) {
+        const o = wandort(s, x + e * t, y);
+        if (!da(S, s, o.p, 0.3, false, o.n)) break;
+      }
+      return Math.min(g, t - 0.15);
+    };
+    return [um(-1), um(1), lauf(hang, u), lauf(hang.map((v) => -v), u)];
+  }
   return [lauf(q.map((v) => -v)), lauf(q), lauf(hang, u), lauf(hang.map((v) => -v), u)];
 }
 // Wand hinter einer Stelle am Boden: {a: Richtung von ihr weg, t: Abstand, n}

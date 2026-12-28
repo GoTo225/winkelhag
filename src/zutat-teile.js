@@ -8,6 +8,7 @@ import * as B2 from './build2.js';
 import * as Z from './zierde-teile.js';
 import * as HO from './hof-teile.js';
 import { mini } from './props.js';
+import { bogen, biege } from './zutat-rund.js';
 export { G, Frame, K, M, boxMap, wallMap, roundMap, rectSides, hex, vary, rng, lerp, clamp, TAU, mixc, hyp, P, B2, Z, HO, mini };
 export const { PAL, IRON, GOLD, DARK, LEAF, FLOWERS, stoneC } = P;
 export const { TUCH, LEINEN, SEIL, GRUEN, TON, mal, gross, balken, ast, dreh, busch, holz, steinig } = Z;
@@ -33,7 +34,8 @@ function stoff(st = {}, r) {
 //   mass [Breite, Höhe, Unterkante]: Unterkante zählt vom getroffenen Punkt, 0 heißt, das Teil steht darauf
 //   arten [[Name, Wert], ...] der Wert kommt als z.a an
 //   bau(z): g, f, m (Fläche: u quer, v hoch, o nach außen), r, R(n) eigener Zufall je Merkmal, S Farben, a, v, neig,
-//           h(x, z) Boden, tief (Abstand zum Boden davor), frei [links, rechts, oben, unten], wind (Richtung der Fahnen), still
+//           h(x, z) Boden, tief (Abstand zum Boden davor), frei [links, rechts, oben, unten], wind (Richtung der Fahnen), still,
+//           rund (Halbmesser einer runden Wand, sonst 0)
 export const zutat = (k, name, gruppe, ort, mass, arten, bau, gr = [0.6, 1.6], hoch = 0) => ({
   k,
   name,
@@ -60,7 +62,14 @@ export const zutat = (k, name, gruppe, ort, mass, arten, bau, gr = [0.6, 1.6], h
     L.fm = g.fm;
     L.hw = g.hw;
     L.st = Math.max(g.st, 2);
-    const boden = o.h ? (x, y) => o.h(x * s, y * s) / s : () => (o.y0u ? -o.y0u / s : 0);
+    const rund = ort === 'wand' && o.rund ? o.rund / s : 0,
+      B = rund && bogen(rund),
+      boden = o.h
+        ? (x, y) => {
+            const q = B ? B.p(x, y) : [x, y];
+            return o.h(q[0] * s, q[1] * s) / s;
+          }
+        : () => (o.y0u ? -o.y0u / s : 0);
     bau({
       g: L,
       f: F,
@@ -78,7 +87,9 @@ export const zutat = (k, name, gruppe, ort, mass, arten, bau, gr = [0.6, 1.6], h
       wind: WINDDIR - f.r,
       still: !!(o.lo || o.pic || o.still),
       lo: !!o.lo,
+      rund,
     });
+    if (B) biege(L, B);
     haenge(g, L, f, s);
   },
 });
