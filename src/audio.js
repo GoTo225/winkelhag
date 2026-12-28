@@ -435,7 +435,7 @@ export class Sound {
     b.type = 'bandpass';
     b.Q.value = q;
     b.frequency.setValueAtTime(f, t);
-    b.frequency.exponentialRampToValueAtTime(to, t + l);
+    b.frequency.exponentialRampToValueAtTime(to || f, t + l);
     a.gain.setValueAtTime(0, t);
     a.gain.linearRampToValueAtTime(g, t + at);
     a.gain.exponentialRampToValueAtTime(0.0001, t + l);
