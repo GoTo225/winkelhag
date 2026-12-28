@@ -313,7 +313,7 @@ export class World {
       if (p) s += [p.sig, p.it.w, p.it.d, p.it.h].join();
     };
     if (it.hid !== undefined) k(it.hid);
-    for (const a of it.an || []) if (a) k(a.id);
+    if (it.t === 'fortw') for (const a of it.an || []) if (a) k(a.id);
     // Höhen der Mauern daneben: sie können sich ändern, ohne dass sich am Haus der Boden rührt
     if (this.geo && (FOOT[it.t] || it.hid !== undefined || it.t === 'wall'))
       for (const o of it.pts && it.hid !== undefined ? [it] : nb)
