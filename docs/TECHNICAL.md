@@ -81,7 +81,7 @@ How to add one, with rules and checks: [`.claude/skills/add-building/SKILL.md`](
 - `src/site.js`: building site with construction sequence, scaffolding, crane and topping-out wreath. `src/crew.js`: builders, dust and hammer blows
 - `src/people.js` and `src/figure.js`: people. `src/beasts.js`: animals. `src/birds.js`: birds. `src/wheels.js`: wagons and boats. `src/festival.js`: village festival
 - `src/nav.js`: walking routes. `src/rig.js`: joints
-- `src/life.js`: weather, smoke and the pace of village life. `src/fx.js`: smoke and particles. `src/sky.js`: light. `src/audio.js`: sound, `src/musik.js`: music, see "Sound"
+- `src/life.js`: weather, smoke and the pace of village life. `src/fx.js`: smoke and particles. `src/sky.js`: light. `src/audio.js`: sound, `src/natur.js`: water, wind, birds and crickets, see "Sound"
 - `src/magic.js`: sparkles, notes and the ghost hand while building
 
 ## Walls and buildings
@@ -201,8 +201,11 @@ Everything is synthesized, there are no recordings.
 
 - `bei(x, z, fn)` in `src/audio.js` plays whatever `fn` starts from a place in the world: left or right as seen on the screen, duller with distance. It takes one of ten slots in turn. Long sounds that move, such as water and the dance band, own a slot and follow with `stelle()`
 - `tick` mixes by height (`view.d`), `umsicht` counts trees and houses around the view, a few hundred per call
-- `src/musik.js` composes pieces of four times eight bars in dorian, mixolydian or aeolian. Plucked strings are Karplus-Strong loops, computed once per pitch, one per call before a piece begins, so no frame has to wait
-- The sound world is wood, gut and breath. Bells ring only from a church or a ship
+- There is no music. `src/natur.js` makes water, birds, crickets and noise
+- Water is built from air bubbles, because they are what you hear in a brook. Each is a short tone of `3 / r` Hz that dies away, small ones high, large ones low. `Vorrat` fills long stores with them, a little per call. `Lage` plays overlapping pieces of a store from random places at random speeds, so nothing repeats
+- `gewaesser` finds the closest water and a second one in another direction. A river gurgles or trickles, `ort01` decides by place. Lakes and the sea lap
+- Every bird sits in a real tree, sings its verse a few times, is silent and moves on. A cricket keeps its own pitch and pace
+- Building answers with wood. Bells ring only from a church or a ship
 
 ## Saving
 

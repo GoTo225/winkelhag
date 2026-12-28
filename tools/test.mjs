@@ -827,12 +827,12 @@ const TESTS = {
       const at = async (x, z, d) => {
           await p.look({ x, z, d, a: 0, e: 0.6 });
           await p.wait(2600);
-          return p.run(() => ({ wind: __g.snd.wind.f.value, leaves: __g.snd.near.b, meadow: __g.snd.near.f }));
+          return p.run(() => ({ wind: __g.snd.wind.g.gain.value, leaves: __g.snd.near.b, meadow: __g.snd.near.f }));
         },
         near = await at(0, 20, 18),
         far = await at(0, 20, 150),
         wood = await at(-30, 34, 18);
-      await ok('more wind from high up', far.wind > near.wind + 100, [near.wind, far.wind]);
+      await ok('more wind from high up', far.wind > near.wind, [near.wind, far.wind]);
       await ok('trees are heard where they stand', wood.leaves > near.leaves + 0.3, [near.leaves, wood.leaves]);
       const side = await p.run(async () => {
         const s = __g.snd,
@@ -850,47 +850,44 @@ const TESTS = {
       });
       await ok('left is left, right is right, and turning swaps them', side[0] < -0.2 && side[1] > 0.2 && side[2] > 0.2, side);
       await ok('far away is dull', side[4] < side[3] / 2, side);
-      // the quiet music: in tune, never louder than allowed, and long silences
-      const m = await p.run(async () => {
-        const { Musik, saite, hallraum } = await import('./src/musik.js'),
-          sr = 24000,
-          out = [];
-        for (const f of [98, 146.8, 440]) {
-          const D = saite({ sampleRate: sr, createBuffer: (a, n) => ((d) => ({ getChannelData: () => d }))(new Float32Array(n)) }, f).getChannelData(0),
-            P = (sr / f) * 8;
-          let best = -1,
-            bp = 0;
-          for (let x = P * 0.99; x < P * 1.01; x += 0.1) {
-            let a = 0;
-            for (let i = 2500; i < 5500; i++) {
-              const j = i + x,
-                k = j | 0;
-              a += D[i] * (D[k] * (1 - j + k) + D[k + 1] * (j - k));
-            }
-            if (a > best) (best = a), (bp = x);
-          }
-          out.push(Math.abs(1200 * Math.log2(P / bp)));
-        }
-        const c = new OfflineAudioContext(2, sr * 30, sr),
-          h = hallraum(c);
-        h.connect(c.destination);
-        const M = new Musik(c, c.destination, h);
-        M.ab = 0;
-        let pause = null;
-        for (let t = 0; t < 26; t += 0.25) M.weiter(t);
-        const d = (await c.startRendering()).getChannelData(0);
-        let top = 0,
-          bad = 0;
-        for (const v of d) Number.isFinite(v) ? (top = Math.max(top, Math.abs(v))) : bad++;
-        for (let t = 26; t < 400 && pause === null; t += 0.25) {
-          M.weiter(t);
-          if (!M.st) pause = M.ab - t;
-        }
-        return { cent: Math.max(...out), top, bad, pause };
+      // a brook: heard on its bank, gone in the meadow, different at every stretch, and never the same twice
+      await p.run(() => {
+        __g.W.add({ t: 'river', w: 5, pts: [[-60, 20], [-20, 22], [20, 20], [60, 22]], seed: 5 });
+        __g.W.sync();
       });
-      await ok('strings are in tune', m.cent < 4, m.cent);
-      await ok('music stays quiet', !m.bad && m.top > 0.02 && m.top < 0.45, m.top);
-      await ok('pieces end and leave a pause', m.pause > 10, m.pause);
+      await p.until(() => __g.ready() && Object.values(__g.snd.vorrat).every((v) => v.fertig), 'water is prepared', 60);
+      const brook = async (x, z) => {
+          await p.look({ x, z, d: 16, a: 0, e: 0.6 });
+          await p.wait(1500);
+          return p.run(() => (({ v = 0, fluss, eigen }) => ({ v, fluss, eigen }))(__g.snd.wasser[0]));
+        },
+        bank = await brook(0, 18),
+        down = await brook(-16, 19),
+        dry = await brook(0, -20);
+      await ok('the brook is heard on its bank only', bank.v > 0.4 && bank.fluss === 1 && dry.v < 0.05, [bank, dry]);
+      await ok('it sounds different further down', Math.abs(bank.eigen - down.eigen) > 0.02, [bank.eigen, down.eigen]);
+      const m = await p.run(() =>
+        Object.values(__g.snd.vorrat).map(({ d, sr }) => {
+          let top = 0,
+            bad = 0;
+          for (const v of d) Number.isFinite(v) ? (top = Math.max(top, Math.abs(v))) : bad++;
+          // loudness in steps of a tenth of a second: no rhythm may stand out
+          const e = [];
+          for (let i = sr; i < d.length - sr; i += sr / 10) {
+            let q = 0;
+            for (let k = 0; k < sr / 10; k += 3) q += d[(i + k) | 0] ** 2;
+            e.push(Math.sqrt(q));
+          }
+          const mean = e.reduce((a, b) => a + b) / e.length,
+            x = e.map((v) => v - mean),
+            c0 = x.reduce((a, b) => a + b * b, 0);
+          let beat = 0;
+          for (let l = 5; l < e.length / 2; l++) beat = Math.max(beat, x.slice(l).reduce((a, b, i) => a + b * x[i], 0) / c0);
+          return { top, bad, beat };
+        }),
+      );
+      await ok('water never clips', m.every((q) => !q.bad && q.top > 0.05 && q.top < 1.2), m);
+      await ok('water has no rhythm', m.every((q) => q.beat < 0.6), m.map((q) => q.beat));
       await p.key('m');
       await p.wait(900);
       await ok('sound off is silent', async () => p.run(() => !__g.snd.on && __g.snd.m.gain.value < 0.02));

@@ -4,10 +4,10 @@ What is new for the player. Versions follow `MAJOR.MINOR.PATCH`: PATCH repairs o
 
 ## Unreleased
 
-- **New music:** quiet pieces for lute, harp, recorder and fiddle in old church modes, with long pauses between them. At night only strings play. The dance band plays the same instruments
+- **Sounds of nature instead of music:** brooks gurgle and trickle, different at every bend and never the same twice. Lakes lap at the shore, wind comes in gusts through the leaves, blackbirds, tits, finches and doves sing from the trees, at night an owl calls
 - **Sound has a place:** voices, animals, hammering, bells and water come from where they are on the screen, and get duller with distance
 - **Sound follows the zoom:** down in the village it is lively, from high up you hear mostly wind. Birds sing where trees stand, crickets chirp in meadows, rain patters when you are close
-- Building answers with wood and a plucked string instead of glassy tones
+- Building sounds like wood instead of glass
 
 ## 1.1.1 (2026-12-28)
 

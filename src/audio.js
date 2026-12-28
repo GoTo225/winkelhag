@@ -1,10 +1,14 @@
-// Klang: Wind, Vögel, Grillen, Regen, Wasser, Stimmen, Tiere, Glocke und Tanzmusik, alles erzeugt. Die ruhige Musik steht in musik.js.
+// Klang: Natur aus natur.js, dazu Stimmen, Tiere, Handwerk und Glocke, alles erzeugt. Keine Musik.
 // Alles mit einem Ort in der Welt geht durch bei(x, z, ...): es kommt von dort, wo es im Bild ist, und wird mit der Entfernung dumpfer
-import { Musik, hallraum } from './musik.js';
+import { Vorrat, Lage, rauschen, vogel, grille, weite } from './natur.js';
 const hyp = Math.hypot,
   cl = (v, a = 0, b = 1) => Math.min(b, Math.max(a, v)),
   R = (a, b) => a + Math.random() * (b - a),
-  BEAT = 0.5;
+  // Zufall, der am Ort hängt: an einer Stelle gluckst der Bach, ein Stück weiter rieselt er nur
+  ort01 = (x, z) => {
+    const q = Math.sin(Math.floor(x / 6) * 127.1 + Math.floor(z / 6) * 311.7) * 43758.5453;
+    return q - Math.floor(q);
+  };
 export class Sound {
   constructor() {
     this.on = false;
@@ -42,7 +46,7 @@ export class Sound {
     const wh = (this.white = c.createBuffer(1, c.sampleRate * 2, c.sampleRate)),
       e = wh.getChannelData(0);
     for (let i = 0; i < e.length; i++) e[i] = Math.random() * 2 - 1;
-    const loop = (buf, f, q, ty, ort) => {
+    const loop = (buf, f, q, ty) => {
       const s = c.createBufferSource();
       s.buffer = buf;
       s.loop = true;
@@ -52,7 +56,7 @@ export class Sound {
       k.Q.value = q;
       const g = c.createGain();
       g.gain.value = 0;
-      s.connect(k).connect(g).connect(ort ? ort.ein : m);
+      s.connect(k).connect(g).connect(m);
       s.start();
       g.f = k.frequency;
       return g;
@@ -69,25 +73,49 @@ export class Sound {
       return { ein, lp, pan, bis: 0 };
     };
     this.orte = Array.from({ length: 10 }, raum);
-    this.ufer = raum(); // Wasser und Kapelle haben ihren eigenen, der wandert mit
-    this.kapelle = raum();
     this.ziel = m;
-    this.wind = loop(b, 420, 0.4, 'lowpass');
+    this.rosa = rauschen(c, 15);
+    const filter = (type, f, q, ziel) => {
+        const k = c.createBiquadFilter();
+        k.type = type;
+        k.frequency.value = f;
+        k.Q.value = q;
+        k.connect(ziel);
+        return k;
+      };
+    // Zwei Stellen am Wasser und ein Brunnen klingen zugleich, jede aus mehreren Schichten
+    this.wasser = [0, 1].map(() => {
+      const o = raum();
+      return Object.assign(o, {
+        gluck: new Lage(c, o.ein, { tempo: [0.78, 1.15] }),
+        riesel: new Lage(c, o.ein, { tempo: [0.85, 1.2] }),
+        bett: new Lage(c, filter('bandpass', 1300, 0.4, o.ein), { dauer: [6, 13], laut: [0.75, 1] }),
+        welle: new Lage(c, filter('bandpass', 520, 0.6, o.ein), { dauer: [2.6, 5.5], laut: [0.25, 1], tempo: [0.7, 1] }),
+      });
+    });
+    this.brunnen = raum();
+    this.brunnen.tropf = new Lage(c, this.brunnen.ein);
+    this.schauer = new Lage(c, m, { tempo: [1.1, 1.7], dauer: [4, 8] }); // Tropfen ringsum, nur im Regen
+    this.wf = filter('lowpass', 420, 0.5, filter('highpass', 170, 0.4, m));
+    this.wind = new Lage(c, this.wf, { dauer: [7, 14], laut: [0.8, 1] });
+    this.lf = filter('bandpass', 3200, 0.35, m);
+    this.laub = new Lage(c, this.lf, { dauer: [5, 10], laut: [0.6, 1], tempo: [0.9, 1.3] });
+    this.vorrat = { gluck: new Vorrat(c, 'gluck', 19), riesel: new Vorrat(c, 'riesel', 13), tropf: new Vorrat(c, 'tropf', 11) };
+    this.boe = 0.3;
+    this.boeZ = 0.3;
+    this.boeT = 0;
+    this.saenger = [];
+    this.zirper = [];
+    this.kauzT = c.currentTime + R(20, 60);
     this.rain = loop(wh, 5200, 0.3, 'highpass');
-    this.water = loop(wh, 950, 0.7, 'bandpass', this.ufer);
-    this.deep = loop(b, 260, 0.9, 'bandpass', this.ufer);
     this.crowd = loop(b, 520, 1.3, 'bandpass');
-    this.laub = loop(wh, 2600, 0.4, 'bandpass'); // Rauschen in den Kronen, nur nah an Bäumen
     this.near = { w: 0, p: 0, m: 0, b: 0, f: 0 };
     this.na = this.nv = c.currentTime + 2;
-    const v = (this.rev = hallraum(c));
+    const v = (this.rev = weite(c));
     const vg = c.createGain();
-    vg.gain.value = 0.35;
+    vg.gain.value = 0.22;
     v.connect(vg).connect(m);
     this.on = true;
-    this.nb = c.currentTime + 1;
-    this.musik = new Musik(c, m, v);
-    this.musik.rauschen = wh;
   }
   stop() {
     this.on = false;
@@ -146,15 +174,15 @@ export class Sound {
     o.start(t);
     o.stop(t + l + 0.05);
   }
-  // Beim Ziehen steigt eine leise gezupfte Saite mit
+  // Beim Ziehen tippt leise Holz auf Holz, größer klingt höher
   perle(f, g = 0.05) {
-    if (this.on) this.musik.zupf(f / 2, this.c.currentTime, g * 1.5, 2);
+    if (this.on) this.puff(this.c.currentTime, 0.05, cl(f * 1.1, 420, 1900), 5, g * 1.6, 0, 0.1, 0.002);
   }
-  // Schluss: ein leerer Lautenklang, bei Wasser dazu ein Rauschen
+  // Schluss: drei Schläge mit dem Holzhammer, bei Wasser dazu ein Rauschen
   glanz(n = 4, nass = false) {
     if (!this.on) return;
     const t = this.c.currentTime + 0.05;
-    [146.8, 220, 293.7, 440].slice(0, cl(n, 2, 4)).forEach((f, i) => this.musik.zupf(f, t + i * 0.04, 0.07 - i * 0.01, 0));
+    for (let i = 0; i < cl(n, 2, 3); i++) this.puff(t + i * 0.09, 0.07, [620, 780, 930][i], 4, 0.09, 0, 0.2, 0.002);
     if (nass) {
       this.puff(t, 2.6, 420, 0.6, 0.12, 1300, 0.4, 0.8);
       this.puff(t + 1.1, 2.4, 1500, 0.5, 0.06, 500, 0.4, 0.6);
@@ -179,7 +207,6 @@ export class Sound {
       s.start(t, Math.random());
       s.stop(t + 0.09);
     }
-    this.musik.zupf([146.8, 174.6, 196, 220, 261.6][(Math.random() * 5) | 0], c.currentTime + 0.05, 0.07, 2);
   }
   tick(env, time, cam, view, life) {
     if (!this.on) return;
@@ -190,34 +217,92 @@ export class Sound {
     // hoch: 0 mitten im Dorf, 1 ganz oben. Oben weht der Wind freier, das Dorf wird leise und dumpf
     const hoch = cl((view.d - 16) / 110),
       N = this.near;
-    this.wind.gain.setTargetAtTime((0.045 + 0.04 * Math.sin(t * 0.23) + env.wind * 0.05) * (0.7 + 0.25 * hoch), t, 0.8);
-    this.wind.f.setTargetAtTime(330 + 330 * hoch + env.wind * 120, t, 0.8);
-    this.laub.gain.setTargetAtTime(N.b * (0.004 + 0.0025 * Math.sin(t * 0.37) + env.wind * 0.006) * (env.cold ? 0.3 : 1), t, 0.9);
+    this.natur(env, view, hoch, t);
     // Regen: nah prasselt er, von oben bleibt ein weiches Rauschen
-    this.rain.gain.setTargetAtTime(env.rain * (0.046 - 0.02 * hoch), t, 0.6);
-    this.rain.f.setTargetAtTime(5200 - 2400 * hoch, t, 0.6);
-    if (env.rain > 0.3 && hoch < 0.35)
-      for (let i = 0; i < 3; i++) if (Math.random() < env.rain) this.puff(t + R(0, 0.1), 0.03, R(900, 2600), 4, 0.011 * (1 - hoch * 2.8), 700, 0.1, 0.002);
+    this.rain.gain.setTargetAtTime(env.rain * (0.034 - 0.012 * hoch), t, 0.6);
+    this.rain.f.setTargetAtTime(4200 - 1900 * hoch, t, 0.6);
     if (life?.W.crew?.noise.length) this.build(life.W.crew.noise, view, t);
     if (life?.nav?.wd) this.around(env, time, cam, view, life, t);
-    if (t > this.nb) {
-      const nacht = env.night > 0.5;
-      this.nb = t + (nacht ? 0.5 + Math.random() * 0.9 : (1.2 + Math.random() * 4) / (0.35 + N.b));
-      if (nacht) {
-        // Grillen in Wiese und Feld
-        const v = N.f * (1 - 0.85 * hoch);
-        if (env.warm && !env.rain && v > 0.05) this.bei(view.x + R(-14, 14), view.z + R(-14, 14), () => { for (let i = 0; i < 4; i++) this.tone(3900, t + i * 0.05, 0.035, 0.011 * v, 'sine', 3900, 0.1); }, 1);
-      } else if (!env.rain && env.birds) {
-        // Vögel sitzen in Bäumen. Ist keiner da, zwitschert es selten und fern
-        const b = this.baum && Math.random() < 0.5 + N.b ? this.baum : [view.x + R(-40, 40), view.z + R(-40, 40)],
-          v = (0.25 + 0.75 * N.b) * (1 - 0.8 * hoch),
-          f = 2000 + Math.random() * 1500,
-          n = (2 + Math.random() * 4) | 0;
-        this.bei(b[0], b[1], () => { for (let i = 0; i < n; i++) this.tone(f * (1 + Math.random() * 0.2), t + i * (0.1 + Math.random() * 0.06), 0.09, 0.019 * v, 'sine', f * (0.8 + Math.random() * 0.45), 0.5); }, 2);
+  }
+  natur(env, view, hoch, t) {
+    const N = this.near,
+      V = this.vorrat,
+      [rosa, rl] = this.rosa,
+      leer = Object.values(V).find((v) => !v.fertig),
+      an = (l, g, puffer, sek, traege = 1.1) => {
+        l.g.gain.setTargetAtTime(g, t, traege);
+        if (g > 0.0005 && (puffer.b ? puffer.fertig : true)) l.weiter(t, puffer.b || puffer, sek ?? puffer.sek - 0.5);
+      };
+    leer?.fuell(0.3);
+    // Böen kommen und gehen ohne Takt, das Laub folgt ihnen
+    if (t > this.boeT) {
+      this.boeT = t + R(2.5, 9);
+      this.boeZ = Math.random() ** 1.6 * (0.55 + env.wind * 0.6);
+    }
+    this.boe += (this.boeZ - this.boe) * 0.045;
+    const B = this.boe;
+    an(this.wind, (0.07 + 0.3 * B + env.wind * 0.12) * (0.55 + 0.75 * hoch), rosa, rl);
+    this.wf.frequency.setTargetAtTime(330 + 520 * B + 160 * hoch, t, 0.9);
+    an(this.laub, N.b * (0.02 + 0.2 * B) * (env.cold ? 0.25 : 1) * (1 - 0.7 * hoch), rosa, rl);
+    this.lf.frequency.setTargetAtTime(2400 + 1700 * B, t, 0.9);
+    an(this.schauer, env.rain * cl(1 - hoch * 2.6) * 0.5, V.tropf);
+    // Wasser
+    const eis = env.cold ? 0.4 : 1;
+    for (const o of this.wasser) {
+      const { v = 0, fluss = 0, eigen = 0.5 } = o;
+      an(o.gluck, v * fluss * (0.1 + 0.6 * eigen) * eis, V.gluck);
+      an(o.riesel, v * fluss * (1.5 - 0.6 * eigen) * eis, V.riesel);
+      an(o.bett, v * (fluss ? 0.2 + 0.12 * (1 - eigen) : 0.04) * eis, rosa, rl);
+      an(o.welle, v * (fluss ? 0.02 : 0.34) * eis, rosa, rl);
+    }
+    an(this.brunnen.tropf, (this.brunnen.v || 0) * (env.cold ? 0 : 0.8), V.tropf);
+    this.voegel(env, view, hoch, t);
+  }
+  // Ein paar Vögel sitzen in den Bäumen ringsum. Jeder singt eine Weile seine Strophe, schweigt lange und sucht sich dann einen neuen Platz
+  voegel(env, view, hoch, t) {
+    const N = this.near,
+      nacht = env.night > 0.5,
+      frueh = env.t > 4.5 && env.t < 8.5 ? 1.6 : env.t > 17 && env.t < 21 ? 1.2 : 0.8,
+      S = this.saenger;
+    if (nacht || env.rain > 0.3) S.length = 0;
+    else if (this.baeume?.length) {
+      while (S.length < 5) S.push({ t: t + R(0.5, 12), n: 0 });
+      for (const v of S) {
+        if (t < v.t) continue;
+        if (!v.n || hyp(v.x - view.x, v.z - view.z) > 45) {
+          const b = this.baeume[(Math.random() * this.baeume.length) | 0];
+          Object.assign(v, { x: b[0], z: b[1], n: 2 + ((Math.random() * 6) | 0), art: ['amsel', 'amsel', 'meise', 'spatz', 'spatz', 'fink', 'taube'][(Math.random() * 7) | 0], g: R(0.5, 1) });
+          if (v.art === 'taube') v.n = Math.min(v.n, 3);
+        }
+        const d = hyp(v.x - view.x, v.z - view.z),
+          g = 0.05 * v.g * (1 / (1 + (d / 20) ** 2)) * (1 - 0.85 * hoch) * (0.4 + 0.6 * N.b) * (v.art === 'taube' ? 1.5 : 1);
+        let l = 1;
+        if (g > 0.0008) this.bei(v.x, v.z, () => (l = vogel(this.c, v.art, t + 0.02, g, this.ziel, this.rev)), 4);
+        v.t = t + l + (--v.n ? R(1.6, 6.5) : R(14, 48) / frueh);
       }
     }
-    // Spielt auf dem Fest die Kapelle, schweigt die Laute
-    this.musik.weiter(t, env.night > 0.5, N.m > 0.1);
+    if (nacht && !env.rain && t > this.kauzT) {
+      this.kauzT = t + R(45, 130);
+      const b = this.baeume?.[0];
+      if (b && N.b > 0.15) this.bei(b[0] + R(-20, 20), b[1] + R(-20, 20), () => vogel(this.c, 'kauz', t, 0.012 * (1 - 0.7 * hoch), this.ziel, this.rev), 6);
+    }
+    // Grillen: jede an ihrem Fleck, mit eigener Stimme und eigenem Takt
+    const Z = this.zirper;
+    if (!nacht || env.cold || env.rain > 0.2) return void (Z.length = 0);
+    while (Z.length < (env.season === 1 ? 5 : 2)) Z.push({ x: view.x + R(-22, 22), z: view.z + R(-22, 22), t: t + R(0, 4), f: R(3700, 4600), n: 3 + ((Math.random() * 2) | 0), takt: R(0.48, 0.85) });
+    for (const [i, g] of Z.entries()) {
+      const d = hyp(g.x - view.x, g.z - view.z);
+      if (d > 34) {
+        Z.splice(i, 1);
+        break;
+      }
+      if (t < g.t) continue;
+      const v = (0.008 * N.f * (1 - 0.9 * hoch)) / (1 + (d / 11) ** 2);
+      let l = 2;
+      const st = 3 + ((Math.random() * 7) | 0);
+      if (v > 0.0003) this.bei(g.x, g.z, () => (l = grille(this.c, t + 0.02, v, this.ziel, { f: g.f, n: g.n, takt: g.takt, stoesse: st })), 5);
+      g.t = t + l + (Math.random() < 0.3 ? R(3, 11) : R(0.3, 1.2));
+    }
   }
   // ---------- Baustelle ----------
   // Viele Baustellen teilen sich wenige Schläge, damit es nie lärmt
@@ -258,10 +343,7 @@ export class Sound {
       // Schiffsglocke, zwei Schläge
       for (const i of [0, 0.42]) for (const [m, a] of [[1, 1], [2.76, 0.35], [5.4, 0.16]]) this.tone(690 * m, t + i, 1.5 / m, 0.03 * v * a, 'sine', undefined, 0.7);
     else if (k === 8) this.tone(105 * q, t, 0.5, 0.012 * v, 'sawtooth', 150 * q, 0.3);
-    else {
-      const f = [392, 440, 349][(Math.random() * 3) | 0];
-      [0.5, 0.75, 1].forEach((m, i) => this.musik.zupf(f * m, t + i * 0.06, 0.08 * v, 0, this.ziel)); // Richtfest: ein Akkord ohne Terz
-    }
+    else for (let i = 0; i < 4; i++) this.knock(1, t + i * 0.13, v * (0.6 + i * 0.12)); // Richtfest: alle klopfen
   }
   // ---------- was in der Nähe der Kamera zu hören ist ----------
   around(env, time, cam, view, life, t) {
@@ -274,37 +356,16 @@ export class Sound {
       up = cl(1.25 - view.d / 60) ** 2;
     this.k = (this.k || 0) + 1;
     if (this.k % 5 === 0) {
-      let w = 99,
-        wx = x,
-        wz = z;
-      for (let i = 0; i < 40; i++) {
-        const a = i * 2.4,
-          q = Math.sqrt(i / 40) * 15,
-          X = x + Math.sin(a) * q,
-          Z = z + Math.cos(a) * q;
-        if (nav.wd[nav.k(X, Z)] > 2 && q < w) (w = q), (wx = X), (wz = Z);
-      }
-      for (const i of life.W.items) if ((i.t === 'deco' && i.k === 'fountain') || i.t === 'zBrunnen') {
-        const q = hyp(i.x - x, i.z - z) + 2;
-        if (q < w) (w = q), (wx = i.x), (wz = i.z);
-      }
-      N.w = w > 15 ? 0 : up / (1 + (w / 5) ** 2);
-      if (N.w) this.stelle(this.ufer, wx, wz, 0.5);
+      this.gewaesser(life, nav, x, z, up);
       this.umsicht(life, x, z);
       let n = 0;
       for (const p of life.people.L) if (p.st !== 'heim' && hyp(p.x - x, p.z - z) < 13) n += p.moving ? 0.5 : 1;
       N.p = up * cl((n - 2) / 16);
       const c = life.fest.c;
       N.m = c && env.fest ? cl(1.15 - hyp(c.x - x, c.z - z) / 45) * cl(1.3 - view.d / 95) : 0;
-      this.water.gain.setTargetAtTime(N.w * (env.snowfall > 0.5 ? 0.012 : 0.022), t, 0.7);
-      this.deep.gain.setTargetAtTime(N.w * 0.05, t, 0.7);
     }
     // Gemurmel schwillt unregelmäßig an und ab
     this.crowd.gain.setTargetAtTime(N.p * (0.05 + 0.03 * Math.sin(t * 1.7) * Math.sin(t * 0.63)), t, 0.25);
-    if (N.w > 0.15 && Math.random() < N.w * 0.5) {
-      const f = R(380, 1150);
-      this.tone(f, t + Math.random() * 0.1, R(0.04, 0.09), 0.012 * N.w, 'sine', f * R(1.2, 1.7), 0.2);
-    }
     if (N.p > 0.05 && t > this.nv) {
       this.nv = t + R(0.25, 2.2) / (0.4 + N.p);
       const L = life.people.L.filter((p) => p.st !== 'heim' && hyp(p.x - x, p.z - z) < 13),
@@ -320,14 +381,49 @@ export class Sound {
       for (let i = 0; i < Math.min(3, life.fest.pop); i++) this.boom(t + R(0.15, 0.4) + i * 0.12);
       life.fest.pop = 0;
     }
-    if (N.m > 0.02) {
-      const { c } = life.fest;
-      this.stelle(this.kapelle, c.x, c.z, 0.4);
-      this.ziel = this.kapelle.ein;
-      this.dance(time, t, N.m);
-      this.ziel = this.m;
+  }
+  // Wo ist das nächste Wasser, ist es ein Bach oder ein stilles Ufer, und gibt es eine zweite Stelle in anderer Richtung?
+  gewaesser(life, nav, x, z, up) {
+    const P = [];
+    for (let i = 0; i < 64; i++) {
+      const a = i * 2.4,
+        q = Math.sqrt(i / 64) * 21,
+        X = x + Math.sin(a) * q,
+        Z = z + Math.cos(a) * q;
+      if (nav.wd[nav.k(X, Z)] > 2) P.push([q, X, Z]);
     }
-    else this.bt = null;
+    const A = P[0],
+      B = A && P.find((p) => hyp(p[1] - A[1], p[2] - A[2]) > 11);
+    [A, B].forEach((p, i) => {
+      const o = this.wasser[i];
+      if (!p) return void (o.v = 0);
+      const [q, X, Z] = p;
+      let f = 0;
+      for (const r of life.W.items) {
+        if (r.t !== 'river') continue;
+        for (let k = 1; k < r.pts.length && !f; k++) {
+          const [ax, az] = r.pts[k - 1],
+            dx = r.pts[k][0] - ax,
+            dz = r.pts[k][1] - az,
+            u = cl(((X - ax) * dx + (Z - az) * dz) / (dx * dx + dz * dz || 1));
+          if (hyp(ax + dx * u - X, az + dz * u - Z) < (r.w || 5) / 2 + 2) f = 1;
+        }
+      }
+      o.v = (up / (1 + (q / 7) ** 2)) * (i ? 0.7 : 1);
+      o.fluss = f;
+      o.eigen = ort01(X, Z);
+      this.stelle(o, X, Z, 0.7);
+    });
+    let n = 1e9,
+      b = null;
+    for (const i of life.W.items)
+      if ((i.t === 'deco' && i.k === 'fountain') || i.t === 'zBrunnen') {
+        const q = hyp(i.x - x, i.z - z);
+        if (q < n) (n = q), (b = i);
+      }
+    this.brunnen.v = b && n < 20 ? up / (1 + (n / 4) ** 2) : 0;
+    if (this.brunnen.v) this.stelle(this.brunnen, b.x, b.z, 0.5);
+    this.near.w = this.wasser[0].v || 0;
   }
   // Geräusch: Rauschen durch ein Band
   puff(t, l, f, q, g, to = f, rev = 0.3, at = 0.01) {
@@ -455,23 +551,23 @@ export class Sound {
   // Bäume und Wiese rund um den Blick, in kleinen Happen: je Aufruf ein Stück der Liste
   umsicht(life, x, z) {
     const W = life.W.nat?.wood || [],
-      Z = (this.z ??= { i: 0, n: 0, l: null, d: 1e9 });
+      Z = (this.z ??= { i: 0, n: 0, L: [] });
     for (let k = Math.min(W.length, 400); k-- && Z.i < W.length; ) {
       const t = W[Z.i++],
         d = hyp(t.x - x, t.z - z);
       if (d > 26) continue;
       Z.n += 1 - d / 26;
-      if (Math.random() * 6 < 1 || !Z.l) Z.l = [t.x, t.z];
+      if (Z.L.length < 12 || Math.random() < 0.1) Z.L[Z.L.length < 12 ? Z.L.length : (Math.random() * 12) | 0] = [t.x, t.z];
     }
     if (Z.i < W.length) return;
     this.near.b = cl(Z.n / 7);
-    this.baum = Z.l;
+    this.baeume = Z.L;
     // je mehr Häuser um den Blick stehen, desto weniger Wiese ist da
     let h = 0;
     for (const i of life.W.items)
       if (i.t === 'tree' && i.x !== undefined) {
         const d = hyp(i.x - x, i.z - z);
-        if (d < 26) (this.near.b = cl(this.near.b + (1 - d / 26) / 7)), (this.baum ??= [i.x, i.z]);
+        if (d < 26) (this.near.b = cl(this.near.b + (1 - d / 26) / 7)), this.baeume.push([i.x, i.z]);
       } else if ((i.w || i.r) && i.t !== 'field' && hyp(i.x - x, i.z - z) < 16) h++;
     this.near.f = 1 - cl(h / 7) * 0.85;
     this.z = null;
@@ -518,89 +614,5 @@ export class Sound {
     this.tone(R(85, 120), t, 0.55, 0.11 * g, 'sine', 38, 0.8);
     this.puff(t, 0.5, 500, 0.6, 0.06 * g, 140, 0.7);
     if (Math.random() < 0.6) for (let i = 0; i < 14; i++) this.puff(t + 0.5 + Math.random() * 0.9, 0.03, R(2500, 5500), 3, 0.014 * g, 2500, 0.4);
-  }
-  // Tanzmusik im Takt der Tänzer. Jedes Stück hat eigene Tonart, Takte und Besetzung, die Melodie wächst aus Motiven
-  dance(time, t, v) {
-    const off = t - time;
-    if (!this.bt) {
-      this.bt = Math.ceil((time + 0.1) / BEAT);
-      this.tune = null;
-    }
-    while (this.bt * BEAT + off < t + 0.32) {
-      if (!this.tune || this.bt >= this.tune.end) this.tune = this.compose(this.bt);
-      const T = this.tune,
-        b = this.bt - T.at,
-        at = Math.max(t, this.bt * BEAT + off);
-      if (b >= 0) this.beat(T, b, at, v);
-      this.bt++;
-    }
-  }
-  compose(at) {
-    const scale = [
-        [0, 2, 3, 5, 7, 9, 10],
-        [0, 2, 4, 5, 7, 9, 10],
-        [0, 2, 3, 5, 7, 8, 10],
-      ][(Math.random() * 3) | 0],
-      sub = Math.random() < 0.55 ? 3 : 2,
-      motif = () => {
-        let d = [0, 2, 4][(Math.random() * 3) | 0];
-        const m = [];
-        for (let i = 0; i < 4 * sub; i++) {
-          const strong = i % sub === 0;
-          if (!strong && Math.random() < (sub === 3 ? 0.36 : 0.3)) m.push(null);
-          else {
-            m.push(d);
-            d += [-1, 1, -1, 1, 2, -2, 0, -3, 3][(Math.random() * 9) | 0];
-            d = cl(d, -2, 9);
-          }
-        }
-        return m;
-      },
-      part = () => {
-        const a = motif(),
-          b = motif(),
-          e = motif();
-        e[2 * sub] = 0;
-        for (let i = 2 * sub + 1; i < 4 * sub; i++) e[i] = null;
-        return [a, b, a, e];
-      },
-      A = part(),
-      B = part(),
-      bars = Math.random() < 0.5 ? [A, A, B, B, A] : [A, B, A, B, B, A],
-      n = bars.length * 16;
-    return { at, end: at + n + 4 + ((Math.random() * 6) | 0), n, scale, sub, bars, root: [146.8, 164.8, 174.6, 196, 130.8][(Math.random() * 5) | 0], bass: [0, 0, 3, 4, 0, 6, 4, 0].map((d) => (Math.random() < 0.8 ? d : 0)), seed: Math.random() };
-  }
-  beat(T, b, at, v) {
-    if (b >= T.n) return;
-    const { sub, scale } = T,
-      note = (d) => T.root * 2 ** (Math.floor(d / 7) + scale[((d % 7) + 7) % 7] / 12),
-      sec = (b / 16) | 0,
-      bar = ((b % 16) / 4) | 0,
-      m = T.bars[sec][bar],
-      s = BEAT / sub,
-      // Besetzung wechselt von Teil zu Teil
-      flute = (sec + ((T.seed * 3) | 0)) % 3 !== 0,
-      lute = sec % 2 === 0 || !flute,
-      last = b === T.n - 1;
-    for (let i = 0; i < sub; i++) {
-      const d = m[(b % 4) * sub + i],
-        u = at + i * s + R(0, 0.012);
-      if (d === null || d === undefined) continue;
-      const f = note(d);
-      if (flute) {
-        this.musik.floete(f * 2, u, s * (i ? 0.95 : 1.2), 0.03 * v, this.ziel);
-      }
-      if (lute) this.musik.zupf(f * (flute ? 1 : 2), u, 0.1 * v, 0, this.ziel);
-    }
-    const r = T.bass[((b / 2) | 0) % 8];
-    if (b % 2 === 0) this.musik.zupf(note(r) / 2, at, 0.17 * v, 0, this.ziel);
-    else for (const q of [0, 4]) this.musik.zupf(note(r + q), at + q * 0.007, 0.055 * v, 2, this.ziel);
-    // Trommel und Schellen
-    if (sec > 0 || T.seed > 0.4) {
-      this.tone(b % 2 ? 125 : 88, at, 0.2, (b % 2 ? 0.05 : 0.1) * v, 'sine', b % 2 ? 90 : 50, 0.2);
-      if (sub === 3 ? Math.random() < 0.7 : b % 4 === 3) this.tone(130, at + s * (sub - 1), 0.1, 0.035 * v, 'sine', 95, 0.2);
-      if (b % 2 || Math.random() < 0.3) this.puff(at, 0.09, 6800, 1.5, 0.014 * v, 6000, 0.2);
-    }
-    if (last) for (const q of [0, 4, 7]) this.musik.zupf(note(q), at + q * 0.012, 0.09 * v, 0, this.ziel);
   }
 }
