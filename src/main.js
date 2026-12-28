@@ -1608,9 +1608,13 @@ function spiegeln(y, ziel, uRM, nur) {
   hid.forEach((o) => (o.visible = false));
   R.setRenderTarget(ziel);
   R.setClearColor(0, 1);
+  // Hier fehlt vieles, was Schatten wirft. Die Schattenkarte wartet darum auf das Hauptbild, sonst flackern die Schatten beim Ziehen
+  const sh = sky.l.shadow,
+    neu = sh.needsUpdate;
+  if (!nur) sh.needsUpdate = false;
   R.render(scene, rcam);
   hid.forEach((o) => (o.visible = true));
-  if (nur) sky.l.shadow.needsUpdate = true; // die Schattenkarte kennt sonst nur die Steinchen
+  sh.needsUpdate = neu || !!nur; // nach dem Aufwärmen kennt sie sonst nur die Steinchen
 }
 const calm = matchMedia('(prefers-reduced-motion: reduce)');
 let lodNew = false,

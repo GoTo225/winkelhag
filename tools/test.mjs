@@ -449,6 +449,43 @@ const TESTS = {
       await p.shot('connections');
     },
   ],
+  // Shadows or surfaces that jump back and forth from frame to frame while something is dragged
+  flicker: [
+    {},
+    async (p, ok) => {
+      await p.newMap('dorf-gross-82');
+      await p.until(() => __g.ready() && __g.ter.lake, 'village by the water', 90);
+      await p.look({ x: 0, z: 0, d: 90, a: 0.7, e: 0.6 }, { t: 15 });
+      await p.wait(8000); // resting houses are merged by then, which changes what the reflection leaves out
+      // Share of the picture that is brighter or darker than both the frame before and after, in most frames
+      const watch = () => p.run(() => new Promise((done) => {
+          const W = 160, H = 90, k = new OffscreenCanvas(W, H), x = k.getContext('2d', { willReadFrequently: true }), L = [], M = new Uint8Array(W * H);
+          requestAnimationFrame(function g() {
+            x.drawImage(document.querySelector('canvas'), 0, 0, W, H);
+            const d = x.getImageData(0, 0, W, H).data;
+            L.push(Float32Array.from(M, (_, i) => d[i * 4] * 0.3 + d[i * 4 + 1] * 0.59 + d[i * 4 + 2] * 0.11));
+            const [a, b, c] = L.slice(-3);
+            if (c) M.forEach((_, i) => { const u = b[i] - a[i], v = b[i] - c[i]; if (u * v > 0 && Math.min(Math.abs(u), Math.abs(v)) > 6) M[i]++; });
+            if (L.length < 40) return requestAnimationFrame(g);
+            done((M.filter((v) => v > 25).length / M.length) * 100);
+          });
+        }));
+      for (const [group, name] of [['Burg', 'Schloss'], ['Häuser', 'Haus']]) {
+        await p.tool(group, name);
+        await p.move(800, 300);
+        await p.down();
+        await p.move(880, 350);
+        const r = watch();
+        for (let i = 0; i < 40; i++) await p.move(880 + i * 1.5, 350 + i * 0.6), await p.wait(16);
+        const share = await r;
+        await ok('steady picture while dragging: ' + name, share < 0.3, share.toFixed(2) + ' % of the picture flickers');
+        await p.up();
+        await p.key('Escape');
+        await p.key('Control+z');
+        await p.wait(1500);
+      }
+    },
+  ],
   surroundings: [
     {},
     async (p, ok) => {
