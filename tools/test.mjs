@@ -746,9 +746,10 @@ const TESTS = {
       const under = (x, y) => p.run((x, y) => ((q) => [q.x, q.z])(__g.inp.ground({ clientX: x, clientY: y })), x, y),
         a = await under(700, 400);
       d = await diff(() => p.drag([[700, 400], [900, 520]], 8, 'right'));
-      await p.wait(900);
-      const b = await under(900, 520);
-      await ok('right drag keeps the ground under the mouse', away(d) > 2 && Math.hypot(a[0] - b[0], a[1] - b[1]) < 1, [a, b]);
+      // the view glides after the mouse, which takes longer on a busy computer
+      let b;
+      await ok('right drag keeps the ground under the mouse', async () => ((b = await under(900, 520)), away(d) > 2 && Math.hypot(a[0] - b[0], a[1] - b[1]) < 1));
+      if (Math.hypot(a[0] - b[0], a[1] - b[1]) >= 1) console.log('        ground under the mouse:', a, b);
       for (const [n, x, y] of [['left', 3, 450], ['right', 1596, 450], ['top', 800, 3], ['bottom', 800, 896]]) {
         d = await diff(async () => (await p.move(x, y), await p.wait(900), await p.move(800, 450)));
         await ok(`${n} edge moves the map`, away(d) > 0.3, d);
