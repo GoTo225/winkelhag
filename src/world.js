@@ -14,6 +14,7 @@ import { Nature } from './nature.js';
 import { Between } from './between.js';
 import { Fugen } from './fuge.js';
 import { Verbund } from './verbund.js';
+import * as umbau from './umbau.js';
 import { PAL } from './parts.js';
 import { plan, stages, quick, works, AFTER, strecke } from './site.js';
 import { Crew } from './crew.js';
@@ -37,7 +38,7 @@ export const topOf = (b) =>
     : b.t === 'market' || b.t === 'smithy' || b.t === 'inn' || b.t === 'abbey'
       ? b.h * 2.6 + 2.5
       : b.t === 'speicher' ? b.h * 2.3 + b.w * 0.7 + 0.5 : b.t === 'house' ? b.h * 2.6 + Math.min(b.w, b.d) * 0.55 : b.t === 'barn' ? 3.4 + Math.min(b.w, b.d) * 0.5 : (b.h || 0) * 2.7 + 2;
-export const buildAny = (it, c) =>
+const bauen = (it, c) =>
   (
     ({ house, barn: house, tower, keep, church, mill, path, wall, field, abbey, inn, smithy, ruin, market, jetty })[it.t] ||
     BUILD[it.t] ||
@@ -49,6 +50,8 @@ export const buildAny = (it, c) =>
       return g;
     })
   )(it, c);
+// it.um: Umbauten am Gebäude selbst, siehe umbau.js
+export const buildAny = (it, c) => (it.um ? umbau.nach(bauen(umbau.vor(it, c), c), it, c) : bauen(it, c));
 export const freeCtx = {
   G,
   paths: [],
