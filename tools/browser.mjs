@@ -11,7 +11,7 @@ export const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..'),
   HOME = 'http://127.0.0.1:4517/',
   PLAYER = join(process.env.LOCALAPPDATA || '', 'Winkelhag'),
   wait = (ms) => new Promise((r) => setTimeout(r, ms));
-const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.woff2': 'font/woff2' },
+const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.woff': 'font/woff', '.svg': 'image/svg+xml' },
   EXE = ['C:/Program Files/Google/Chrome/Application/chrome.exe', 'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe', 'C:/Program Files/Microsoft/Edge/Application/msedge.exe'],
   KEYS = { Escape: 27, Enter: 13, F11: 122, ' ': 32 };
 

@@ -1865,6 +1865,10 @@ if (names.includes('files')) {
   const t0 = Date.now(),
     bad = await files();
   // the policy in index.html names every inline script by its hash
+  // the own typeface has every character of the interface
+  const drawn = readFileSync(join(root, 'tools/schrift.mjs'), 'utf8');
+  for (const f of readdirSync(join(root, 'src')).filter((f) => /^(en|main|villages|karten|detail)\.js$/.test(f)))
+    for (const c of new Set(readFileSync(join(root, 'src', f), 'utf8').replace(/^\s*\/\/.*$/gm, '').match(/[^\x00-\x7f]/g))) if (!drawn.includes(c)) bad.push(`${f}: the typeface has no "${c}"`);
   const page = readFileSync(join(root, 'index.html'), 'utf8').replaceAll('\r\n', '\n');
   for (const [, code] of page.matchAll(/<script(?: type="importmap")?>([^]*?)<\/script>/g)) {
     const h = 'sha256-' + createHash('sha256').update(code).digest('base64');

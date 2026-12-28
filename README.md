@@ -1,5 +1,7 @@
 # Winkelhag
 
+<img src="schrift/winkelhag.svg" width="640" alt="The name Winkelhag in illuminated letters with vines, roses and two birds">
+
 A calm building game for medieval villages. No goals, no money, no way to lose.
 
 **[Play it in the browser](https://goto225.github.io/winkelhag/)**, no download and no account needed. Best in a current Chrome or Edge on a computer with a mouse. You can also [run it on your own computer](#browser-or-local).
@@ -186,4 +188,4 @@ In both, under *Maps* you can save any map as a file and open it on another comp
 
 WebGPU with three.js, all shaders written in TSL, plain JavaScript modules without a build step. All models and textures are created in code. More in [docs/TECHNICAL.md](docs/TECHNICAL.md).
 
-three.js (MIT) and the fonts Grenze Gotisch and Alegreya Sans (OFL) are in `vendor/`.
+three.js (MIT) in `vendor/` is the only thing from others. The lettering and the typeface are drawn by `tools/schrift.mjs`.

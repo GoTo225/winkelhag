@@ -1,3 +1,4 @@
+import { ende } from './auftakt.js';
 import * as T from '../vendor/three.webgpu.js';
 import { U, WL, pieceMat, sonne } from './shade.js';
 import { Terrain, PLAY, N } from './terrain.js';
@@ -56,7 +57,7 @@ const $ = (s) => document.querySelector(s),
 // WebGPU, sonst WebGL 2. #webgl erzwingt WebGL 2 zum Testen
 const panne = (s, rat) => {
     $('#load').classList.remove('off');
-    $('#load').innerHTML = `<h2>Winkelhag</h2><p>${txt(s)}</p><p>${txt(rat)}</p>`;
+    $('#load').innerHTML = `<img src="schrift/winkelhag.svg" alt="Winkelhag"><p>${txt(s)}</p><p>${txt(rat)}</p>`;
   },
   R = new T.WebGPURenderer({ canvas: cv, powerPreference: 'high-performance', antialias: false, forceWebGL: location.hash.includes('webgl') });
 try {
@@ -1859,6 +1860,7 @@ function frame(ms, once) {
         document.body.classList.remove('probe');
       }
       $('#load').classList.add('off');
+      ende();
       if (tour) gui.start();
       else if (!soon.length) hint(document.body.classList.contains('touch') ? 'Willkommen in Winkelhag. Zwei Finger bewegen die Ansicht.' : 'Willkommen in Winkelhag. Mausrad drücken und ziehen dreht die Ansicht, am Fensterrand schiebt sich die Karte. H zeigt die Hilfe.', 8000);
       soon.splice(0).forEach((f) => f());
