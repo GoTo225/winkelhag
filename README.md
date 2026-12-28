@@ -2,6 +2,8 @@
 
 A calm building game for medieval villages. No goals, no money, no way to lose.
 
+**[Play it in the browser](https://goto225.github.io/winkelhag/)**, best in a current Chrome or Edge on a computer with a mouse. Your maps stay in your browser; save them as a file to move them to another computer.
+
 ![Village in the evening light](docs/bilder/dorf.jpg)
 
 Draw rows of houses, town walls, rivers and castles with the mouse. You decide where things go, the game works out how they fit together.
@@ -82,7 +84,7 @@ git clone https://github.com/GoTo225/winkelhag.git
 cd winkelhag
 ```
 
-The repository is private, so you need access to it. Without Git, use *Code › Download ZIP* on GitHub.
+Without Git, use *Code › Download ZIP* on GitHub.
 
 **2. Start**
 
