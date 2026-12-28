@@ -124,7 +124,7 @@ try {
   const bild = async ({ nr, it, name, teil }) => {
     const Z = teil && (await import('./zutat.js')), // Teile zum Verschönern: erst laden, wenn das erste gebraucht wird
       e = name && MENUE.find((e) => e.name === name),
-      g = teil ? Z.abbild(Z.TEIL.get(teil)) : e ? e.bild({ ...freeCtx }) : it && buildAny(it, { ...freeCtx });
+      g = teil ? Z.abbild(Z.TEIL.get(teil) || (await import('./umbau-flaeche.js')).MUSTER.get(teil)) : e ? e.bild({ ...freeCtx }) : it && buildAny(it, { ...freeCtx });
     if (!g?.daten || g.empty) return postMessage({ bild: nr });
     const o = g.daten();
     postMessage({ bild: nr, netz: o }, [o.P, o.N, o.C, o.A, o.I].map((a) => a.buffer));

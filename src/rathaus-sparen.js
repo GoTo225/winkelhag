@@ -23,9 +23,10 @@ export function sparen(g, flaeche, lo) {
     g.h8 = 1;
     for (const i of l) {
       const f = FL[i];
+      g.vo = i === 1 ? 0x2000 : 0;
       g.quad(p[f[0]], p[f[1]], p[f[2]], p[f[3]], col, k, c, w);
     }
-    g.h8 = 0;
+    g.h8 = g.vo = 0;
   };
   const klein = (p) => {
     const [a, b, c] = [1, 3, 4].map((i) => Math.hypot(p[i][0] - p[0][0], p[i][1] - p[0][1], p[i][2] - p[0][2]));

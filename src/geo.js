@@ -11,8 +11,23 @@ export const SOFT = 7;
 // (Läufer, Fischgrat, Flecht, schräg, Zickzack), bruch Steine, fries + 0..6 Zierbänder, quader gemalte Ecksteine links und rechts,
 // laden + 0..6 Fensterläden, ziffer + 0..9, schuppe Wandschindeln, schiefer, stuelp waagerechte Bretter
 export const M = { box: 1, stone: 2, wood: 3, putz: 4, tile: 5, biber: 6, spitz: 7, pfanne: 8, raute: 20, blei: 21, klar: 22, feld: 32, zier: 40, verband: 48, bruch: 53, fries: 56, quader: 64, laden: 68, ziffer: 76, schuppe: 88, schiefer: 89, stuelp: 90, tuch: 1024 };
+// Oberflächen aus dem Detailmodus, gemalt in shade-flaeche.js: Wände, vier Dachdeckungen, glasierte Ziegel, Holz.
+// ranken, wappen, band und bemalt haben je acht Farben. Auf runden Wänden kommt RUND dazu
+export const FL = { rauten: 100, graete: 101, feldstein: 102, quader: 103, kamm: 104, lehm: 105, schindel: 106, schuppen: 107, flecht: 108, moos: 109, schach: 110, leisten: 111, kalk: 112, ranken: 113, wappen: 121, band: 129, stroh: 137, kupfer: 138, platten: 139, gras: 140, glasur: 141, schnitz: 142, alt: 143, bemalt: 144, RUND: 100 };
 // Dazu im Werkstoff, siehe regung() in shade.js: Laden links und rechts schwingen um ihren Angelpunkt, saison = Eis nur bei Schnee, Blüten nur in der warmen Zeit
 export const REG = { links: 256, rechts: 512, saison: 768 };
+// Wozu ein Viereck gehört (g.wt, steht in D[3] ab Bit 8), damit umbau-flaeche.js es neu bemalen kann. wand: glatte Mauer, mortel und
+// brett: Rückwand hinter Steinen und Brettern, 2 und 5 cm tiefer. haut: was davor sitzt, narbe: Steine in Löchern im Putz.
+// dach: Unterlage der Ziegel. VORN: Außenseite eines Körpers, TIEF: liegt 13 cm tiefer als gewöhnlich
+export const TEILWERK = { wand: 1, mortel: 2, brett: 3, haut: 4, balken: 5, narbe: 6, dach: 7, ziegel: 8, first: 9, kante: 10, tuer: 11, laden: 12, RUND: 16, VORN: 0x2000, TIEF: 0x4000 };
+// Alles, was f erzeugt, gehört zu Teilwerk w
+export const teilwerk = (g, w, f) => {
+  const o = g.wt;
+  g.wt = w;
+  const x = f();
+  g.wt = o;
+  return x;
+};
 // Bauphase der Teile, die f erzeugt: 1 Fenster und Türen, 2 Schmuck und Kleinkram, 3 Kamin. Danach ordnet site.js den Bau
 export const phase = (f, s) =>
   function (g, ...a) {
@@ -86,8 +101,8 @@ const F = [
 export const takt = (o, k) => new T.BufferAttribute(new Float32Array(o), k);
 export class G {
   constructor(seed = 1) {
-    // je Viereck 34 Zahlen: 4 Ecken, 4 mal Angelpunkt mit Art + Zufall, Normale, Farbe; S: 1 leicht flatternder Stoff, 2 gedreht, 4 Dach, 8 und 16 Bauphase, 32 Giebel
-    this.D = [new Float32Array(12 * 512), new Float32Array(16 * 512), new Float32Array(6 * 512), new Uint8Array(512), new Uint16Array(512)];
+    // je Viereck 34 Zahlen: 4 Ecken, 4 mal Angelpunkt mit Art + Zufall, Normale, Farbe; S: 1 leicht flatternder Stoff, 2 gedreht, 4 Dach, 8 und 16 Bauphase, 32 Giebel, ab 256 Teilwerk
+    this.D = [new Float32Array(12 * 512), new Float32Array(16 * 512), new Float32Array(6 * 512), new Uint16Array(512), new Uint16Array(512)];
     this.n = 0;
     this.sd = seed;
     this.soft = 0;
@@ -99,7 +114,7 @@ export class G {
     // Schnittregel verbundener Häuser, siehe join.js
     this.cut = null;
     this.part = '';
-    this.st = 0;
+    this.st = this.wt = this.vo = 0;
     this.nrm = null;
     // alles hier anlegen: spätere neue Felder machen den Bau spürbar langsamer
     this.piv = this.fm = this.nah = null;
@@ -209,7 +224,7 @@ export class G {
     N[o++] = col[0];
     N[o++] = col[1];
     N[o++] = col[2];
-    S[q] = this.soft | soft | (flip ? 2 : 0) | (this.st << 3) | (this.part ? (this.part[0] === 'e' ? 36 : 4) : 0);
+    S[q] = this.soft | soft | (flip ? 2 : 0) | (this.st << 3) | (this.part ? (this.part[0] === 'e' ? 36 : 4) : 0) | (this.wt << 8) | this.vo;
     W[q] = k === K.solid ? (this.h8 ? this.mk : this.qk) : this.qk;
   }
   // Teile eines anderen Bauplans anhängen
@@ -237,7 +252,7 @@ export class G {
     const a = this.D[1].subarray(0, this.n * 16);
     a.splice = (i, c, ...v) => {
       a.set(v, i);
-      this.D[3][i >> 4] &= 254;
+      this.D[3][i >> 4] &= ~1;
     };
     return a;
   }
@@ -319,9 +334,10 @@ export class G {
     this.h8 = 1;
     for (let i = from; i < 6; i++) {
       const f = F[i];
+      this.vo = i === 1 ? 0x2000 : 0;
       this.quad(p[f[0]], p[f[1]], p[f[2]], p[f[3]], col, k, c, w);
     }
-    this.soft = this.h8 = 0;
+    this.soft = this.h8 = this.vo = 0;
     this.in = in0;
   }
   // Trapez auf einer Fläche: unten a0..b0, oben a1..b1

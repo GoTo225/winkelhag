@@ -122,6 +122,19 @@ Double click, V or "Verschönern" opens the detail mode, in which the player put
 
 To add a part, write one `zutat(…)` entry, add its texts to `src/en.js` and run `node tools/details.mjs <key>`. Bar, pictures, panel and tests read the catalogs. Never rename or remove a key or change the order of the kinds, saved maps point to them; new kinds go to the end. How, with rules and checks: [`.claude/skills/add-detail/SKILL.md`](../.claude/skills/add-detail/SKILL.md).
 
+## Surfaces
+
+In the detail mode the player gives walls, roof and wood of a building a new material or only a new color, one side at a time or all at once.
+
+- Saved with the item: `it.um.fl.l = [{ o, m?, c?, a?, p?, n?, r?, x? }]`, explained at the top of `src/umbau-flaeche.js`. The last entry that fits wins. An entry with `p` and `n` means one side, measured in the building's own frame, so it survives moving and turning. Never rename or remove a key of `STOFFE` or `FARBEN`, saved maps point to them
+- Nothing in the plans knows about surfaces. While a building is drawn, `g.wt` notes what a face is for (`TEILWERK` in `src/geo.js`: wall, mortar behind stones, boards, skin, beam, roof deck, tile, door, shutter), and it ends up in `D[3]` from bit 8 on. Plans that draw their own walls without a note are recognized by material and direction. After the plan `nach()` gives the faces new colors and marks, moves backings forward and removes the stones, boards or tiles in front
+- Pivots stay as they are. That way a new color swaps silently and only what is really new, such as corner stones or grass, pops up
+- The patterns are painted in `src/shade-flaeche.js`: `hoehe()` returns height, a random value per stone, joint and one extra value for a place on the wall, `farbton()` paints with them, and `relief()` in `src/shade.js` turns the same height into light and shadow (WebGPU only). Marks 100 to 255 belong to surfaces (`FL` in `src/geo.js`), round walls add 100. Patterns are measured in world meters and repeat every 8 meters along the wall, the offset in the vertex random centers motifs and lets them run around a tower. Everything fades to its mean color before it could flicker
+- Castles and town walls consist of many pieces. `erbe()` hands each piece the entries near it, so one click on a tower rebuilds that tower and not the castle
+- The preview in `src/umbau-flaeche-wahl.js` is the real building: the plan without surfaces is kept, and each move of the pointer only repaints a copy. After the click it stays until the worker has delivered, and the finished building replaces it without popping up (`W.stumm`)
+
+New material: one entry in `STOFFE`, a number in `FL`, a branch in `hoehe()` and `farbton()`, the name in `src/en.js`. Bar, pictures and the test `surfaces` read the list.
+
 ## Connections between buildings
 
 Tree houses hang rope bridges between them, farm buildings share a yard, town houses lean on flying arches. `src/verbund.js` does this for every type with a rule in `verbund` (see `src/extra.js`). Houses and barns have their own, older system (`src/join.js`, `src/fuge.js`, `src/between.js`).

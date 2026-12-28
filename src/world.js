@@ -15,6 +15,7 @@ import { Between } from './between.js';
 import { Fugen } from './fuge.js';
 import { Verbund } from './verbund.js';
 import * as umbau from './umbau.js';
+import { erbe } from './umbau-flaeche.js';
 import { PAL } from './parts.js';
 import { plan, stages, quick, works, AFTER, strecke } from './site.js';
 import { Crew } from './crew.js';
@@ -112,6 +113,7 @@ export class World {
     this.T = terrain;
     this.items = [];
     this.M = new Map();
+    this.stumm = new Set(); // hier stand die Vorschau schon genauso, es soll nichts mehr aufploppen
     this.virt = new Map(); // Teile zusammengesetzter Dinge (Stadtmauer), stehen nicht in items
     this.lite = new Map(); // deren Ganzes wird gerade gezogen: Teile vorerst in leichter Fassung
     this.id = 1;
@@ -455,7 +457,7 @@ export class World {
         this.queue = this.queue.filter((q) => q.it.id !== it.id || q.key === key);
         continue;
       }
-      const job = { it, key, sig, hh, nb, act: it === act, pj: it.of && J.get(it.id), J: this.J.get(it.id), vb: this.verbund.V.get(it.id), fl: it.gm === undefined && this.T.unruhig(bb(it), 4) };
+      const job = { it, key, sig, hh, nb, act: it === act, pj: it.of && J.get(it.id), J: this.J.get(it.id), vb: this.verbund.V.get(it.id), fla: it.um?.fl?.l, fl: it.gm === undefined && this.T.unruhig(bb(it), 4) };
       if (this.draft.has(it.id) && OFFEN[it.t] !== 2) this.shell(job);
       else if (act && it.of === act.id && performance.now() - t0 < 6) {
         this.make(job);
@@ -515,7 +517,7 @@ export class World {
     this.geo = null;
     for (const it of [...teile.filter((it) => it.t !== 'fort'), ...mauern]) {
       if (it.t === 'fort') this.geo ??= { h: (x, z) => this.T.h(x, z), base: (b) => this.base(b), virt: [...this.virt.values()] };
-      for (const p of TEILE[it.t](it, this)) if (!p.pts || p.pts.length > 1) this.virt.set(p.id, p), this.byId.set(p.id, p); // eine Auffahrt aus einem Punkt ist keine
+      for (const p of TEILE[it.t](it, this)) if (!p.pts || p.pts.length > 1) erbe(it, p, (x, z) => this.T.hz(x, z)), this.virt.set(p.id, p), this.byId.set(p.id, p); // eine Auffahrt aus einem Punkt ist keine
     }
     // Wege, die zu einem Ganzen gehören (Auffahrt zur Festung)
     for (const it of this.virt.values())
@@ -610,7 +612,8 @@ export class World {
     return p.g ? p : null;
   }
   // Bauplan ausführen: Bauteile, Umgebung und Häuser nebenan
-  werk({ it, nb, vb }) {
+  // roh0: ohne Oberflächen und Löcher, für die Vorschau in umbau-flaeche-wahl.js
+  werk({ it, nb, vb }, roh0) {
     const bs = nb.filter((o) => FOOT[o.t]),
       ps = this.paths.filter((p) => (p.id === it.id ? false : nb.some((o) => o.id === p.id))),
       ws = nb.filter((o) => (o.t === 'wall' && o.pts.length > 1) || o.of).map((o) => (o.pts ? { pts: sample(o.pts, 0.7), it: o } : { pts: [o], it: { th: o.r || o.w / 2 } }));
@@ -622,6 +625,7 @@ export class World {
       c.weg = FOOT[it.t] && K;
     }
     c.lo = this.lite.has(it.of) || this.lite.has(it.id);
+    c.roh0 = roh0;
     c.verbund = vb?.l || [];
     c.bauplan = (id) => this.bauplan(id);
     if (it.t === 'path') {
@@ -665,7 +669,7 @@ export class World {
       mesh.userData.id = it.id;
       this.s.add(mesh);
     }
-    const n = { key, sig, hh, fliesst: f ? job.fl : !fr && it.gm === undefined && this.T.unruhig(bb(it), 4), jk: c.J?.key, vk: job.vb?.key, mesh, out: g.out, anim: [], pj, lo: c.lo, roh: c.roh };
+    const n = { key, sig, hh, fliesst: f ? job.fl : !fr && it.gm === undefined && this.T.unruhig(bb(it), 4), jk: c.J?.key, vk: job.vb?.key, nb: job.nb, vb: job.vb, fla: job.fla, mesh, out: g.out, anim: [], pj, lo: c.lo, roh: c.roh };
     if (mesh) fr?.setz(mesh, it, g, this);
     if (mesh && it.of && !(STUFE && it.t !== 'wall')) mesh.geometry.userData.grob = 2.4; // lange Mauern aus vielen Teilen dürfen fern gröber werden
     else if (STUFE && mesh && HALME.has(it.t)) mesh.geometry.userData.grob = 0.4; // Halme sind schmal, ohne sie wäre das Feld braun
@@ -683,6 +687,7 @@ export class World {
     else if (s && mesh) this.raise(n, s, it, c, g, bs, o, f && job);
     else if (!o || o.roh) n.grow = this.now;
     else if (c.lo || o.lo) n.grow = c.lo ? o.grow : null;
+    else if (o.mesh && mesh && this.stumm.has(it.id)) n.grow = null;
     else if (o.grow !== null && !o.new) n.grow = o.grow;
     // nur das Gelände hat sich bewegt: still austauschen
     else if (o.sig === sig && (o.hh !== hh || o.fliesst) && o.grow === null) n.grow = null;
@@ -701,6 +706,7 @@ export class World {
     }
     if (n.grow !== null && mesh && !n.gm) this.pop(n);
     n.dur = 1.1;
+    this.stumm.delete(it.id);
     if (o) this.drop(o);
     Object.assign(n, { art: it.k, x: f ? f.x : it.x, z: f ? f.z : it.z, shape: n0(it), t: performance.now(), cost: performance.now() - t0 });
     this.M.set(it.id, n);

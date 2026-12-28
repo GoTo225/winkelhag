@@ -70,6 +70,8 @@ import {
   vertexIndex,
 } from '../vendor/three.tsl.js';
 import { SIZE, MEHR, WEIT } from './mass.js';
+import { FL as FN } from './geo.js';
+import { flaechen } from './shade-flaeche.js';
 export { SIZE };
 export const WL = -0.5;
 const eins = new T.DataTexture(new Uint8Array(4), 1, 1),
@@ -834,6 +836,19 @@ const holzH = /*@__PURE__*/ Fn(
   },
   { q: 'vec2', l: 'vec2', s: 'float', return: 'vec3' },
 );
+// Oberflächen aus dem Detailmodus. art: Nummer ohne den Zusatz für runde Wände, ort: Meter entlang und hoch.
+// Gerade Wände messen in der Welt, damit alle Stücke zusammenpassen, runde vom Angelpunkt jedes Streifens aus
+const NEU = flaechen({ h21, h22, vn, ed, uSeason });
+// gerundet: über das Viereck gemittelt ist die Nummer nicht mehr ganz genau
+const neuArt = (vM) => floor(vM.sub(step(199.5, vM).mul(FN.RUND)).add(0.5)).toConst();
+const ist = (vM, k) => vM.sub(k).abs().lessThan(0.5);
+const neuOrt = (vM, vR, vW, vWN, vCen, vQ) => {
+  const X = normalize(vec3(vWN.z, 0, vWN.x.negate()).add(0.00001)).toConst(),
+    ru = vM.greaterThan(199.5).toConst(),
+    // auf dem Kegel laufen die Bahnen zur Spitze hin zusammen
+    kg = ru.and(abs(vWN.y).greaterThan(0.2)).toConst();
+  return vec2(select(kg, vQ.x.add(floor(vR.mul(16))), select(ru, dot(vW.sub(vCen), X).add(vR.mul(16)), dot(vW, X).add(vR.mul(8)))), vW.y).toConst();
+};
 const muster = /*@__PURE__*/ Fn(
   ([m, c_, hs, lu, lv, px, vW, vWN, vCen]) => {
     const c = c_.toVar();
@@ -1562,9 +1577,11 @@ const farbe = ({ leaf, decid }) =>
         .div(max(length(gv), 0.0001))
         .toConst();
       const px = max(length(dX), length(dY)).toConst();
-      If(vM.lessThan(3.5).or(vM.greaterThan(4.5).and(vM.lessThan(31.5))), () => {
+      const neuHolz = leaf ? vM.lessThan(-1) : vM.greaterThan(FN.schnitz - 0.5).and(vM.lessThan(FN.bemalt + 7.5)).toConst();
+      const vZ = leaf ? vM : select(ist(vM, FN.glasur), 6, vM).toConst(); // Glasur liegt auf Biberschwänzen
+      If(vM.lessThan(3.5).or(vZ.greaterThan(4.5).and(vZ.lessThan(31.5))).or(neuHolz), () => {
         // weiche Kante: Normale kippt am Rand nach außen, die Kante ist heller gemalt
-        const R = min(select(vM.lessThan(1.5), 0.016, select(vM.lessThan(2.5), 0.05, select(vM.lessThan(3.5), 0.024, 0.022))), min(lu, lv).mul(0.32)).toConst();
+        const R = min(select(vM.lessThan(1.5), 0.016, select(vM.lessThan(2.5), 0.05, select(vM.lessThan(3.5).or(neuHolz), 0.024, 0.022))), min(lu, lv).mul(0.32)).toConst();
         const fa = smoothstep(R.mul(0.7), R.mul(2.6), px).oneMinus().toConst();
         const dd = min(vQ, vQ.oneMinus()).mul(vec2(lu, lv)).toConst();
         const ee = smoothstep(vec2(0), vec2(R), dd).oneMinus().mul(fa).toConst();
@@ -1591,7 +1608,7 @@ const farbe = ({ leaf, decid }) =>
         const n2 = vn(wp.mul(4.3).add(vR.mul(31))).toConst();
         dc.mulAssign(mix(vec3(1.07, 1, 0.88), vec3(0.9, 0.98, 1.06), n2).mul(vW.y.sub(vCen.y).mul(2.4).add(0.5).clamp().mul(0.16).add(0.93)));
       })
-        .ElseIf(vM.greaterThan(2.5).and(vM.lessThan(3.5)), () => {
+        .ElseIf(vM.greaterThan(2.5).and(vM.lessThan(3.5)).or(neuHolz), () => {
           const lq = select(lu.greaterThan(lv), vec2(vQ.x.mul(lu), vQ.y.mul(lv)), vec2(vQ.y.mul(lv), vQ.x.mul(lu))).toConst();
           const gr = vn(vec2(lq.x.mul(2.2).add(vR.mul(77)), lq.y.mul(46)))
             .mul(0.65)
@@ -1604,6 +1621,7 @@ const farbe = ({ leaf, decid }) =>
               .mul(smoothstep(0.006, 0.035, px).oneMinus())
               .add(1),
           );
+          if (!leaf) If(neuHolz, () => void dc.assign(NEU.holzton(neuArt(vM), dc, lq, vec2(max(lu, lv), min(lu, lv)), vR, px)));
         })
         .ElseIf(vM.greaterThan(3.5).and(vM.lessThan(4.5)), () => {
           // Putz: breite Pinselflächen, unten dunkler und wärmer
@@ -1630,14 +1648,14 @@ const farbe = ({ leaf, decid }) =>
           dc.assign(mix(dc, vec3(dot(dc, vec3(0.3, 0.6, 0.1))).mul(vec3(1.12, 1.06, 0.94)), smoothstep(1.5, 8, h).mul(0.28).mul(h2)));
           dc.mulAssign(mix(vec3(0.74, 0.7, 0.6), vec3(1), smoothstep(-0.1, 1.5, h.add(n3.mul(0.7)).sub(0.2))));
         })
-        .ElseIf(vM.greaterThan(5.5).and(vM.lessThan(8.5)).and(lu.greaterThan(0.14)).and(lv.greaterThan(0.14)), () => {
+        .ElseIf(vZ.greaterThan(5.5).and(vZ.lessThan(8.5)).and(lu.greaterThan(0.14)).and(lv.greaterThan(0.14)), () => {
           // Dachziegel: rundes oder spitzes Ende, Pfanne mit Welle
           const t = vec2(vQ.x.sub(0.5).mul(lu), vQ.y.mul(lv)).toConst();
           const fa = smoothstep(0.02, 0.07, px).oneMinus().toConst();
           const R = lu.mul(0.5).toConst();
-          If(vM.lessThan(7.5), () => {
+          If(vZ.lessThan(7.5), () => {
             const d = float(
-              select(vM.lessThan(6.5), select(t.y.lessThan(R.mul(0.8)), length(vec2(t.x, t.y.sub(R.mul(0.8)).mul(1.25))).sub(R), -1), abs(t.x).mul(0.8).sub(t.y).sub(R.mul(0.12))),
+              select(vZ.lessThan(6.5), select(t.y.lessThan(R.mul(0.8)), length(vec2(t.x, t.y.sub(R.mul(0.8)).mul(1.25))).sub(R), -1), abs(t.x).mul(0.8).sub(t.y).sub(R.mul(0.12))),
             ).toConst();
             dc.mulAssign(smoothstep(px.negate().mul(0.6), px.mul(0.6).add(0.004), d).mul(0.62).mul(fa).oneMinus());
           }).Else(() => {
@@ -1650,8 +1668,23 @@ const farbe = ({ leaf, decid }) =>
       if (!leaf)
         art.ElseIf(vM.greaterThan(31.5).and(vM.lessThan(99.5)), () => {
           dc.assign(muster(floor(vM.add(0.5)), dc, floor(vR.mul(256).add(0.02)).div(256), lu, lv, px, vW, vWN, vCen));
+        }).ElseIf(vM.greaterThan(99.5), () => {
+          const m = neuArt(vM),
+            q = neuOrt(vM, vR, vW, vWN, vCen, vQ),
+            o = NEU.hoehe(m, q).toConst();
+          dc.assign(NEU.farbton(m, dc, q, o, vec2(lv, vQ.y), px, vW.y.sub(uHt.sample(wuv(vW.xz)).level(0).r)));
         });
-      if (tief) relief({ dc, vR, vM, gu, gv, lu, lv, px, nR, nR0, wp });
+      if (tief) {
+        relief({ dc, vR, vM, gu, gv, lu, lv, px, nR, nR0, wp });
+        // Glasur und blankes Kupfer spiegeln den Himmel
+        If(ist(vM, FN.glasur), () => {
+          const v = normalize(cameraPosition.sub(vW)).toConst(),
+            n = normalize(vWN.add(vec3(vR.sub(0.5).mul(0.12), 0, fract(vR.mul(7.7)).sub(0.5).mul(0.12)))).toConst(),
+            r = n.mul(dot(n, v).mul(2)).sub(v).toConst(),
+            f = pow(dot(n, v).clamp().oneMinus(), 4).mul(0.4).add(0.035).toConst();
+          gHi.assign(mix(uHor, uHim, smoothstep(0, 0.7, r.y)).mul(f).add(vec3(1, 0.86, 0.6).mul(pow(max(dot(r, uSonne), 0), 60)).mul(uNight.oneMinus()).mul(0.5)).mul(uSnow.oneMinus().clamp()));
+        });
+      }
     }).ElseIf(vK.greaterThan(0.5).and(vK.lessThan(1.5)).and(vM.greaterThan(19.5)).and(vM.lessThan(22.5)), () => {
       // Bleiglas: Scheiben mit eigener Farbe, dazwischen dunkle Ruten. Der Angelpunkt ist die Fenstermitte.
       const tq = normalize(vec3(vWN.z, 0, vWN.x.negate()).add(0.00001)).toConst();
@@ -1957,6 +1990,7 @@ const relief = ({ dc, vR, vM, gu, gv, lu, lv, px, nR, nR0, wp }) => {
       nR.addAssign(X.mul(c.x).add(Y.mul(c.y)).mul(k));
       return o;
     };
+    const neuHolz = vM.greaterThan(FN.schnitz - 0.5).and(vM.lessThan(FN.bemalt + 7.5)).toConst();
     If(vM.greaterThan(1.5).and(vM.lessThan(2.5)), () => {
       const H = vec2(lu, lv).mul(0.5).toConst(),
         p = vQ.sub(0.5).mul(vec2(lu, lv)).toConst(),
@@ -1974,7 +2008,7 @@ const relief = ({ dc, vR, vM, gu, gv, lu, lv, px, nR, nR0, wp }) => {
         dc.assign(mix(dc, mix(vec3(0.5, 0.5, 0.4), vec3(0.55, 0.45, 0.2), step(0.7, vR)), fl.mul(0.5).mul(nah)));
       });
     })
-      .ElseIf(vM.greaterThan(2.5).and(vM.lessThan(3.5)), () => {
+      .ElseIf(vM.greaterThan(2.5).and(vM.lessThan(3.5)).or(neuHolz), () => {
         const quer = lu.greaterThan(lv).toConst(),
           l = select(quer, vec2(lu, lv), vec2(lv, lu)).toConst(),
           q = select(quer, vQ, vQ.yx).mul(l).toConst(),
@@ -1986,7 +2020,10 @@ const relief = ({ dc, vR, vM, gu, gv, lu, lv, px, nR, nR0, wp }) => {
               .div(vn(vec2(q.x.mul(4.5), vR.mul(90))).mul(0.022).add(0.008))
               .clamp()
               .oneMinus();
-            return o.x.mul(0.0065).add(o.y.mul(0.004)).sub(o.z.mul(0.01)).sub(r.mul(r).mul(0.014).mul(dick));
+            const g = o.x.mul(0.0065).add(o.y.mul(0.004)).sub(o.z.mul(0.01)).sub(r.mul(r).mul(0.014).mul(dick)).toVar();
+            If(ist(vM, FN.alt), () => void g.addAssign(o.x.mul(0.009).sub(o.z.mul(0.006))));
+            If(ist(vM, FN.schnitz), () => void g.subAssign(dot(NEU.zier(neuArt(vM), q, l, float(0.0015)).xz, vec2(0.009, 0.006))));
+            return g;
           },
           fein = smoothstep(0.006, 0.02, px).oneMinus().mul(nah).toConst(),
           o = kipp(
@@ -2076,6 +2113,15 @@ const relief = ({ dc, vR, vM, gu, gv, lu, lv, px, nR, nR0, wp }) => {
       .ElseIf(vM.greaterThan(52.5).and(vM.lessThan(53.5)), () => {
         const h = kipp((q) => vec4(bruch(q, vec3(1), px).a, 0, 0, 0), qw, X, Y, nah).x;
         nR0.assign(smoothstep(0, 0.02, h).oneMinus());
+      })
+      .ElseIf(vM.greaterThan(99.5).and(vM.sub(FN.glasur).abs().greaterThan(0.5)).and(nah.greaterThan(0.004)), () => {
+        // aus der Ferne ist kein Relief zu sehen, dann wird auch keins gerechnet
+        const m = neuArt(vM),
+          q = neuOrt(vM, vR, vW, vWN, vCen, vQ),
+          o = kipp((q) => NEU.hoehe(m, q), q, X, Y, nah).toConst();
+        gSo.assign(smoothstep(0.002, 0.014, NEU.hoehe(m, q.add(so.mul(0.011))).x.sub(o.x).sub(0.003)).mul(nah).mul(0.75).oneMinus());
+        nR0.assign(o.z);
+        dc.mulAssign(o.z.mul(0.2).mul(nah).oneMinus());
       });
   });
 };

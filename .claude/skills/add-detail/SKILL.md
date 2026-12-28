@@ -7,6 +7,8 @@ description: Add a part to Winkelhag's detail mode, or rework one. Use when the 
 
 A part is one entry in a catalog. The player puts it on any wall, roof, ridge or spot of ground of any building, so it cannot know what is behind it. Same input, same part, always.
 
+A new material or color for walls, roofs or wood is not a part: see "Surfaces" in `docs/TECHNICAL.md`.
+
 Player texts and comments in the code are German, documentation is English.
 
 ## Steps

@@ -1126,6 +1126,46 @@ body.detail :is(#bar, #sub, #guide, #hand) {
   object-fit: contain;
   pointer-events: none;
 }
+/* Oberflächen: Wand, Dach und Holz als Reiter vor den Stoffen */
+#teile .flaechen .rt {
+  position: sticky;
+  left: 0;
+  z-index: 1;
+  flex: none;
+  display: grid;
+  gap: 2px;
+  padding-right: 8px;
+  background: var(--wall);
+}
+#teile .flaechen .rt button {
+  min-width: 64px;
+  min-height: 26px;
+  padding: 0 10px;
+  align-content: center;
+  font-weight: 700;
+  color: var(--mut);
+}
+#teile .flaechen .rt button[aria-selected='true'] {
+  background: var(--beam);
+  color: #fff;
+}
+#teile .flaechen .pal {
+  width: 46px;
+  height: 46px;
+  margin: 5px;
+  border-radius: 50%;
+  background: conic-gradient(#d9ab5e 0 20%, #b9684a 0 40%, #66763f 0 60%, #3f6590 0 80%, #f0ebdc 0);
+}
+#teile .flaechen .alt {
+  width: 46px;
+  height: 46px;
+  margin: 5px;
+  border: 3px dashed #a08a62;
+  border-radius: 8px;
+}
+#sel .sw .natur {
+  background: linear-gradient(135deg, #f3ead2 46%, #9a463a 46% 54%, #f3ead2 54%);
+}
 body.touch #teile :is(.gr button, [data-a='fertig']) {
   min-height: 44px;
 }
@@ -1460,4 +1500,7 @@ body.touch #teile :is(.gr button, [data-a='fertig']) {
 #b-voll[aria-pressed='true'] {
   background: var(--beam);
   color: #fff;
+}
+#sel .act [data-d='wurf'] + [data-d='weg']:last-child {
+  grid-column: 1 / -1;
 }

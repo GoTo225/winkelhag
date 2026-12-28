@@ -14,6 +14,10 @@ export const vor = (it, c) => (it.um ? ART.vor(it, c) : it);
 export function nach(g, it, c) {
   if (!it.um) return g;
   ART.nach(g, it, c);
+  return c.roh0 ? g : rest(g, it, c);
+}
+// Der zweite Teil allein: die Vorschau der Oberflächen malt denselben Rohling (c.roh0) immer wieder neu an
+export function rest(g, it, c) {
   FLAECHE.nach(g, it, c); // vor den Löchern: deren Laibung hat ihren eigenen Stoff
   LOCH.nach(g, it, c);
   return g;

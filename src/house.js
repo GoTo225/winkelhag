@@ -474,7 +474,7 @@ export function house(it, ctx) {
       for (const e of [-1, 1]) {
         const a = e < 0 ? u - 1.35 : u,
           b = a + 1.35;
-        P.boards(g, { at: (x, v, o) => m.at(a + x, v, o + 0.06) }, 1.35, 0, 2.7, [], pt, R(30, e + 1));
+        P.boards(g, { at: (x, v, o) => m.at(a + x, v, o + 0.06) }, 1.35, 0, 2.7, [], pt, R(30, e + 1), { tuer: true });
         for (const v of [0.15, 1.3, 2.5]) g.hx(m, a + 0.04, b - 0.04, v, v + 0.14, 0.1, 0.16, PAL.plaster[3]);
         g.beam(m, e < 0 ? a + 0.1 : b - 0.1, 0.25, e < 0 ? b - 0.1 : a + 0.1, 1.3, 0.13, 0.1, 0.15, PAL.plaster[3]);
         g.beam(m, e < 0 ? a + 0.1 : b - 0.1, 1.45, e < 0 ? b - 0.1 : a + 0.1, 2.5, 0.13, 0.1, 0.15, PAL.plaster[3]);
