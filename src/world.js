@@ -114,6 +114,7 @@ export class World {
     this.T = terrain;
     this.items = [];
     this.M = new Map();
+    this.ruckT = 0; // zuletzt in der Hand bewegt
     this.stumm = new Set(); // hier stand die Vorschau schon genauso, es soll nichts mehr aufploppen
     this.virt = new Map(); // Teile zusammengesetzter Dinge (Stadtmauer), stehen nicht in items
     this.lite = new Map(); // deren Ganzes wird gerade gezogen: Teile vorerst in leichter Fassung
@@ -425,6 +426,7 @@ export class World {
           ? solid.filter((i) => i === act || jn(i) || !this.M.has(i.id) || zone.some((z) => near(B.get(i.id), z, 9)))
           : solid;
     const t0 = performance.now();
+    if (act && this.hand) this.ruckT = t0;
     for (const it of list) {
       if (it.pts && it.pts.length < 2) continue;
       // Anbauten der Stadtmauer kommen erst, wenn das Haus steht
@@ -873,6 +875,9 @@ export class World {
       }
       while (!ex && hier.length && performance.now() - t0 < budget) {
         const q = hier.shift();
+        // Kai und Speicher haben bewegte Teile und müssen hier entstehen, je 10 bis 30 ms. Neben Gezogenem stünden sie sonst bei jeder
+        // Mausbewegung neu da: sie warten, bis die Hand kurz ruht
+        if (this.hand && !q.act && F && !FREI[q.it.t] && t0 - this.ruckT < 220 && this.M.get(q.it.id)?.mesh) continue;
         this.queue.splice(this.queue.indexOf(q), 1);
         this.make(q);
       }

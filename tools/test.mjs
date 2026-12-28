@@ -1015,6 +1015,52 @@ const TESTS = {
       await ok('the graphics card gets its memory back', b.gpu < a.gpu + 4 && b.geometries <= a.geometries + 3, n);
     },
   ],
+  // Quays and warehouses have moving parts and are built on the main thread: next to a dragged house they wait for the hand to rest
+  harborDrag: [
+    {},
+    async (p, ok) => {
+      await p.newMap('kueste-normal-ohne-7');
+      await p.look({ x: -14, z: -4, d: 78, a: 1.6, e: 1.1 }, { t: 12 });
+      const screen = (l) =>
+          p.run((q) => q.map(([x, z]) => {
+              const v = __g.cam.position.clone().set(x, Math.max(__g.ter.h(x, z), -0.6), z).project(__g.cam);
+              return [((v.x + 1) / 2) * innerWidth, ((1 - v.y) / 2) * innerHeight];
+            }), l),
+        shore = await p.run(async () => (await import('/src/harbor-rast.js')).uferzug(__g.W, -14, -4).l.filter((q) => Math.abs(q.s) < 12).map((q) => [q.x, q.z]));
+      await p.tool('Hafen', 'Hafen');
+      await p.drag(await screen(shore.filter((_, i) => i % 4 === 0 || i === shore.length - 1)));
+      await p.key('Escape');
+      await p.until(() => __g.ready() && __g.W.items.some((i) => i.t === 'kai'), 'the harbor stands', 60);
+      await p.wait(1500);
+      // along the quay, on the land side and close enough to be its neighbour
+      const way = await p.run(() => {
+        const { W } = __g,
+          it = W.items.find((i) => i.t === 'kai'),
+          [a, b] = [it.pts[0], it.pts.at(-1)].map((q) => (Array.isArray(q) ? q : [q.x, q.z])),
+          l = Math.hypot(b[0] - a[0], b[1] - a[1]),
+          n = [-(b[1] - a[1]) / l, (b[0] - a[0]) / l],
+          land = (s) => __g.ter.h((a[0] + b[0]) / 2 + n[0] * s * 9, (a[1] + b[1]) / 2 + n[1] * s * 9),
+          s = land(1) > land(-1) ? 9 : -9;
+        window.__quay = it.id;
+        window.__held = [];
+        const make = W.make;
+        W.make = function (j, f) {
+          if (j.it.id === __quay) __held.push(!!W.hand && !(performance.now() - W.ruckT >= 200));
+          return make.call(this, j, f);
+        };
+        return [...Array(12)].map((_, i) => [a[0] + ((b[0] - a[0]) * (i + 2)) / 15 + n[0] * s, a[1] + ((b[1] - a[1]) * (i + 2)) / 15 + n[1] * s]);
+      });
+      await p.tool('Häuser', 'Haus');
+      await p.drag(await screen(way));
+      await p.until(() => __g.ready(), 'the house stands', 40);
+      const r = await p.run(() => {
+        const m = __g.W.M.get(__quay);
+        return { held: __held, near: m.nb.some((o) => o.t === 'house') };
+      });
+      await ok('the quay knows its new neighbour', r.near && r.held.length > 0, r);
+      await ok('it is not rebuilt while the hand moves', !r.held.includes(true), r.held);
+    },
+  ],
   // Whoever stands on a bridge that is removed goes to the bank at once, also while the player keeps building
   air: [
     {},
