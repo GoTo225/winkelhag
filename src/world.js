@@ -398,6 +398,8 @@ export class World {
         this.sites.delete(id);
         this.dirty = true;
       }
+    // auch die Baustelle eines Baus, der schon wieder weg ist, bevor sein erstes Modell stand
+    for (const id of this.sites.keys()) if (!this.byId.has(id)) this.sites.delete(id);
     this.J = joins(this.items, (i) => this.base(i), this.virt);
     this.fuge.sync(this.J.fugen, act);
     // auch dort neu prüfen, wo das Gezogene zuletzt stand
