@@ -2,7 +2,7 @@
 // in den Kehlen, Lisenen, Pfosten und Fallrohre an der Naht, Treppentürme an der Ecke, Bänke und Fässer im Winkel.
 // Nichts davon steht in der Liste der Dinge. Es folgt allein aus der Lage der Häuser und verschwindet mit ihr.
 import * as T from '../vendor/three.webgpu.js';
-import { G, Frame, wallMap, M } from './geo.js';
+import { G, Frame, wallMap, M, entlasse } from './geo.js';
 import { rng, clamp, lerp, hyp, mixc, vary, hex, kenn } from './util.js';
 import * as P from './parts.js';
 import { mini } from './props.js';
@@ -128,8 +128,7 @@ export class Fugen {
   drop(m) {
     if (m.gm) this.W.back(m.gm);
     if (!m.mesh) return;
-    this.W.s.remove(m.mesh);
-    m.mesh.geometry.dispose();
+    entlasse(m.mesh);
     m.mesh.geometry.userData.gone = true;
   }
   // je Bild: ausstehende Fugen bauen, wachsen lassen

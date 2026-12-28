@@ -2,7 +2,7 @@
 // Die Vorschau ist echt: das Haus wird einmal hier gebaut und an jeder Stelle probeweise aufgeschnitten. detail.js ruft
 // D.panel, D.druck, D.male und so weiter; hand() setzt sich davor und gibt weiter, was nicht zu einer Öffnung gehört.
 import * as T from '../vendor/three.webgpu.js';
-import { G, netz } from './geo.js';
+import { G, netz, entlasse } from './geo.js';
 import { clamp, hyp, FOOT, inside } from './util.js';
 import { txt } from './sprache.js';
 import { doppelt, ursprung, strahl, vorrat, plus, dot } from './zutat-ort.js';
@@ -214,7 +214,7 @@ export function hand(D, c, el) {
   const raeume = (b) => {
     b.removeFromParent();
     frisch?.removeFromParent();
-    if (grund?.netz !== b) b.geometry.dispose();
+    if (grund?.netz !== b) entlasse(b);
   };
   function weg(warten) {
     const m = vor?.netz;
@@ -266,7 +266,7 @@ export function hand(D, c, el) {
   const vergiss = () => {
     const m = grund?.netz;
     grund = null;
-    if (m && vor?.netz !== m && zeigt?.m !== m) m.geometry.dispose();
+    if (m && vor?.netz !== m && zeigt?.m !== m) entlasse(m);
   };
   // Kasten je Körper von oben gesehen, damit der Schnitt nur ansieht, was in der Nähe steht
   function kaesten(g) {
@@ -319,8 +319,7 @@ export function hand(D, c, el) {
     const d = q.neu.daten(),
       n = d.n;
     if (!frisch || frisch.userData.platz < n) {
-      frisch?.removeFromParent();
-      frisch?.geometry.dispose();
+      if (frisch) entlasse(frisch);
       const z = Math.max(3000, Math.ceil(n * 1.4)),
         i = new Uint16Array(z * 6);
       for (let k = 0; k < z; k++) i.set([k * 4, k * 4 + 1, k * 4 + 2, k * 4, k * 4 + 2, k * 4 + 3], k * 6);

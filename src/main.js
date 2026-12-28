@@ -23,7 +23,7 @@ import { brueckenName } from './umland.js';
 import { DECOS } from './props.js';
 import { PAL } from './parts.js';
 import { ell, joins } from './join.js';
-import { Frame } from './geo.js';
+import { Frame, entlasse } from './geo.js';
 import { smooth, clamp, lerp, hyp, FOOT, sample, inside } from './util.js';
 import { input } from './input.js';
 import { pathHeights } from './lines.js';
@@ -509,8 +509,7 @@ async function thumbs() {
     R.clear();
     R.render(sc, c);
     lauf.push(R.readRenderTargetPixelsAsync(rt, 0, 0, S * 2, S * 2).then((buf) => bildchen(buf, S * 2, oben)).then((u) => (e.img = u)));
-    sc.remove(me);
-    ge.dispose();
+    entlasse(me);
   };
   for (const e of det.bilder.values()) e.bild = () => abbild(e.teil);
   const f = { ...freeCtx };

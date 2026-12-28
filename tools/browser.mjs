@@ -15,8 +15,9 @@ const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; ch
   EXE = ['C:/Program Files/Google/Chrome/Application/chrome.exe', 'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe', 'C:/Program Files/Microsoft/Edge/Application/msedge.exe'],
   KEYS = { Escape: 27, Enter: 13, F11: 122, ' ': 32 };
 
+// before: script that runs in the page ahead of the game, such as a counter around the graphics device
 // root: folder with the game. path: added to the address, such as '?seed=82#neu'. village: start from a copy of the player's maps
-export async function open({ root = ROOT, path = '', lang = 'de', out = null, village = false, size = [1600, 900], guide = false, ready = 120, flags = [], show = false } = {}) {
+export async function open({ root = ROOT, path = '', lang = 'de', out = null, village = false, size = [1600, 900], guide = false, ready = 120, flags = [], before = '', show = false } = {}) {
   const exe = EXE.find(existsSync);
   if (!exe) throw new Error('Chrome or Edge not found');
   const profile = mkdtempSync(join(tmpdir(), 'winkelhag-test-')),
@@ -35,6 +36,7 @@ export async function open({ root = ROOT, path = '', lang = 'de', out = null, vi
     { stdio: 'ignore' },
   );
   let ws,
+    port,
     id = 0;
   const cdp = (method, params = {}, seconds = 120) =>
       new Promise((r, x) => {
@@ -89,7 +91,8 @@ export async function open({ root = ROOT, path = '', lang = 'de', out = null, vi
     const file = join(profile, 'DevToolsActivePort');
     for (let i = 0; i < 200 && !existsSync(file); i++) await wait(100);
     await wait(200);
-    const list = await (await fetch(`http://127.0.0.1:${readFileSync(file, 'utf8').split('\n')[0]}/json`)).json();
+    port = readFileSync(file, 'utf8').split('\n')[0];
+    const list = await (await fetch(`http://127.0.0.1:${port}/json`)).json();
     ws = new WebSocket(list.find((t) => t.type === 'page').webSocketDebuggerUrl);
     await new Promise((r, x) => ((ws.onopen = r), (ws.onerror = () => x(new Error('no connection to the browser')))));
   } catch (e) {
@@ -218,7 +221,7 @@ export async function open({ root = ROOT, path = '', lang = 'de', out = null, vi
     return shown;
   };
   const page = {
-    visit, newMap,
+    visit, newMap, port,
     root, errors, cdp, run, until, loaded, close, move, down, up, click, wheel, drag, key, press, fill, reloads, wait,
     // Records what the browser and its graphics process do. The returned function stops and gives the trace events
     trace: async (categories) => {
@@ -277,6 +280,7 @@ export async function open({ root = ROOT, path = '', lang = 'de', out = null, vi
       await cdp('Page.addScriptToEvaluateOnNewDocument', {
         source: `try{localStorage['winkelhag.sprache']??='"${lang}"';${guide ? '' : "localStorage['winkelhag.guide']??='true'"}}catch{}`,
       });
+    if (before) await cdp('Page.addScriptToEvaluateOnNewDocument', { source: before });
     // on a busy computer a fresh browser sometimes never answers its first page: ask once more
     await cdp('Page.navigate', { url: HOME + path }, 20).catch(async (e) => {
       console.log('Opening the page again:', e.message);

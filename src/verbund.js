@@ -23,7 +23,7 @@
 //   neben  true        darf neben einer Verbindung desselben Paars stehen
 // Sie kommen nach allem anderen dran (rang 2) und nehmen nur, was frei ist. gruppen: [Regel] verbindet mehrere, siehe verbund-hof.js
 import * as T from '../vendor/three.webgpu.js';
-import { G, Frame } from './geo.js';
+import { G, Frame, entlasse } from './geo.js';
 import { kenn, rng, hyp, inside, half, local, FOOT, KLEIN, clamp } from './util.js';
 import { quick } from './site.js';
 import { WL } from './shade.js';
@@ -450,13 +450,9 @@ export class Verbund {
   drop(m) {
     if (m.gm) this.W.back(m.gm);
     for (const o of m.out?.voll || []) o.voll = false; // das Fenster ist wieder frei
-    for (const [a] of m.anim || []) {
-      this.W.s.remove(a);
-      a.geometry.dispose();
-    }
+    for (const [a] of m.anim || []) entlasse(a);
     if (!m.mesh) return;
-    this.W.s.remove(m.mesh);
-    m.mesh.geometry.dispose();
+    entlasse(m.mesh);
     m.mesh.geometry.userData.gone = true;
   }
   // je Bild: ausstehende bauen, wachsen lassen, bewegen

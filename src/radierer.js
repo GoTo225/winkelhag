@@ -3,6 +3,7 @@
 // Von Wegen und Mauern geht nur das Stück unter dem Fleck, mit Umschalt das Ganze.
 // Ein Zug ist ein Schritt für Rückgängig: input.js ruft mark() vor druck() und revert() nach abbruch(), los() sichert.
 import * as T from '../vendor/three.webgpu.js';
+import { entlasse } from './geo.js';
 import { WL } from './shade.js';
 import { reibMat, fleckMat, FLECK, fleckNetz } from './radierer-shade.js';
 import { LAND } from './land.js';
@@ -199,9 +200,10 @@ export function radierer(c) {
   };
   const ablegen = (e) => {
     e.removeFromParent();
-    e.geometry = probe.geometry;
     e.userData = { rad: null };
-    if (frei.length < 60) frei.push(e);
+    if (frei.length >= 60) return entlasse(e, true);
+    e.geometry = probe.geometry;
+    frei.push(e);
   };
   const loesche = (id, m) => {
     m.L.forEach(ablegen);

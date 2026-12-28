@@ -372,6 +372,24 @@ export class People {
       p.game = null;
     }
   }
+  // Die Brücke unter den Füßen ist weg: mit einem Satz ans Ufer
+  runter() {
+    for (const p of this.L) {
+      if (p.st === 'heim' || p.st === 'tuer' || !this.nav.fehlt(p.x, p.z)) continue;
+      const e = this.nav.near(p.x, p.z, 60);
+      this.free(p);
+      this.drop(p);
+      p.path = null;
+      p.moving = 0;
+      p.st = 'neu';
+      if (!e) continue;
+      const y = this.nav.y(e[0], e[1]);
+      p.satz = { x: p.x - e[0], y: p.y - y, z: p.z - e[1], u: 0, T: 0.45 + hyp(p.x - e[0], p.z - e[1]) * 0.05 };
+      p.x = e[0];
+      p.z = e[1];
+      p.y = y;
+    }
+  }
   drop(p) {
     for (const i of p.inv) this.props.give(i);
     p.inv.length = 0;
@@ -1103,7 +1121,20 @@ export class People {
     }
     for (let i = 0; i < QN; i++) c[i] += (q[i] - c[i]) * k;
     const warm = this.cold > 0.35 + (o % 1) * 0.3 || (this.wet > 0.4 && o % 1 < 0.6);
-    pose(C, p, c, warm && !p.robe);
+    const j = p.satz;
+    if (j) {
+      j.u += dt / j.T;
+      const r = 1 - j.u,
+        { x, y, z } = p;
+      if (r <= 0) p.satz = null;
+      else {
+        p.x += j.x * r;
+        p.y += j.y * r + Math.sin(r * Math.PI) * 0.8;
+        p.z += j.z * r;
+      }
+      pose(C, p, c, warm && !p.robe);
+      Object.assign(p, { x, y, z });
+    } else pose(C, p, c, warm && !p.robe);
     if (p.inv.length) this.tools(p, s, t);
   }
   carry(p, q, t) {

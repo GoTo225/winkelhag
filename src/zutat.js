@@ -8,7 +8,7 @@
 //   f: Ursprung an der Stelle, +y oben, +z von der Fläche weg (Dach: Fallrichtung). r = rng(Zufallszahl, 1)
 //   o = { v, g, neig, st, y0u, h(x, z), frei: [links, rechts, oben, unten], rund, lo }, st = { sc, tc, wc, pc, pt, rk, rc }
 import * as T from '../vendor/three.webgpu.js';
-import { G, Frame, M, FL } from './geo.js';
+import { G, Frame, M, FL, entlasse } from './geo.js';
 import { kenn, rng, clamp } from './util.js';
 import { PAL } from './parts.js';
 import { look } from './join.js';
@@ -331,9 +331,8 @@ export class Zutaten {
       }
     for (const m of l) {
       if (!m) continue;
-      m.removeFromParent();
       m.geometry.userData.gone = true;
-      if (m.geometry !== this.W.wheelG) m.geometry.dispose();
+      entlasse(m, m.geometry === this.W.wheelG);
     }
   }
   // Das Gebäude wird verschoben oder gedreht: die Teile starr mitnehmen, bis sie neu sitzen

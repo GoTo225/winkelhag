@@ -4,7 +4,7 @@ import { Discard, Fn, If, attribute, cameraProjectionMatrix, cameraViewMatrix, c
 import { U, WL, vn } from './shade.js';
 import { hex, clamp, lerp, smooth, hyp, TAU, rng } from './util.js';
 import { MEHR } from './mass.js';
-import { Frame } from './geo.js';
+import { Frame, entlasse } from './geo.js';
 import { Rig, Cast } from './rig.js';
 import { figure, pose, stand, gait, Q, QN, BONES } from './figure.js';
 import { seaAt, sea } from './sea.js';
@@ -451,8 +451,9 @@ export class Flotte {
     if (this.fn !== sea.nr) {
       this.fn = sea.nr;
       for (const f of this.fern || []) {
-        this.scene.remove(f.m);
-        f.m.traverse((e) => e.geometry?.dispose());
+        const l = [];
+        f.m.traverse((e) => e.geometry && l.push(e));
+        for (const e of l) entlasse(e);
       }
       this.fern = [];
       if (!sea.on) return;

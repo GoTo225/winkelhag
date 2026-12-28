@@ -2,6 +2,7 @@
 // Zeichenaufruf kostet den Hauptfaden etwa 20 µs. Es enthält nur die Flächen, die lod.js auf diesen Abstand ohnehin noch zeichnet,
 // darum sieht man den Wechsel nicht. Die Bauwerke selbst bleiben, wie sie sind. Je Bild: vor() tauscht, nach() tauscht zurück.
 import * as T from '../vendor/three.webgpu.js';
+import { entlasse } from './geo.js';
 import { SIZE, STUFE } from './mass.js';
 import { WL } from './shade.js';
 import { sea } from './sea.js';
@@ -54,8 +55,7 @@ export class Weit {
     const z = this.Z.get(k);
     if (!z) return;
     this.Z.delete(k);
-    z.m.removeFromParent();
-    z.m.geometry.dispose();
+    entlasse(z.m);
   }
   baue(k, L) {
     const M = 4096,

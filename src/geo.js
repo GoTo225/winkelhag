@@ -536,6 +536,21 @@ export class G {
     return { n, P, N, C, A, I, b: [x0, y0, z0, x1, y1, z1] };
   }
 }
+// Netz, das nie wiederkommt, aus der Szene nehmen. three merkt sich jedes je gezeichnete Netz samt seinen Feldern im Hauptspeicher,
+// bis es dieses Ereignis bekommt: Geometrie freigeben allein leert nur die Grafikkarte. Das letzte Netz je Werkstoff und Eckenformat
+// bleibt gemerkt, bis das nächste geht, sonst würfe three mit ihm das Programm weg und müsste es beim nächsten Bau neu übersetzen
+const letztes = new WeakMap();
+export function entlasse(m, geteilt = false) {
+  m.removeFromParent();
+  if (!geteilt) m.geometry.dispose();
+  let l = letztes.get(m.material);
+  if (!l) letztes.set(m.material, (l = new Map()));
+  const k = Object.keys(m.geometry.attributes).join() + m.castShadow,
+    a = l.get(k);
+  if (a === m) return;
+  l.set(k, m);
+  a?.dispatchEvent({ type: 'dispose' });
+}
 export function netz({ n, P, N, C, A, I, b }) {
   const g = new T.BufferGeometry();
   g.setAttribute('position', new T.BufferAttribute(P, 3));

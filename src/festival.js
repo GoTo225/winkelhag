@@ -1,6 +1,6 @@
 // Dorffest: Wimpelketten zwischen den Häusern, Bühne, Tanz, Himmelslaternen und kleines Feuerwerk
 import * as T from '../vendor/three.webgpu.js';
-import { Frame, K } from './geo.js';
+import { Frame, K, entlasse } from './geo.js';
 import { Rig } from './rig.js';
 import { himmelslaternen, feuerwerk, festStoff } from './festival-shade.js';
 import { WL } from './shade.js';
@@ -444,8 +444,7 @@ export class Festival {
   clear(next) {
     const stay = next && this.c && hyp(next.x - this.c.x, next.z - this.c.z) < 0.5 && Math.abs(next.R - this.c.R) < 0.1;
     if (this.mesh) {
-      this.s.remove(this.mesh);
-      this.mesh.geometry.dispose();
+      entlasse(this.mesh);
       this.mesh = null;
     }
     this.wheels.clear(null);

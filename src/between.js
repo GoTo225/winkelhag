@@ -2,7 +2,7 @@
 // Nichts davon steht in der Liste der Dinge. Es folgt allein aus der Nachbarschaft und verschwindet mit ihr.
 import { LAND } from './land.js';
 import * as T from '../vendor/three.webgpu.js';
-import { G, Frame, wallMap } from './geo.js';
+import { G, Frame, wallMap, entlasse } from './geo.js';
 import { hex, vary, rng, lerp, clamp, hyp, inside, local, FOOT, KLEIN, half, TAU, kenn } from './util.js';
 import * as P from './parts.js';
 import { mini, DECO } from './props.js';
@@ -217,8 +217,7 @@ export class Between {
   }
   drop(m) {
     if (!m.mesh) return;
-    this.W.s.remove(m.mesh);
-    m.mesh.geometry.dispose();
+    entlasse(m.mesh);
     m.mesh.geometry.userData.gone = true;
   }
   // Was zwischen it und seinen Nachbarn entstünde, als Linien für die Vorschau

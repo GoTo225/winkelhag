@@ -453,6 +453,10 @@ export class Wheels {
       this.offB(b);
     });
   }
+  // eine Brücke ist weg: wer darüber fährt, wartet auf den neuen Plan
+  runter() {
+    for (const c of this.cars) if (c.on && c.r?.l.some((q) => this.nav.fehlt(q[0], q[1]))) this.off(c);
+  }
   off(c) {
     c.on = false;
     this.C.hide(c.b, 6);

@@ -102,6 +102,7 @@ export class Nav {
   tausch() {
     const N = this.neu;
     for (const k of ['c', 'solid', 'pi', 'pk', 'pd', 'd', 'wd', 'comp', 'wcomp', 'csize', 'wsize', 'lines', 'brk', 'fields', 'tore', 'wgr', 'road']) [this[k], N[k]] = [N[k], this[k]];
+    this.alt = null;
     this.v++;
     this.Q = this.Q.filter((q) => (q.cb(null), false));
     this.job = null;
@@ -413,6 +414,54 @@ export class Nav {
   sperr(x, z, r, test) {
     for (let j = ci(z - r); j <= ci(z + r); j++) for (let i = ci(x - r); i <= ci(x + r); i++) if (test(cc(i), cc(j))) this.c[j * NN + i] = 0;
   }
+  // Der Plan wird erst neu, wenn kurz Ruhe ist. Eine abgerissene oder verschobene Brücke trägt aber sofort niemanden mehr:
+  // ihre Zellen sperren und merken. Liefert true, wenn eine fehlt
+  pruef() {
+    const W = this.W,
+      heute = [...W.paths, ...(W.stege || []), ...gaenge(W)],
+      eck = (p) => [p[0], p[p.length >> 1], p[p.length - 1]],
+      gleich = (a, b) => a === b || (a.length === b.length && eck(a).every((s, i) => hyp(s.x - eck(b)[i].x, s.z - eck(b)[i].z) + Math.abs(s.y - eck(b)[i].y) < 0.02));
+    let weg = false;
+    this.alt = null;
+    this.lines?.forEach((l, q) => {
+      if (!l.length || !this.brk[q].includes(1) || heute.some((p) => gleich(p.pts, l))) return;
+      (this.alt ??= new Map()).set(q, heute);
+      l.forEach((s, i) => {
+        if (!this.brk[q][i]) return;
+        for (let j = ci(s.z - 2.5); j <= ci(s.z + 2.5); j++)
+          for (let e = ci(s.x - 2.5); e <= ci(s.x + 2.5); e++) {
+            const k = j * NN + e;
+            if (this.pi[k] === q && this.pk[k] === i && this.c[k] && this.jetzt(heute, cc(e), cc(j)) === null) {
+              this.c[k] = 0;
+              weg = true;
+            }
+          }
+      });
+    });
+    return weg;
+  }
+  // Höhe der Brücke, die jetzt hier steht, sonst null
+  jetzt(ways, x, z) {
+    let y = null,
+      b = 1e9;
+    for (const p of ways)
+      for (const [a, e] of p.pts.br || [])
+        for (let i = a; i <= e; i++) {
+          const s = p.pts[i],
+            d = hyp(x - s.x, z - s.z);
+          if (d < p.w / 2 + 0.2 && d < b) {
+            b = d;
+            y = s.y + 0.045;
+          }
+        }
+    return y;
+  }
+  // stand hier eine Brücke, die es nicht mehr gibt?
+  fehlt(x, z) {
+    const k = this.k(x, z),
+      q = this.pi[k];
+    return !!this.alt?.has(q) && !!this.brk[q][this.pk[k]] && this.jetzt(this.alt.get(q), x, z) === null;
+  }
   // Höhe unter den Füßen: Brücke oder Boden
   y(x, z) {
     const k = ci(z) * NN + ci(x),
@@ -420,6 +469,7 @@ export class Nav {
     if (q >= 0) {
       const p = this.lines[q],
         br = this.brk[q];
+      if (p && br[this.pk[k]] && this.alt?.has(q)) return this.jetzt(this.alt.get(q), x, z) ?? this.W.T.h(x, z);
       if (p && br[this.pk[k]]) {
         let i = this.pk[k],
           b = 1e9;

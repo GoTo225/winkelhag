@@ -1,7 +1,7 @@
 // Zugbrücken und das Wasser in hoch gelegenen Burggräben.
 // Jeder Weg mit einem Abschnitt der Art 'zug' (siehe steigen() in castle-plan.js) bekommt eine Klappe mit Ketten.
 import * as T from '../vendor/three.webgpu.js';
-import { G, Frame, M, boxMap } from './geo.js';
+import { G, Frame, M, boxMap, entlasse } from './geo.js';
 import { hyp, rng, vary, clamp, lerp } from './util.js';
 import { PAL, IRON } from './parts.js';
 import { WL } from './shade.js';
@@ -54,8 +54,8 @@ export function bruecken(W, scene, life, snd) {
   W.T.stau = see;
   life.parts = [...life.parts, see]; // nicht im eigenen Spiegelbild
   const weg = (b) => {
-      for (const m of [b.K, ...b.C]) scene.remove(m);
-      b.K.geometry.dispose();
+      entlasse(b.K);
+      for (const m of b.C) entlasse(m, true); // Kette gehört allen
     },
     mesh = (g) => {
       const m = new T.Mesh(g, W.mat);
@@ -140,8 +140,7 @@ export function bruecken(W, scene, life, snd) {
       alt.forEach(weg);
       sperr();
       // Wasser, das höher liegt als der See
-      see.children.forEach((m) => m.geometry.dispose());
-      see.clear();
+      for (const m of [...see.children]) entlasse(m);
       for (const F of alleFormen()) {
         if (!F.G || !F.G.nass || F.G.yw <= WL + 0.01) continue;
         const P = [],

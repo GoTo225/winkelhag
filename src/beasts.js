@@ -446,6 +446,14 @@ export class Beasts {
     this.perch = new Map();
   }
   // freie Stellen suchen und Tiere verteilen; wer noch gut steht, bleibt
+  // die Brücke unter den Pfoten ist weg: ans Ufer
+  runter() {
+    for (const b of this.L) {
+      if (!b.on || b.pl || b.k === 'ente' || b.k === 'schwan' || !this.nav.fehlt(b.x, b.z)) continue;
+      const e = this.nav.near(b.x, b.z, 60);
+      if (e) [b.x, b.z] = e;
+    }
+  }
   build(people) {
     const { W, nav } = this,
       its = W.items,

@@ -1,6 +1,6 @@
 // Leben auf der Stadtmauer: Wachen gehen Streife, Tore und Fallgitter öffnen sich, wenn jemand kommt.
 import * as T from '../vendor/three.webgpu.js';
-import { G, Frame, M, boxMap } from './geo.js';
+import { G, Frame, M, boxMap, entlasse } from './geo.js';
 import { Cast, Rig } from './rig.js';
 import { figure, BONES, gait, pose, stand, QN, HAND } from './figure.js';
 import { hyp, rng, vary, hex, lerp, clamp, TAU } from './util.js';
@@ -146,10 +146,7 @@ export function leben(W, scene, life) {
     }
   }
   const weg = (o) => {
-    for (const m of o.m) {
-      scene.remove(m);
-      m.geometry.dispose();
-    }
+    for (const m of o.m) entlasse(m);
   };
   return {
     build() {

@@ -2,7 +2,7 @@
 // steht in zutat.js und zutat-ort.js. Ein Klick setzt, Ziehen versetzt, jede Handlung ist ein Schritt zum Zurücknehmen.
 import * as T from '../vendor/three.webgpu.js';
 import { WL } from './shade.js';
-import { Frame } from './geo.js';
+import { Frame, entlasse } from './geo.js';
 import { clamp, lerp, hyp, TAU } from './util.js';
 import { txt } from './sprache.js';
 import { KATALOG, TEIL, verzierbar, masse, baue } from './zutat.js';
@@ -325,10 +325,7 @@ ${fl.an ? fl.leiste() : `<div class="tl${l.length > 14 ? ' viel' : ''}" style="-
   // ---------- Vorschau ----------
   function weg() {
     if (zug) zeig(zug.z, true);
-    if (vor?.mesh) {
-      vor.mesh.removeFromParent();
-      vor.mesh.geometry.dispose();
-    }
+    if (vor?.mesh) entlasse(vor.mesh);
     vor = null;
     linien = [];
     alt = null;
@@ -473,8 +470,7 @@ ${fl.an ? fl.leiste() : `<div class="tl${l.length > 14 ? ' viel' : ''}" style="-
         vor.key = k;
         const g = baue(S, t, z, s, new Frame(), true);
         if (vor.mesh) {
-          vor.mesh.removeFromParent();
-          vor.mesh.geometry.dispose();
+          entlasse(vor.mesh);
           vor.mesh = null;
         }
         if (g.n) {

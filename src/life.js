@@ -96,6 +96,16 @@ export class Life {
       if (z.done) this.werk = null;
     }
     if (!this.people.ready) return;
+    if (this.W.paths !== this.wege || this.W.stege !== this.stege || this.need !== this.war) {
+      this.wege = this.W.paths;
+      this.stege = this.W.stege;
+      this.war = this.need;
+      if (this.nav.pruef()) {
+        this.people.runter();
+        this.wheels.runter();
+        this.beasts.runter();
+      }
+    }
     this.nav.tick(0.5 + STUFE * 0.35); // lange Wege brauchen länger
     this.fest.tick(t, dt, env);
     this.people.tick(t, dt, env);

@@ -36,6 +36,12 @@ The game renders with WebGPU (three.js 0.188, `WebGPURenderer`). All shaders are
 - A building plan may only use the item, `ctx` and what the worker knows. New global state that plans read has to be sent along in `lage`. What a plan leaves in `out` must be plain data
 - While someone drags, ground masks, trees and the gaps between houses are updated in a different frame than `sync`
 
+## Memory
+
+- Take a mesh that never comes back out of the scene with `entlasse` (`src/geo.js`), never with `remove` and `geometry.dispose()` alone. three.js keeps every mesh it has ever drawn in a list, together with the arrays of its geometry, until the mesh sends a `dispose` event. `geometry.dispose()` only empties the graphics card
+- `entlasse` holds on to the last mesh of each material and vertex format until the next one leaves, because three.js would discard the shader program with it
+- The test `memory` builds and removes a street again and again and counts what is left
+
 ## Files
 
 **Core**

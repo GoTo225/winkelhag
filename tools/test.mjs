@@ -124,6 +124,35 @@ const parts = (p) => p.run(() => __g.det.it?.zu?.length || 0),
       z,
     );
 
+// Counts what lives on the graphics card and in workers. Runs in the page ahead of the game
+const COUNTER = `{
+  const live = (window.__live = { gpu: 0, workers: [] });
+  if (window.GPUDevice)
+    for (const [P, make, size] of [[GPUBuffer, 'createBuffer', (d) => d.size], [GPUTexture, 'createTexture', () => 0]]) {
+      const create = GPUDevice.prototype[make], destroy = P.prototype.destroy, S = new WeakMap();
+      GPUDevice.prototype[make] = function (d) { const o = create.call(this, d); S.set(o, size(d)); live.gpu += size(d); return o; };
+      P.prototype.destroy = function () { live.gpu -= S.get(this) || 0; S.delete(this); return destroy.call(this); };
+    }
+  window.Worker = class extends Worker {
+    constructor(u, o) { super(u, o); live.workers.push((this.u = String(u))); }
+    terminate() { const i = live.workers.indexOf(this.u); if (i >= 0) live.workers.splice(i, 1); super.terminate(); }
+  };
+}`,
+  // What the game holds on to. gone: buildings that were removed, but that three.js still remembers, with the megabytes of their arrays
+  held = (p) =>
+    p.run(() => {
+      const gone = new Set();
+      let bytes = 0;
+      for (const { object: o } of __g.R._objects._renderObjects) {
+        let r = o;
+        while (r.parent) r = r.parent;
+        if (r.isScene || gone.has(o)) continue;
+        gone.add(o);
+        for (const a of Object.values(o.geometry.attributes)) bytes += a.array?.byteLength || 0;
+      }
+      return { gone: gone.size, mb: bytes / 1048576, gpu: __live.gpu / 1048576, geometries: __g.R.info.memory.geometries, workers: __live.workers };
+    });
+
 // Each test: options for the browser, then (page, ok). ok(what, passed, detail) notes a result.
 // passed may be a function: it is asked again for a few seconds, because a busy computer answers late
 const TESTS = {
@@ -933,6 +962,91 @@ const TESTS = {
       await p.key('m');
       await p.wait(900);
       await ok('sound off is silent', async () => p.run(() => !__g.snd.on && __g.snd.m.gain.value < 0.02));
+    },
+  ],
+  // Building and removing again must not leave anything behind
+  memory: [
+    { before: COUNTER },
+    async (p, ok) => {
+      await ok('the workers of the loading screen are gone', async () => !(await held(p)).workers.some((u) => /faden-name|urbild/.test(u)), (await held(p)).workers.join());
+      await p.meadow(60);
+      const still = () => p.until(() => __g.ready() && [...__g.W.sites.values()].every((s) => s.done), 'everything stands', 60),
+        // a street with a church and a mill, changed once and removed, through the undo history like a player's
+        round = async () => {
+          await p.run(() => {
+            const { W } = __g;
+            for (let i = 0; i < 4; i++) W.add({ t: 'house', x: i * 6 - 9, z: 0, w: 6, d: 7, h: 2, rot: 0, seed: 3 + i });
+            W.add({ t: 'church', x: 0, z: 18, w: 7, d: 12, h: 3, rot: 0, seed: 12 });
+            W.add({ t: 'mill', x: 16, z: 16, r: 2.4, h: 3, rot: 0, seed: 5 });
+            W.sync();
+          });
+          await still();
+          await p.wait(400);
+          await p.run(() => {
+            for (const i of __g.W.items) i.h++;
+            __g.W.sync();
+          });
+          await still();
+          await p.wait(400);
+          await p.run(() => {
+            __g.W.items = [];
+            __g.W.sync();
+          });
+          await still();
+          await p.wait(400);
+        };
+      // dust, chimneys and menu pictures finish a little later: wait until the number of models stands still
+      const calm = async () => {
+        for (let n = -1, i = 0; i < 12; i++) {
+          const m = await p.run(() => __g.R.info.memory.geometries);
+          if (m === n) break;
+          n = m;
+          await p.wait(1200);
+        }
+        return held(p);
+      };
+      await round();
+      await round();
+      const a = await calm();
+      for (let i = 0; i < 4; i++) await round();
+      const b = await calm(),
+        n = JSON.stringify([a, b].map(({ workers, ...o }) => o));
+      await ok('three.js forgets removed buildings', b.gone <= a.gone + 3 && b.mb < a.mb + 4, n);
+      await ok('the graphics card gets its memory back', b.gpu < a.gpu + 4 && b.geometries <= a.geometries + 3, n);
+    },
+  ],
+  // Whoever stands on a bridge that is removed goes to the bank at once, also while the player keeps building
+  air: [
+    {},
+    async (p, ok) => {
+      await p.meadow(70);
+      await p.run(() => {
+        const { W } = __g;
+        W.add({ t: 'river', w: 7, pts: [[-60, 0], [-20, 1], [20, -1], [60, 0]], seed: 5 });
+        W.add({ t: 'path', w: 2.4, kind: 'stone', pts: [[0, -24], [0, -8], [0, 8], [0, 24]], seed: 2 });
+        for (let i = 0; i < 6; i++) W.add({ t: 'house', x: (i % 2 ? 9 : -9), z: [-26, -18, 18][i >> 1], w: 5, d: 6, h: 1, rot: 0, seed: 3 + i });
+        W.sync();
+        __g.life.settle();
+      });
+      await p.until(() => __g.ready() && !__g.life.need && !__g.life.werk && __g.life.people.L.filter((q) => q.st !== 'heim').length > 2, 'people walk', 60);
+      const n = await p.run(() => {
+        const { nav, people } = __g.life,
+          Z = [];
+        for (let z = -8; z < 8; z += 0.4) if (nav.free(0, z) && nav.y(0, z) - __g.ter.h(0, z) > 0.8) Z.push(z);
+        const L = Z.length ? people.L.filter((q) => q.st !== 'heim').slice(0, 5) : [];
+        L.forEach((q, i) => ((q.x = 0), (q.z = Z[(Z.length * (i + 0.5) / L.length) | 0]), (q.y = nav.y(0, q.z)), people.free(q), (q.path = null), (q.st = 'neu')));
+        return L.length;
+      });
+      await ok('people stand on the bridge', n > 2, n);
+      await p.run(() => {
+        __g.W.items = __g.W.items.filter((i) => i.t !== 'path');
+        __g.W.sync();
+        let k = 0;
+        window.__bau = setInterval(() => (__g.W.add({ t: 'house', x: 30 + (k % 5) * 6, z: 20 + ((k / 5) | 0) * 8, w: 4, d: 5, h: 1, rot: 0, seed: ++k }), __g.W.sync(), __g.life.settle()), 200);
+      });
+      await p.wait(1800);
+      const up = await p.run(() => (clearInterval(window.__bau), __g.life.people.L.filter((q) => q.st !== 'heim' && (q.satz || __g.life.nav.fehlt(q.x, q.z) || (q.st !== 'tuer' && q.st !== 'tu' && q.y - __g.ter.h(q.x, q.z) > 0.5))).map((q) => [q.st, q.x, q.y, q.z])));
+      await ok('nobody is left where the bridge was', !up.length, up);
     },
   ],
   edit: [

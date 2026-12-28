@@ -237,7 +237,10 @@ export class Lod {
     mesh.onBeforeRender = this.before;
     mesh.onBeforeShadow = this.beforeShadow;
     mesh.onAfterShadow = this.afterShadow;
-    if (!g.userData.lod) this.jobs.push((g.userData.lod = { g, v: 0, end: VIEWS.length }));
+    if (g.userData.lod) return;
+    this.jobs.push((g.userData.lod = { g, v: 0, end: VIEWS.length }));
+    // schon wieder abgerissen: nicht mehr messen, sonst käme es noch einmal auf die Grafikkarte und bliebe dort
+    g.addEventListener('dispose', () => (this.jobs = this.jobs.filter((o) => o.g !== g)));
   }
   scan(scene) {
     scene.traverse((o) => o.isMesh && !o.isInstancedMesh && this.add(o));

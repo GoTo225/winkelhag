@@ -2,6 +2,7 @@
 // Die Vorschau ist das echte Haus: der Bauplan ohne Oberflächen bleibt liegen, bei jeder Bewegung wird nur neu bemalt. Sie bleibt
 // nach dem Klick stehen, bis der Neubau aus dem Nebenfaden da ist, so blitzt nichts auf.
 import * as T from '../vendor/three.webgpu.js';
+import { entlasse } from './geo.js';
 import { TEILE } from './extra.js';
 import { txt } from './sprache.js';
 import { rng } from './util.js';
@@ -162,8 +163,7 @@ export function wahl(c, D, H) {
   }
   function fort(v, still) {
     if (v.mesh) {
-      v.mesh.removeFromParent();
-      v.mesh.geometry.dispose();
+      entlasse(v.mesh);
     }
     if (!still && v.n.mesh) v.n.mesh.visible = true;
   }

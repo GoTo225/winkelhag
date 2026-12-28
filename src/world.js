@@ -1,6 +1,6 @@
 // Welt: Liste von Dingen. Ändert sich etwas, werden nur die Bauten neu erzeugt, deren Umgebung betroffen ist.
 import * as T from '../vendor/three.webgpu.js';
-import { takt, G, Frame, netz } from './geo.js';
+import { takt, G, Frame, netz, entlasse } from './geo.js';
 import { pieceMat, bauU, SIZE, WL, U } from './shade.js';
 import { BILD, STUFE } from './mass.js';
 import { hyp, inside, half, FOOT, KLEIN, LEICHT, sample, rng, clamp, TAU, hex, local, kenn } from './util.js';
@@ -177,8 +177,7 @@ export class World {
   }
   clear(n) {
     if (n.ex) {
-      n.ex.removeFromParent();
-      n.ex.geometry.dispose();
+      entlasse(n.ex);
       n.ex = null;
     }
     if (n.gm && !n.bau) {
@@ -804,8 +803,7 @@ export class World {
   }
   aufbau(n, s, S, m, geo, aS) {
     if (n.ex) {
-      n.ex.removeFromParent();
-      n.ex.geometry.dispose();
+      entlasse(n.ex);
       n.ex = null;
     }
     if (!geo) return;
@@ -850,14 +848,12 @@ export class World {
     m.bau = m.todo = null;
     this.clear(m);
     if (m.mesh) {
-      this.s.remove(m.mesh);
-      m.mesh.traverse((e) => e.geometry?.dispose());
+      const l = [];
+      m.mesh.traverse((e) => e.geometry && l.push(e));
+      for (const e of l) entlasse(e);
       m.mesh.geometry.userData.gone = true;
     }
-    for (const [a] of m.anim) {
-      this.s.remove(a);
-      if (a.geometry !== this.wheelG) a.geometry.dispose();
-    }
+    for (const [a] of m.anim) entlasse(a, a.geometry === this.wheelG);
   }
   tick(now, dt, budget = 9) {
     this.now = now;
