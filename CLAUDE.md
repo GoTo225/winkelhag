@@ -2,6 +2,8 @@
 
 A calm 3D building game for medieval villages. three.js on WebGPU, plain JavaScript modules, no build step, no packages. Setup and controls: [README.md](README.md). How it works inside and where things are: [docs/TECHNICAL.md](docs/TECHNICAL.md).
 
+Before you design or judge anything the player sees or handles, a building, part, connection, tool or panel, read [docs/DESIGN.md](docs/DESIGN.md): where an idea belongs and the questions its pictures have to pass.
+
 ## Always
 
 - **Maps live forever.** A map or saved game from any older version opens unchanged. New fields are optional, existing names and random streams stay.

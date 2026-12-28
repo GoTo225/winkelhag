@@ -95,6 +95,15 @@ A town wall and the things around it connect by themselves. Nothing of it is sav
 - `koerper` describes the space of a wall including the wall walk. `ctx.hit` asks it, so buildings leave out windows and doors there, and `raus` removes the small parts of any building that would stick into it
 - `W.anhang` adds the house plan and the wall heights to the key that decides about rebuilding
 
+## Quays and the shore
+
+`src/harbor-rast.js` finds the shoreline and the ends of neighboring quays and warehouses. It is used while drawing, while pulling handles and while moving.
+
+- What it returns is the edge of the wall itself, saved with `fest: 1` and the land side in `k`: the wall stands exactly on `pts`. `src/harbor-ground.js` shapes the ground around it, fixed quays last, and leaves the ground of neighbors alone
+- It follows the shoreline as it is seen (`T.Z`, with quays and warehouses in it), not the natural one (`T.Y`), so a quay goes around the mouth of a canal and ends at its neighbors
+- Quays from older maps have no `fest` and look for their edge as before. Selecting one fixes the visible edge as its line
+- The last mouse position counts when the button is released: moves are throttled, and the final one would be lost
+
 ## Decorating buildings
 
 Double click, V or "Verschönern" opens the detail mode, in which the player puts parts such as doors, dormers and barrels on one building.
