@@ -341,7 +341,7 @@ export function namenszug(klein) {
       u = (t - T0) / 1.2;
     if (u <= 0) return;
     if (u < 1) {
-      const p = fliegen([x.g + 900, -1250], AST.rot, 1 - (1 - u) ** 1.7, -90);
+      const p = fliegen([x.g + 700, -660], AST.rot, 1 - (1 - u) ** 1.7, 90);
       return vogel(z, 'rot', { ...p, g: 1.12, blick: -1, w: 6 - 22 * weich(u * 3 - 2), flug: 1, t });
     }
     const s = sitzen(t, 1),
@@ -357,12 +357,12 @@ export function namenszug(klein) {
     const D = 5.2,
       n = floor(l / D),
       u = (l % D) / 1.15,
-      von = n ? (n % 2 ? AST.ecke : AST.n) : [-900, -1150],
+      von = n ? (n % 2 ? AST.ecke : AST.n) : [-700, -640],
       nach = n % 2 ? AST.n : AST.ecke,
       blick = n % 2 || !n ? 1 : -1;
     if (u < 1) {
       const v = weich(u);
-      return vogel(z, 'meise', { ...fliegen(von, nach, v, n ? 150 : -60), g: 0.95, blick, w: blick * (n ? -20 + 34 * v : 8 - 20 * v), flug: 1, t });
+      return vogel(z, 'meise', { ...fliegen(von, nach, v, n ? 150 : 90), g: 0.95, blick, w: blick * (n ? -20 + 34 * v : 8 - 20 * v), flug: 1, t });
     }
     const s = sitzen(t, 2.6);
     vogel(z, 'meise', { x: nach[0], y: nach[1] - s.huepf, g: 0.95, blick: u > 2.4 ? -blick : blick, kopf: s.kopf, schwanz: s.schwanz, t });

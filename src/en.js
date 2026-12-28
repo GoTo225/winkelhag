@@ -1071,6 +1071,7 @@ export const WORTE = {
   'Gestern, {h}': 'Yesterday, {h}',
   '{n} öffnen': 'Open {n}',
   '{n} laden': 'Load {n}',
+  Winkelhag: 'Winkelhag',
   Laden: 'Load',
   Fertig: 'Done',
   Umbenennen: 'Rename',
