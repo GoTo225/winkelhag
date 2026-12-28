@@ -176,13 +176,13 @@ export class Sound {
   }
   // Beim Ziehen tippt leise Holz auf Holz, größer klingt höher
   perle(f, g = 0.05) {
-    if (this.on) this.puff(this.c.currentTime, 0.05, cl(f * 1.1, 420, 1900), 5, g * 1.6, 0, 0.1, 0.002);
+    if (this.on) this.puff(this.c.currentTime, 0.05, cl(f * 1.1, 420, 1900), 5, g * 1.6, null, 0.1, 0.002);
   }
   // Schluss: drei Schläge mit dem Holzhammer, bei Wasser dazu ein Rauschen
   glanz(n = 4, nass = false) {
     if (!this.on) return;
     const t = this.c.currentTime + 0.05;
-    for (let i = 0; i < cl(n, 2, 3); i++) this.puff(t + i * 0.09, 0.07, [620, 780, 930][i], 4, 0.09, 0, 0.2, 0.002);
+    for (let i = 0; i < cl(n, 2, 3); i++) this.puff(t + i * 0.09, 0.07, [620, 780, 930][i], 4, 0.09, null, 0.2, 0.002);
     if (nass) {
       this.puff(t, 2.6, 420, 0.6, 0.12, 1300, 0.4, 0.8);
       this.puff(t + 1.1, 2.4, 1500, 0.5, 0.06, 500, 0.4, 0.6);

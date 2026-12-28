@@ -5,7 +5,7 @@ import * as T from '../vendor/three.webgpu.js';
 import { G, netz } from './geo.js';
 import { clamp, hyp, FOOT, inside } from './util.js';
 import { txt } from './sprache.js';
-import { ursprung, strahl, vorrat, plus, dot } from './zutat-ort.js';
+import { doppelt, ursprung, strahl, vorrat, plus, dot } from './zutat-ort.js';
 import { LOCH, LOECHER, geht, mass, flaechen, szeneVon, passt, sucht, schnitt, stoff, merken, woran } from './umbau-loch.js';
 import { GRUPPE } from './umbau-loch-teile.js';
 import { koerper } from './umbau-loch-schnitt.js';
@@ -190,7 +190,7 @@ export function hand(D, c, el) {
       if (!z) return;
       c.mark();
       staub(da(z));
-      setz(liste().filter((o) => o !== z));
+      setz(liste().filter((o) => o !== z && !doppelt(o, z))); // auch, was genau darin steckt
       waehle(null);
       snd.clack(4, 0.5);
       c.save();
@@ -475,6 +475,7 @@ export function hand(D, c, el) {
       war = zug;
     if (n.g === 1) delete n.g;
     if (!n.v) delete n.v;
+    if (liste().some((o) => o !== war && doppelt(o, n))) return snd.clack(1, 0.5), false; // steht schon da
     c.mark();
     const off = war ? liste().map((o) => (o === war ? n : o)) : [...liste(), n];
     staub({ ...vor.s.f, r: vor.s.f.r, w: vor.s.w, h: vor.s.h });

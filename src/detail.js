@@ -7,7 +7,7 @@ import { clamp, lerp, hyp, TAU } from './util.js';
 import { txt } from './sprache.js';
 import { KATALOG, TEIL, verzierbar, masse, baue } from './zutat.js';
 import { umbauLeiste } from './umbau-art-leiste.js';
-import { szene, unterZeiger, platz, merken, weite, wandNah, boden, strahl, vorrat, plus, dot } from './zutat-ort.js';
+import { doppelt, szene, unterZeiger, platz, merken, weite, wandNah, boden, strahl, vorrat, plus, dot } from './zutat-ort.js';
 import { hand as oeffnen } from './umbau-loch-hand.js';
 import { MUSTER } from './umbau-flaeche.js';
 import * as FL from './umbau-flaeche-wahl.js';
@@ -296,7 +296,7 @@ ${fl.an ? fl.leiste() : `<div class="tl${l.length > 14 ? ' viel' : ''}" style="-
     if (!z) return;
     c.mark();
     puder(eintrag(z), 0.7);
-    D.it.zu = D.it.zu.filter((o) => o !== z);
+    D.it.zu = D.it.zu.filter((o) => o !== z && !doppelt(o, z)); // auch, was genau darin steckt
     if (!D.it.zu.length) delete D.it.zu;
     W.zu.sofort(D.it);
     if (!D.it.zu) W.zu.neu = true;
@@ -516,6 +516,7 @@ ${fl.an ? fl.leiste() : `<div class="tl${l.length > 14 ? ' viel' : ''}" style="-
     if (z.g === 1) delete z.g;
     if (!z.v) delete z.v;
     const n = merken(S, z, s);
+    if (D.it.zu?.some((o) => o !== zug?.z && doppelt(o, n))) return snd.clack(1, 0.5), false; // steht schon da
     c.mark();
     if (zug) D.it.zu = D.it.zu.map((o) => (o === zug.z ? n : o));
     else D.it.zu = [...(D.it.zu || []), n];
@@ -544,6 +545,7 @@ ${fl.an ? fl.leiste() : `<div class="tl${l.length > 14 ? ' viel' : ''}" style="-
     return w && w.t < h.d - 0.05 ? null : h.e.z; // hinter der Wand
   };
   D.teilBei = teilBei;
+  D.waehle = waehle;
   D.druck = (e, touch) => {
     if (wahl && touch) return { kind: 'zutat', finger: 1 };
     const z = !fl.wahl && teilBei(e);

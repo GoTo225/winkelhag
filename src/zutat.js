@@ -164,7 +164,7 @@ export class Zutaten {
     const { W } = this,
       F = ursprung(W, it);
     let h = '';
-    for (const z of it.zu) if (TEIL.get(z.k)?.ort === 'boden') h += W.T.h(F.x + z.p[0] * F.c + z.p[2] * F.s, F.z - z.p[0] * F.s + z.p[2] * F.c).toFixed(2) + ',';
+    for (const z of it.zu || KEIN) if (TEIL.get(z.k)?.ort === 'boden') h += W.T.h(F.x + z.p[0] * F.c + z.p[2] * F.s, F.z - z.p[0] * F.s + z.p[2] * F.c).toFixed(2) + ',';
     return [bauten(W, it).map((n) => n.mesh?.geometry.id).join(), F.x, F.y.toFixed(3), F.z, F.r, h].join('|');
   }
   // Form ohne Ort und Drehung

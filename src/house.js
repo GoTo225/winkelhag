@@ -579,19 +579,25 @@ export function house(it, ctx) {
     const zw = mot.art === 'zwerch',
       sg = zw ? (mot.s ? -1 : 1) : R(47, 1).is(0.5) ? 1 : -1,
       w = Math.min(zw ? 1.6 : 1.35, hw * (zw ? 0.48 : 0.42)),
-      vo = zw ? 0.32 : 0, // steht vor die Wand
-      x = R(47, 2).r(-0.35, 0.35) * hw,
+      vo = PL.ov + (rk === 'stroh' ? 0.3 : 0.16), // steht auf Kragbalken vor Traufe und Rinne, sonst liefen Ziegel vor seinen Fenstern durch
+      // bei einem niedrigen Haus neben die Tür, deren Vordach ragte sonst hinein
+      tx = n === 1 && door && door.s === (sg > 0 ? 0 : 2) ? door.u - L / 2 : 99,
+      rx = hw - w - 0.25,
+      x = [R(47, 2).r(-0.35, 0.35) * hw, tx - w - 0.85, tx + w + 0.85].find((v, i) => (!i || Math.abs(v) < rx) && Math.abs(v - tx) > w + 0.8) ?? (tx > 0 ? -rx : rx),
       ff = f.sub(0, 0, 0, sg > 0 ? 0 : Math.PI),
       hh = Math.min(1.55, RF.H - w * 1.15 - 0.75);
     if ([-1, 0, 1].every((a) => [0.2, 0.9, 1.15].every((b) => roofFree((x + a * w) * sg, b * hd * sg, y + 0.3))) && !gs[sg > 0 ? 0 : 2]) {
       const m = wallMap(ff, x - w, hd + vo, x + w, hd + vo, y - 0.12 - vo);
-      if (vo) for (let i = 0; i < 5; i++) g.hx(m, lerp(0.08, 2 * w - 0.08, i / 4) - 0.07, lerp(0.08, 2 * w - 0.08, i / 4) + 0.07, -0.22, -0.02, -0.5, 0.06, tc);
-      if (mat === 'stein') P.mauer(g, m, 2 * w, 0, hh + 0.12, [], sc, R(47, 3), { t: hd * 0.6, st, bc });
-      else if (mat === 'holz') (P.boards(g, m, 2 * w, 0, hh + 0.12, [], wc, R(47, 3)), P.plaster(g, m, 2 * w, 0, hh, [], wc.map((c) => c * 0.8), R(1), 9, hd * 0.6));
-      else P.plaster(g, m, 2 * w, 0, hh + 0.12, [], pc, R(1), 9, hd * 0.6);
-      if (mat === 'fach') P.timber(g, m, 2 * w, hh + 0.12, [{ w: 2 * w, blank: false, sill: 0.45 }], tc, R(47, 4), bs, null, X);
-      for (const e of w > 1.1 ? [-0.42, 0.42] : [0]) P.win(g, m, w + e, 0.48, 0.62, 0.85, R(47, 5), { frame: mat === 'stein' ? mixc(sc, PAL.plaster[3], 0.35) : tc, kind: mat === 'stein' ? 'arch' : 'rect' });
+      const hz = hh + 0.12 + vo; // von den Kragbalken bis unter den Giebel
+      for (let i = 0; i < 5; i++) g.hx(m, lerp(0.08, 2 * w - 0.08, i / 4) - 0.07, lerp(0.08, 2 * w - 0.08, i / 4) + 0.07, -0.22, -0.02, -vo - 0.2, 0.06, tc);
+      if (mat === 'stein') P.mauer(g, m, 2 * w, 0, hz, [], sc, R(47, 3), { t: hd * 0.6, st, bc });
+      else if (mat === 'holz') (P.boards(g, m, 2 * w, 0, hz, [], wc, R(47, 3)), P.plaster(g, m, 2 * w, 0, hz - 0.12, [], wc.map((c) => c * 0.8), R(1), 9, hd * 0.6));
+      else if (mat === 'fach' && inf) P.plaster(g, m, 2 * w, 0, hz, [], inf > 5 ? sc : bc, R(1), 9, hd * 0.6, sc, 0, inf > 5 ? M.bruch : M.verband);
+      else P.plaster(g, m, 2 * w, 0, hz, [], pc, R(1), 9, hd * 0.6);
+      if (mat === 'fach') P.timber(g, m, 2 * w, hz, [{ w: 2 * w, blank: false, sill: 0.45 }], tc, R(47, 4), bs, null, X);
+      for (const e of w > 1.1 ? [-0.42, 0.42] : [0]) P.win(g, m, w + e, hz - 1.0, 0.62, 0.85, R(47, 5), { frame: mat === 'stein' ? mixc(sc, PAL.plaster[3], 0.35) : tc, kind: mat === 'stein' ? 'arch' : 'rect' });
       P.gableRoof(g, ff.sub(x, 0, hd * 0.5 + vo / 2, Math.PI / 2), { ...dkind, L: hd + vo, D: w, y: y + hh, p: 1.15, ov: 0.25, ox: 0.28, mat, pc: matC(mat), winr: 0, ends: [0, 1], style: bs, X: { ...X, clad: 0 }, gable: gab === 1 || gab === 6 ? 0 : gab });
+      g.hx(m, -0.06, 2 * w + 0.06, hz - 0.1, hz + 0.1, -0.12, 0.13, tc); // Balken unter dem Giebel
     }
   } else if (dk && !barn)
     for (const sg of [1, -1])
