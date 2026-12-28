@@ -15,6 +15,106 @@ export const raum = (f, st = 0) => ({
   },
   at: (u, v, w) => f.p(u, v + st * w, w),
 });
+// Wo liegt jedes Viereck im Raum r? L: je Viereck [u0, u1, v0, v1, w0, w1], K: Körper als [Anfang, Ende] (gleicher
+// Angelpunkt), B: dasselbe wie L je Körper. Einmal gerechnet, dann kosten Schneiden und Zumauern nur noch das, was nah ist.
+// fach: eigener Speicher, damit zwei Lagen nebeneinander gelten. nah: Körper, die überhaupt in Frage kommen (flaechen())
+const FACH = [],
+  mi = Math.min,
+  ma = Math.max;
+export function koerper(g) {
+  const n = g.n,
+    A = g.D[1],
+    K = new Uint32Array(n * 2);
+  let m = 0;
+  for (let q = 0, a = 0; q < n; q++, a += 16)
+    if (!q || A[a] !== A[a - 16] || A[a + 1] !== A[a - 15] || A[a + 2] !== A[a - 14] || A[a + 3] !== A[a - 13]) {
+      if (q) K[m * 2 - 1] = q;
+      K[m++ * 2] = q;
+    }
+  if (m) K[m * 2 - 1] = n;
+  return { K, m };
+}
+export function lage(g, r, fach = 0, nah = null) {
+  const n = g.n,
+    { K, m } = nah || koerper(g),
+    P = g.D[0],
+    { c, s, x: fx, y: fy, z: fz } = r.f,
+    { st } = r;
+  let F = FACH[fach];
+  if (!F || F.n < n) {
+    const n1 = Math.ceil(n * 1.3);
+    F = FACH[fach] = { n: n1, L: new Float32Array(n1 * 6), B: new Float32Array(n1 * 6), K: null, m: 0 };
+  }
+  const { L, B } = F;
+  F.K = K;
+  F.m = m;
+  for (let k = 0, o = 0; k < m; k++, o += 6) {
+    let b0 = 1e9,
+      b1 = -1e9,
+      b2 = 1e9,
+      b3 = -1e9,
+      b4 = 1e9,
+      b5 = -1e9;
+    for (let q = K[k * 2], e = K[k * 2 + 1], i = q * 12, l = q * 6; q < e; q++, i += 12, l += 6) {
+      const x0 = P[i] - fx,
+        x1 = P[i + 3] - fx,
+        x2 = P[i + 6] - fx,
+        x3 = P[i + 9] - fx,
+        z0 = P[i + 2] - fz,
+        z1 = P[i + 5] - fz,
+        z2 = P[i + 8] - fz,
+        z3 = P[i + 11] - fz,
+        u0 = x0 * c - z0 * s,
+        u1 = x1 * c - z1 * s,
+        u2 = x2 * c - z2 * s,
+        u3 = x3 * c - z3 * s,
+        w0 = x0 * s + z0 * c,
+        w1 = x1 * s + z1 * c,
+        w2 = x2 * s + z2 * c,
+        w3 = x3 * s + z3 * c,
+        v0 = P[i + 1] - fy - st * w0,
+        v1 = P[i + 4] - fy - st * w1,
+        v2 = P[i + 7] - fy - st * w2,
+        v3 = P[i + 10] - fy - st * w3,
+        a0 = mi(mi(u0, u1), mi(u2, u3)),
+        a1 = ma(ma(u0, u1), ma(u2, u3)),
+        a2 = mi(mi(v0, v1), mi(v2, v3)),
+        a3 = ma(ma(v0, v1), ma(v2, v3)),
+        a4 = mi(mi(w0, w1), mi(w2, w3)),
+        a5 = ma(ma(w0, w1), ma(w2, w3));
+      L[l] = a0;
+      L[l + 1] = a1;
+      L[l + 2] = a2;
+      L[l + 3] = a3;
+      L[l + 4] = a4;
+      L[l + 5] = a5;
+      b0 = mi(b0, a0);
+      b1 = ma(b1, a1);
+      b2 = mi(b2, a2);
+      b3 = ma(b3, a3);
+      b4 = mi(b4, a4);
+      b5 = ma(b5, a5);
+    }
+    B[o] = b0;
+    B[o + 1] = b1;
+    B[o + 2] = b2;
+    B[o + 3] = b3;
+    B[o + 4] = b4;
+    B[o + 5] = b5;
+  }
+  return F;
+}
+// Kasten um die Vierecke q bis e einer Lage
+export function kasten(L, q, e, k = [0, 0, 0, 0, 0, 0]) {
+  k[0] = k[2] = k[4] = 1e9;
+  k[1] = k[3] = k[5] = -1e9;
+  for (let i = q * 6; i < e * 6; i += 6)
+    for (let j = 0; j < 6; j += 2) {
+      if (L[i + j] < k[j]) k[j] = L[i + j];
+      if (L[i + j + 1] > k[j + 1]) k[j + 1] = L[i + j + 1];
+    }
+  return k;
+}
 // Vieleck aus Ecken [u, v, w, x, y, z, Angelpunkt mit Art] an a * u + b * v + c * w = d teilen. Liefert [davor (kleiner), dahinter]
 function teile(l, a, b, c, d) {
   const v = [],
@@ -81,8 +181,9 @@ export function haenge(g, D0, q, l, mk) {
 const ganz = (m) => (m >= M.zier && m < M.verband) || (m >= M.fries && m < M.schuppe) || m >= 1024;
 // Schneidet aus g. r = raum(), P: gewölbter Umriss [[u, v], ...] gegen den Uhrzeigersinn, innen bis w0, außen bis w1.
 // durch: bis dorthin (w) reicht ein Durchgang, auch dahinter wird abgeräumt. weg: Uint8Array je Viereck, neu: G für Reststücke.
+// wo: lage(g, r), wenn es sie schon gibt
 // frei: [u0, u1, v0, v1] so viel Platz braucht der Rahmen, was dort angebracht ist, kommt weg
-export function schneide(g, r, P, w0, w1, frei, { durch = false, weg = new Uint8Array(g.n), neu = new G(1) } = {}) {
+export function schneide(g, r, P, w0, w1, frei, { durch = false, weg = new Uint8Array(g.n), neu = new G(1), wo = lage(g, r, 2) } = {}) {
   const D = g.D,
     [Q, A, N, S, W] = D,
     n = g.n,
@@ -117,29 +218,26 @@ export function schneide(g, r, P, w0, w1, frei, { durch = false, weg = new Uint8
     }
   };
   // Teile eines Körpers liegen hintereinander und haben denselben Angelpunkt
-  for (let q = 0, e; q < n; q = e) {
-    const x = A[q * 16],
-      y = A[q * 16 + 1],
-      z = A[q * 16 + 2],
-      kw = A[q * 16 + 3];
-    for (e = q + 1; e < n && A[e * 16 + 3] === kw && A[e * 16] === x && A[e * 16 + 1] === y && A[e * 16 + 2] === z; ) e++;
-    let [p0, p1, q0, q1, o0, o1] = [1e9, -1e9, 1e9, -1e9, 1e9, -1e9];
-    // grob: der Angelpunkt sagt, ob es sich lohnt
-    const dx = x - fx,
-      dz = z - fz,
-      cu = dx * c - dz * s;
+  const { L, B, K: KA, m: mz } = wo,
+    kn = [0, 0, 0, 0, 0, 0];
+  for (let j = 0; j < mz; j++) {
+    const o = j * 6;
+    if (B[o] > a1 || B[o + 1] < a0 || B[o + 2] > b1 || B[o + 3] < b0 || B[o + 4] > vorn || B[o + 5] < hint) continue;
+    const q = KA[j * 2],
+      e = KA[j * 2 + 1],
+      kw = A[q * 16 + 3],
+      cu = (A[q * 16] - fx) * c - (A[q * 16 + 2] - fz) * s;
     if (cu > u1 + 14 || cu < u0 - 14) continue;
+    let [p0, p1, q0, q1, o0, o1] = [1e9, -1e9, 1e9, -1e9, 1e9, -1e9];
     for (let i = q; i < e; i++) {
       if (weg[i]) continue;
-      lokal(i);
-      for (let j = 0; j < 12; j += 3) {
-        if (U[j] < p0) p0 = U[j];
-        if (U[j] > p1) p1 = U[j];
-        if (U[j + 1] < q0) q0 = U[j + 1];
-        if (U[j + 1] > q1) q1 = U[j + 1];
-        if (U[j + 2] < o0) o0 = U[j + 2];
-        if (U[j + 2] > o1) o1 = U[j + 2];
-      }
+      kasten(L, i, i + 1, kn);
+      if (kn[0] < p0) p0 = kn[0];
+      if (kn[1] > p1) p1 = kn[1];
+      if (kn[2] < q0) q0 = kn[2];
+      if (kn[3] > q1) q1 = kn[3];
+      if (kn[4] < o0) o0 = kn[4];
+      if (kn[5] > o1) o1 = kn[5];
     }
     if (p0 > a1 || p1 < a0 || q0 > b1 || q1 < b0 || o0 > vorn || o1 < hint) continue;
     const k = Math.floor(kw),
@@ -165,16 +263,9 @@ export function schneide(g, r, P, w0, w1, frei, { durch = false, weg = new Uint8
     if (o0 > w1 || o1 < w0 || p0 > u1 || p1 < u0 || q0 > v1 || q1 < v0) continue;
     for (let i = q; i < e; i++) {
       if (weg[i]) continue;
+      const o = i * 6;
+      if (L[o] > u1 - 1e-4 || L[o + 1] < u0 + 1e-4 || L[o + 2] > v1 - 1e-4 || L[o + 3] < v0 + 1e-4 || L[o + 4] > w1 || L[o + 5] < w0) continue;
       lokal(i);
-      const l0 = Math.min(U[0], U[3], U[6], U[9]),
-        l1 = Math.max(U[0], U[3], U[6], U[9]);
-      if (l0 > u1 - 1e-4 || l1 < u0 + 1e-4) continue;
-      const h0 = Math.min(U[1], U[4], U[7], U[10]),
-        h1 = Math.max(U[1], U[4], U[7], U[10]);
-      if (h0 > v1 - 1e-4 || h1 < v0 + 1e-4) continue;
-      const t0 = Math.min(U[2], U[5], U[8], U[11]),
-        t1 = Math.max(U[2], U[5], U[8], U[11]);
-      if (t0 > w1 || t1 < w0) continue;
       let l = [];
       for (let j = 0; j < 4; j++) l.push([U[j * 3], U[j * 3 + 1], U[j * 3 + 2], Q[i * 12 + j * 3], Q[i * 12 + j * 3 + 1], Q[i * 12 + j * 3 + 2], A[i * 16 + j * 4], A[i * 16 + j * 4 + 1], A[i * 16 + j * 4 + 2], A[i * 16 + j * 4 + 3]]);
       const rest = [];
@@ -206,7 +297,14 @@ export function schneide(g, r, P, w0, w1, frei, { durch = false, weg = new Uint8
 // Weggeschnittenes aus g nehmen und Neues anhängen
 export function fuege(g, weg, ...neu) {
   let k = 0;
-  const n = g.n;
+  const n = g.n,
+    tr = g.out?.treppe; // Bereich von Vierecken, rückt mit
+  if (tr) {
+    let a = 0,
+      e = 0;
+    for (let q = 0; q < tr[1]; q++) if (!weg[q]) q < tr[0] ? (a++, e++) : e++;
+    g.out.treppe = e > a ? [a, e, ...tr.slice(2)] : null;
+  }
   for (let q = 0; q < n; ) {
     if (weg[q]) {
       q++;

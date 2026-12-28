@@ -2,13 +2,13 @@
 // Die Vorschau ist echt: das Haus wird einmal hier gebaut und an jeder Stelle probeweise aufgeschnitten. detail.js ruft
 // D.panel, D.druck, D.male und so weiter; hand() setzt sich davor und gibt weiter, was nicht zu einer Öffnung gehört.
 import * as T from '../vendor/three.webgpu.js';
-import { G } from './geo.js';
+import { G, netz } from './geo.js';
 import { clamp, hyp, FOOT, inside } from './util.js';
 import { txt } from './sprache.js';
-import { ursprung, strahl, plus, dot } from './zutat-ort.js';
-import { LOCH, LOECHER, geht, mass, flaechen, szeneVon, passt, suche, schnitt, stoff, merken, woran } from './umbau-loch.js';
+import { ursprung, strahl, vorrat, plus, dot } from './zutat-ort.js';
+import { LOCH, LOECHER, geht, mass, flaechen, szeneVon, passt, sucht, schnitt, stoff, merken, woran } from './umbau-loch.js';
 import { GRUPPE } from './umbau-loch-teile.js';
-import { fuege } from './umbau-loch-schnitt.js';
+import { koerper } from './umbau-loch-schnitt.js';
 const WARUM = {
   platz: 'Dafür braucht es ein Stück gerade Wand.',
   eng: 'Hier ist die Wand zu schmal dafür.',
@@ -27,8 +27,10 @@ export function hand(D, c, el) {
     sel = null, // gewählte Öffnung: der Eintrag in it.um.off
     ueber = null,
     zug = null, // ein Eintrag, der gerade versetzt wird
-    vor = null, // {z, o, mesh, key, nein}
+    vor = null, // {z, s, netz, key, nein}: netz ist die Vorschau, siehe bild()
     grund = null, // Haus ohne die versetzte Öffnung, roh auf dem Hauptfaden: {key, g, S, F, c, fen}
+    such = null, // läuft gerade: die nächste gute Stelle, über mehrere Bilder verteilt
+    frisch = null, // Netz für das Neue, immer dasselbe, nur sein Inhalt wechselt
     zeigt = null, // alte Vorschau, bis das neue Haus steht
     letzt = '',
     bauT = 0,
@@ -79,7 +81,6 @@ export function hand(D, c, el) {
         const q = el.querySelector('[data-loch]');
         q.focus({ preventScroll: true });
         q.scrollIntoView({ block: 'nearest', inline: 'nearest' });
-        setTimeout(() => mein && D.on && unter(), 60); // das Haus schon bereitlegen, sonst stockt die erste Vorschau
         return;
       }
       const t = LOCH.get(b.dataset.o);
@@ -209,34 +210,143 @@ export function hand(D, c, el) {
     const m = haus()?.mesh;
     if (m) m.visible = an;
   };
+  // Vorschau wegnehmen. Das Grundnetz gehört grund und lebt, solange der es braucht
+  const raeume = (b) => {
+    b.removeFromParent();
+    frisch?.removeFromParent();
+    if (grund?.netz !== b) b.geometry.dispose();
+  };
   function weg(warten) {
-    const m = vor?.mesh;
-    vor = null;
+    const m = vor?.netz;
+    vor = such = null;
     letzt = '';
     if (!m) return;
     if (warten) zeigt = { m, war: haus()?.mesh, t: performance.now() };
     else {
-      m.removeFromParent();
-      m.geometry.dispose();
+      raeume(m);
       sicht(true);
     }
   }
-  // Das Haus noch einmal, roh und ohne die Öffnung, die gerade am Zeiger hängt
-  function unter() {
+  // Das Haus noch einmal, roh und ohne die Öffnung, die gerade am Zeiger hängt. In vier Schritten, einer je Bild, damit
+  // nichts stockt: bauen, Raster für die Strahlen, Körper und Fenster, Netz. ganz: alles jetzt
+  function unter(ganz) {
     const n = haus();
     if (!n?.mesh || !W.zu.steht(D.it)) return null;
     const key = n.mesh.geometry.id + '|' + (zug ? liste().indexOf(zug) : '');
-    if (grund?.key === key) return grund;
-    const off = liste().filter((z) => z !== zug),
-      it = { ...D.it, um: { ...D.it.um, off } };
-    if (!off.length) delete it.um.off;
-    const w = W.werk({ it, nb: n.nb || [], vb: n.vb });
-    if (!w) return null;
-    const { g } = w,
-      F = ursprung(W, D.it);
-    F.y = w.c.y0;
-    grund = { key, g, it, F, S: szeneVon([flaechen(g)], (x, z) => W.T.h(x, z), F, g.out), fen: fenster(g), st: null };
+    if (grund?.key !== key) {
+      vergiss();
+      const off = liste().filter((z) => z !== zug),
+        it = { ...D.it, um: { ...D.it.um, off } };
+      if (!off.length) delete it.um.off;
+      const w = W.werk({ it, nb: n.nb || [], vb: n.vb });
+      if (!w) return null;
+      const { g } = w,
+        F = ursprung(W, D.it);
+      F.y = w.c.y0;
+      grund = { key, g, it, F, S: null, st: null, netz: null, da: 0 };
+      if (!ganz) return null;
+    }
+    while (grund.da < 3) {
+      const B = grund,
+        { g } = B;
+      if (!B.da++) vorrat((B.S = szeneVon([flaechen(g)], (x, z) => W.T.h(x, z), B.F, g.out)));
+      else if (B.da === 2) {
+        B.fen = fenster(g);
+        B.K = kaesten(g);
+      } else {
+        const m = (B.netz = new T.Mesh(g.geometry(), W.mat));
+        m.castShadow = m.receiveShadow = true;
+        m.userData.bau = true; // lod.js soll sich nicht darum kümmern
+        B.aus = [];
+      }
+      if (!ganz) return B.da < 3 ? null : B;
+    }
     return grund;
+  }
+  const vergiss = () => {
+    const m = grund?.netz;
+    grund = null;
+    if (m && vor?.netz !== m && zeigt?.m !== m) m.geometry.dispose();
+  };
+  // Kasten je Körper von oben gesehen, damit der Schnitt nur ansieht, was in der Nähe steht
+  function kaesten(g) {
+    const { K, m } = koerper(g),
+      P = g.D[0],
+      B = new Float32Array(m * 4);
+    for (let k = 0; k < m; k++) {
+      let a = 1e9,
+        b = -1e9,
+        c = 1e9,
+        d = -1e9;
+      for (let i = K[k * 2] * 12; i < K[k * 2 + 1] * 12; i += 3) {
+        a = Math.min(a, P[i]);
+        b = Math.max(b, P[i]);
+        c = Math.min(c, P[i + 2]);
+        d = Math.max(d, P[i + 2]);
+      }
+      B.set([(a + b) / 2, (c + d) / 2, (b - a) / 2, (d - c) / 2], k * 4);
+    }
+    return { K, m, B };
+  }
+  const nahe = ({ K, m, B }, s) => {
+    const o = new Uint32Array(m * 2),
+      [nx, , nz] = s.n,
+      R = s.w / 2 + 4.7;
+    let j = 0;
+    for (let k = 0; k < m; k++)
+      if (Math.abs((B[k * 4] - s.p[0]) * nz - (B[k * 4 + 1] - s.p[2]) * nx) < R + B[k * 4 + 2] * Math.abs(nz) + B[k * 4 + 3] * Math.abs(nx)) {
+        o[j * 2] = K[k * 2];
+        o[j++ * 2 + 1] = K[k * 2 + 1];
+      }
+    return { K: o, m: j };
+  };
+  // Zeigt den Schnitt q: im Grundnetz verschwinden die geschnittenen Vierecke aus dem Index, das Neue kommt ins kleine Netz
+  function bild(B, q) {
+    const I = B.netz.geometry.index,
+      a = I.array;
+    for (const k of B.aus) {
+      const v = k * 4,
+        i = k * 6;
+      a[i] = a[i + 3] = v;
+      a[i + 1] = v + 1;
+      a[i + 2] = a[i + 4] = v + 2;
+      a[i + 5] = v + 3;
+    }
+    B.aus.length = 0;
+    for (let k = 0; k < q.weg.length; k++) if (q.weg[k]) B.aus.push(k), a.fill(0, k * 6, k * 6 + 6);
+    I.needsUpdate = true;
+    q.neu.add(q.b);
+    const d = q.neu.daten(),
+      n = d.n;
+    if (!frisch || frisch.userData.platz < n) {
+      frisch?.removeFromParent();
+      frisch?.geometry.dispose();
+      const z = Math.max(3000, Math.ceil(n * 1.4)),
+        i = new Uint16Array(z * 6);
+      for (let k = 0; k < z; k++) i.set([k * 4, k * 4 + 1, k * 4 + 2, k * 4, k * 4 + 2, k * 4 + 3], k * 6);
+      const o = netz({ n: z, P: new Float32Array(z * 12), N: new Int8Array(z * 16), C: new Uint16Array(z * 16), A: new Int16Array(z * 16), I: i, b: d.b });
+      frisch = new T.Mesh(o, W.mat);
+      frisch.castShadow = frisch.receiveShadow = true;
+      frisch.frustumCulled = false; // der Inhalt wandert
+      frisch.userData = { bau: true, platz: z };
+    }
+    const o = frisch.geometry,
+      { position, normal, color, aP } = o.attributes;
+    position.array.set(d.P);
+    normal.array.set(d.N);
+    if (color.array.BYTES_PER_ELEMENT === 2) new Uint16Array(color.array.buffer).set(d.C);
+    else for (let i = 0; i < d.C.length; i++) color.array[i] = T.DataUtils.fromHalfFloat(d.C[i]);
+    aP.array.set(d.A);
+    for (const k of [position, normal, color, aP]) {
+      k.clearUpdateRanges();
+      k.addUpdateRange(0, n * 4 * k.itemSize);
+      k.needsUpdate = true;
+    }
+    o.setDrawRange(0, n * 6);
+    o.boundingBox.min.set(d.b[0], d.b[1], d.b[2]);
+    o.boundingBox.max.set(d.b[3], d.b[4], d.b[5]);
+    if (!B.netz.parent) W.s.add(B.netz);
+    if (!frisch.parent) W.s.add(frisch);
   }
   // Mitten der Fenster und Türen: [x, y unten, z]
   function fenster(g) {
@@ -285,40 +395,60 @@ export function hand(D, c, el) {
     const r = c.inp.aim(e).ray;
     return [r.origin.toArray(), r.direction.toArray()];
   };
-  function zeige(e) {
+  // jetzt: beim Klick, da wird nichts auf später verschoben
+  function zeige(e, jetzt) {
     const z = zug || muster;
     if (!z) return;
+    // das neue Haus ist noch unterwegs, bis dahin bleibt die alte Vorschau stehen
+    if (zeigt && !jetzt) return;
     const j = [e.clientX, e.clientY, JSON.stringify(z), haus()?.mesh?.geometry.id, c.inp.snapping(), cam.position.x.toFixed(2), cam.position.y.toFixed(2), cam.position.z.toFixed(2)].join('|');
-    // nie mehr als die halbe Zeit für die Vorschau
-    if (letzt === j || performance.now() - bauT < Math.max(45, kosten * 1.6)) return;
-    letzt = j;
+    // nie viel mehr als die halbe Zeit für die Vorschau
+    if (!jetzt && ((letzt === j && !such) || performance.now() - bauT < kosten)) return;
     const t0 = performance.now(),
-      B = unter();
-    if (!B) return;
-    const [o, d] = strahlVon(e),
-      h = strahl(B.S, o, d, 300);
+      B = unter(jetzt);
     let s = null;
-    woran.g = '';
-    if (h && Math.abs(h.n[1]) < 0.35) {
-      const N = [h.n[0], 0, h.n[2]],
-        l = hyp(N[0], N[2]);
-      N[0] /= l;
-      N[2] /= l;
-      const P = plus(o, d, h.t),
-        ms = mass(z);
-      P[1] -= ms.unten ? 0 : ms.h / 2;
-      const orte = c.inp.snapping() ? rasten(B, z, P, N) : [];
-      for (const p of [...orte, P]) if ((s = passt(B.S, z, p, N))) break;
-      if (s && !offen(s)) (s = null), (woran.g = 'drueben');
-      else if (!s) {
-        const w = woran.g;
-        s = suche(B.S, z, P, N, 2.6, 9, 0.65);
-        if (s && !offen(s)) s = null;
-        if (!s) woran.g = w;
+    if (!B) letzt = '';
+    else {
+      if (jetzt) such = null;
+      if (!such) {
+        letzt = j;
+        const [o, d] = strahlVon(e),
+          h = strahl(B.S, o, d, 300);
+        woran.g = '';
+        if (h && Math.abs(h.n[1]) < 0.35) {
+          const N = [h.n[0], 0, h.n[2]],
+            l = hyp(N[0], N[2]);
+          N[0] /= l;
+          N[2] /= l;
+          const P = plus(o, d, h.t),
+            ms = mass(z);
+          P[1] -= ms.unten ? 0 : ms.h / 2;
+          for (const p of [...(c.inp.snapping() ? rasten(B, z, P, N) : []), P]) if ((s = passt(B.S, z, p, N))) break;
+          if (s && !offen(s)) (s = null), (woran.g = 'drueben');
+          else if (!s) such = { B, z, w: woran.g || 'platz', l: sucht(B.S, z, P, N, 2.6, 9, 0.65) };
+        } else woran.g = h ? 'platz' : '';
       }
-    } else if (h) woran.g = 'platz';
+      if (such) {
+        if (such.B !== B || such.z !== z) return void ((such = null), (letzt = ''));
+        let r;
+        do r = such.l.next();
+        while (!r.done && (jetzt || performance.now() - t0 < 6));
+        if (r.done) {
+          s = r.value && offen(r.value) ? r.value : null;
+          woran.g = such.w;
+          such = null;
+        }
+      }
+      if (!such) steht(B, z, s, e);
+    }
+    bauT = performance.now();
+    D.loch.kosten = kosten = bauT - t0;
+    D.loch.schritt = (D.loch.schritt || 0) + 1;
+  }
+  function steht(B, z, s, e) {
     if (!s) {
-      const nein = h ? woran.g || 'platz' : '';
+      const nein = woran.g,
+        j = letzt;
       weg();
       vor = { nein };
       letzt = j;
@@ -326,31 +456,17 @@ export function hand(D, c, el) {
       const key = JSON.stringify([s.p, s.n, s.w, s.h, z, B.key]);
       if (vor?.key !== key) {
         B.st ??= stoff(B.g, B.it, s);
-        const q = schnitt(B.g, B.it, z, s, B.st, true),
-          g = new G(1);
-        g.D = B.g.D.map((a) => a.slice());
-        g.n = B.g.n;
-        g.r = B.g.r;
-        fuege(g, q.weg, q.neu, q.b);
-        const m = new T.Mesh(g.geometry(), W.mat),
-          a = vor?.mesh;
-        m.castShadow = m.receiveShadow = true;
-        m.userData.bau = true; // lod.js soll sich nicht darum kümmern
-        W.s.add(m);
-        if (a) a.removeFromParent(), a.geometry.dispose();
-        vor = { key, mesh: m, s, z, F: B.F };
+        s.nah = nahe(B.K, s);
+        bild(B, schnitt(B.g, B.it, z, s, B.st, true));
+        vor = { key, netz: B.netz, s, z, F: B.F };
         sicht(false);
       }
     }
-    bauT = performance.now();
-    kosten = bauT - t0;
-    D.loch.kosten = kosten;
     vor.nein ? c.inp.dim(WARUM[vor.nein], e) : c.inp.dim(null);
   }
   const setze = (e) => {
-    bauT = 0;
-    letzt = '';
-    zeige(e);
+    if (zeigt) fertig(); // der nächste Klick wartet nicht auf das neue Haus
+    zeige(e, true);
     if (!vor?.s) {
       if (vor?.nein) snd.clack(1, 0.5);
       return false;
@@ -506,7 +622,7 @@ export function hand(D, c, el) {
     if (D.on) {
       nimm(null);
       zug = ueber = null;
-      grund = null;
+      vergiss();
       mein = false;
     }
     alt.close();
@@ -522,12 +638,16 @@ export function hand(D, c, el) {
   D.tick = (dt, once) => {
     alt.tick(dt, once);
     // die Vorschau bleibt stehen, bis das neue Haus fertig ist
-    if (zeigt && (haus()?.mesh !== zeigt.war || performance.now() - zeigt.t > 4000)) {
-      zeigt.m.removeFromParent();
-      zeigt.m.geometry.dispose();
-      zeigt = null;
-      if (!vor?.mesh) sicht(true);
-    } else if (vor?.mesh || zeigt) sicht(false);
+    if (zeigt && (haus()?.mesh !== zeigt.war || performance.now() - zeigt.t > 4000)) fertig();
+    else if (vor?.netz || zeigt) sicht(false);
+    // gleich wieder bereit sein, bevor sich der Zeiger rührt
+    else if (D.on && mein && grund?.da !== 3) unter();
+  };
+  const fertig = () => {
+    const { m } = zeigt;
+    zeigt = null;
+    raeume(m);
+    if (!vor?.netz) sicht(true);
   };
   D.male = (ov) => {
     const e = c.inp.ptr,

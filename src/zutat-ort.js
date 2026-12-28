@@ -10,43 +10,74 @@ const ZELLE = 0.6,
   RA = new WeakMap(); // Geometrie -> Raster
 // ---------- Strahlen ----------
 // Flächen nach Würfeln sortiert. Laub, Stoff und Feuer zählen nicht, daran hängt man nichts auf
+// g.roh = {P, N, L, z}: rohe Vierecke eines G (umbau-loch.js), ohne Kopie. L: welche davon zählen, z: Zahlen je Normale
 function raster(g) {
   let r = RA.get(g);
   if (r) return r;
-  const P = g.attributes.position.array,
-    A = g.attributes.aP.array,
+  const { roh } = g,
+    P = roh ? roh.P : g.attributes.position.array,
+    N = roh ? roh.N : g.attributes.normal.array,
+    A = roh ? null : g.attributes.aP.array,
     n = g.userData.n,
     b = g.boundingBox,
-    cs = Math.max(ZELLE, (b.max.x - b.min.x) / 100, (b.max.z - b.min.z) / 100),
-    nx = Math.max(1, Math.ceil((b.max.x - b.min.x) / cs)),
-    nz = Math.max(1, Math.ceil((b.max.z - b.min.z) / cs)),
-    ny = Math.max(1, Math.ceil((b.max.y - b.min.y) / cs)),
-    Y = new Float32Array(n * 2),
+    { x: bx, y: by, z: bz } = b.min,
+    cs = Math.max(ZELLE, (b.max.x - bx) / 100, (b.max.z - bz) / 100),
+    nx = Math.max(1, Math.ceil((b.max.x - bx) / cs)),
+    nz = Math.max(1, Math.ceil((b.max.z - bz) / cs)),
+    ny = Math.max(1, Math.ceil((b.max.y - by) / cs)),
+    m = roh ? P.length / 12 : n,
+    Y = new Float32Array(m * 2),
     Z = new Int16Array(n * 6),
     st = new Uint32Array(nx * nz * ny + 1),
-    c = (v, m) => clamp(Math.floor(v / cs), 0, m - 1);
-  for (let q = 0; q < n; q++) {
-    if (A[q * 16 + 3] >= 8191) {
-      Z[q * 6] = -1;
+    c = (v, m) => ((v = (v / cs) | 0), v < 0 ? 0 : v >= m ? m - 1 : v);
+  for (let e = 0, a = 0; e < n; e++, a += 6) {
+    const q = roh ? roh.L[e] : e;
+    if (A && A[q * 16 + 3] >= 8191) {
+      Z[a] = -1;
       continue;
     }
     const o = q * 12;
-    Y[q * 2] = Math.min(P[o + 1], P[o + 4], P[o + 7], P[o + 10]);
-    Y[q * 2 + 1] = Math.max(P[o + 1], P[o + 4], P[o + 7], P[o + 10]);
-    Z[q * 6] = c(Math.min(P[o], P[o + 3], P[o + 6], P[o + 9]) - b.min.x, nx);
-    Z[q * 6 + 1] = c(Math.max(P[o], P[o + 3], P[o + 6], P[o + 9]) - b.min.x, nx);
-    Z[q * 6 + 2] = c(Math.min(P[o + 2], P[o + 5], P[o + 8], P[o + 11]) - b.min.z, nz);
-    Z[q * 6 + 3] = c(Math.max(P[o + 2], P[o + 5], P[o + 8], P[o + 11]) - b.min.z, nz);
-    Z[q * 6 + 4] = c(Y[q * 2] - b.min.y, ny);
-    Z[q * 6 + 5] = c(Y[q * 2 + 1] - b.min.y, ny);
-    for (let l = Z[q * 6 + 4]; l <= Z[q * 6 + 5]; l++) for (let j = Z[q * 6 + 2]; j <= Z[q * 6 + 3]; j++) for (let i = Z[q * 6]; i <= Z[q * 6 + 1]; i++) st[(j * nx + i) * ny + l + 1]++;
+    let x0 = P[o],
+      x1 = x0,
+      y0 = P[o + 1],
+      y1 = y0,
+      z0 = P[o + 2],
+      z1 = z0;
+    for (let i = o + 3; i < o + 12; i += 3) {
+      const x = P[i],
+        y = P[i + 1],
+        z = P[i + 2];
+      if (x < x0) x0 = x;
+      else if (x > x1) x1 = x;
+      if (y < y0) y0 = y;
+      else if (y > y1) y1 = y;
+      if (z < z0) z0 = z;
+      else if (z > z1) z1 = z;
+    }
+    Y[q * 2] = y0;
+    Y[q * 2 + 1] = y1;
+    const i0 = (Z[a] = c(x0 - bx, nx)),
+      i1 = (Z[a + 1] = c(x1 - bx, nx)),
+      j0 = (Z[a + 2] = c(z0 - bz, nz)),
+      j1 = (Z[a + 3] = c(z1 - bz, nz)),
+      l0 = (Z[a + 4] = c(y0 - by, ny)),
+      l1 = (Z[a + 5] = c(y1 - by, ny));
+    for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) for (let l = l0, k = (j * nx + i) * ny + 1; l <= l1; l++) st[k + l]++;
   }
   for (let i = 1; i < st.length; i++) st[i] += st[i - 1];
-  const L = new Uint32Array(st.at(-1)),
+  const L = new Uint32Array(st[st.length - 1]),
     p = st.slice();
-  for (let q = 0; q < n; q++)
-    if (Z[q * 6] >= 0) for (let l = Z[q * 6 + 4]; l <= Z[q * 6 + 5]; l++) for (let j = Z[q * 6 + 2]; j <= Z[q * 6 + 3]; j++) for (let i = Z[q * 6]; i <= Z[q * 6 + 1]; i++) L[p[(j * nx + i) * ny + l]++] = q;
-  RA.set(g, (r = { g, P, N: g.attributes.normal.array, b, cs, nx, nz, ny, Y, st, L, mal: new Uint32Array(n), nr: 0 }));
+  for (let e = 0, a = 0; e < n; e++, a += 6) {
+    if (Z[a] < 0) continue;
+    const q = roh ? roh.L[e] : e,
+      i0 = Z[a],
+      i1 = Z[a + 1],
+      j1 = Z[a + 3],
+      l0 = Z[a + 4],
+      l1 = Z[a + 5];
+    for (let j = Z[a + 2]; j <= j1; j++) for (let i = i0; i <= i1; i++) for (let l = l0, k = (j * nx + i) * ny; l <= l1; l++) L[p[k + l]++] = q;
+  }
+  RA.set(g, (r = { g, P, N, zn: roh ? roh.z : 16, b, cs, nx, nz, ny, Y, st, L, mal: new Uint32Array(m), nr: 0 }));
   return r;
 }
 // Dreieck a, b, c der Fläche ab Ecke o, sonst -1
@@ -99,7 +130,7 @@ function durch(g, o, d, tm, vorn, best, alle) {
   }
   if (t0 > t1) return best;
   const r = raster(g),
-    { cs, nx, nz, ny, P, N, Y, st, L } = r,
+    { cs, nx, nz, ny, P, N, zn, Y, st, L } = r,
     nr = ++r.nr,
     x = ox + dx * t0 - b.min.x,
     z = oz + dz * t0 - b.min.z;
@@ -122,7 +153,7 @@ function durch(g, o, d, tm, vorn, best, alle) {
     for (let e = st[c + clamp(Math.floor((y0 - b.min.y) / cs), 0, ny - 1)]; e < e1; e++) {
       const q = L[e];
       if (Y[q * 2] > y1 || Y[q * 2 + 1] < y0 || r.mal[q] === nr) continue;
-      const m = q * 16,
+      const m = q * zn,
         f = N[m] * dx + N[m + 1] * dy + N[m + 2] * dz;
       if (vorn && f >= 0) continue;
       const a = q * 12;
@@ -148,7 +179,7 @@ function durch(g, o, d, tm, vorn, best, alle) {
   }
 }
 const richtung = (h) => {
-  const m = h.q * 16,
+  const m = h.q * h.r.zn,
     [x, y, z] = [h.r.N[m], h.r.N[m + 1], h.r.N[m + 2]],
     l = hyp(x, y, z) || 1;
   h.n = [x / l, y / l, z / l];
