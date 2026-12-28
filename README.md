@@ -2,30 +2,50 @@
 
 A calm building game for medieval villages. No goals, no money, no way to lose.
 
-**[Play it in the browser](https://goto225.github.io/winkelhag/)**, best in a current Chrome or Edge on a computer with a mouse. Your maps stay in your browser; save them as a file to move them to another computer.
+**[Play it in the browser](https://goto225.github.io/winkelhag/)**, no download and no account needed. Best in a current Chrome or Edge on a computer with a mouse. You can also [run it on your own computer](#browser-or-local).
 
 ![Village in the evening light](docs/bilder/dorf.jpg)
 
 Draw rows of houses, town walls, rivers and castles with the mouse. You decide where things go, the game works out how they fit together.
 
-## Highlights
+- **188 things to build**, from the garden fence to the castle, and every one looks different each time
+- **Buildings that notice each other** and grow bridges, gates, yards and trades between them
+- **A detail mode** in which you cut passages, change walls and roofs and decorate to your heart's content
+- **A living village** with workers, traders, animals, boats, seasons and weather
+- **Nothing is a stored model.** Every beam, tile and stone is created in code while you build
+
+## What makes it special
 
 ### Buildings connect
 
 ![A row of houses that have grown together](docs/bilder/zeile.jpg)
 
-Put houses next to each other and they grow into one row, with roofs that meet, shared chimneys and interlocking stonework. Leave a gap and the game fills it with a garden wall, a gate or a covered passage. Neighbors live off each other too: flour slides from the mill to the baker, barrels roll from the brewer to the inn, and three houses around a free spot share a well. Move a building away and the connection disappears again.
+Put houses next to each other and they grow into one row, with roofs that meet, shared chimneys and interlocking stonework. Leave a gap and the game fills it with a garden wall, a gate or a covered passage. While you drag a building, fine golden lines show what it is about to join. Move it away and the connection disappears again.
 
 | | |
 |---|---|
+| ![Mill, bakery and brewery side by side](docs/bilder/gilde.jpg) | ![Three houses around a linden tree](docs/bilder/hof.jpg) |
+| **Trades live off each other.** Flour travels from the mill to the baker, barrels roll from the brewer to the inn. 21 trades deliver to their neighbors | **Three houses around a free spot** share a paved yard with a well, a fountain or a linden tree |
 | ![A house that has become part of the town wall](docs/bilder/mauerhaus.jpg) | ![Tree houses with rope bridges](docs/bilder/baumdorf.jpg) |
-| **A house in the town wall** gets a fortified front and doors to the wall walk | **Tree houses** hang rope bridges, slides and platforms between them. Towers, chapels, stilt houses and many others connect in their own way |
+| **A house in the town wall** gets a fortified front and doors to the wall walk | **Tree houses** hang rope bridges, slides and platforms between them, even over to a tower or the town wall |
 
-### Decorate every building
+### Make every building your own
 
-![Detail mode with a decorated house](docs/bilder/detail.jpg)
+![The same house four times, each one rebuilt differently](docs/bilder/vierhaeuser.jpg)
 
-Double-click a building and place details directly on it: doors, archways, dormers, bay windows, balconies, stairs, chimneys, lanterns, barrels, a stork's nest or a sleeping cat. There are 91 parts in more than 400 kinds. Each one finds its place on wall, roof or ground by itself, and moves along when you move the building.
+These four are the same house. Double-click any building to get close, then change what you like. Rest the mouse on something and you see it on your building right away, click and it stays.
+
+![Detail mode with a passage under the pointer](docs/bilder/detail.jpg)
+
+- **Openings:** passages, arcades, alcoves, loggias, wall fountains, large windows. People really walk through a passage
+- **Surfaces:** 30 materials and 23 colors for walls, roofs and wood, on one side or all around. A dice finds combinations that suit each other
+- **Conversions that fit the building:** 349 of them for 106 types. The mill can have six sails, the baker a giant pretzel, the town hall a grand staircase
+- **Details:** 91 parts in more than 400 kinds, from dormers and balconies to a stork's nest or a sleeping cat. Each finds its place by itself and moves along with the building
+
+| | |
+|---|---|
+| ![Church with flying buttresses and a cloister](docs/bilder/kirche.jpg) | ![Keep with a drawbridge at night](docs/bilder/zugbruecke.jpg) |
+| **Church** with flying buttresses, a rose window and a cloister | **Keep** with a drawbridge, wooden galleries and corner turrets |
 
 ### Everything reacts to its surroundings
 
@@ -34,7 +54,7 @@ Double-click a building and place details directly on it: doors, archways, dorme
 | ![A town gate where the road meets the wall](docs/bilder/tor.jpg) | ![A bridge and water wheels on the river](docs/bilder/bruecke.jpg) |
 | **A road through a town wall** creates a gate with towers | **A road across a river** becomes a bridge. Houses by the water can get a water wheel |
 
-A road through a house turns into an archway. Boats pass under bridges that are high enough.
+A road through a house turns into an archway. Boats pass under bridges that are high enough. Quays follow the shore exactly where you draw them.
 
 ### Watch it being built
 
@@ -48,7 +68,7 @@ Timber frames go up first, then walls and roofs. Workers climb the scaffolding, 
 
 ![Town life, crafts, farms and wonders along four streets](docs/bilder/vielfalt.jpg)
 
-Every building is created in code, with its own roof, facade and small details. There is a lot to build: houses, castles, churches, harbors, farms, workshops, bridges and gardens, but also a tournament ground, a glassworks, an observatory, a hedge maze and a mushroom house.
+Every building gets its own roof, facade and small details. There are houses, castles, churches, harbors, farms, workshops, bridges and gardens, but also a tournament ground, a glassworks, an observatory, a hedge maze and a mushroom house.
 
 ### A living world
 
@@ -62,11 +82,27 @@ Villagers, animals, wagons and boats go about their day. You choose the time of 
 
 Generate landscapes from an empty meadow to a finished village. Each map has a fixed size. The area you can build on is a circle about 120 m (normal), 260 m (large) or 410 m (huge) across. Every map has a code that brings it back or lets you share it.
 
+## Browser or local?
+
+Both are the same game with the same buildings.
+
+| | In the browser | On your computer |
+|---|---|---|
+| **Start** | [Open the page](https://goto225.github.io/winkelhag/) | Download once, then double-click `Winkelhag.cmd` |
+| **You need** | A current Chrome or Edge | Windows, Chrome or Edge, and Node.js |
+| **Internet** | Needed to open the page | Only for the download |
+| **Version** | The latest numbered release | The newest tested state, often a little ahead |
+| **Window** | A browser tab, `F11` for full screen | Its own window without browser bars, `F11` for full screen |
+| **Graphics card** | The browser picks one. On laptops with two that can be the slower one | Asks for the faster one |
+| **Your maps** | In this browser. Clearing its site data deletes them | In the game's own folder, apart from your browser |
+
+Try it in the browser first. If you build a lot, use the local version: your maps are safer there. To move a map from one to the other, save it as a file under *Maps* and open it there.
+
 ---
 
 The game speaks English and German. It starts in your browser's language. To switch, press `H` and click *Deutsch* or *English*.
 
-## Setup
+## Setup on your computer
 
 **Requirements**
 
@@ -139,7 +175,11 @@ Then press F5 once in the game. Your maps are kept. `main` holds the newest test
 
 ## Where are my maps?
 
-In the game's own browser profile at `%LOCALAPPDATA%\Winkelhag`. Don't delete this folder, or your maps are gone. Under *Maps* you can save any map as a file and open it on another computer.
+**Local version:** in the game's own browser profile at `%LOCALAPPDATA%\Winkelhag`. Don't delete this folder, or your maps are gone.
+
+**In the browser:** in the browser's storage for the page. They are gone when you clear the site data, and a private window forgets them when you close it.
+
+In both, under *Maps* you can save any map as a file and open it on another computer.
 
 ## Technology
 

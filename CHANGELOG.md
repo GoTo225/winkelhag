@@ -4,10 +4,14 @@ What is new for the player. Versions follow `MAJOR.MINOR.PATCH`: PATCH repairs o
 
 ## Unreleased
 
+- **Openings:** cut passages, arcades, alcoves, loggias, wall fountains, large windows and new doors into a building. People walk through a passage, and a path leads to it
+- **Own conversions for every type:** 106 types of buildings have a card of their own with 349 conversions in all, such as flying buttresses for the church, a drawbridge for the keep, six sails for the mill or a giant pretzel for the baker
+- **Surfaces:** 30 materials and 23 colors for walls, roofs and wood, for one side or the whole building, with a dice for combinations that suit each other
 - **Neighbors work together:** flour slides from the mill to the baker, barrels roll from the brewery to the inn, and 19 more trades deliver to each other
 - **Castles and towers** reach out to neighbors with battlements, gates and bridges, and three houses around a free spot share a yard with a well, a fountain or a linden tree
 - **More links** for fields, markets, monasteries, ruins, chapels and houses on a slope
 - **The preview shows links** as fine golden lines before you let go
+- A copy of a building you have decorated now looks exactly like the original
 
 ## 1.0.1 (2026-12-28)
 

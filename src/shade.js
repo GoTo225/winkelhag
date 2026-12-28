@@ -1526,7 +1526,9 @@ const lage = ({ bau, leaf, decid, bloom }, tief) =>
     vW.assign(w0);
     vWN.assign(wn);
     vCen.assign(inst ? piv : modelWorldMatrix.mul(vec4(piv, 1)).xyz);
-    vS.assign(vec4(kd, rd, ir, fahne ? mk.sub(fahne.mul(256)) : mk));
+    // Unter einem Dach (UNTER in geo.js) sind die Normalen halb so lang
+    const unter = !inst && length(nr).lessThan(0.75);
+    vS.assign(vec4(kd, rd, unter ? select(unter, -1, ir) : ir, fahne ? mk.sub(fahne.mul(256)) : mk));
     return inst ? MI.mul(vec4(t, 1)).xyz : t;
   })();
 // Laubanteil einer Instanz am Ort o
@@ -1911,7 +1913,7 @@ const farbe = ({ leaf, decid }) =>
       const c = dc.toVar();
       const gr = step(c.r, c.g.mul(1.02)).toConst();
       const tw = float(select(vT.greaterThan(0), fract(vT.mul(7.3)), 0.45)).toConst();
-      const tq = fract(vT.mul(5.1)).toConst();
+      const tq = fract(vT.max(0).mul(5.1)).toConst();
       c.mulAssign(mix(vec3(1), mix(vec3(0.8, 0.94, 1.16), vec3(1.2, 1.04, 0.78), tw.mul(0.75).add(n1.mul(0.9)).sub(0.3).clamp()), gr));
       const l = dot(c, vec3(0.3, 0.6, 0.1)).toConst();
       const au = mix(vec3(0.66, 0.345, 0.078), vec3(0.7, 0.255, 0.04), smoothstep(0.15, 0.6, tq.add(n1.mul(0.5)).sub(0.25))).toVar();
@@ -1928,7 +1930,7 @@ const farbe = ({ leaf, decid }) =>
     });
     const sn = float(
       select(
-        vK.greaterThan(0.5).and(vK.lessThan(1.5)).or(vK.greaterThan(3.5)),
+        vK.greaterThan(0.5).and(vK.lessThan(1.5)).or(vK.greaterThan(3.5)).or(vT.lessThan(-0.5)),
         0,
         select(
           vK.greaterThan(2.5).and(vK.lessThan(3.5)).and(vT.greaterThan(0)),

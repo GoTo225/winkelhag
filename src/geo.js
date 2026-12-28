@@ -16,6 +16,8 @@ export const M = { box: 1, stone: 2, wood: 3, putz: 4, tile: 5, biber: 6, spitz:
 export const FL = { rauten: 100, graete: 101, feldstein: 102, quader: 103, kamm: 104, lehm: 105, schindel: 106, schuppen: 107, flecht: 108, moos: 109, schach: 110, leisten: 111, kalk: 112, ranken: 113, wappen: 121, band: 129, stroh: 137, kupfer: 138, platten: 139, gras: 140, glasur: 141, schnitz: 142, alt: 143, bemalt: 144, RUND: 100 };
 // Dazu im Werkstoff, siehe regung() in shade.js: Laden links und rechts schwingen um ihren Angelpunkt, saison = Eis nur bei Schnee, Blüten nur in der warmen Zeit
 export const REG = { links: 256, rechts: 512, saison: 768 };
+// Merkmal in D[3]: liegt unter einem Dach, dort bleibt kein Schnee liegen
+export const UNTER = 64;
 // Wozu ein Viereck gehört (g.wt, steht in D[3] ab Bit 8), damit umbau-flaeche.js es neu bemalen kann. wand: glatte Mauer, mortel und
 // brett: Rückwand hinter Steinen und Brettern, 2 und 5 cm tiefer. haut: was davor sitzt, narbe: Steine in Löchern im Putz.
 // dach: Unterlage der Ziegel. VORN: Außenseite eines Körpers, TIEF: liegt 13 cm tiefer als gewöhnlich
@@ -492,9 +494,10 @@ export class G {
       z1 = -1e9;
     for (let q = 0; q < n; q++) {
       const o = q * 6,
-        nx = DM[o] * 127,
-        ny = DM[o + 1] * 127,
-        nz = DM[o + 2] * 127,
+        kn = DS[q] & UNTER ? 64 : 127, // halbe Länge heißt: unter Dach, siehe unter in shade.js
+        nx = DM[o] * kn,
+        ny = DM[o + 1] * kn,
+        nz = DM[o + 2] * kn,
         r = H(DM[o + 3]),
         v = H(DM[o + 4]),
         b = H(DM[o + 5]),

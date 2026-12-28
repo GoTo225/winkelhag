@@ -138,6 +138,8 @@ Double click, V or "Verschönern" opens the detail mode, in which the player put
 - `src/umbau-loch-teile.js`: the catalog, one `loch(…)` entry with its kinds and `bau(z)`, which builds frame, reveal, ceiling, floor and furniture. What it builds has to close the hole: the test looks in from many angles
 - `src/umbau-loch-hand.js`: bar, preview and panel. It wraps the methods of `detail.js`. The preview is the real model, built once on the main thread and cut again at each place
 
+Quads behind the wall line carry `UNTER` (`src/geo.js`), their normals are half as long in the mesh, and the shader keeps snow off them.
+
 `nav.js` treats passages as ways with their own floor height, and `input.js` lets paths end at their mouths. A path that leads to or through a passage belongs to it: `access` in `house.js` gives it neither a front door nor an archway of its own. Height `p[1]` is measured from the base of the house, openings down to the ground take it from the ground in front instead. `node tools/test.mjs openings` cuts every kind into three of eleven buildings and looks for gaps in the opening and in the wall around it.
 
 To add a part, write one `zutat(…)` entry, add its texts to `src/en.js` and run `node tools/details.mjs <key>`. Bar, pictures, panel and tests read the catalogs. Never rename or remove a key or change the order of the kinds, saved maps point to them; new kinds go to the end. How, with rules and checks: [`.claude/skills/add-detail/SKILL.md`](../.claude/skills/add-detail/SKILL.md).

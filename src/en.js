@@ -1016,6 +1016,7 @@ export const WORTE = {
   Blickwinkel: 'Field of view',
   Format: 'Format',
   Fenster: 'Window',
+  'Teile: Fenster': 'Windows',
   '16:9': '16:9',
   '4:3': '4:3',
   '1:1': '1:1',

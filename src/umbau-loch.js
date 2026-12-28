@@ -5,7 +5,7 @@
 // Arbeitet nur am fertigen Modell und kennt keine Bauart. Findet eine Öffnung keinen Platz mehr, sucht sie den nächsten,
 // sonst bleibt sie gespeichert und kommt wieder, sobald es passt. Was gebaut wurde, steht in g.out.loch.
 //   umbau-loch-schnitt.js schneidet, umbau-loch-teile.js baut das Innere, umbau-loch-hand.js ist die Bedienung
-import { G, Frame, M } from './geo.js';
+import { G, Frame, M, UNTER } from './geo.js';
 import { clamp, hyp, rng, mixc, lerp, FOOT } from './util.js';
 import { PAL, masonry } from './parts.js';
 import { look } from './join.js';
@@ -591,6 +591,13 @@ export function schnitt(g, it, z, o, S, ruhig) {
     neu.add(k);
   }
   t.bau({ g: b, m: { at: r.at, L: w }, r: rng(z.s, 1), R: (...k) => rng(z.s, ...k), S, A, v: z.v || 0, w, h, D, st: o.st, sag: o.sag, F: fo, P, it, still: ruhig });
+  // Hinter der Wandflucht schneit es nicht hinein
+  const B = b.D[0];
+  for (let q = 0; q < b.n; q++) {
+    const a = q * 12,
+      m = (i) => (B[a + i] + B[a + i + 3] + B[a + i + 6] + B[a + i + 9]) / 4;
+    if (r.hin(m(0), m(1), m(2))[2] < -0.3) b.D[3][q] |= UNTER;
+  }
   return { weg, neu, b, zahl, r, frei };
 }
 // Nebensachen des Baus, die an der Stelle hingen: Lichter, Sitzplätze, Hindernisse, bewegte Schilder
