@@ -486,7 +486,7 @@ export function joins(items, y0of, virt) {
       .filter((i) => i.t === 'wall' && (i.kind || 'mauer') === 'mauer' && i.pts.length > 1 && i.h > 1.9)
       .map((i) => ({ it: i, line: sample(i.pts, 0.35), T: i.h >= 3.4 ? 0.42 : 0.22 })),
     // Stadtmauern in Stücken. Zur Stadt hin steht der Wehrgang etwas vor
-    F = [...(virt?.values() || [])].filter((p) => p.t === 'fortw' && !p.low && p.gm === undefined).map((p) => ({ it: p, line: sample(p.pts, 0.35), p: podest(p) })),
+    F = [...(virt?.values() || [])].filter((p) => p.t === 'fortw' && !p.low && p.gm === undefined).map((p) => ({ it: p, line: null, p: podest(p) })),
     P = [],
     RA = new Map(),
     rad = (i) => {
@@ -576,10 +576,14 @@ export function joins(items, y0of, virt) {
     const nah = rad(A.it) + 1.7;
     for (const O of W) if (O.line.some((q) => Math.abs(q.x - A.it.x) < nah && Math.abs(q.z - A.it.z) < nah && hyp(q.x - A.it.x, q.z - A.it.z) < nah)) (grow(A, O), (A.stadt ??= []).push(O));
     for (const O of F) {
-      if (!O.line.some((q) => Math.abs(q.x - A.it.x) < nah + 1.4 && Math.abs(q.z - A.it.z) < nah + 1.4)) continue;
       const w = O.it,
         [a, b] = w.pts,
-        l = hyp(b[0] - a[0], b[1] - a[1]);
+        r = nah + 1.4,
+        { x, z } = A.it;
+      if (Math.min(a[0], b[0]) > x + r || Math.max(a[0], b[0]) < x - r || Math.min(a[1], b[1]) > z + r || Math.max(a[1], b[1]) < z - r) continue;
+      O.line ??= sample(w.pts, 0.35);
+      if (!O.line.some((q) => Math.abs(q.x - x) < r && Math.abs(q.z - z) < r)) continue;
+      const l = hyp(b[0] - a[0], b[1] - a[1]);
       if (w.an?.some((q) => q?.id === A.it.id)) continue; // die Mauer endet in diesem Haus
       const v = ((A.it.x - a[0]) * -(b[1] - a[1]) + (A.it.z - a[1]) * (b[0] - a[0])) / l;
       const L = { ...O, T: w.th + (v * w.si < 0 ? O.p : 0) };
