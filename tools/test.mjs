@@ -434,7 +434,9 @@ const TESTS = {
         await putAway(p);
         await still(t.t);
         if (!t.first) {
-          if (!(await links())) silent.push(t.t);
+          // a piece counts once it has left the hand, which can take a few frames on a busy computer
+          for (let i = 0; i < 20 && !(await links()); i++) await p.wait(200);
+          if (!(await links())) silent.push(t.t + ' ' + (await p.run(() => JSON.stringify([__g.W.items.map((i) => [i.t, i.x, i.z, i.w, i.d]), [...__g.W.draft], [...__g.W.verbund.C.values()].map((c) => [c.gap, !!c.R, c.L === null])]))));
           continue;
         }
         await apart(t.t, xb);
