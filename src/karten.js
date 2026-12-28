@@ -320,7 +320,7 @@ export function skizze(cv, o) {
     g.fillStyle = '#4a3222cc';
     g.fillRect(0, 0, B, H);
     g.fillStyle = '#f3ecdc';
-    g.font = '600 74px Grenze, serif';
+    g.font = '700 74px Winkelhag, sans-serif';
     g.textAlign = 'center';
     return g.fillText('?', B / 2, H / 2 + 26);
   }

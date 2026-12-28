@@ -9,7 +9,7 @@ import { spawn } from 'node:child_process';
 const de = /^de/i.test(Intl.DateTimeFormat().resolvedOptions().locale); // Sprache der Meldungen im schwarzen Fenster
 const R = dirname(fileURLToPath(import.meta.url)),
   port = +process.env.PORT || 4517,
-  M = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.woff2': 'font/woff2' };
+  M = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.woff': 'font/woff', '.svg': 'image/svg+xml' };
 const open = () => {
   if (process.argv.includes('--no-open')) return;
   const b = [
