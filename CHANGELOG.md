@@ -4,6 +4,8 @@ What is new for the player. Versions follow `MAJOR.MINOR.PATCH`: PATCH repairs o
 
 ## Unreleased
 
+## 1.1.1 (2026-12-28)
+
 - **Fixed:** in clear weather the haze no longer grows when you zoom out on a map of normal size. Rain stays misty, but you can make out the village again
 
 ## 1.1.0 (2026-12-28)
