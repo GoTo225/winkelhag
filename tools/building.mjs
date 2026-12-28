@@ -1,4 +1,4 @@
-// Checks one building type in the real game and takes ten pictures.
+// Checks one building type in the real game and takes twelve pictures.
 //   node tools/building.mjs '{"t":"kapelle","w":5,"d":7,"h":2}' [--webgl] [--out DIR]
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
@@ -149,6 +149,17 @@ try {
   console.log('Connections:', plan.verbund?.[0] === false ? 'none on purpose' : gaps.map((g, i) => `${g} m ${links.some((l) => l[0] === i) ? 'yes' : 'no'}`).join(', ') + ', house ' + (links.some((l) => l[0] === 3) ? 'yes' : 'no'));
   if (plan.verbund?.some((r) => r && r.self) && !links.length) bad.push('has a rule in verbund, but no connection appears at 2, 5 or 8 m');
   if (links.some((l) => !l[3])) bad.push('a connection was planned but not built: ' + links.filter((l) => !l[3]).map((l) => l.slice(1, 3).join(' + ')).join(', '));
+  // At a town wall: in its line, leaning on the inside, on the outside
+  const step = size + 7;
+  await scene([
+    { t: 'fort', h: 4.5, d: 2, pts: [[-step * 1.6, 0], [step * 1.6, 0]], seed: 14 },
+    at(-step, 0, 3), at(0, -d / 2 - 1.6, 4), at(step, d / 2 + 1.6, 5),
+  ]);
+  await look({ x: 0, z: 0, d: step * 2.7, a: 0.35, e: 0.55 }, { t: 15.5 });
+  await wait(1500);
+  await shot('11-wall');
+  await look({ x: 0, z: 0, d: step * 2.7, a: 0.35 + Math.PI, e: 0.55 }, { t: 15.5 });
+  await shot('11-wall-back');
   await scene([at(0, 0, 3)]);
   await look({ x: 0, z: 0, d: tall * 3.4, a: 0.5, e: 0.45 }, { t: 15.5 });
 

@@ -59,7 +59,7 @@ Required for every building. A player who puts two of them side by side, or one 
 | Same or related type | A rule in `verbund`, see below |
 | Houses | List `'house'` in `mit` if a link suits, otherwise make sure picture `6-neighbors` shows nothing sticking out |
 | Paths | Door, stairs and yard turn to `ctx.nearPath`. A link leaves paths open (`v.W.pathNear`) |
-| City walls | `ctx.free` for things outside the footprint. Links never cross a wall |
+| Town walls | An honest footprint is enough: the wall ends at it, see below. Links never cross a wall |
 
 `verbund: { type: rule }` in the area object describes what appears between two near buildings. It follows from their position alone, is not saved, and vanishes when one is pulled away. The header of `src/verbund.js` lists all fields. In short:
 
@@ -70,7 +70,15 @@ Required for every building. A player who puts two of them side by side, or one 
 
 Reuse a rule from `src/verbund-boden.js` or `src/verbund-baum.js` where one fits: bridge, footbridge, covered passage, cloister, fence with gate, bunting, flower band, lantern path. Add the type to its list in `src/verbund-regeln.js`. If the building should stay alone, write `false` there with the reason.
 
-Done when picture `10-connections` shows a link that suits the building at every distance where it says yes, or the type is `false` on purpose.
+A town wall works with the outline in `FOOT` (`w` and `d`, or `r`) and the height:
+
+- Bring the walls to within about 0.5 m of the footprint on every side, otherwise a gap stays between town wall and building
+- Ask `ctx.hit(x, y, z)` before every window, door and bay. It knows houses, town walls and the wall walk
+- Build from small parts: only parts below about 1.1 m radius are removed where they would stick into the wall
+- By default the wall ends in a tower in front of the building. For a door from the wall walk into the building, add its wall height to `wandhoehe` in `src/fort-verbund.js` and allow it in `schnitte`
+- Before you name a new field, search all types for it: walls, quays and links share short names such as `an`
+
+Done when pictures `11-wall` and `11-wall-back` show the town wall meeting the building cleanly, and picture `10-connections` shows a link that suits the building at every distance where it says yes, or the type is `false` on purpose.
 
 ### 5. Check it in the game
 
@@ -80,7 +88,7 @@ node tools/building.mjs '{"t":"kapelle","w":5,"d":7,"h":2}'
 
 Takes one to two minutes, longer with `--webgl`, and uses its own browser profile, so the player's maps are safe. Add `--webgl` for the fallback renderer, `--out` for the picture folder. Two can run at the same time. Let it finish by itself: a browser killed from outside looks like a crash of the game.
 
-It checks determinism, numbers, registration, translations and the building site, and takes ten pictures. **Look at every picture:**
+It checks determinism, numbers, registration, translations and the building site, and takes twelve pictures. **Look at every picture:**
 
 | Picture | Look for |
 |---|---|
@@ -92,6 +100,7 @@ It checks determinism, numbers, registration, translations and the building site
 | `7-site-early`, `8-site-late` | Scaffolding fits around the building, parts appear bottom to top |
 | `9-panel` | English labels, sensible choices |
 | `10-connections` | Links between two of the same at 2, 5 and 8 m and beside a house: they end at the walls, nothing floats or cuts through |
+| `11-wall`, `11-wall-back` | In the line of a town wall, leaning on it inside and outside: no gap, nothing sticking through |
 
 Done when the script prints `PASSED` for WebGPU and `--webgl`, for the smallest and the largest size the player can drag, and you have found nothing to fix in the pictures.
 
