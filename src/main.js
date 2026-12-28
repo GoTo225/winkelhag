@@ -576,7 +576,9 @@ async function thumbs() {
       // was gerade zu sehen ist sofort, der Rest nur in einer Pause
       const da = (det.on ? det.liste().map((t) => det.bilder.get(t)) : tool.list)?.find((e) => offen.has(e));
       if (!da && performance.now() - regung < 2500) continue;
-      const e = da || offen.values().next().value;
+      // Teile zum Verschönern erst, wenn jemand verschönert: beim Bauen soll nichts nebenher laufen
+      const e = da || [...offen].find((q) => det.on || !q.teil);
+      if (!e) continue;
       offen.delete(e);
       lauf.length = 0;
       // Große Baupläne rechnet der Nebenfaden, hier wird dann nur gezeichnet
