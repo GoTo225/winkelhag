@@ -154,8 +154,8 @@ const TESTS = {
         const L = __g.W.zu.M.get(__g.det.it.id).L,
           l = [];
         for (let y = 90; y < innerHeight - 190; y += 14) for (let x = 200; x < innerWidth - 270; x += 14) {
-          const h = __g.W.zu.treffer(__g.inp.aim({ clientX: x, clientY: y }));
-          if (h) l.push([x, y, L.indexOf(h.e), h.d]);
+          const z = __g.det.teilBei({ clientX: x, clientY: y }); // only where no wall hides it
+          if (z) l.push([x, y, L.findIndex((e) => e.z === z)]);
         }
         const n = l.map((q) => q[2]).sort((a, b) => l.filter((r) => r[2] === b).length - l.filter((r) => r[2] === a).length)[0],
           m = l.filter((q) => q[2] === n);

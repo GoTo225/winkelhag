@@ -507,6 +507,7 @@ export function detail(c) {
       w = strahl(szen(), o, d, 300);
     return w && w.t < h.d - 0.05 ? null : h.e.z; // hinter der Wand
   };
+  D.teilBei = teilBei;
   D.druck = (e, touch) => {
     if (wahl && touch) return { kind: 'zutat', finger: 1 };
     const z = teilBei(e);
