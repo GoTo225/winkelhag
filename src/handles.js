@@ -9,6 +9,7 @@ import { LAND } from './land.js';
 import { txt } from './sprache.js';
 import { GRIFFE, FREI, FLACH } from './extra.js';
 import { stretch } from './snap.js';
+import { halten } from './zutat-ort.js';
 // Ding um dx, dz verschieben, s = Zustand vor dem Ziehen
 export const shift = (it, s, dx, dz) => {
   if (it.pts) it.pts = s.pts.map((q) => [q[0] + dx, q[1] + dz, ...q.slice(2)]);
@@ -27,7 +28,7 @@ export function makeHandles(c, S) {
     H.innerHTML = '';
     hs = [];
     const it = c.sel;
-    if (!it) return;
+    if (!it || c.detail.on) return;
     const many = c.group.length > 1;
     // drag(e, {s, p0, p, dy}) ändert it. o.tap: kurzer Klick, o.end: nach dem Loslassen
     const add = (cls, icon, label, pos, drag, o = {}) => {
@@ -72,6 +73,7 @@ export function makeHandles(c, S) {
           on = true;
           S.docks = [];
           drag(m, { s, p0, p: S.ground(m), dy: y0 - m.clientY, dx: m.clientX - x0 });
+          halten(it, s);
           S.dim(S.measure(it, o.what), m);
           const n = performance.now(),
             full = n - last > 140;
@@ -84,6 +86,7 @@ export function makeHandles(c, S) {
           if (!on) {
             c.save();
             o.tap?.(u);
+            if (o.first) S.tipp(u, it);
             return;
           }
           W.sync(it);
@@ -131,8 +134,10 @@ export function makeHandles(c, S) {
         drop = (i) => {
           if (it.pts.length <= (closed ? 4 : 2)) return c.hint('So wenige Punkte braucht die Linie. Mit Entf verschwindet sie ganz.');
           c.mark();
+          const s = structuredClone(it);
           it.pts.splice(i, 1);
           if (closed && !i) it.pts[it.pts.length - 1] = [...it.pts[0]];
+          halten(it, s);
           W.sync(it);
           snd.clack(2, 0.6);
           c.save();

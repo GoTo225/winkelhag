@@ -76,6 +76,9 @@ export class Post {
       hi: uniform(new T.Color()),
       rc: uniform(new T.Color()),
       tm: uniform(0),
+      fp: uniform(new T.Vector3()), // Detailmodus: Mitte des Gebäudes im Kameraraum, ab wo alles zurücktritt und wie sehr
+      fr: uniform(new T.Vector2(1, 2)),
+      fk: uniform(0),
     });
     const M = (name, f) => {
       const m = new T.NodeMaterial();
@@ -182,6 +185,11 @@ export class Post {
         c.assign(mix(c, c.mul(c).mul(float(3).sub(c.mul(2))), 0.16));
         c.addAssign(u.lo.mul(0.24).mul(smoothstep(0, 0.42, l).oneMinus()));
         c.mulAssign(mix(vec3(1), u.hi, smoothstep(0.12, 0.75, l)));
+        If(u.fk.greaterThan(0), () => {
+          const g = dot(c, vec3(0.3, 0.59, 0.11)).toConst(),
+            w = smoothstep(u.fr.x, u.fr.y, length(vp(v, d).sub(u.fp))).mul(u.fk).toConst();
+          c.assign(mix(c, mix(vec3(g), c, 0.42).mul(0.66).add(vec3(0.03, 0.035, 0.045)), w));
+        });
         const q = v.sub(0.5).mul(vec2(0.95, 1.05)).toConst();
         c.mulAssign(float(1).sub(dot(q, q).mul(0.36)));
         c.assign(
@@ -371,7 +379,7 @@ return A(vec4f(s.rgb/s.w,co*.25*n[1].y),z0);}`,
     this.r.setRenderTarget(t);
     this.r.render(this.q, this.q.camera);
   }
-  render(sc, cam, { foc, dof, night, ao = true, aoN = 14, t = 0, sky = null, rays = 0 }) {
+  render(sc, cam, { foc, dof, night, ao = true, aoN = 14, t = 0, sky = null, rays = 0, feld = null }) {
     const r = this.r,
       u = this.u,
       e = cam.projectionMatrixInverse.elements;
@@ -380,6 +388,11 @@ return A(vec4f(s.rgb/s.w,co*.25*n[1].y),z0);}`,
     u.nf.value.set(cam.near, cam.far);
     u.foc.value = foc;
     u.dof.value = dof;
+    u.fk.value = feld?.k || 0;
+    if (feld) {
+      u.fp.value.copy(feld.p);
+      u.fr.value.set(feld.a, feld.b);
+    }
     u.iP.value.set(e[0], e[5]);
     u.P.value = cam.projectionMatrix.elements[5];
     if (this.roh) {

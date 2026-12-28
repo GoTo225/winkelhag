@@ -495,7 +495,8 @@ const TUER = [
     }
   }, [0.6, 1.3]),
   zutat('kellerluke', 'Kellerluke', GT, 'wand', [1.8, 1.1], [['Zu', 'zu'], ['Offen', 'auf'], ['Halb offen', 'halb'], ['Kellerfenster', 'gitter']], (z) => {
-    const v0 = z.tief !== null && z.tief < 2.4 ? -z.tief : 0,
+    // rutscht an der Wand hinab auf den Boden. Weit oben bleibt es ein kurzer Kasten statt eines Turms
+    const v0 = z.tief !== null && z.tief < 4.5 ? -z.tief : 0,
       { g, r, S, a } = z,
       m = ab(z.m, 0, v0),
       f = z.f.sub(0, v0, 0),
@@ -520,7 +521,7 @@ const TUER = [
       y0 = 0.32,
       t = 1.45,
       b = 0.66,
-      un = Math.min(z.h(-b, t), z.h(b, t), z.h(0, t)) - v0 - 0.3;
+      un = Math.max(Math.min(z.h(-b, t), z.h(b, t), z.h(0, t)) - v0 - 0.3, z.tief !== null && z.tief >= 4.5 ? -0.3 : -9);
     steinig(g, () => {
       for (const k of [-1, 1]) for (let i = 0; i < 4; i++) {
         const [o0, o1] = [lerp(-0.2, t, i / 4), lerp(-0.2, t, (i + 1) / 4)],

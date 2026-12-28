@@ -95,16 +95,30 @@ A town wall and the things around it connect by themselves. Nothing of it is sav
 - `koerper` describes the space of a wall including the wall walk. `ctx.hit` asks it, so buildings leave out windows and doors there, and `raus` removes the small parts of any building that would stick into it
 - `W.anhang` adds the house plan and the wall heights to the key that decides about rebuilding
 
-## Parts for the detail mode
+## Decorating buildings
 
-The player decorates a finished building with single parts: doors, dormers, barrels. Each part is one entry in a catalog and draws itself around its own origin.
+Double click, V or "Verschönern" opens the detail mode, in which the player puts parts such as doors, dormers and barrels on one building.
 
-- `src/zutat-wand.js` (`WAND`): walls. The entries are in `src/zutat-tuer.js` (doors, windows, stairs, porches) and `src/zutat-schmuck.js` (decoration)
-- `src/zutat-dach.js` (`DACH`): on the slope (`dach`) and on the ridge (`first`)
-- `src/zutat-boden.js` (`BODEN`): props, garden and animals
+**Data.** `it.zu` is an optional list of `{ k, s, p, n, v?, g?, a? }`: catalog key, seed, position and direction in building coordinates (origin at the center on the ground, turned with `it.rot`), variant, size factor and rotation. Maps without it load as before. Entries with an unknown `k` stay in the file and are not shown.
+
+**Rules**
+
+- Parts never rebuild the building. Everything that compares buildings uses `kenn(it)` from `src/util.js`, the JSON of an item without `zu`. Use it for every new key too
+- Parts sit on the finished model, found by rays, so a new building needs no preparation. Where a part sits is a function of the entry, the model and the ground. It is never written back, so the result does not depend on speed or build order
+- When a building changes, its parts are seated again: along `n`, else at the nearest place that fits. A part without a place stays saved, is hidden and comes back when it fits
+- While placing, a part that is too big for a low house shrinks by itself, and the size it was shown in is saved
+- For an item built from several pieces, such as a castle, the parts belong to the whole item
+
+**Files**
+
+- `src/zutat-wand.js` (`WAND`): parts for walls. The entries are in `src/zutat-tuer.js` (doors, windows, stairs, porches) and `src/zutat-schmuck.js` (decoration)
+- `src/zutat-dach.js` (`DACH`): on the slope (`dach`) and on the ridge (`first`). `src/zutat-boden.js` (`BODEN`): props, garden and animals
 - `src/zutat-teile.js`: `zutat(…)`, which makes an entry, and shared pieces such as steps, fruit baskets, lanterns, cats and swinging parts
+- `src/zutat-ort.js`: rays through a grid of the model's faces, seating, search for the nearest place
+- `src/zutat.js`: `W.zu` builds the parts, one merged mesh per building, time-sliced. Only the building being decorated has one mesh per part. Lamps, smoke and moving parts go the same way as those of buildings
+- `src/detail.js`: the mode itself: camera, bar, preview, snapping, panel, keys and touch
 
-To add one, write one `zutat(…)` entry, add its texts to `src/en.js` and run `node tools/details.mjs <key>`. Menu and checks read the catalogs. Never rename or remove a key or change the order of the kinds, saved maps point to them; new kinds go to the end. How, with rules and checks: [`.claude/skills/add-detail/SKILL.md`](../.claude/skills/add-detail/SKILL.md).
+To add a part, write one `zutat(…)` entry, add its texts to `src/en.js` and run `node tools/details.mjs <key>`. Bar, pictures, panel and tests read the catalogs. Never rename or remove a key or change the order of the kinds, saved maps point to them; new kinds go to the end. How, with rules and checks: [`.claude/skills/add-detail/SKILL.md`](../.claude/skills/add-detail/SKILL.md).
 
 ## Connections between buildings
 

@@ -5,6 +5,7 @@ import { FREI } from './extra.js';
 import { STUFE } from './mass.js';
 import { PLATZ, aufPlatz } from './square.js';
 import { netz, alsKarte } from './geo.js';
+import { kenn } from './util.js';
 import { seite } from './site.js';
 const HIER = { jetty: 1 }; // fragt nach Schiffen
 const MAX = 3; // so viele Aufträge sind unterwegs
@@ -83,8 +84,8 @@ export class Faden {
       j = new Map();
     for (const it of W.items) {
       if (it.t === 'tree' || it.t === 'flower') continue;
-      const s = JSON.stringify(it);
-      if (this.j.get(it.id) !== s) dinge.push(it);
+      const s = kenn(it);
+      if (this.j.get(it.id) !== s) dinge.push(it.zu ? { ...it, zu: undefined } : it);
       j.set(it.id, s);
       ids.push(it.id);
       if (it.t === 'platz') aufPlatz(it.x, it.z, 0, W); // Umriss festhalten, beide sehen denselben

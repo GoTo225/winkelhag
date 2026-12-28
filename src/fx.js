@@ -491,7 +491,7 @@ export class Fx {
   scan() {
     if (this.busy) return void (this.again = true);
     const l = [];
-    for (const m of [...this.W.M.values(), ...this.W.btw.M.values(), ...this.W.fuge.M.values(), ...this.W.verbund.M.values()]) if (m.mesh) l.push(m.mesh);
+    for (const m of [...this.W.M.values(), ...this.W.btw.M.values(), ...this.W.fuge.M.values(), ...this.W.verbund.M.values(), ...this.W.zu.da]) if (m.mesh) l.push(m.mesh);
     this.job = { l, i: 0, rt: this.rt[F.uTop.value === this.rt[0].texture ? 1 : 0] };
   }
   chart() {
@@ -632,7 +632,7 @@ export class Fx {
   settle() {
     const iO = [],
       iS = [];
-    for (const n of [...this.W.M.values(), ...this.W.fuge.M.values(), ...this.W.verbund.M.values()]) {
+    for (const n of [...this.W.M.values(), ...this.W.fuge.M.values(), ...this.W.verbund.M.values(), ...this.W.zu.da]) {
       if (n.bau && !n.bau.done) continue;
       const fire = n.out.fire.length > 0,
         dark = n.out.fire.some((f) => f[3]);
@@ -730,7 +730,7 @@ export class Fx {
       l.push([3, x, 0, z, s, 0, y, 0], [4, x, 0, z, s, 0, y, 0]);
       n++;
     }
-    for (const n of [...W.M.values(), ...W.btw.M.values(), ...W.fuge.M.values(), ...W.verbund.M.values()]) {
+    for (const n of [...W.M.values(), ...W.btw.M.values(), ...W.fuge.M.values(), ...W.verbund.M.values(), ...W.zu.da]) {
       for (const q of n.out.lamps) if (q[3] !== undefined && r.is(0.75)) for (let i = 0; i < 2; i++) l.push([5, q[0], q[3] + 0.12, q[1], r(), 0, 0, r.r(0.04, 0.06)]);
       for (const f of n.out.fire) for (let i = 0, m = f[3] ? 14 : 18; i < m; i++) l.push([f[3] ? 7 : 6, f[0], f[1], f[2], r(), Math.abs(f[0] * 7.3) % 1, 0, 0]);
     }

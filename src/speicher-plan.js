@@ -229,7 +229,7 @@ function wege(it, F) {
 // ---------- Kinder ----------
 const ORT = ['x', 'z', 'rot', 'w', 'd', 'pts'],
   ort = (o) => JSON.stringify(ORT.map((k) => o[k])),
-  art = (o) => JSON.stringify(Object.keys(o).filter((k) => !ORT.includes(k) && !['id', 'an', 'seed', 'ls'].includes(k)).sort().map((k) => [k, o[k]]));
+  art = (o) => JSON.stringify(Object.keys(o).filter((k) => !ORT.includes(k) && !['id', 'an', 'seed', 'ls', 'zu'].includes(k)).sort().map((k) => [k, o[k]]));
 // Steht etwas Fremdes im Weg?
 function frei(W, it, o) {
   if (hyp(o.x, o.z) > RAND) return false;
@@ -321,7 +321,7 @@ export function pflege(W) {
     it.hb = hb;
   }
   // Fleet abgerissen: alles geht mit, nur was der Spieler selbst eingerichtet hat, bleibt
-  for (const l of alle.values()) for (const o of l) o.an.fix || art(o) !== o.an.a ? delete o.an : W.del(o);
+  for (const l of alle.values()) for (const o of l) o.an.fix || o.zu?.length || art(o) !== o.an.a ? delete o.an : W.del(o);
 }
 // ---------- Gelände ----------
 PRESS.fleet = (it, Y, Z, each) => {

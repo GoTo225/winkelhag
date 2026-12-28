@@ -3,7 +3,7 @@
 import { LAND } from './land.js';
 import * as T from '../vendor/three.webgpu.js';
 import { G, Frame, wallMap } from './geo.js';
-import { hex, vary, rng, lerp, clamp, hyp, inside, local, FOOT, KLEIN, half, TAU } from './util.js';
+import { hex, vary, rng, lerp, clamp, hyp, inside, local, FOOT, KLEIN, half, TAU, kenn } from './util.js';
 import * as P from './parts.js';
 import { mini, DECO } from './props.js';
 import { WL } from './shade.js';
@@ -147,7 +147,7 @@ export class Between {
     };
     const near = (x, z, R) => nahe(x, z, R).filter((o) => (o.pts ? o.pts.some((p, i) => i && segD(o.pts[i - 1], p, x, z) < R + 1) : hyp(o.x - x, o.z - z) < R + (o.r && FOOT[o.t] ? o.r : o.w ? hyp(o.w, o.d) / 2 : 0)));
     const cnt = new Map(),
-      J = new Map(all.map((o) => [o, JSON.stringify(o)])),
+      J = new Map(all.map((o) => [o, kenn(o)])),
       C = new Map(),
       // Nur neu messen, wenn sich in der Nähe etwas geändert hat
       memo = (k, own, fn) => {
@@ -293,7 +293,7 @@ export class Between {
       },
       hs = [];
     for (const z of [best.a, zm, best.b]) for (const x of [0.1, gm - 0.1]) hs.push(gy(x, z).toFixed(1));
-    const id = [A.id, B.id, JSON.stringify([A, B]), hs.join(), best.a.toFixed(1), best.b.toFixed(1)];
+    const id = [A.id, B.id, kenn(A) + kenn(B), hs.join(), best.a.toFixed(1), best.b.toFixed(1)];
     if (lane && (!top || top.b - top.a < 1.6)) {
       // Gasse: nur etwas darüber
       const k = q();

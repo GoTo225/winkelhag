@@ -3,7 +3,7 @@
 // Nichts davon steht in der Liste der Dinge. Es folgt allein aus der Lage der Häuser und verschwindet mit ihr.
 import * as T from '../vendor/three.webgpu.js';
 import { G, Frame, wallMap, M } from './geo.js';
-import { rng, clamp, lerp, hyp, mixc, vary, hex } from './util.js';
+import { rng, clamp, lerp, hyp, mixc, vary, hex, kenn } from './util.js';
 import * as P from './parts.js';
 import { mini } from './props.js';
 import { creeper, laundry, bunting, sfr, lean, wing } from './build2.js';
@@ -114,7 +114,7 @@ export class Fugen {
     this.act = act;
     const S = new Set();
     for (const p of this.L) {
-      p.key = [p.A, p.O].map((a) => JSON.stringify(a.it) + (a.sig || a.y0)).join();
+      p.key = [p.A, p.O].map((a) => kenn(a.it) + (a.sig || a.y0)).join();
       S.add(p.k);
     }
     for (const [k, m] of this.M)

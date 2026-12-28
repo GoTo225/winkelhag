@@ -1,7 +1,7 @@
 // Verbundene Häuser: Baupläne, wer an wen anschließt und welche Teile im Nachbarn verschwinden.
 // Ein Haus wächst bis zu 1,2 m auf seinen Nachbarn zu (P.gx, P.gz), so entstehen geschlossene Zeilen.
 import { Frame } from './geo.js';
-import { rng, hyp, hex, mixc, sample, clamp } from './util.js';
+import { rng, hyp, hex, mixc, sample, clamp, kenn } from './util.js';
 import { PAL } from './parts.js';
 import { dachform } from './dach.js';
 import { podest } from './fort-verbund.js';
@@ -646,7 +646,7 @@ export function joins(items, y0of, virt) {
   }
   for (const p of P) p.sig = [p.kl, p.y0, p.p, p.ruhig, p.swap, p.hips, p.gx, p.gz, p.ext, p.tight, p.s.fh, p.s.js, Object.values(p.s).filter((v) => typeof v !== 'function')].join();
   for (const p of P) {
-    p.key = p.sig + p.rel.concat(p.close, p.naht.slice(new Set(p.rel.concat(p.close).map((r) => r.O)).size).map((O) => ({ O }))).map((r) => JSON.stringify(r.O.it) + (r.O.sig || '')).join();
+    p.key = p.sig + p.rel.concat(p.close, p.naht.slice(new Set(p.rel.concat(p.close).map((r) => r.O)).size).map((O) => ({ O }))).map((r) => kenn(r.O.it) + (r.O.sig || '')).join();
     out.set(p.it.id, p);
   }
   out.fugen = fugen(P);

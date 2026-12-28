@@ -9,7 +9,7 @@ const TIEF = WL - 0.55; // so tief muss es sein, damit ein Schiff schwimmt
 const rund = (v) => Math.round(v * 100) / 100;
 // ---------- Kinder des Hafens ----------
 // sp: 0 keine, 1 einige, 2 viele Speicher. an: 1 = Anleger. it.kids: was schon steht, it.weg: was nicht wiederkommen soll
-const mass = ({ id, an, seed, ls, ...o }) => JSON.stringify(o);
+const mass = ({ id, an, seed, ls, zu, ...o }) => JSON.stringify(o);
 function wunsch(W, it, mine) {
   const F = kante(it),
     w = kaiW(it),
@@ -103,7 +103,7 @@ export function tend(W) {
         const n = W.add({ ...o, seed: rng(it.seed, 72, k.charCodeAt(0), +k.slice(1)).i(1e6), an: { id: it.id, i: k, q } });
         n.an.me = n.id;
       } else if (alt.an.q !== q) {
-        for (const a in alt) if (!['id', 'seed', 'an', 'ls'].includes(a) && !(a in o)) delete alt[a];
+        for (const a in alt) if (!['id', 'seed', 'an', 'ls', 'zu'].includes(a) && !(a in o)) delete alt[a];
         Object.assign(alt, o);
         alt.an.q = q;
       }

@@ -222,6 +222,14 @@ export function checkItems(l, soft) {
     (!FOOT[o.t] || (num(o.h) && (num(o.w) || num(o.r))));
   const g = l.filter(good);
   if (g.length < l.length && !soft) throw err('Schaden');
+  // Verzierungen: Kaputtes fällt weg. Unbekannte Teile bleiben stehen, vielleicht kennt sie eine neuere Fassung
+  const punkt = (p) => Array.isArray(p) && p.length === 3 && p.every(num);
+  for (const o of g)
+    if (o.zu !== undefined) {
+      const z = Array.isArray(o.zu) ? o.zu.filter((z) => z && typeof z.k === 'string' && num(z.s) && punkt(z.p) && punkt(z.n) && ['v', 'g', 'a'].every((k) => z[k] == null || num(z[k]))) : [];
+      if (z.length) o.zu = z;
+      else delete o.zu;
+    }
   for (const o of g) if (o.id != null) id = Math.max(id, o.id + 1);
   for (const o of g) {
     if (o.id == null || ids.has(o.id)) o.id = id++;

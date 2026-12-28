@@ -3,7 +3,7 @@ import * as T from '../vendor/three.webgpu.js';
 import { takt, G, Frame, netz } from './geo.js';
 import { pieceMat, bauU, SIZE, WL, U } from './shade.js';
 import { BILD, STUFE } from './mass.js';
-import { hyp, inside, half, FOOT, KLEIN, LEICHT, sample, rng, clamp, TAU, hex, local } from './util.js';
+import { hyp, inside, half, FOOT, KLEIN, LEICHT, sample, rng, clamp, TAU, hex, local, kenn } from './util.js';
 import { joins, solid, stamp } from './join.js';
 import { house, tower, keep, mill } from './house.js';
 import { church } from './church.js';
@@ -18,6 +18,7 @@ import { PAL } from './parts.js';
 import { plan, stages, quick, works, AFTER, strecke } from './site.js';
 import { Crew } from './crew.js';
 import { Faden } from './faden.js';
+import { Zutaten } from './zutat.js';
 const WIND = 0.65,
   HALME = new Set(['field', 'gartenbeet', 'obstgarten']),
   NIX = new T.Vector3();
@@ -74,7 +75,7 @@ const bb = (it) => {
   return [it.x - r, it.z - r, it.x + r, it.z + r];
 };
 // Form ohne Ort
-const n0 = (it) => JSON.stringify({ ...it, x: 0, z: 0 });
+const n0 = (it) => kenn({ ...it, x: 0, z: 0 });
 const near = (a, b, m) => a[0] - m < b[2] && a[2] + m > b[0] && a[1] - m < b[3] && a[3] + m > b[1];
 // Kennung eines Teils: sein Angelpunkt, gerundet
 export const pids = (P, A, n) => {
@@ -132,6 +133,7 @@ export class World {
     this.pool = [];
     this.todo = [];
     this.crew = new Crew(this);
+    this.zu = new Zutaten(this); // was der Spieler im Detailmodus angebracht hat
   }
   // Baustelle für frisch gezogene Bauten, in dieser Reihenfolge entlang der Straße. step: Sekunden Versatz
   site(ids, step = 0.5) {
@@ -343,13 +345,14 @@ export class World {
     }
   }
   sync(act = null, full = true) {
+    this.zu.neu = true;
     stamp(this.items);
     // Beim Ziehen (full = false) nur anfassen, was gebraucht wird
     const lazy = (f) => {
         const m = new Map();
         return { get: (id) => m.get(id) ?? (m.set(id, f(this.byId.get(id))), m.get(id)) };
       },
-      J = lazy(JSON.stringify),
+      J = lazy(kenn),
       B = lazy(bb);
     this.T.mold(this.items);
     pflege(this); // Speicherstädte ebenso
@@ -509,7 +512,7 @@ export class World {
     // Wege, die zu einem Ganzen gehören (Auffahrt zur Festung)
     for (const it of this.virt.values())
       if (it.t === 'path') {
-        const k = JSON.stringify(it) + it.gm + (this.pv.get(it.id) || 0),
+        const k = kenn(it) + it.gm + (this.pv.get(it.id) || 0),
           o = old.get(it.id);
         this.paths.push(o?.key === k ? o : { id: it.id, key: k, w: it.w, it, b: bb(it), pts: pathHeights(it, (x, z) => this.T.hz(x, z)) });
       }
@@ -634,22 +637,7 @@ export class World {
     if (mesh && it.of && !(STUFE && it.t !== 'wall')) mesh.geometry.userData.grob = 2.4; // lange Mauern aus vielen Teilen dürfen fern gröber werden
     else if (STUFE && mesh && HALME.has(it.t)) mesh.geometry.userData.grob = 0.4; // Halme sind schmal, ohne sie wäre das Feld braun
     for (const a of g.out.anim) {
-      const m = a.k === 'wheel' ? new T.Mesh(this.wheelG, this.mat) : a.k === 'teil' ? new T.Mesh(a.g.isBufferGeometry ? a.g : a.g.geometry(), a.m || this.mat) : this.sails(a);
-      m.position.set(...a.p);
-      m.rotation.order = 'YXZ';
-      m.rotation.y = a.r;
-      m.castShadow = m.receiveShadow = true;
-      if (STUFE && a.k !== 'teil') m.geometry.userData.grob = 0.4; // Flügel und Räder sind schmal
-      if (a.k === 'wheel') m.scale.setScalar(a.R / 1.75);
-      if (a.k === 'teil') {
-        m.scale.setScalar(a.s || 1);
-        m.userData.f = a.f; // bewegt sich selbst: f(Mesh, Zeit, dt, Versatz)
-        if (a.m) m.raycast = () => {};
-      }
-      m.userData.id = it.id;
-      m.userData.p = m.position.clone();
-      this.s.add(m);
-      n.anim.push([m, a.k === 'wheel' ? 0.55 : 0.42]);
+      n.anim.push(this.drehteil(a, it.id));
     }
     let s = this.sites.get(it.id);
     if (s?.done) {
@@ -685,8 +673,27 @@ export class World {
     this.M.set(it.id, n);
     if (f && (n.x !== it.x || n.z !== it.z)) this.glide(n, it, true); // inzwischen weitergezogen
     if (key === '?') this.hot.push(bb(it)); // Umgebung stimmte nicht ganz: beim nächsten Abgleich noch einmal
-    this.dirty = true;
+    this.dirty = this.zu.neu = true;
     this.on('built', it, n);
+  }
+  // Mühlrad, Flügel oder eigenes bewegtes Stück eines Baus: [Mesh, Tempo]
+  drehteil(a, id) {
+    const m = a.k === 'wheel' ? new T.Mesh(this.wheelG, this.mat) : a.k === 'teil' ? new T.Mesh(a.g.isBufferGeometry ? a.g : a.g.geometry(), a.m || this.mat) : this.sails(a);
+    m.position.set(...a.p);
+    m.rotation.order = 'YXZ';
+    m.rotation.y = a.r;
+    m.castShadow = m.receiveShadow = true;
+    if (STUFE && a.k !== 'teil') m.geometry.userData.grob = 0.4; // Flügel und Räder sind schmal
+    if (a.k === 'wheel') m.scale.setScalar(a.R / 1.75);
+    if (a.k === 'teil') {
+      m.scale.setScalar(a.s || 1);
+      m.userData.f = a.f; // bewegt sich selbst: f(Mesh, Zeit, dt, Versatz)
+      if (a.m) m.raycast = () => {};
+    }
+    m.userData.id = id;
+    m.userData.p = m.position.clone();
+    this.s.add(m);
+    return [m, a.k === 'wheel' ? 0.55 : 0.42];
   }
   // Baustelle einrichten oder nach einer Änderung anpassen, die Uhr läuft weiter
   raise(n, s, it, c, g, bs, o, job) {
@@ -778,7 +785,7 @@ export class World {
       a.scale.setScalar(Math.max(0.01, k * (2 - k)) * (a.userData.k ??= a.scale.x));
     }
     if (!s.done && s.t >= s.T) {
-      s.done = true;
+      s.done = this.zu.neu = true;
       n.out.door = n.door;
       this.wear(n.mesh, null);
       n.mesh.frustumCulled = true;
@@ -891,6 +898,7 @@ export class World {
     }
     if (this.fuge.tick(now)) mv = true;
     if (this.verbund.tick(now, dt)) mv = true;
+    if (this.zu.tick(now, dt, this.sacht ? 3 : budget)) mv = true;
     this.warm(now);
     this.crew.tick(now, dt);
     if (this.nat.until > now - 0.1) {
@@ -1038,6 +1046,7 @@ export class World {
     this.fuge.paint(dot, c1);
     this.verbund.paint({ c1, c2, line, dot, poly });
     for (const n of this.M.values()) if (!n.bau || n.bau.done) for (const [x, z, r] of n.out.lamps) dot(c1, x, z, r, '0,0,255');
+    this.zu.male(dot, c1);
     // Burggräben mit Wasser, zum Rand hin weich
     const c4 = this.T.c4;
     c4.globalCompositeOperation = 'source-over';
@@ -1112,6 +1121,11 @@ export class World {
       }
       for (const a of n.anim) l.push(a[0]);
     }
+    for (const E of this.zu.da)
+      for (const m of this.zu.netze(E)) {
+        m.geometry.setDrawRange(0, Infinity);
+        l.push(m);
+      }
     const h = ray.intersectObjects(l, false)[0];
     let best = h ? { d: h.distance, id: h.object.userData.id } : null;
     const o = ray.ray.origin,
