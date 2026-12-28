@@ -397,6 +397,29 @@ const TESTS = {
           await p.click(...(await screen(x, 2)));
           await p.wait(150);
         },
+        // Connected, pulled apart with the mouse, undone. The second building stands at x, z
+        apart = async (name, x, z = 2) => {
+          await p.until(() => !__g.W.queue.length && [...__g.W.sites.values()].every((s) => s.done), name + ' building sites', 60);
+          await ok(name + ': connection appears', async () => (await built()) > 0, await links());
+          const before = await p.items(),
+            base = await screen(x, z),
+            // a spot where the mouse really meets the second building
+            s = await p.run(([x, y]) => {
+              for (let r = 0; r < 160; r += 8)
+                for (let a = 0; a < 6.3; a += 0.5) {
+                  const e = { clientX: x + Math.sin(a) * r, clientY: y - Math.cos(a) * r };
+                  if (__g.inp.pick(e) === __g.W.items[1]) return [e.clientX, e.clientY];
+                }
+              return [x, y];
+            }, base),
+            f = await screen(x + 4, z - 36),
+            far = [s[0] + f[0] - base[0], Math.max(90, s[1] + f[1] - base[1])];
+          await p.drag([s, [(s[0] + far[0]) / 2, (s[1] + far[1]) / 2], far], 10);
+          await ok(name + ': gone after pulling away', async () => before !== (await p.items()) && !(await links()) && !(await built()));
+          await p.key('Escape');
+          await p.key('Control+z');
+          await ok(name + ': back after undo', async () => before === (await p.items()) && (await built()) > 0);
+        },
         still = (n) => p.until(() => !__g.W.T.mv, n + ': ground at rest', 20), // heights only count once the ground has settled
         links = () => p.run(() => __g.W.verbund.L.length),
         built = () => p.run(() => [...__g.W.verbund.M.values()].filter((m) => m.mesh).length),
@@ -414,27 +437,19 @@ const TESTS = {
           if (!(await links())) silent.push(t.t);
           continue;
         }
-        const name = t.t;
-        await p.until(() => !__g.W.queue.length && [...__g.W.sites.values()].every((s) => s.done), name + ' building sites', 60);
-        await ok(name + ': connection appears', async () => (await built()) > 0, await links());
-        const before = await p.items(),
-          base = await screen(xb, 2),
-          // a spot where the mouse really meets the second building
-          s = await p.run(([x, y]) => {
-            for (let r = 0; r < 160; r += 8)
-              for (let a = 0; a < 6.3; a += 0.5) {
-                const e = { clientX: x + Math.sin(a) * r, clientY: y - Math.cos(a) * r };
-                if (__g.inp.pick(e) === __g.W.items[1]) return [e.clientX, e.clientY];
-              }
-            return [x, y];
-          }, base),
-          f = await screen(xb + 4, -34),
-          far = [s[0] + f[0] - base[0], Math.max(90, s[1] + f[1] - base[1])];
-        await p.drag([s, [(s[0] + far[0]) / 2, (s[1] + far[1]) / 2], far], 10);
-        await ok(name + ': gone after pulling away', async () => before !== (await p.items()) && !(await links()) && !(await built()));
-        await p.key('Escape');
-        await p.key('Control+z');
-        await ok(name + ': back after undo', async () => before === (await p.items()) && (await built()) > 0);
+        await apart(t.t, xb);
+      }
+      // A tree house also reaches out to ordinary buildings. Over the bridge there is a way for people
+      for (const [name, x, z, l] of [
+        ['tree house and house', 5, 2, [{ t: 'baumhaus', x: -3.5, z: 2, r: 2.6, h: 3, seed: 4 }, { t: 'house', x: 5, z: 2, w: 6, d: 6, h: 2, rot: 0, seed: 12 }]],
+        ['tree house and town wall', 1, 8, [{ t: 'fort', pts: [[-14, 1], [14, 1]], h: 4, d: 2, dk: 'offen', seed: 3 }, { t: 'baumhaus', x: 1, z: 8, r: 2.4, h: 3, seed: 9 }]],
+        ['tree house and town wall, other side', 1, -6, [{ t: 'fort', pts: [[-14, 1], [14, 1]], h: 4, d: 2, dk: 'offen', seed: 3 }, { t: 'baumhaus', x: 1, z: -6, r: 2.4, h: 3, seed: 9 }]],
+      ]) {
+        await clear();
+        await p.run((l) => (l.forEach((i) => __g.W.add(i)), __g.W.sync()), l);
+        await still(name);
+        await apart(name, x, z);
+        await ok(name + ': people can cross', () => p.run(() => [...__g.W.verbund.M.values()].some((m) => m.out?.lauf)));
       }
       await ok('all other types connect', !silent.length, silent.join());
       const ways = () => p.run(() => __g.W.verbund.L.map((l) => l.L.weg)),

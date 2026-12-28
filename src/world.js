@@ -403,6 +403,8 @@ export class World {
         this.sites.delete(id);
         this.dirty = true;
       }
+    // auch die Baustelle eines Baus, der schon wieder weg ist, bevor sein erstes Modell stand
+    for (const id of this.sites.keys()) if (!this.byId.has(id)) this.sites.delete(id);
     this.J = joins(this.items, (i) => this.base(i), this.virt);
     this.fuge.sync(this.J.fugen, act);
     // auch dort neu prüfen, wo das Gezogene zuletzt stand
@@ -703,7 +705,7 @@ export class World {
     this.M.set(it.id, n);
     if (f && (n.x !== it.x || n.z !== it.z)) this.glide(n, it, true); // inzwischen weitergezogen
     if (key === '?') this.hot.push(bb(it)); // Umgebung stimmte nicht ganz: beim nächsten Abgleich noch einmal
-    this.dirty = this.zu.neu = true;
+    this.dirty = this.zu.neu = this.verbund.offen = true;
     this.on('built', it, n);
   }
   // Mühlrad, Flügel oder eigenes bewegtes Stück eines Baus: [Mesh, Tempo]

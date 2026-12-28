@@ -15,9 +15,9 @@ const an = (g, m) => g.out.lauf = { l: m };
 // ---------- Wand suchen ----------
 // Die Umrisse sagen nur, wo ein Bau steht. Wo seine Wand wirklich ist, sagt sein Netz: ein Strahl von p in Richtung d (waagerecht)
 const ECKEN = [0, 3, 6, 0, 6, 9]; // zwei Dreiecke je Viereck
-export function fuehler(v, it) {
+export function fuehler(v, it, netze = v.vb.netze(it)) {
   const T3 = [];
-  for (const n of v.vb.netze(it)) {
+  for (const n of netze) {
     const G = n.mesh.geometry,
       X = G.attributes.position.array,
       o = n.mesh.position;
@@ -52,10 +52,16 @@ export function fuehler(v, it) {
         }
       }
     }
+    // In Streifen quer zum Strahl, dann trifft jeder nur auf wenige Dreiecke
+    const B0 = -breit - 0.3,
+      n = Math.ceil((2 * breit + 0.6) / 0.25),
+      F = Array.from({ length: n }, () => []),
+      fach = (s) => clamp(Math.floor((s - B0) / 0.25), 0, n - 1);
+    for (let i = 0; i < D.length; i += 9) for (let k = fach(Math.min(D[i], D[i + 3], D[i + 6])), e = fach(Math.max(D[i], D[i + 3], D[i + 6])); k <= e; k++) F[k].push(i);
     // Abstand bis zum ersten Treffer, s quer, y Höhe
     return (s, y) => {
       let m = 1e9;
-      for (let i = 0, n = D.length; i < n; i += 9) {
+      for (const i of F[fach(s)]) {
         const s0 = D[i],
           y0 = D[i + 1],
           s1 = D[i + 3] - s0,
@@ -309,7 +315,7 @@ const turmPlan = (h0, weit) => (v) => {
   return { weg: p, breit: weit, hoch: true };
 };
 // Pforte: ein kleiner Vorbau, der im Turm steckt. So sitzt die Brücke an jeder Wand, auch an einer krummen
-function pforte(g, p, d, tief, st, r, { b = 1.25, h = 2.15, stein = true } = {}) {
+export function pforte(g, p, d, tief, st, r, { b = 1.25, h = 2.15, stein = true, seiten = false } = {}) {
   const f = new Frame(p[0], p[1], p[2], Math.atan2(d[0], d[1])),
     t = tief + 0.35,
     W = b + 0.62,
@@ -320,6 +326,8 @@ function pforte(g, p, d, tief, st, r, { b = 1.25, h = 2.15, stein = true } = {})
     A.ring(g, m, W / 2, h - A.rise, 0.2, -0.1, 0.09, () => P.stoneC(r, st.lt, 0.5));
     for (const s of [-1, 1]) g.box(f, s * (W / 2 - 0.16), -0.35, 0.05 - t / 2, 0.32, h + 0.8, t, vary(r, st.sc, 0.08));
     g.box(f, 0, h + 0.1, 0.1 - t / 2, W, 0.35, t + 0.1, vary(r, st.sc, 0.06));
+    // auch die Seiten aus Stein, wo man sie sieht
+    if (seiten) for (const s of [-1, 1]) P.stone(g, s > 0 ? wallMap(f, W / 2 + 0.03, 0.36, W / 2 + 0.03, 0.05 - t) : wallMap(f, -W / 2 - 0.03, 0.05 - t, -W / 2 - 0.03, 0.36), t + 0.31, -0.35, h + 0.45, [], st.sc, r, { t: 0.2, len: 0.42 });
   } else
     holz(g, () => {
       for (const s of [-1, 1]) g.box(f, s * (W / 2 - 0.09), -0.3, 0.2 - t / 2, 0.18, h + 0.5, t + 0.35, vary(r, st.tc, 0.08));

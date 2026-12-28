@@ -131,7 +131,9 @@ Tree houses hang rope bridges between them, farm buildings share a yard, town ho
 - A building can react: the notes in `an` reach its plan as `ctx.verbund` and are part of its key, also in the worker. Only a changed note rebuilds the building, so angles and positions in it are rounded
 - Rules that need the real wall (`tasten`) feel for it with rays against the finished meshes (`fuehler` in `src/verbund-boden.js`), because a footprint often includes a yard
 - `g.out.lauf` is a walkway above the ground. `src/verbund-leben.js` lets people stroll there, since `src/nav.js` knows only one height per spot
-- `src/verbund-regeln.js` lists which types use which rule, `src/verbund-baum.js` builds what hangs in trees, `src/verbund-boden.js` everything else
+- `src/verbund-regeln.js` lists which types use which rule, `src/verbund-baum.js` builds what hangs in trees, `src/verbund-boden.js` everything else, `src/verbund-haus.js` what leads from a tree house to ordinary buildings
+- Tree houses reach houses, barns, towers, town walls, mills, lookouts and stilt houses. These rules have `rang: 1`: they are planned after all others and only take what is left, so links between tree houses stay as they were. The plan picks the end from the shape of the building alone (upper storey, gable, a dormer with a door, wall walk, gallery). The door is a mesh of its own on the finished wall, so the house is not rebuilt. Only then does `suche` feel for a quiet spot, up to 1.8 m to the side and 1 m higher, and covers a window it cannot avoid. If nothing fits, a gate closes the railing and a line with bunting, laundry or lanterns hangs across
+- Only the town wall, mills, lookouts and stilt houses open their railing, by the notes in `an`. `wer` sends a note to another id, here to the piece of the town wall
 
 ## Saving
 

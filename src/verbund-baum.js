@@ -7,7 +7,7 @@ import { bar } from './harbor-parts.js';
 import { bunting, cloth, flag } from './build2.js';
 import { segD } from './fort-plan.js';
 const { P, PAL, IRON, SEIL, M, K, Frame, rng, lerp, clamp, hyp, TAU, vary, hex } = B;
-const wohl = (it) => B.aussehen(it, (...a) => rng(it.seed, 33, ...a), ['stroh', 'schindel', 'schindel', 'ziegel']);
+export const wohl = (it) => B.aussehen(it, (...a) => rng(it.seed, 33, ...a), ['stroh', 'schindel', 'schindel', 'ziegel']);
 export const holz = (g, f) => {
   const k = g.mk;
   g.mk = M.wood;
@@ -33,7 +33,7 @@ function ranke(g, at, n, r, s = 0.16) {
     if (r.is(0.12)) g.leaf([p[0], p[1] + 0.05, p[2]], 0.11, [0, 1, 0.2], r.p(P.FLOWERS), K.cloth);
   }
 }
-const lampe = (g, p, l, r, R, s = 0.9) => B.haenger(g, p, l, r, R, s);
+export const lampe = (g, p, l, r, R, s = 0.9) => B.haenger(g, p, l, r, R, s);
 // ---------- Hängebrücke ----------
 export function haenge(g, p, q, w, st, r, { licht = 1, rank = 0.5, hang = null } = {}) {
   const L0 = hyp(q[0] - p[0], q[2] - p[2]),
@@ -184,7 +184,7 @@ export function kranz(g, x, y, z, ri, ra, offen, st, r, { stamm = 1, h = null } 
   }
 }
 // ---------- Rutsche von der höheren zur tieferen Plattform ----------
-function rutsche(g, p, q, st, r, h) {
+export function rutsche(g, p, q, st, r, h) {
   if (p[1] < q[1]) [p, q] = [q, p];
   const s = strecke(p, q),
     N = Math.max(8, Math.round(s.L / 0.35)),
@@ -278,7 +278,7 @@ function seilbahn(g, p, q, st, r, h) {
   return s;
 }
 // ---------- Kletternetz für steile Höhenunterschiede ----------
-function kletternetz(g, p, q, w, st, r) {
+export function kletternetz(g, p, q, w, st, r) {
   const s = strecke(p, q, 0.12),
     b = w / 2,
     n = Math.round(hyp(s.L, q[1] - p[1]) / 0.3),
@@ -365,15 +365,15 @@ function gemein(g, L, st, r, h) {
   return { s, a0, a1, y: ys };
 }
 // ---------- Entscheidung ----------
-const stelle = (v, it) => {
+export const stelle = (v, it) => {
   const l = baumLage(it, v.vb.umfeld(it));
   return l.d.map((d, i) => ((p) => ({ i, id: it.id, x: p[0], y: p[1], z: p[2], r: d.r, aus: l.aus }))(l.F.p(d.x, d.y, d.z)));
 };
-const richtung = (A, C) => Math.atan2(C.x - A.x, C.z - A.z),
+export const richtung = (A, C) => Math.atan2(C.x - A.x, C.z - A.z),
   am = (A, C, d = 0.06) => ((w) => [A.x + Math.sin(w) * (A.r - d), A.y, A.z + Math.cos(w) * (A.r - d)])(richtung(A, C)),
   notiz = (A, C, b) => ({ w: +richtung(A, C).toFixed(1), b: +Math.min(1.2, Math.asin(clamp((b / 2 + 0.16) / A.r, 0, 0.95))).toFixed(2), p: A.i });
 const HOCH = { eiche: 4.9, birke: 5.1, tanne: 5.3, weide: 3.6 };
-function frei(v, weg, m, tief = 0.45) {
+export function frei(v, weg, m, tief = 0.45) {
   for (let i = 1; i < weg.length; i++)
     for (let k = 1; k < 10; k++) {
       const p = [0, 1, 2].map((j) => lerp(weg[i - 1][j], weg[i][j], k / 10));

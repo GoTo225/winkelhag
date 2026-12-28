@@ -359,6 +359,7 @@ export function fortw(it, ctx) {
         }
       });
     // Krone
+    Q.br = [...(it.br || []), ...(ctx.verbund || []).map((v) => v.u)].map((u) => u - R.a).filter((u) => u > 0.7 && u < l - 0.7).sort((a, b) => a - b);
     const md = l < 1.2 || it.low ? 'offen' : it.dk;
     if (it.low) zinnen(Q, M0, l, y, r, { h: 0.95, low: 0.5, w: 0.8, gap: 0.5, t: 0.3, kon: false, slit: false });
     else if (md === 'pult') pultgang(Q, M0, l, y, w0, r);
@@ -366,12 +367,7 @@ export function fortw(it, ctx) {
       zinnen(Q, M0, l, y, r);
       if (P0 && !lo) {
         // offen, wo ein Steg vom Haus herüberkommt
-        const br = (it.br || []).map((u) => u - R.a).filter((u) => u > 0.7 && u < l - 0.7).sort((a, b) => a - b);
-        for (let i = 0; i <= br.length; i++) {
-          const a = i ? br[i - 1] + 0.56 : 0,
-            b = i < br.length ? br[i] - 0.56 : l;
-          if (b - a > 0.3) gelaender(Q, { at: (u, v, o) => M0.at(a + u, v, o) }, b - a, y, w0 + 0.05, r);
-        }
+        for (const [a, b] of stuecke(Q.br, l)) gelaender(Q, { at: (u, v, o) => M0.at(a + u, v, o) }, b - a, y, w0 + 0.05, r);
       }
     } else gedeckt(Q, M0, l, y, w0, md, r);
     for (let u = 0; u <= l; u += 0.5) g.out.lauf.push(M0.at(u, y, (w0 - 0.35) / 2));
@@ -523,6 +519,8 @@ function bogengang(Q, m, l, y, v0, dep, r) {
     for (let i = 0, z = Math.max(1, Math.round(l / (lo ? 3 : 0.8))); i < z; i++) g.hx(m, (i * l) / z + 0.005, ((i + 1) * l) / z - 0.005, y - 0.16, y + 0.01, -0.03, dep + 0.12, vary(r, Q.lt, 0.12));
   });
 }
+// Geländer der Länge l mit Lücken von gut einem Meter an den Stellen br
+const stuecke = (br, l) => [...br, null].map((u, i) => [i ? br[i - 1] + 0.56 : 0, u === null ? l : u - 0.56]).filter(([a, b]) => b - a > 0.3);
 const gelaender = (Q, m, l, y, o, r) =>
   als(Q.g, M.wood, () => {
     const { g } = Q,
@@ -564,7 +562,7 @@ function pultgang(Q, m, l, y, w0, r) {
       }
     }
     g.hx(m, 0, l, y + lh - 0.08, y + lh + 0.08, oi - 0.08, oi + 0.08, t());
-    for (const v of [0.5, 0.94]) g.hx(m, 0, l, y + v, y + v + 0.08, oi - 0.03, oi + 0.03, t());
+    for (const v of [0.5, 0.94]) for (const [a, b] of stuecke(Q.br, l)) g.hx(m, a, b, y + v, y + v + 0.08, oi - 0.03, oi + 0.03, t());
   });
   const y1 = y + H - 0.02,
     y0 = y + lh + 0.1 - 0.42 * ((H - lh) / -oi);
@@ -797,7 +795,7 @@ function gedeckt(Q, m, l, y, w0, md, r) {
       if (!lo) for (const s of [-1, 1]) if (u + s * 0.6 > 0 && u + s * 0.6 < l) g.beam(m, u, y + H - 0.6, u + s * 0.55, y + H - 0.08, 0.1, oi - 0.04, oi + 0.05, t());
     }
     for (const o of [oi, oa - 0.02]) g.hx(m, 0, l, y + H - 0.08, y + H + 0.1, o - 0.08, o + 0.08, t());
-    for (const v of [0.5, 0.94]) g.hx(m, 0, l, y + v, y + v + 0.08, oi - 0.03, oi + 0.03, t());
+    for (const v of [0.5, 0.94]) for (const [a, b] of stuecke(Q.br, l)) g.hx(m, a, b, y + v, y + v + 0.08, oi - 0.03, oi + 0.03, t());
   });
   dach(Q, f, { L: l, D: (oa - oi) / 2, y: y + H, p: 0.86, ox: 0.06, gw: false, ov: 0.4 }, r);
 }
@@ -819,7 +817,7 @@ function treppe(Q, it, inn, L, runs, arches, P0, gr, ctx) {
       u1 = u0 - d * len,
       a = Math.min(u0, u1),
       b = Math.max(u0, u1);
-    if (Math.min(u1, u0 + d * 1.2) < 0.6 || Math.max(u1, u0 + d * 1.2) > L - 0.6 || a < R.a - 0.1 || b > R.b + 0.1 || arches.some((o) => o.u > a - 2 && o.u < b + 2)) continue;
+    if (Math.min(u1, u0 + d * 1.2) < 0.6 || Math.max(u1, u0 + d * 1.2) > L - 0.6 || a < R.a - 0.1 || b > R.b + 0.1 || ctx.verbund?.some((v) => v.u > Math.min(a, u0 + d) - 0.9 && v.u < Math.max(b, u0 + d) + 0.9) || arches.some((o) => o.u > a - 2 && o.u < b + 2)) continue;
     let ok = true;
     for (let i = 0; i <= 6 && ok; i++)
       for (const o of [W0 + 0.4, W1 + 0.35]) {

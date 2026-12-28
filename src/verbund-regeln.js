@@ -2,6 +2,7 @@
 // false heißt: bleibt absichtlich für sich, mit Grund.
 import { leben } from './verbund-leben.js';
 import { baumRegel, stelzRegel, pilzRegel, bruecke, wehrgang, stadt, kreuzgang, hof, wimpel, blumenband, irrlicht, steinreihe, hecken, gleis, tuecher } from './verbund-boden.js';
+import { baumHaus, baumTurm, baumHoch, baumMauer } from './verbund-haus.js';
 const STADT = ['rathaus', 'zunfthaus', 'uhrturm', 'badehaus', 'kornhaus', 'schule', 'baecker', 'brauer', 'glashuette', 'seiler', 'giesser', 'muenze', 'apotheke', 'bibliothek', 'theater', 'toepfer', 'wagner', 'zoll', 'speicher'],
   FROMM = ['kapelle', 'rundkap', 'stabkirche', 'friedhof', 'spital'],
   HOF = ['hofbau', 'backhaus', 'kelter', 'heuschober', 'taubenturm', 'gutshof', 'stallkoppel', 'huehnerhof', 'schweinestall', 'almhaus', 'darre', 'forsthaus', 'raeucherei'],
@@ -15,7 +16,7 @@ const alle = (l, regel, mit = []) => Object.fromEntries(l.map((t) => [t, { ...re
 export const VERBUENDE = {
   life: leben,
   verbund: {
-    baumhaus: baumRegel,
+    baumhaus: [baumRegel, baumHaus, baumTurm, baumHoch, baumMauer],
     stelzenhaus: stelzRegel,
     pilzhaus: pilzRegel,
     steinkreis: steinreihe,
