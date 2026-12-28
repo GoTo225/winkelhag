@@ -1821,7 +1821,9 @@ function frame(ms, once) {
   // Hinter dem Ladebild bremst niemand: ohne Grenze stauen sich auf langsamen Karten Dutzende Bilder, und das erste sichtbare
   // wartet auf alle (Intel: über eine Sekunde). Darum höchstens zwei unterwegs, und am Ende wird leer gearbeitet
   const malt = !booting || once || (offen < 2 && glatt < 8);
-  if (!once && malt && ms > lodWait && !(booting && wart)) lod.tick(raw < 21 ? 4 : raw < 34 ? 2 : 1);
+  // Nach dem Bauen sind es nur ein paar Häuser, die haben Zeit: wenig je Bild, und nicht zusammen mit der Spiegelung
+  const gemach = !booting && lod.jobs.length < 16;
+  if (!once && malt && ms > lodWait && !(booting && wart) && !(gemach && fr % curQ.w === curQ.w - 1)) lod.tick(gemach ? 0.5 : raw < 21 ? 4 : raw < 34 ? 2 : 1, gemach);
   const tan = Math.tan((cam.fov * Math.PI) / 360) * 2;
   lod.k = window.__g.k ?? curQ.lod;
   const fern = STUFE ? smooth(80, 190, view.d) : 0; // große Karten von weit oben: gröber, seltener

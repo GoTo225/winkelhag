@@ -7,7 +7,7 @@ onmessage = (e) => warten.push(e);
 try {
   // Eine Datei zuerst: gleichzeitig geladen, liefe die Reihenfolge im Ladekreis jedes Mal anders
   await import('./world.js');
-  const [{ World, pids, fresh, buildAny, freeCtx }, { MENUE }, { Terrain }, { N, SIZE }, { PLATZ }, { pflege }, { tend }, { joins }, { plan, strecke, stages, quick, works }, { alsZahl }] = await Promise.all(
+  const [{ World, pids, fresh, buildAny, freeCtx }, { MENUE }, { Terrain }, { N, SIZE }, { PLATZ }, { pflege }, { tend }, { joins }, { plan, strecke, stages, quick, works }, { alsZahl, abdruck }] = await Promise.all(
     ['world', 'extra', 'terrain', 'mass', 'square', 'speicher-plan', 'harbor-plan', 'join', 'site', 'geo', 'people'].map((n) => import(`./${n}.js`)),
   );
   // people steht nur dabei, weil es an Bänke und Fässer hängt, wo man sitzt und was im Weg steht
@@ -60,14 +60,16 @@ try {
       q = { it, nb: nb.map((i) => W.byId.get(i)), vb };
     if (!it || q.nb.includes(undefined)) return postMessage({ nr, sig: '?' });
     const r = W.werk(q);
-    if (!r || r.g.out.anim.some((a) => a.k === 'teil')) return postMessage({ nr, nein: true });
+    if (!r) return postMessage({ nr, nein: true });
+    const sig = J.get(id) + q.nb.map((o) => J.get(o.id)).join() + W.anhang(it, q.nb) + (W.draft.has(id) ? 'roh' : W.lite.has(it.of) || W.lite.has(id) ? 'leicht' : '') + (vb?.key || '') + (W.J.get(id)?.key ?? '');
+    if (r.g.out.anim.some((a) => a.k === 'teil')) return postMessage({ nr, nein: true, sig, ab: abdruck(r.g) });
     for (const f of r.g.out.fen || [])
       if (f[0]?.at && !(f[0] = alsZahl(f[0]))) return postMessage({ nr, nein: true });
     const { g, c, bs } = r,
       n = g.n,
       o = {
         nr,
-        sig: J.get(id) + q.nb.map((o) => J.get(o.id)).join() + W.anhang(it, q.nb) + (W.draft.has(id) ? 'roh' : W.lite.has(it.of) || W.lite.has(id) ? 'leicht' : '') + (vb?.key || '') + (W.J.get(id)?.key ?? ''),
+        sig,
         out: g.out,
         y0: c.y0,
         ymin: c.ymin,

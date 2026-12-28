@@ -1,6 +1,6 @@
 // Welt: Liste von Dingen. Ändert sich etwas, werden nur die Bauten neu erzeugt, deren Umgebung betroffen ist.
 import * as T from '../vendor/three.webgpu.js';
-import { takt, G, Frame, netz, entlasse } from './geo.js';
+import { takt, G, Frame, netz, entlasse, abdruck } from './geo.js';
 import { pieceMat, bauU, SIZE, WL, U } from './shade.js';
 import { BILD, STUFE } from './mass.js';
 import { hyp, inside, half, FOOT, KLEIN, LEICHT, sample, rng, clamp, TAU, hex, local, kenn } from './util.js';
@@ -656,6 +656,14 @@ export class World {
     if (!o?.mesh || o.roh || o.lo || this.lite.has(it.of) || this.lite.has(it.id) || (o.grow !== null && !o.new) || (o.sig === sig && (o.hh !== hh || o.fliesst) && o.grow === null)) return {};
     return { alt: { pid: pid(o.mesh.geometry), new: o.new, all: !act || o.h !== it.h } };
   }
+  // Der Neubau sähe aus wie das, was dasteht: stehen lassen und nur den neuen Stand merken
+  gleich({ it, key, sig, hh, nb, vb, pj, J, fla, fl }, ab) {
+    const m = this.M.get(it.id),
+      s = this.sites.get(it.id);
+    if (!m?.mesh || m.ab !== ab || m.roh || m.lo || (s && !s.done) || this.lite.has(it.of) || this.lite.has(it.id)) return false;
+    Object.assign(m, { key, sig, hh, nb, vb, pj, fla, fliesst: fl, jk: J?.key, vk: vb?.key, shape: n0(it) });
+    return true;
+  }
   // f: fertig gerechnet aus dem Nebenfaden
   make(job, f) {
     const { it, key, sig, hh, act, pj } = job,
@@ -675,6 +683,7 @@ export class World {
       this.s.add(mesh);
     }
     const n = { key, sig, hh, fliesst: f ? job.fl : !fr && it.gm === undefined && this.T.unruhig(bb(it), 4), jk: c.J?.key, vk: job.vb?.key, nb: job.nb, vb: job.vb, fla: job.fla, mesh, out: g.out, anim: [], pj, lo: c.lo, roh: c.roh };
+    if (!f && !fr && g.out.anim.some((a) => a.k === 'teil')) n.ab = abdruck(g);
     if (mesh) fr?.setz(mesh, it, g, this);
     if (mesh && it.of && !(STUFE && it.t !== 'wall')) mesh.geometry.userData.grob = 2.4; // lange Mauern aus vielen Teilen dürfen fern gröber werden
     else if (STUFE && mesh && HALME.has(it.t)) mesh.geometry.userData.grob = 0.4; // Halme sind schmal, ohne sie wäre das Feld braun
@@ -870,14 +879,14 @@ export class World {
       const hier = [];
       for (const q of this.queue) {
         if (q.an) continue;
+        // Kai und Speicher haben bewegte Teile und müssen hier entstehen, je 10 bis 30 ms. Neben Gezogenem kämen sie sonst bei jeder
+        // Mausbewegung dran: sie warten, bis die Hand kurz ruht
+        if (this.hand && !q.act && F && !FREI[q.it.t] && F.nein.get(q.it.id) === q.it.seed && t0 - this.ruckT < 220 && this.M.get(q.it.id)?.mesh) continue;
         if (!F || q.hier || !F.kann(q)) hier.push(q);
         else if (!F.voll) F.schick(q);
       }
       while (!ex && hier.length && performance.now() - t0 < budget) {
         const q = hier.shift();
-        // Kai und Speicher haben bewegte Teile und müssen hier entstehen, je 10 bis 30 ms. Neben Gezogenem stünden sie sonst bei jeder
-        // Mausbewegung neu da: sie warten, bis die Hand kurz ruht
-        if (this.hand && !q.act && F && !FREI[q.it.t] && t0 - this.ruckT < 220 && this.M.get(q.it.id)?.mesh) continue;
         this.queue.splice(this.queue.indexOf(q), 1);
         this.make(q);
       }

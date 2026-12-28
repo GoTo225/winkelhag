@@ -28,6 +28,14 @@ export class Weit {
   }
   // Im Leerlauf: Zellen suchen, deren Bauwerke sich geändert haben, und je Aufruf eine davon neu bauen
   ruhe(ms) {
+    if (this.werk) {
+      const t0 = performance.now();
+      let z;
+      do z = this.werk.next();
+      while (!z.done && performance.now() - t0 < 2.5);
+      if (z.done) this.werk = null;
+      return;
+    }
     if (!this.offen.length) {
       if (ms < (this.next || 0)) return;
       this.next = ms + 1500;
@@ -49,7 +57,7 @@ export class Weit {
     }
     const [k, L] = this.offen.pop();
     this.los(k);
-    if (L.length > 1 && L.every((o) => o.parent === this.scene && this.taugt(o))) this.baue(k, L);
+    if (L.length > 1 && L.every((o) => o.parent === this.scene && this.taugt(o))) this.werk = this.baue(k, L);
   }
   los(k) {
     const z = this.Z.get(k);
@@ -57,7 +65,10 @@ export class Weit {
     this.Z.delete(k);
     entlasse(z.m);
   }
-  baue(k, L) {
+  // In Häppchen, nach jedem yield darf ein neues Bild kommen. Wird unterwegs eines der Bauwerke angefasst, gilt es nicht mehr
+  *baue(k, L) {
+    const vorher = L.map((o) => o.geometry),
+      gilt = () => L.every((o, i) => o.parent === this.scene && o.geometry === vorher[i]);
     const M = 4096,
       h = new Uint32Array(M + 1),
       Q = L.map((o) => {
@@ -85,6 +96,10 @@ export class Weit {
       const S = NAMEN.map((a) => q.g.attributes[a].array),
         J = q.g.index.array;
       for (let i = 0; i < q.n; i++) {
+        if (i % 1500 === 1499) {
+          yield;
+          if (!gilt()) return;
+        }
         const v = Math.min(M - 1, (q.c[i] / q.f) | 0),
           p = h[M - 1 - v]++,
           e = J[i * 6];
@@ -97,6 +112,8 @@ export class Weit {
         }
       }
     }
+    yield;
+    if (!gilt()) return;
     for (let i = 0; i < n; i++) {
       const o = i * 6,
         a = i * 4;

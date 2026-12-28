@@ -51,6 +51,7 @@ export class Lod {
     this.R = R;
 
     this.jobs = [];
+    this.da = []; // ausgezählt, wartet aufs Sortieren
     this.k = 0.5; // so viele Bildpunkte breit muss eine Fläche sein
     this.px = 0.001; // Bildpunkt in Metern je Meter Abstand
     this.shadow = 0.02; // Texel der Schattenkarte in Metern
@@ -272,9 +273,16 @@ export class Lod {
   }
   // Ein paar Ansichten rendern und auf der Grafikkarte auszählen; gelesen werden je Bauwerk nur zweimal die Zähler.
   // Runde 1 misst die sichtbare Größe. Runde 2 sucht Flächen, ohne die eine Lücke auffiele, die bleiben.
-  tick(n = 3) {
+  tick(n = 3, gemach) {
+    // Sortieren kostet je Bau einige Millisekunden, das bekommt sein eigenes Bild
+    if (this.da.length) {
+      const t0 = performance.now();
+      do this.da.shift()();
+      while (this.da.length && !gemach && performance.now() - t0 < 4);
+      if (gemach) return;
+    }
     // Große Karten: mehrere je Bild. Hunderte Häuser ungemessen in voller Feinheit zu zeichnen kostet weit mehr als das Messen
-    if (STUFE) for (let i = 0, t0 = performance.now(); i < 11 && performance.now() - t0 < 4; i++) this.eins(4);
+    if (STUFE && !gemach) for (let i = 0, t0 = performance.now(); i < 11 && performance.now() - t0 < 4; i++) this.eins(4);
     this.eins(n);
   }
   eins(n) {
@@ -379,6 +387,7 @@ export class Lod {
   read(j, get) {
     const g = j.g;
     get
+      .then((a) => new Promise((r) => this.da.push(() => r(a))))
       .then((a) => {
         if (g.userData.gone) return;
         if (j.two) j.hole = a;

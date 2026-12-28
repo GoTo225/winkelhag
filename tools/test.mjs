@@ -1030,7 +1030,7 @@ const TESTS = {
       await p.tool('Hafen', 'Hafen');
       await p.drag(await screen(shore.filter((_, i) => i % 4 === 0 || i === shore.length - 1)));
       await p.key('Escape');
-      await p.until(() => __g.ready() && __g.W.items.some((i) => i.t === 'kai'), 'the harbor stands', 60);
+      await p.until(() => __g.ready() && __g.W.items.some((i) => i.t === 'kai') && [...__g.W.sites.values()].every((s) => s.done), 'the harbor stands', 60);
       await p.wait(1500);
       // along the quay, on the land side and close enough to be its neighbour
       const way = await p.run(() => {
@@ -1043,10 +1043,15 @@ const TESTS = {
           s = land(1) > land(-1) ? 9 : -9;
         window.__quay = it.id;
         window.__held = [];
+        window.__again = [];
         const make = W.make;
         W.make = function (j, f) {
           if (j.it.id === __quay) __held.push(!!W.hand && !(performance.now() - W.ruckT >= 200));
-          return make.call(this, j, f);
+          const before = !f && !j.act && this.M.get(j.it.id)?.mesh?.geometry.attributes.position.array,
+            r = make.call(this, j, f),
+            after = this.M.get(j.it.id)?.mesh?.geometry.attributes.position.array;
+          if (before && after) __again.push([j.it.t, before.length === after.length && before.every((v, i) => v === after[i])]);
+          return r;
         };
         return [...Array(12)].map((_, i) => [a[0] + ((b[0] - a[0]) * (i + 2)) / 15 + n[0] * s, a[1] + ((b[1] - a[1]) * (i + 2)) / 15 + n[1] * s]);
       });
@@ -1055,9 +1060,14 @@ const TESTS = {
       await p.until(() => __g.ready(), 'the house stands', 40);
       const r = await p.run(() => {
         const m = __g.W.M.get(__quay);
-        return { held: __held, near: m.nb.some((o) => o.t === 'house') };
+        // what stands there must look like a quay built for this neighbourhood
+        const same = (a, b) => a.length === b.length && a.every((v, i) => v === b[i]),
+          g = __g.W.werk({ it: __g.W.byId.get(__quay), nb: m.nb, vb: m.vb }).g.geometry(),
+          equal = ['position', 'color', 'aP'].every((k) => same(g.attributes[k].array, m.mesh.geometry.attributes[k].array));
+        return { held: __held, near: m.nb.some((o) => o.t === 'house'), equal, again: __again };
       });
-      await ok('the quay knows its new neighbour', r.near && r.held.length > 0, r);
+      await ok('the quay knows its new neighbour', r.near && r.equal, r);
+      await ok('nothing is built again only to look the same', !r.again.some((a) => a[1]), JSON.stringify(r));
       await ok('it is not rebuilt while the hand moves', !r.held.includes(true), r.held);
     },
   ],

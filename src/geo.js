@@ -536,6 +536,21 @@ export class G {
     return { n, P, N, C, A, I, b: [x0, y0, z0, x1, y1, z1] };
   }
 }
+// Fingerabdruck eines Baus: gleiche Zahl heißt gleiches Modell samt bewegten Teilen. So sagt der Nebenfaden, dass ein Neubau nichts ändert
+export function abdruck(g) {
+  let h = 2166136261;
+  const zahlen = (a, n) => {
+      const u = new Uint32Array(a.buffer, a.byteOffset, (n * a.BYTES_PER_ELEMENT) >> 2);
+      for (let i = 0; i < u.length; i++) h = Math.imul(h ^ u[i], 16777619) ^ (h >>> 15);
+    },
+    netz = (g) => (zahlen(g.D[0], g.n * 12), zahlen(g.D[1], g.n * 16), zahlen(g.D[2], g.n * 6), zahlen(g.D[3], g.n), zahlen(g.D[4], g.n));
+  netz(g);
+  for (const a of g.out.anim) {
+    if (a.g?.D) netz(a.g);
+    zahlen(new Float32Array([...(a.p || []), a.r || 0, a.s || 0, a.g?.n || 0]), (a.p?.length || 0) + 3);
+  }
+  return g.n + ':' + g.out.anim.length + ':' + (h >>> 0);
+}
 // Netz, das nie wiederkommt, aus der Szene nehmen. three merkt sich jedes je gezeichnete Netz samt seinen Feldern im Hauptspeicher,
 // bis es dieses Ereignis bekommt: Geometrie freigeben allein leert nur die Grafikkarte. Das letzte Netz je Werkstoff und Eckenformat
 // bleibt gemerkt, bis das nächste geht, sonst würfe three mit ihm das Programm weg und müsste es beim nächsten Bau neu übersetzen

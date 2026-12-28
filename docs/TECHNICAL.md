@@ -125,6 +125,7 @@ A town wall and the things around it connect by themselves. Nothing of it is sav
 
 - What it returns is the edge of the wall itself, saved with `fest: 1` and the land side in `k`: the wall stands exactly on `pts`. `src/harbor-ground.js` shapes the ground around it, fixed quays last, and leaves the ground of neighbors alone
 - It follows the shoreline as it is seen (`T.Z`, with quays and warehouses in it), not the natural one (`T.Y`), so a quay goes around the mouth of a canal and ends at its neighbors
+- Buildings with moving parts (`anim` with `k: 'teil'`, such as quays and warehouses) cannot come from the worker. It still builds them and answers with a fingerprint (`abdruck` in `src/geo.js`); if it equals the standing one, `W.gleich` keeps the mesh. While a dragged neighbour moves they wait (`ruckT`)
 - Quays from older maps have no `fest` and look for their edge as before. Selecting one fixes the visible edge as its line
 - The last mouse position counts when the button is released: moves are throttled, and the final one would be lost
 

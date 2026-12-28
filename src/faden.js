@@ -18,7 +18,7 @@ export class Faden {
     this.da = []; // zurück, noch nicht eingesetzt
     this.bilder = new Map(); // Menübilder unterwegs
     this.nein = new Map(); // geht drüben nicht: Kennung, Zufallszahl
-    this.zahl = { gebaut: 0, nein: 0, fremd: 0, alt: 0 };
+    this.zahl = { gebaut: 0, nein: 0, fremd: 0, alt: 0, gleich: 0 };
     this.neu();
     this.w = new Worker(new URL('./faden-welt.js?gross=' + STUFE + '&lang=' + document.documentElement.lang, import.meta.url), { type: 'module' });
     this.w.onmessage = ({ data: d }) => {
@@ -54,8 +54,9 @@ export class Faden {
     for (const a of this.auf.values()) if (a.n) this.selbst(a);
   }
   // Baut der Nebenfaden diesen Auftrag?
-  kann({ it }) {
-    return this.bereit && !FREI[it.t] && !HIER[it.t] && this.nein.get(it.id) !== it.seed && performance.now() > this.tt;
+  // Bewegte Teile lassen sich nicht herüberreichen. Steht so ein Bau schon, prüft der Nebenfaden trotzdem, ob ein Neubau etwas ändert
+  kann({ it, versuche = 0 }) {
+    return this.bereit && !FREI[it.t] && !HIER[it.t] && (this.nein.get(it.id) !== it.seed || (versuche < 3 && !!this.W.M.get(it.id)?.ab)) && performance.now() > this.tt;
   }
   get voll() {
     return this.auf.size >= MAX;
@@ -168,6 +169,12 @@ export class Faden {
         this.nein.set(q.it.id, q.it.seed);
         this.zahl.nein++;
         q.an = 0;
+        // andere Umgebung als hier: noch einmal fragen. Sonst steht die Antwort fest
+        q.versuche = d.ab && d.sig !== q.sig + (q.J?.key ?? '') ? (q.versuche || 0) + 1 : 3;
+        if (q.versuche === 3 && d.ab && W.gleich(q, d.ab)) {
+          W.queue.splice(i, 1);
+          this.zahl.gleich++;
+        }
         continue;
       }
       // Drüben sah die Umgebung anders aus: in der Hand egal, dann kommt es gleich noch einmal, sonst lieber selbst
