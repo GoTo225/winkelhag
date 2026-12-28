@@ -4,6 +4,8 @@ What is new for the player. Versions follow `MAJOR.MINOR.PATCH`: PATCH repairs o
 
 ## Unreleased
 
+## 1.1.2 (2026-12-28)
+
 - **Fixed:** the last part on a building can be removed again. Until now only dust flew and the part stayed
 - **Fixed:** a double click no longer places a door, window or opening twice in the same spot. Doubled parts in older villages are removed together
 - **Fixed:** houses with a gable above the facade: brick and stone between the beams as on the rest of the house, no gap below the gable, no shingles in front of its windows. The gable keeps clear of the front door
