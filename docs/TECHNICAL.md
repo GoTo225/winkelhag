@@ -83,6 +83,17 @@ How to add one, with rules and checks: [`.claude/skills/add-building/SKILL.md`](
 - `src/life.js`: weather, smoke and the pace of village life. `src/fx.js`: smoke and particles. `src/sky.js`: light. `src/audio.js`: sound
 - `src/magic.js`: sparkles, notes and the ghost hand while building
 
+## Parts for the detail mode
+
+The player decorates a finished building with single parts: doors, dormers, barrels. Each part is one entry in a catalog and draws itself around its own origin.
+
+- `src/zutat-wand.js` (`WAND`): walls. The entries are in `src/zutat-tuer.js` (doors, windows, stairs, porches) and `src/zutat-schmuck.js` (decoration)
+- `src/zutat-dach.js` (`DACH`): on the slope (`dach`) and on the ridge (`first`)
+- `src/zutat-boden.js` (`BODEN`): props, garden and animals
+- `src/zutat-teile.js`: `zutat(…)`, which makes an entry, and shared pieces such as steps, fruit baskets, lanterns, cats and swinging parts
+
+To add one, write one `zutat(…)` entry, add its texts to `src/en.js` and run `node tools/details.mjs <key>`. Menu and checks read the catalogs. Never rename or remove a key or change the order of the kinds, saved maps point to them; new kinds go to the end. How, with rules and checks: [`.claude/skills/add-detail/SKILL.md`](../.claude/skills/add-detail/SKILL.md).
+
 ## Saving
 
 Maps are saved automatically in the browser profile (IndexedDB) and can also be saved as files. Saved games are in the same tables, marked with `art: 'stand'` and `von` (the map they belong to). Add `#neu` to the address for a fresh start that doesn't touch any saved map.
