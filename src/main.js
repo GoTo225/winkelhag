@@ -930,7 +930,7 @@ function pickAll(l) {
 function selUI() {
   keep($('#sel'), selHTML);
 }
-const titel = (it) => (it.t === 'deco' ? DECOS[it.k] : it.t === 'tree' ? TREES[it.k] : brueckenName(it) || NAME[it.t] || it.t);
+const titel = (it) => (it.t === 'deco' ? DECOS[it.k] : it.t === 'tree' ? TREES[it.k] : brueckenName(it) || NAME[it.t] || String(it.t).replace(/[^\wäöüß -]/gi, '')); // Unbekanntes kann aus einer fremden Datei stammen
 function selHTML() {
   if (det.on) return det.panel($('#sel'), titel(sel));
   const btn = (a, k, n, t) => `<button data-a="${a}" title="${txt(t)}" aria-label="${txt(t)}">${ic(k)}<span>${txt(n, null, 'Auswahl')}</span></button>`,

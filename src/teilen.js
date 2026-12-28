@@ -29,7 +29,19 @@ const nebenan = (D, i, N) => {
   return (x ? D[i - 1] : 0) + (i >= N ? D[i - N] : 0) - (x && i >= N ? D[i - N - 1] : 0);
 };
 // Texte aus fremden Links landen auch in der Oberfläche. Echte Karten enthalten in ihren Dingen nur einfache Wörter
-const sauber = (v) => (typeof v === 'string' ? !/[<>"'&`]/.test(v) : !v || typeof v !== 'object' || Object.entries(v).every(([k, w]) => sauber(k) && sauber(w)));
+// oder, bei Angedocktem, einen Anschluss als JSON (an.q und an.a). Dann muss auch dessen Inhalt sauber sein
+const gemerkt = (v) => {
+  try {
+    const o = JSON.parse(v);
+    return !!o && typeof o === 'object' && sauber(o);
+  } catch {
+    return false;
+  }
+};
+const sauber = (v) => (typeof v === 'string' ? !/[<>"'&`]/.test(v) || (/^[[{]/.test(v) && gemerkt(v)) : !v || typeof v !== 'object' || Object.entries(v).every(([k, w]) => sauber(k) && sauber(w)));
+// Riesige Maße oder Mengen legten das Spiel bei jedem Start lahm, denn die Karte wird gesichert
+const MASS = { x: 500, z: 500, w: 200, d: 200, r: 200, h: 200, s: 50 };
+const passt = (l) => Array.isArray(l) && l.length < 20000 && l.every((o) => o && typeof o === 'object' && Object.entries(MASS).every(([k, m]) => o[k] == null || typeof o[k] !== 'number' || Math.abs(o[k]) <= m) && (!Array.isArray(o.pts) || (o.pts.length < 3000 && o.pts.every((p) => Array.isArray(p) && p.slice(0, 2).every((v) => Math.abs(v) <= 500)))));
 export const istLink = (h) => h.startsWith(VOR);
 export const groesse = (h) => +(FORM.exec(h)?.[1] ?? -1);
 // d: Inhalt wie in der Ablage, i: Name, Ansicht, Kartencode. grund(seed): unberührter Boden der Karte in der Größe, die gerade offen ist
@@ -67,7 +79,7 @@ export async function ausLink(h, grund) {
     B = stufen(grund(Number.isFinite(d.w) ? d.w : null)),
     D = new Int16Array(n);
   if (B.length !== n) throw Error('andere Größe');
-  if (!sauber(d.items) || !sauber(d.karte)) throw Error('Link enthält Fremdes');
+  if (!sauber(d.items) || !passt(d.items) || !sauber(d.karte)) throw Error('Link enthält Fremdes');
   for (let k = 0; k < n; k++) {
     const z = b[a + k] | (b[a + n + k] << 8);
     D[k] = ((z >>> 1) ^ -(z & 1)) + nebenan(D, k, N);

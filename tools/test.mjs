@@ -5,6 +5,7 @@
 //   --village   also start from a copy of the player's own maps
 //   --jobs 2    browsers at the same time    --out DIR   pictures    --root DIR   another working copy
 import { spawn } from 'node:child_process';
+import { createHash } from 'node:crypto';
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
@@ -1554,6 +1555,49 @@ const TESTS = {
       await p.run((l) => void (location.hash = l), evil);
       await p.wait(1500);
       await ok('markup inside a link is refused', b === (await p.items()));
+      // docked buildings remember their joint as JSON text: allowed, but nothing may hide in it
+      const joint = await p.run(async () => {
+        const { alsLink, ausLink } = await import('/src/teilen.js'),
+          n = __g.ter.G.length,
+          h = btoa(String.fromCharCode(0).repeat(n * 2)),
+          roh = () => new Float32Array(n),
+          r = [];
+        for (const [q, w] of [['{"t":"speicher","x":1}', 5], ['{"t":"<img src=x>"}', 5], ['["\\u003cimg\\u003e"]', 5], ['{"t":"speicher"}', 1e9]])
+          try {
+            const l = await alsLink({ h, items: [{ t: 'speicher', x: 0, z: 0, w, an: { q } }] }, { name: 'x' }, roh);
+            await ausLink(l.slice(l.indexOf('#')), roh);
+            r.push(1);
+          } catch {
+            r.push(0);
+          }
+        return r.join('');
+      });
+      await ok('joints pass, markup in them and giant sizes do not', joint === '1000', joint);
+      // the second lock: even if text of a stranger reached the page, the browser would not run it
+      const ran = await p.run(async () => {
+        await new Promise((r) => setTimeout(r, 50)); // the remote control itself may run text until its first pause
+        window.__ran = 0;
+        const d = document.createElement('div');
+        d.innerHTML = '<img src="x:" onerror="window.__ran++"><iframe srcdoc="<script>parent.__ran++</script>"></iframe><a href="javascript:window.__ran++">x</a>';
+        document.body.append(d);
+        d.querySelector('a').click();
+        const q = document.createElement('script');
+        q.textContent = 'window.__ran++';
+        document.body.append(q);
+        try {
+          new Function('window.__ran++')();
+        } catch {}
+        await new Promise((r) => setTimeout(r, 800));
+        d.remove();
+        return window.__ran;
+      });
+      await ok('the page runs no foreign script', ran === 0, ran);
+      // a file is another way in: an unknown type never becomes markup
+      await p.run(() => {
+        __g.W.add({ t: '<img src=x onerror=alert(1)>', x: 0, z: 0, id: 99 });
+        __g.select?.(__g.W.items.at(-1));
+      });
+      await ok('an unknown type is shown as plain text', !(await p.run(() => document.querySelector('#sel img[src=x]'))));
     },
   ],
   // another size reloads by itself
@@ -1820,6 +1864,12 @@ const report = (name, rows, t0) => {
 if (names.includes('files')) {
   const t0 = Date.now(),
     bad = await files();
+  // the policy in index.html names every inline script by its hash
+  const page = readFileSync(join(root, 'index.html'), 'utf8').replaceAll('\r\n', '\n');
+  for (const [, code] of page.matchAll(/<script(?: type="importmap")?>([^]*?)<\/script>/g)) {
+    const h = 'sha256-' + createHash('sha256').update(code).digest('base64');
+    if (!page.includes(`'${h}'`)) bad.push(`index.html: an inline script changed, its policy needs '${h}'`);
+  }
   report('files', [['every module is valid and works offline', !bad.length, bad.join('\n        ')]], t0);
 }
 const todo = names.filter((n) => n !== 'files'),

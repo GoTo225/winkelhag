@@ -350,7 +350,7 @@ export function villages(c) {
       return {
         name: (typeof d.name === 'string' && d.name.trim().slice(0, 40)) || txt('Dorf'),
         state: c.unpack(d),
-        view: d.view && typeof d.view === 'object' ? d.view : undefined,
+        view: d.view && typeof d.view === 'object' && Math.abs(d.view.x) <= 500 && Math.abs(d.view.z) <= 500 && d.view.d > 3 && d.view.d < 400 ? d.view : undefined,
         karte: k && Object.hasOwn(KARTEN, k.art) && k.gr === STUFE && Number.isInteger(k.wald) && Number.isFinite(k.seed) ? { art: k.art, gr: k.gr, wald: k.wald, seed: k.seed } : null,
       };
     } catch (e) {

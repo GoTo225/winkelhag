@@ -3,7 +3,7 @@
 import http from 'node:http';
 import { readFile } from 'node:fs/promises';
 import { existsSync } from 'node:fs';
-import { join, normalize, extname, dirname } from 'node:path';
+import { join, normalize, extname, dirname, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { spawn } from 'node:child_process';
 const de = /^de/i.test(Intl.DateTimeFormat().resolvedOptions().locale); // Sprache der Meldungen im schwarzen Fenster
@@ -37,7 +37,7 @@ http
   .createServer(async (q, s) => {
     const p = normalize(decodeURIComponent(new URL(q.url, 'http://x').pathname)).replace(/^[\\/]+/, '') || 'index.html',
       f = join(R, p);
-    if (!f.startsWith(R) || !M[extname(f)]) {
+    if (!f.startsWith(R + sep) || !M[extname(f)]) {
       s.writeHead(404).end();
       return;
     }

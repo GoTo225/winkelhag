@@ -212,6 +212,14 @@ Everything is synthesized, there are no recordings.
 
 Maps are saved automatically in the browser profile (IndexedDB) and can also be saved as files. Saved games are in the same tables, marked with `art: 'stand'` and `von` (the map they belong to). Add `#neu` to the address for a fresh start that doesn't touch any saved map.
 
+## Content from strangers
+
+Maps arrive as files and links. Neither can run code:
+
+- They are only ever parsed as JSON. `checkItems` in `src/saves.js` checks the shape, `src/teilen.js` also refuses markup and giant sizes in links
+- The policy in the head of `index.html` lets the browser run only the game's own files. It holds a hash of each inline script: the test `files` fails if a script changes without its hash
+- Text from a map is escaped or stripped before it reaches `innerHTML`
+
 ## Testing
 
 The scripts in `tools/` drive the installed Chrome or Edge with a throwaway profile and need no packages. `node tools/test.mjs` plays through the whole game, `tools/browser.mjs` is the shared driver. The skills in `.claude/skills/` describe how to add a building, release a version and find a stutter.
