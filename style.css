@@ -964,6 +964,11 @@ dt {
 dd {
   margin: 0;
 }
+#help h2 small {
+  float: right;
+  font: 500 14px/2.2 'Alegreya Sans', sans-serif;
+  opacity: 0.75;
+}
 #help .cols {
   display: grid;
   grid-template-columns: 1fr 1fr;

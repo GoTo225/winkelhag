@@ -96,7 +96,7 @@ Double-click `Winkelhag.cmd`. The game opens in its own window. The first start 
 git pull
 ```
 
-Then press F5 once in the game. Your maps are kept.
+Then press F5 once in the game. Your maps are kept. `main` holds the newest tested state. Numbered versions are under [Releases](https://github.com/GoTo225/winkelhag/releases), what they bring is in [CHANGELOG.md](CHANGELOG.md), and *Help* shows which one is running. The website always runs the latest release.
 
 **Other systems:** `node server.mjs --no-open` starts only the server. Then open `http://127.0.0.1:4517/` in Chrome or Edge. This has not been tested on macOS or Linux.
 

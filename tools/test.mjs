@@ -837,6 +837,11 @@ const TESTS = {
     { lang: 'en', path: '?sprachtest', guide: true },
     async (p, ok) => {
       await ok('starts in the browser language', (await p.run(() => document.documentElement.lang)) === 'en');
+      const version = readFileSync(join(root, 'src/version.js'), 'utf8').match(/VERSION = '([\d.]+)'/)[1];
+      await p.key('h');
+      await ok('help shows the version', () => p.run((v) => document.querySelector('#help[open] h2')?.textContent.includes(v), version));
+      await p.shot('help');
+      await p.key('Escape');
       const groups = await p.run(() => __g.TOOLS.length);
       for (let i = 0; i < groups; i++) await p.run((i) => __g.setTool(__g.TOOLS[i]), i), await p.wait(200);
       await p.run((n) => void __g.newVillage(n), 82);

@@ -33,6 +33,7 @@ import { photo } from './photo.js';
 import { detail } from './detail.js';
 import { abbild } from './zutat.js';
 import { txt, uhr, EN, wechsleSprache } from './sprache.js';
+import { VERSION } from './version.js';
 const $ = (s) => document.querySelector(s),
   cv = $('#c'),
   store = {
@@ -840,7 +841,7 @@ const help = () => {
     ['Komma, Punkt', 'Teil am Boden drehen'],
     ['Entf, Esc', 'Teil entfernen, zurück ins Dorf'],
   ])}`;
-  dlg.innerHTML = `<h2>${txt('So baust du')}</h2><div class="cols"><section>${document.body.classList.contains('touch') ? finger + maus : maus + finger}</section><section><h4>${txt('Tasten')}</h4>${dl([
+  dlg.innerHTML = `<h2>${txt('So baust du')} <small>Winkelhag ${VERSION}</small></h2><div class="cols"><section>${document.body.classList.contains('touch') ? finger + maus : maus + finger}</section><section><h4>${txt('Tasten')}</h4>${dl([
     ['1 bis 0, X', 'Werkzeuge. Nochmal drücken: nächste Variante'],
     ['WASD, Q, E', 'Karte verschieben und drehen'],
     ['Pos1', 'Ansicht gerade ausrichten'],

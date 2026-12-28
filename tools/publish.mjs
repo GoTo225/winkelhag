@@ -1,9 +1,10 @@
 // Moves a tested branch to main and pushes it. Stops at the first thing that is not in order.
 //   node tools/publish.mjs             check only
-//   node tools/publish.mjs --push      check, then fast-forward main and push
+//   node tools/publish.mjs --push      check, then fast-forward main and push. A new number from tools/version.mjs also gets its tag
 import { execFileSync } from 'node:child_process';
 import { homedir, userInfo } from 'node:os';
-import { basename } from 'node:path';
+import { readFileSync } from 'node:fs';
+import { basename, join } from 'node:path';
 import { ROOT } from './browser.mjs';
 
 const OWNER = 'GoTo225',
@@ -44,7 +45,12 @@ if (commits.length)
 const mails = [...new Set(added.join('\n').match(/[\w.+-]+@[\w-]+(?:\.[\w-]+)*\.[a-z]{2,}/gi) || [])].filter((m) => m !== MAIL && !m.startsWith('git@'));
 if (mails.length) bad.push('mail addresses in the changes: ' + mails.length);
 
-console.log(`${branch}: ${commits.length} new commits`);
+// A version that has no tag yet is released with this push
+const tag = 'v' + readFileSync(join(ROOT, 'src/version.js'), 'utf8').match(/VERSION = '([\d.]+)'/)[1],
+  fresh = !git('ls-remote', '--tags', 'origin', 'refs/tags/' + tag);
+if (fresh && !readFileSync(join(ROOT, 'CHANGELOG.md'), 'utf8').includes(`\n## ${tag.slice(1)} `)) bad.push(tag + ' has no part in CHANGELOG.md: use tools/version.mjs');
+
+console.log(`${branch}: ${commits.length} new commits${fresh ? ', releases ' + tag : ', no new version'}`);
 if (bad.length) {
   console.log('NOT READY\n- ' + bad.join('\n- '));
   process.exit(1);
@@ -63,3 +69,8 @@ git('push', '-q', 'origin', 'main');
 git('fetch', '-q', 'origin');
 if (git('rev-parse', 'main') !== git('rev-parse', 'origin/main')) throw new Error('push did not arrive');
 console.log('Published', git('rev-parse', '--short', 'main'), home ? 'and updated ' + home : '');
+if (fresh) {
+  git('-c', 'user.name=' + OWNER, '-c', 'user.email=' + MAIL, 'tag', '-a', tag, '-m', 'Winkelhag ' + tag.slice(1), 'main');
+  git('push', '-q', 'origin', tag);
+  console.log(`Tagged ${tag}. GitHub now updates the site and writes the release: gh run watch`);
+}

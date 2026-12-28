@@ -25,4 +25,5 @@ Whatever has to run the same way every time is a script in `tools/`, and skills 
 | `node tools/building.mjs '<item>'` | Checks and photographs one building |
 | `node tools/details.mjs [part]` | Checks and photographs the parts of the detail mode |
 | `node tools/stutter.mjs` | Measures stutters and names their causes |
-| `node tools/publish.mjs` | Checks commits, moves `main`, pushes |
+| `node tools/version.mjs minor` | Gives a finished version its number and closes its part of `CHANGELOG.md` |
+| `node tools/publish.mjs` | Checks commits, moves `main`, pushes, tags a new version |

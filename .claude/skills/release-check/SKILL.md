@@ -27,13 +27,21 @@ A version is **green** when `tools/test.mjs` passes, the pictures look right, an
 
 5. **Measure, if the change runs in every frame or while building:** use the `find-stutter` skill.
 
-6. **Publish.**
+6. **Give it a number**, if the player notices anything new. Write what is new under `## Unreleased` in `CHANGELOG.md`, in plain words from the player's view, and commit. Then `patch` for repairs and speed, `minor` for something new to build or do, `major` only when the player asks for it:
+   ```
+   node tools/version.mjs minor
+   ```
+   A tag is final: a mistake gets the next patch number. Changes to docs, skills and tools alone go out without a number.
+   Done when the script names the new version, or the change is invisible to the player.
+
+7. **Publish.**
    ```
    node tools/publish.mjs --push
    ```
    It checks authorship and personal data, moves `main` forward, updates the player's folder and pushes. It stops with a reason if something is not in order; fix that reason in the commits themselves.
-   Done when it prints `Published`.
+   With a new number it also pushes the tag. The workflow `Release` then updates the public site and writes the release.
+   Done when it prints `Published` and, with a new number, `gh run watch` ends green and the site's help shows it.
 
-7. **Tell the player** in their language what is new, what is still weak, and that F5 or a restart loads it.
+8. **Tell the player** in their language what is new, what is still weak, and that F5 or a restart loads it.
 
 Report test results as they are, including checks that could not run.

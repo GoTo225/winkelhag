@@ -1,29 +1,33 @@
-# Publishes the game to GitHub Pages on every push to main.
-# Needs Settings > Pages > Source: "GitHub Actions" once.
-name: Pages
+# A version tag such as v1.2.0 becomes the public site and a release on GitHub.
+# tools/publish.mjs sets the tag. Pushes to main without a new version change nothing here.
+# Needs Settings > Pages > Source "GitHub Actions" and the tag rule "v*" in the environment github-pages.
+name: Release
 
 on:
   push:
-    branches: [main]
-  workflow_dispatch:
+    tags: ['v*']
 
 permissions:
   contents: read
-  pages: write
-  id-token: write
 
 concurrency:
   group: pages
   cancel-in-progress: false
 
 jobs:
-  deploy:
+  site:
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
     steps:
       - uses: actions/checkout@v7
+      - name: The tag matches the version in the game
+        run: grep -qF "VERSION = '${GITHUB_REF_NAME#v}'" src/version.js
       - uses: actions/configure-pages@v6
       # Only what the game loads, no tools, docs or screenshots
       - name: Collect the game files
@@ -35,3 +39,16 @@ jobs:
           path: _site
       - id: deployment
         uses: actions/deploy-pages@v5
+  release:
+    needs: site
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+      - name: Release with its part of the changelog
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          awk -v v="${GITHUB_REF_NAME#v}" '/^## /{on=($2==v);next} on' CHANGELOG.md > notes.md
+          gh release create "$GITHUB_REF_NAME" --verify-tag --title "Winkelhag ${GITHUB_REF_NAME#v}" --notes-file notes.md
