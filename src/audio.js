@@ -570,7 +570,7 @@ export class Sound {
     else if (k === 'ziege') this.cry(t, R(0.4, 0.7), [430 * q, 460 * q, 390 * q], [800, 900], [1900, 1600], 0.06 * v, 45, 11);
     else if (k === 'kuh' || k === 'ochse') this.cry(t, R(1.1, 1.8), [118 * q, 150 * q, 142 * q, 105 * q], [260, 560], [700, 1000], 0.13 * v, 3, 5);
     else if (k === 'schwein') for (let i = 0, n = 1 + Math.random() * 3; i < n; i++) this.cry(t + i * R(0.2, 0.3), R(0.1, 0.2), [95 * q, 120 * q, 90 * q], [420, 520], [1100, 950], 0.1 * v, 30, 34, 1);
-    else if (k === 'hund') for (let i = 0, n = 1 + Math.random() * 3; i < n; i++) (this.cry(t + i * R(0.24, 0.4), 0.13, [260 * q, 420 * q, 210 * q], [600, 850], [1300, 1100], 0.25 * v), this.puff(t + i * 0.3, 0.06, 1200, 2, 0.02 * v));
+    else if (k === 'hund') for (let i = 0, n = 1 + Math.random() * 3; i < n; i++) (this.cry(t + i * R(0.24, 0.4), 0.13, [260 * q, 420 * q, 210 * q], [600, 850], [1300, 1100], 0.11 * v), this.puff(t + i * 0.3, 0.06, 1200, 2, 0.02 * v));
     else if (k === 'katze') this.cry(t, R(0.45, 0.8), [520 * q, 720 * q, 560 * q], [700, 1250], [2100, 1500], 0.045 * v, 6, 6);
     else if (k === 'huhn') {
       const n = 3 + ((Math.random() * 4) | 0);
