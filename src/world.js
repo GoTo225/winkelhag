@@ -673,7 +673,7 @@ export class World {
     this.M.set(it.id, n);
     if (f && (n.x !== it.x || n.z !== it.z)) this.glide(n, it, true); // inzwischen weitergezogen
     if (key === '?') this.hot.push(bb(it)); // Umgebung stimmte nicht ganz: beim nächsten Abgleich noch einmal
-    this.dirty = this.zu.neu = true;
+    this.dirty = this.zu.neu = this.verbund.offen = true;
     this.on('built', it, n);
   }
   // Mühlrad, Flügel oder eigenes bewegtes Stück eines Baus: [Mesh, Tempo]

@@ -1367,8 +1367,10 @@ export function mill(it, ctx) {
       const a = (i / 18) * gm.L,
         b = ((i + 1) / 18) * gm.L;
       g.hx(gm, a, b, 0, 0.1, -1.15, 0, vary(q, PAL.wood[0], 0.15));
-      g.hx(gm, a - 0.05, a + 0.05, 0.1, 1, -0.12, -0.02, tc);
-      g.hx(gm, a, b, 0.95, 1.04, -0.13, -0.01, tc);
+      // offen, wo ein Steg vom Baumhaus ankommt
+      const auf = (k) => ctx.verbund?.some((v) => Math.cos((k / 18) * TAU + f.r - v.w) > Math.cos(v.b));
+      if (!auf(i)) g.hx(gm, a - 0.05, a + 0.05, 0.1, 1, -0.12, -0.02, tc);
+      if (!auf(i) && !auf(i + 1) && !auf(i + 0.5)) g.hx(gm, a, b, 0.95, 1.04, -0.13, -0.01, tc);
       const s = (i / 18) * TAU;
       if (i % 2)
         g.tube(

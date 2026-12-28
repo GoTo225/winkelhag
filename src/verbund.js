@@ -4,12 +4,14 @@
 //   mit    [Arten]     Partner, fehlt es: die eigene Art
 //   weite  Meter       größter Abstand der Umrisse, nah: kleinster (0)
 //   linie  [Arten]     findet sonst noch einen von diesen in der Nähe: tree, jetty ... Dann entscheidet lose(v) statt plan(v), hin bis Zahl
-//   max    Zahl        höchstens so viele Verbindungen je Bau (3)
+//   max    Zahl        höchstens so viele Verbindungen je Bau (3), [a, b]: beim Bau mit der Regel und beim Partner
+//   rang   1           kommt erst dran, wenn alles mit rang 0 seinen Platz hat
 //   plan   (v) => L    entscheidet, ohne zu bauen. null: hier geht es nicht. L hat
 //            weg    [[x, y, z], ...]  Mittellinie von a nach b, frei von Bauten, Mauern und anderen Verbindungen
 //            breit  Meter             dazu Platz links und rechts
 //            hoch   true              schwebt: unten dürfen Wege, Zäune und Büsche bleiben
 //            an     [Notiz, Notiz]    kommt bei a und b als ctx.verbund an, wenn der Bau selbst reagieren soll
+//            wer    [id, id]          die Notizen gehen an diese Teile statt an a und b, etwa an ein Stück Stadtmauer
 //            key    Text              was außer Weg und Bauten noch zählt
 //   bau    (g, v, L)   baut in Weltmaß. g.out.lamps, obst (für die Leute), anim, lauf [[x, y, z], ...] (hier geht man oben)
 //   mal    (L, {c1, c2, line, dot})  Bodenmasken
@@ -144,38 +146,42 @@ export class Verbund {
             if (c.R) K.push(c);
           }
     K.sort((p, q) => p.gap - q.gap || p.a.seed - q.a.seed || p.b.seed - q.b.seed);
-    // Die nächsten zuerst, jede Verbindung muss sich ihren Platz verdienen
+    // Die nächsten zuerst, jede Verbindung muss sich ihren Platz verdienen. Die mit rang 1 nehmen, was übrig bleibt
     const S = new Map(),
       L = [],
       wi = (c, i) => ((o) => Math.atan2(o.x - i.x, o.z - i.z))(c.a === i ? c.b : c.a);
-    for (const c of K) {
-      const { a, b, R } = c,
-        [A, B] = [a, b].map((i) => S.get(i.id) || S.set(i.id, []).get(i.id)),
-        zu = [[A, a], [B, b]].some(([l, i]) => l.length >= (R.max || 3) || l.some((o) => Math.abs(((wi(o, i) - wi(c, i) + 9.42478) % 6.28319) - 3.14159) < 0.55)),
-        // drei fast in einer Reihe: der mittlere verbindet
-        um = (o) => (o.a === a || o.a === b ? o.b : o.a),
-        ueber = A.some((o) => B.some((p) => um(o) === um(p) && hyp(um(o).x - a.x, um(o).z - a.z) + hyp(um(o).x - b.x, um(o).z - b.z) < 1.3 * hyp(a.x - b.x, a.z - b.z)));
-      if (zu || ueber) continue;
-      const l = this.lage(c);
-      if (!l || L.some((o) => schneidet(l, o.L))) continue;
-      A.push(c);
-      B.push(c);
-      L.push(c);
-    }
-    // Was kein Bau ist, etwa ein großer Baum als Ausguck, nur wo noch Platz ist
-    for (const a of hat)
-      for (const R of liste(a.t)) {
-        if (!R.linie || (S.get(a.id)?.length || 0) >= R.hin) continue;
-        const c = this.krone(a, R, L, alt, fern);
-        if (c) L.push(c);
+    for (const g of [0, 1]) {
+      for (const c of K) {
+        if ((c.R.rang || 0) !== g) continue;
+        const { a, b, R } = c,
+          [A, B] = [a, b].map((i) => S.get(i.id) || S.set(i.id, []).get(i.id)),
+          zu = [[A, a], [B, b]].some(([l, i], n) => l.length >= (R.max?.[n] ?? (R.max || 3)) || l.some((o) => Math.abs(((wi(o, i) - wi(c, i) + 9.42478) % 6.28319) - 3.14159) < 0.55)),
+          // drei fast in einer Reihe: der mittlere verbindet
+          um = (o) => (o.a === a || o.a === b ? o.b : o.a),
+          ueber = A.some((o) => B.some((p) => um(o) === um(p) && hyp(um(o).x - a.x, um(o).z - a.z) + hyp(um(o).x - b.x, um(o).z - b.z) < 1.3 * hyp(a.x - b.x, a.z - b.z)));
+        if (zu || ueber) continue;
+        const l = this.lage(c);
+        if (!l || L.some((o) => schneidet(l, o.L)) || (g && [a, b].some((i, n) => L.some((o) => (o.a === i || o.b === i) && this.eng(o.L.an?.[o.a === i ? 0 : 1], l.an?.[n]))))) continue;
+        A.push(c);
+        B.push(c);
+        L.push(c);
       }
+      // Was kein Bau ist, etwa ein großer Baum als Ausguck, nur wo noch Platz ist
+      for (const a of hat)
+        for (const R of liste(a.t)) {
+          if (!R.linie || (R.rang || 0) !== g || (S.get(a.id)?.length || 0) >= R.hin) continue;
+          const c = this.krone(a, R, L, alt, fern, g ? '.' + g : '');
+          if (c) L.push(c);
+        }
+    }
     this.L = L;
     this.V = new Map();
     for (const { a, b, L: l } of L)
       if (l.an)
         [a, b].forEach((i, n) => {
           if (!l.an[n]) return;
-          const v = this.V.get(i.id) || this.V.set(i.id, { l: [] }).get(i.id);
+          const id = l.wer?.[n] ?? i.id,
+            v = this.V.get(id) || this.V.set(id, { l: [] }).get(id);
           v.l.push(l.an[n]);
           v.key = 'v' + JSON.stringify(v.l);
         });
@@ -226,8 +232,13 @@ export class Verbund {
     const l = c.R.plan(this.werte(c));
     return (c.L = l && !this.versperrt(l, c) ? l : null);
   }
-  krone(a, R, L, alt, fern) {
-    const k = 'b' + a.id,
+  // Zwei Notizen am selben Bau: dieselbe Seite oder fast derselbe Winkel derselben Plattform?
+  eng(m, n) {
+    if (!m || !n || (m.p || 0) !== (n.p || 0)) return false;
+    return m.s !== undefined ? m.s === n.s : m.w !== undefined && Math.cos(m.w - n.w) > 0.75;
+  }
+  krone(a, R, L, alt, fern, nr) {
+    const k = 'b' + a.id + nr,
       o = alt && alt.get(k);
     let c = o && !this.schwebt(o) && a !== this.hdAct && fern(a, a, 16) ? o : null;
     if (!c) {
@@ -316,6 +327,11 @@ export class Verbund {
     return c;
   }
   // Netze eines Baus, auch wenn er aus Teilen besteht
+  // Steht das Netz noch dort, wo der Bau vorher war?
+  fremd(it) {
+    const n = this.W.M.get(it.id);
+    return !!n?.mesh && it.x !== undefined && n.x !== undefined && hyp(n.x + n.mesh.position.x - it.x, n.z + n.mesh.position.z - it.z) > 0.02;
+  }
   netze(it) {
     const W = this.W;
     return (TEILE[it.t] ? [...W.virt.values()].filter((v) => v.of === it.id && FOOT[v.t]) : [it]).map((i) => W.M.get(i.id)).filter((n) => n?.mesh);
@@ -328,6 +344,7 @@ export class Verbund {
   }
   drop(m) {
     if (m.gm) this.W.back(m.gm);
+    for (const o of m.out?.voll || []) o.voll = false; // das Fenster ist wieder frei
     for (const [a] of m.anim || []) {
       this.W.s.remove(a);
       a.geometry.dispose();
@@ -346,6 +363,10 @@ export class Verbund {
       let rest = false;
       for (const c of this.L) {
         const o = this.M.get(c.k);
+        if (c.R.tasten && [c.a, c.b].some((i) => this.fremd(i))) {
+          rest = true; // gleich kommt das richtige Netz
+          continue;
+        }
         if (!this.fertig(c.a) || !this.fertig(c.b)) {
           if (o) {
             this.drop(o);
@@ -354,7 +375,7 @@ export class Verbund {
           rest = true;
           continue;
         }
-        const key = kenn(c.a) + (c.b ? kenn(c.b) : '') + JSON.stringify([c.L.weg.map((p) => p.map((v) => +v.toFixed(2)))]) + (c.L.key || '') + (c.R.tasten ? [c.a, c.b].flatMap((i) => this.netze(i).map((n) => n.key)).join() : '');
+        const key = kenn(c.a) + (c.b ? kenn(c.b) : '') + JSON.stringify([c.L.weg.map((p) => p.map((v) => +v.toFixed(2)))]) + (c.L.key || '') + (c.R.tasten ? [c.a, c.b].flatMap((i) => this.netze(i).map((n) => n.key)).join() + (c.L.wer ? W.M.get(c.L.wer[1])?.key : '') : '');
         if (o?.key === key) continue;
         // beim Ziehen folgt das Stück so oft, wie es flüssig bleibt
         if (performance.now() - t0 > 4 || (o && t0 - o.t < Math.max(40, o.cost * 10))) {
