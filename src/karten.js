@@ -247,23 +247,26 @@ const welle = (seed) => {
     b = r() * 900;
   return (x, z) => Math.max(-0.05, 0.35 + (fbm(x * 0.022 + a, z * 0.022 + b) - 0.42) * 4.2 + (fbm(x * 0.09 + b, z * 0.09) - 0.5) * 0.5);
 };
-function wellen(T, o) {
-  const f = welle(o.seed);
+function wellen(G, seed) {
+  const f = welle(seed);
   for (let j = 0; j < N; j++)
     for (let i = 0; i < N; i++) {
       const x = i * 0.5 - SIZE / 2,
         z = j * 0.5 - SIZE / 2,
         k = smooth(PLAY + 2, PLAY - 16, hyp(x, z));
-      if (k) T.G[j * N + i] = lerp(T.G[j * N + i], f(x, z), k);
+      if (k) G[j * N + i] = lerp(G[j * N + i], f(x, z), k);
     }
-  T.all = true;
+  return G;
 }
+// Unberührter Boden einer Karte, seed null: die gewohnte Wiese. Für Links, siehe teilen.js
+export const grund = (T, seed) => (seed === null ? T.roh : wellen(T.roh.slice(), seed));
 // Karte in die leere Welt legen. Gibt den Abstand der ersten Ansicht zurück
 export function anlegen(W, o) {
   const l = landschaft(o),
     T = W.T,
     put = (i) => W.add(i);
-  wellen(T, o);
+  wellen(T.G, o.seed);
+  T.all = true;
   l.forEach(put);
   T.mold(W.items, true);
   baeume(o, l, (x, z) => T.h(x, z) > WL + 0.55).forEach(put);

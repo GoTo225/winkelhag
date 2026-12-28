@@ -732,6 +732,9 @@ body.touch #handles .plus {
   display: grid;
   place-items: center;
 }
+#dorf .tl button {
+  width: 36px;
+}
 #dorf button:hover {
   background: #e6dabd;
 }
@@ -918,6 +921,14 @@ body.touch #handles .plus {
 #dorf .tl {
   display: flex;
   margin-left: -10px;
+}
+dialog .link {
+  width: 100%;
+  height: 44px;
+  margin-top: 8px;
+  padding: 0 10px;
+  font: inherit;
+  user-select: text;
 }
 #dorf form {
   display: flex;
@@ -1399,6 +1410,7 @@ body.touch #teile :is(.gr button, [data-a='fertig']) {
     gap: 16px 10px;
   }
   #dorf .tl {
+    flex-wrap: wrap;
     margin-left: -8px;
   }
   #dorf .tl button {
