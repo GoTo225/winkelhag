@@ -15,6 +15,7 @@ What is new for the player. Versions follow `MAJOR.MINOR.PATCH`: PATCH repairs o
 - One drag with the eraser is one step to undo, and Esc during the drag brings everything back
 - Pointing at things in a full village takes far less computing time
 - **Share a map as a link:** the share button under *Maps* and *Saved games* copies a link that holds the whole map. Whoever opens it gets their own copy, nothing is uploaded. By @krdmllr
+- **Maps from strangers are safe to open:** links and files are only read as data, and the browser refuses to run any script that is not part of the game
 
 ## 1.1.2 (2026-12-28)
 
