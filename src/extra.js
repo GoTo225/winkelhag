@@ -3,7 +3,7 @@
 //   build   {art: (it, ctx) => G}          Bauplan je Art von Ding
 //   names   {art: 'Name'}                  Überschrift im Feld rechts
 //   menu    {burg: [...], hafen: [...]}    Werkzeuge je Gruppe, wie in TOOLS in main.js; bild(freeCtx) => G malt das Werkzeugbild
-//   kinds   (S, c, h) => {kind: {hover(p, t, ov, e), start(p, t, e) => act, drag(e, p, act), wheel(d, act, e), right(act, e), end(act, e)}}
+//   kinds   (S, c, h) => {kind: {hover(p, t, ov, e) => Bau oder nichts, start(p, t, e) => act, drag(e, p, act), wheel(d, act, e), right(act, e), end(act, e)}}
 //           start gibt {it, on: false, ...}. Vor start läuft mark(), end ruft c.save() oder c.revert(). h = Helfer aus input.js
 //   panel   {art: (it, {chips, sw}) => {}} Auswahl im Feld rechts
 //   handles {art: (add, it, {W, ter, gp, clamp, cam}) => {}} zusätzliche Griffe
@@ -17,6 +17,8 @@
 //           Dinge, die sich frei bewegen: der Bauplan steht um den Ursprung, setz stellt das Modell an seinen Ort.
 //           Neu gebaut wird nur, wenn sich form ändert. plan: Baustelle mit eigenem Zeitplan S.aS und Werkzeug S.ex
 //   verbund {art: Regel | [Regeln] | false} was ein Bau mit seinen Nachbarn macht: Stege, Bögen, Zäune. Siehe verbund.js
+//   nachbarn [Regel, ...]                  was zwei verschiedene Gruppen von Bauten verbindet: Waren, Mauern, Wege. Siehe verbund.js
+//   gruppen [Regel, ...]                   was mehrere Bauten gemeinsam haben, siehe verbund-hof.js
 //   life    (W, scene, life) => ({build(), tick(t, dt, env)})  Bewegtes
 import { FORT } from './fort.js';
 import { CASTLE } from './castle.js';
@@ -54,6 +56,8 @@ export const BUILD = all('build'),
   OFFEN = all('offen'),
   FREI = all('frei'),
   VERBUND = all('verbund'),
+  NACHBARN = EXTRA.flatMap((e) => e.nachbarn || []).map((r) => ({ rang: 2, ...r })),
+  GRUPPEN = EXTRA.flatMap((e) => e.gruppen || []),
   menu = (g) => EXTRA.flatMap((e) => e.menu?.[g] || []),
   MENUE = EXTRA.flatMap((e) => Object.values(e.menu || {}).flat()), // alle Werkzeuge, für den Nebenfaden
   kinds = (S, c, h) => Object.assign({}, ...EXTRA.map((e) => e.kinds?.(S, c, h))),

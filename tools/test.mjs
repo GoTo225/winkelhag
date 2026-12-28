@@ -475,6 +475,65 @@ const TESTS = {
       });
       await p.wait(800);
       await ok('same connections beside buildings at rest', first === (await sizes()), first + ' / ' + (await sizes()));
+      // Neighbors of different kinds: every rule in NACHBARN connects at least one of its pairs, nine pairs at a time
+      const pairs = await p.run(async () => {
+        const { NACHBARN } = await import('./src/extra.js'),
+          tools = __g.TOOLS.flatMap((g) => g.list || []),
+          find = (t) => ((e) => e && (e.r || e.w) && { ...e.o, ...(e.r ? { r: e.r } : { w: e.w, d: e.d, rot: 0 }), h: e.o.h || e.h || 2, t })(tools.find((e) => e.o?.t === t && e.kind !== 'line'));
+        return NACHBARN.filter((R) => R.zu).map((R) => {
+          const l = R.von.flatMap((a) => R.zu.map((b) => [find(a), find(b)])).filter(([a, b]) => a && b && R.n !== 'hang');
+          return { n: R.n, l: l.filter((_, i) => i % Math.ceil(l.length / 3) === 0), gap: Math.min(R.weite * 0.7, Math.max(6.6, R.nah || 0)) };
+        }).filter((R) => R.l.length);
+      });
+      await ok('neighbor rules found', pairs.length > 25, pairs.length);
+      const lone = new Set(pairs.map((R) => R.n)),
+        all = Math.max(...pairs.map((R) => R.l.length));
+      for (let round = 0; round < all && lone.size; round++) {
+        const list = pairs.filter((R) => lone.has(R.n) && R.l[round]);
+        for (let i = 0; i < list.length; i += 9) {
+          const part = list.slice(i, i + 9);
+          await clear();
+          const seen = await (await p.run((part) => {
+            const half = (o) => o.r || o.w / 2;
+            part.forEach(({ l: [a, b], gap }, k) => {
+              const [x, z] = [((k % 3) - 1) * 40, (Math.floor(k / 3) - 1) * 40];
+              __g.W.add({ ...a, x: x - half(a) - gap / 2, z, seed: 5 + k }), __g.W.add({ ...b, x: x + half(b) + gap / 2, z, seed: 25 + k });
+            });
+            __g.W.sync();
+          }, part.map((R) => ({ l: R.l[round], gap: R.gap }))), await still('neighbors'), await p.until(() => !__g.W.queue.length && !__g.W.verbund.offen, 'neighbors', 60), p.run(() => __g.W.verbund.L.map((c) => [c.R.n, c.a.x, c.a.z])));
+          part.forEach((R, k) => seen.some(([n, x, z]) => n === R.n && Math.abs(x - ((k % 3) - 1) * 40) < 20 && Math.abs(z - (Math.floor(k / 3) - 1) * 40) < 20) && lone.delete(R.n));
+        }
+      }
+      await ok('every neighbor rule connects', !lone.size, [...lone].join());
+      // Three houses around a free spot share a yard. The preview shows it before the third one stands
+      const yard = [[-8, 2, 15, 1.57], [0, -6, 17, 0]].map(([x, z, seed, rot]) => ({ t: 'house', x, z, w: 6, d: 6, h: 2, rot, seed }));
+      await clear();
+      await p.run((l) => (l.forEach((i) => __g.W.add(i)), __g.W.sync()), yard);
+      await still('yard');
+      const before = await p.items();
+      const preview = () => p.run(() => JSON.stringify(__g.W.verbund.ahnung({ id: __g.W.items[2]?.id, t: 'house', x: 8, z: 2, w: 6, d: 6, h: 2, rot: -1.57, seed: 16 }))),
+        promised = await preview();
+      await ok('preview of a yard', promised.length > 200);
+      await p.run(() => __g.setTool(__g.TOOLS.find((g) => g.list?.some((e) => e.o?.t === 'house'))));
+      await p.press('#sub button[data-i="0"]');
+      await p.move(...(await screen(9, 4)));
+      await p.move(...(await screen(8, 2)));
+      await ok('preview under the mouse', () => p.run(() => document.querySelector('#ov .band')?.getAttribute('d')?.length > 20));
+      await ok('the preview changes nothing', before === (await p.items()) && !(await links()));
+      await putAway(p);
+      await p.run(() => (__g.W.add({ t: 'house', x: 8, z: 2, w: 6, d: 6, h: 2, rot: -1.57, seed: 16 }), __g.W.sync()));
+      await ok('yard between three houses', () => p.run(() => __g.W.verbund.L.some((c) => c.R.n === 'hof' && __g.W.verbund.M.get(c.k)?.mesh)));
+      await ok('the preview kept its promise', promised === (await preview()));
+      await ok('one connection where a yard is', async () => (await links()) === 1, await links());
+      // The older links between two houses show in the preview as well, and only where they come
+      await clear();
+      const rows = [0, 1, 2, 3, 4, 5].map((i) => ({ x: ((i % 3) - 1) * 36, z: i < 3 ? -14 : 14, gap: 1.6 + i * 0.7, seed: 40 + i }));
+      await p.run((l) => (l.forEach((o) => __g.W.add({ t: 'house', x: o.x - 3 - o.gap / 2, z: o.z, w: 6, d: 6, h: 2, rot: 0, seed: o.seed })), __g.W.sync()), rows);
+      await still('houses');
+      await p.until(() => !__g.W.queue.length, 'houses', 60);
+      const shown = await p.run((l) => l.map((o) => __g.W.btw.ahnung({ t: 'house', x: o.x + 3 + o.gap / 2, z: o.z, w: 6, d: 6, h: 2, rot: 0, seed: o.seed + 20 }).length > 0), rows);
+      await p.run((l) => (l.forEach((o) => __g.W.add({ t: 'house', x: o.x + 3 + o.gap / 2, z: o.z, w: 6, d: 6, h: 2, rot: 0, seed: o.seed + 20 })), __g.W.sync()), rows);
+      await ok('preview between two houses comes true', shown.some(Boolean) && (await p.until((l, s) => ((M) => l.every((o, i) => s[i] === [...M.keys()].some((k) => ((q) => q && q[0] !== q[1] && q.every((id) => ((b) => b && Math.abs(b.x - o.x) < 12 && Math.abs(b.z - o.z) < 8)(__g.W.get(+id))))(/^\d+:\d+$/.test(k) && k.split(':')))))(__g.W.btw.M), 'links between houses', 40, rows, shown).then(() => true, () => false)), shown.join());
       await ok('no building errors', !(await p.run(() => __g.W.errors))?.length, await p.run(() => __g.W.errors));
       await p.shot('connections');
     },

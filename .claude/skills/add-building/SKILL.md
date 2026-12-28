@@ -58,6 +58,7 @@ Required for every building. A player who puts two of them side by side, or one 
 |---|---|
 | Same or related type | A rule in `verbund`, see below |
 | Houses | List `'house'` in `mit` if a link suits, otherwise make sure picture `6-neighbors` shows nothing sticking out |
+| Its trade and its surroundings | Goods, walls, gardens, paths: add the type to `von` or `zu` of a rule in `src/verbund-nachbar.js`, or a line in `FLUSS` in `src/verbund-waren.js` |
 | Paths | Door, stairs and yard turn to `ctx.nearPath`. A link leaves paths open (`v.W.pathNear`) |
 | Town walls | An honest footprint is enough: the wall ends at it, see below. Links never cross a wall |
 
@@ -66,7 +67,7 @@ Required for every building. A player who puts two of them side by side, or one 
 - `mit`: partner types, `weite`: largest gap in meters, `max`: links per building
 - `plan(v)` decides cheaply and returns `{ weg, breit, hoch, an }`, or `null` if it does not work here. The world then rejects links through buildings, walls, trees and other links
 - `bau(g, v, L)` builds it in world coordinates, with `v.R(stream)` for randomness and `v.frei(x, z, m)` before anything touches the ground
-- `rang: 1` plans a rule after all others, so it only takes what is left. Tree houses reach ordinary buildings this way (`src/verbund-haus.js`): a new tall building with an open platform joins them by an entry in `hochZiele` and in the `mit` of `baumHoch`
+- Rules that come later (`rang`) only take what is left, and the preview follows from the plan. Details per kind of link: "Connections between buildings" in `docs/TECHNICAL.md`
 - `an: [note, note]` arrives in the two plans as `ctx.verbund`, so a building can open its railing where a bridge docks. Export the docking places as a function of `(it, ctx)`, like `baumLage` in `src/waldhaus.js`
 
 Reuse a rule from `src/verbund-boden.js` or `src/verbund-baum.js` where one fits: bridge, footbridge, covered passage, cloister, fence with gate, bunting, flower band, lantern path. Add the type to its list in `src/verbund-regeln.js`. If the building should stay alone, write `false` there with the reason.

@@ -1035,4 +1035,4 @@ export const tuecher = {
     }
   },
 };
-export { baumRegel };
+export { baumRegel, waende, gang, bogenweg, flachweg, gerade, trocken, steil, laternenpfahl, fr, malPfad, aus };

@@ -551,6 +551,11 @@ body.touch #handles .plus {
   stroke: #ffc94d;
   stroke-width: 7;
 }
+#ov .band {
+  stroke: #ffd873;
+  stroke-width: 2;
+  opacity: 0.8;
+}
 #dim {
   position: fixed;
   transform: translateX(-50%);

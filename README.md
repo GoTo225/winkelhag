@@ -12,7 +12,7 @@ Draw rows of houses, town walls, rivers and castles with the mouse. You decide w
 
 ![A row of houses that have grown together](docs/bilder/zeile.jpg)
 
-Put houses next to each other and they grow into one row, with roofs that meet, shared chimneys and interlocking stonework. Leave a gap and the game fills it with a garden wall, a gate or a covered passage. Move a house away and the connection disappears again.
+Put houses next to each other and they grow into one row, with roofs that meet, shared chimneys and interlocking stonework. Leave a gap and the game fills it with a garden wall, a gate or a covered passage. Neighbors live off each other too: flour slides from the mill to the baker, barrels roll from the brewer to the inn, and three houses around a free spot share a well. Move a building away and the connection disappears again.
 
 | | |
 |---|---|
