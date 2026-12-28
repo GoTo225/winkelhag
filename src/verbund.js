@@ -1,0 +1,437 @@
+// Verbund: was zwei nahe Bauten verwandter Art miteinander verbindet, vom Hängesteg zwischen Baumhäusern bis zum Hoftor.
+// Nichts davon steht in der Liste der Dinge. Es folgt allein aus der Lage und verschwindet mit ihr.
+// Welche Arten sich wie verbinden, steht als verbund: { art: Regel } bei ihrem Bereich, siehe extra.js. Eine Regel:
+//   mit    [Arten]     Partner, fehlt es: die eigene Art
+//   weite  Meter       größter Abstand der Umrisse, nah: kleinster (0)
+//   linie  [Arten]     findet sonst noch einen von diesen in der Nähe: tree, jetty ... Dann entscheidet lose(v) statt plan(v), hin bis Zahl
+//   max    Zahl        höchstens so viele Verbindungen je Bau (3)
+//   plan   (v) => L    entscheidet, ohne zu bauen. null: hier geht es nicht. L hat
+//            weg    [[x, y, z], ...]  Mittellinie von a nach b, frei von Bauten, Mauern und anderen Verbindungen
+//            breit  Meter             dazu Platz links und rechts
+//            hoch   true              schwebt: unten dürfen Wege, Zäune und Büsche bleiben
+//            an     [Notiz, Notiz]    kommt bei a und b als ctx.verbund an, wenn der Bau selbst reagieren soll
+//            key    Text              was außer Weg und Bauten noch zählt
+//   bau    (g, v, L)   baut in Weltmaß. g.out.lamps, obst (für die Leute), anim, lauf [[x, y, z], ...] (hier geht man oben)
+//   mal    (L, {c1, c2, line, dot})  Bodenmasken
+// v = { a, b, gap, P, Q: nächste Punkte der Umrisse [x, z], R: Zufall des Paars, h, frei(x, z, m), W, nass(x, z) }
+// Eine Art mit verbund: false bleibt absichtlich für sich.
+import * as T from '../vendor/three.webgpu.js';
+import { G, Frame } from './geo.js';
+import { rng, hyp, inside, half, local, FOOT, KLEIN, clamp } from './util.js';
+import { quick } from './site.js';
+import { WL } from './shade.js';
+import { VERBUND, TEILE } from './extra.js';
+import { segD } from './fort-plan.js';
+const NIX = new T.Vector3(),
+  WEIT = 24; // größer ist keine Weite
+const PARTNER = new Set(Object.entries(VERBUND).flatMap(([t, r]) => (r ? [t, ...[r].flat().flatMap((e) => e.mit || [])] : [])));
+const liste = (t) => ((r) => (r ? [].concat(r) : []))(VERBUND[t]);
+// Bauten aus Teilen (Höfe, Ställe) und einzelne zählen gleich
+const PAAR = new Map();
+export const regel = (a, b) => ((k) => (PAAR.has(k) || PAAR.set(k, finde(a, b)), PAAR.get(k)))(a.t + '>' + b.t);
+const finde = (a, b) => liste(a.t).find((r) => (r.mit || [a.t]).includes(b.t));
+// Umriss als Punkte, rund oder eckig
+const rand = (b) => {
+  const f = new Frame(b.x, 0, b.z, b.rot || 0),
+    o = [];
+  if (b.r) for (let i = 0; i < 24; i++) o.push(f.p(Math.sin((i / 24) * 6.2832) * b.r, 0, Math.cos((i / 24) * 6.2832) * b.r));
+  else {
+    const [w, d] = half(b);
+    for (let i = 0; i < 8; i++) {
+      const t = (i / 4 - 1) * 1;
+      o.push(f.p(t * w, 0, d), f.p(-t * w, 0, -d), f.p(w, 0, -t * d), f.p(-w, 0, t * d));
+    }
+  }
+  return o;
+};
+// Nächster Punkt auf dem Umriss von b
+const lot = (b, x, z) => {
+  const [u, v] = local(b, x, z),
+    f = new Frame(b.x, 0, b.z, b.rot || 0);
+  let p;
+  if (b.r) p = ((l) => [(u / l) * b.r, (v / l) * b.r])(hyp(u, v) || 1);
+  else {
+    const [w, d] = half(b);
+    p = [clamp(u, -w, w), clamp(v, -d, d)];
+  }
+  const q = f.p(p[0], 0, p[1]);
+  return [q[0], q[2]];
+};
+// Abstand zweier Umrisse und die beiden nächsten Punkte. Liegen Seiten parallel, die Mitte davon
+export function abstand(a, b) {
+  let m = 1e9;
+  const l = [];
+  for (const [A, B, n] of [[a, b, 0], [b, a, 1]])
+    for (const p of rand(A)) {
+      const q = lot(B, p[0], p[2]),
+        d = inside(B, p[0], p[2]) ? 0 : hyp(q[0] - p[0], q[1] - p[2]);
+      m = Math.min(m, d);
+      l.push([d, n ? q : [p[0], p[2]], n ? [p[0], p[2]] : q]);
+    }
+  const k = l.filter((e) => e[0] < m + 0.12),
+    mi = (i, j) => k.reduce((s, e) => s + e[i][j], 0) / k.length;
+  // breit: so weit liegen sich die Seiten gegenüber
+  const P = [mi(1, 0), mi(1, 1)],
+    breit = 2 * Math.max(...k.map((e) => hyp(e[1][0] - P[0], e[1][1] - P[1])));
+  return { gap: m, P, Q: [mi(2, 0), mi(2, 1)], breit };
+}
+const kreuzt = (a, b, c, d) => {
+  const o = (p, q, r) => (q[0] - p[0]) * (r[2] - p[2]) - (q[2] - p[2]) * (r[0] - p[0]);
+  return o(a, b, c) * o(a, b, d) < 0 && o(c, d, a) * o(c, d, b) < 0;
+};
+// Kreuzen sich zwei Verbindungen? Meist liegen sie weit auseinander, das zeigen schon die Rahmen
+const kasten = (l) =>
+  (l.kasten ??= l.weg.reduce((b, p) => [Math.min(b[0], p[0]), Math.min(b[1], p[2]), Math.max(b[2], p[0]), Math.max(b[3], p[2])], [1e9, 1e9, -1e9, -1e9]));
+const schneidet = (l, m) => {
+  const a = kasten(l),
+    b = kasten(m);
+  return !(a[0] > b[2] || b[0] > a[2] || a[1] > b[3] || b[1] > a[3]) && l.weg.some((p, i) => i && m.weg.some((q, j) => j && kreuzt(l.weg[i - 1], p, m.weg[j - 1], q)));
+};
+const vor = (a, b) => (a.t < b.t || (a.t === b.t && (a.seed < b.seed || (a.seed === b.seed && a.id < b.id))) ? [a, b] : [b, a]);
+export class Verbund {
+  constructor(W) {
+    this.W = W;
+    this.M = new Map(); // je Paar ein Netz
+    this.L = []; // was stehen soll
+    this.V = new Map(); // je Bau: Notizen für ctx.verbund
+    this.C = new Map(); // geprüfte Paare
+    this.nr = 0; // zählt mit, wenn sich etwas Gebautes ändert
+  }
+  // Wer verbindet sich mit wem? zone: geänderte Bereiche, null heißt alles neu prüfen. act: nur dieses eine wird gerade gezogen,
+  // dann bleibt alles gültig, was von den anderen Dingen gemerkt ist
+  sync(zone, act = null) {
+    const W = this.W,
+      I = W.items.filter((i) => PARTNER.has(i.t) && i.x !== undefined && !W.draft.has(i.id)),
+      F = new Map(),
+      alt = zone && this.C,
+      C = (this.C = new Map()),
+      fach = (x, z) => Math.floor(x / 48) * 4096 + Math.floor(z / 48);
+    const weg = act && !!act.pts,
+      rand = act && !weg ? 3 : 16; // ein Weg wirkt weiter, zu ihm drehen sich Türen und Treppen
+    if (!act || weg) this.or = new Map();
+    else this.or?.delete(act.id);
+    if (!act || this.hdOhne !== act.id) this.hd = null;
+    this.hdOhne = act?.id;
+    this.hdAct = act;
+    this.dort = act && [...[act], ...[...W.virt.values()].filter((o) => o.of === act.id)].flatMap((o) => this.hindern(o) || []);
+    if (!act || !this.lin) this.lin = new Map();
+    this.or ??= new Map();
+    if (I.length) for (const i of I) ((k) => F.get(k)?.push(i) ?? F.set(k, [i]))(fach(i.x, i.z));
+    const fern = (a, b, m = rand) =>
+        zone.every((z) => {
+          const r = (i) => i.r || hyp(i.w, i.d) / 2;
+          return z[0] - m > Math.max(a.x + r(a), b.x + r(b)) || z[2] + m < Math.min(a.x - r(a), b.x - r(b)) || z[1] - m > Math.max(a.z + r(a), b.z + r(b)) || z[3] + m < Math.min(a.z - r(a), b.z - r(b));
+        }),
+      K = [];
+    // Häuser gibt es viele, eigene Regeln haben sie nicht: nur von den Bauten mit Regel aus suchen
+    const hat = I.filter((i) => liste(i.t).length),
+      H = new Set(hat),
+      um = (i) => i.r || hyp(i.w, i.d) / 2;
+    for (const a of hat)
+      for (let u = -1; u < 2; u++)
+        for (let w = -1; w < 2; w++)
+          for (const b of F.get(fach(a.x + u * 48, a.z + w * 48)) || []) {
+            if (a === b || (b.id < a.id && H.has(b)) || (a.x - b.x) ** 2 + (a.z - b.z) ** 2 > (um(a) + um(b) + WEIT) ** 2) continue;
+            const R = regel(a, b) || regel(b, a);
+            if (!R || (a.x - b.x) ** 2 + (a.z - b.z) ** 2 > (um(a) + um(b) + R.weite) ** 2) continue;
+            const k = a.id + ':' + b.id;
+            let c = alt && alt.get(k);
+            if (c && !this.schwebt(c) && a !== act && b !== act && fern(a, b)) [c.a, c.b] = c.a.id === a.id ? [a, b] : [b, a];
+            else c = this.paar(k, a, b);
+            C.set(k, c);
+            if (c.R) K.push(c);
+          }
+    K.sort((p, q) => p.gap - q.gap || p.a.seed - q.a.seed || p.b.seed - q.b.seed);
+    // Die nächsten zuerst, jede Verbindung muss sich ihren Platz verdienen
+    const S = new Map(),
+      L = [],
+      wi = (c, i) => ((o) => Math.atan2(o.x - i.x, o.z - i.z))(c.a === i ? c.b : c.a);
+    for (const c of K) {
+      const { a, b, R } = c,
+        [A, B] = [a, b].map((i) => S.get(i.id) || S.set(i.id, []).get(i.id)),
+        zu = [[A, a], [B, b]].some(([l, i]) => l.length >= (R.max || 3) || l.some((o) => Math.abs(((wi(o, i) - wi(c, i) + 9.42478) % 6.28319) - 3.14159) < 0.55)),
+        // drei fast in einer Reihe: der mittlere verbindet
+        um = (o) => (o.a === a || o.a === b ? o.b : o.a),
+        ueber = A.some((o) => B.some((p) => um(o) === um(p) && hyp(um(o).x - a.x, um(o).z - a.z) + hyp(um(o).x - b.x, um(o).z - b.z) < 1.3 * hyp(a.x - b.x, a.z - b.z)));
+      if (zu || ueber) continue;
+      const l = this.lage(c);
+      if (!l || L.some((o) => schneidet(l, o.L))) continue;
+      A.push(c);
+      B.push(c);
+      L.push(c);
+    }
+    // Was kein Bau ist, etwa ein großer Baum als Ausguck, nur wo noch Platz ist
+    for (const a of hat)
+      for (const R of liste(a.t)) {
+        if (!R.linie || (S.get(a.id)?.length || 0) >= R.hin) continue;
+        const c = this.krone(a, R, L, alt, fern);
+        if (c) L.push(c);
+      }
+    this.L = L;
+    this.V = new Map();
+    for (const { a, b, L: l } of L)
+      if (l.an)
+        [a, b].forEach((i, n) => {
+          if (!l.an[n]) return;
+          const v = this.V.get(i.id) || this.V.set(i.id, { l: [] }).get(i.id);
+          v.l.push(l.an[n]);
+          v.key = 'v' + JSON.stringify(v.l);
+        });
+    const D = new Set(L.map((c) => c.k));
+    for (const [k, m] of this.M)
+      if (!D.has(k)) {
+        this.drop(m);
+        this.M.delete(k);
+        this.neu();
+      }
+    this.offen = true;
+  }
+  neu() {
+    this.nr++;
+    this.W.maskDirty = true;
+    this.fertigNeu = true;
+  }
+  key(id) {
+    return this.V.get(id)?.key || '';
+  }
+  paar(k, a, b) {
+    const d = hyp(a.x - b.x, a.z - b.z),
+      r = (i) => i.r || hyp(i.w, i.d) / 2;
+    if (d > r(a) + r(b) + WEIT) return { k, a, b };
+    [a, b] = vor(a, b);
+    let R = regel(a, b);
+    if (!R && (R = regel(b, a))) [a, b] = [b, a];
+    if (!R || d > r(a) + r(b) + R.weite) return { k, a, b };
+    const n = abstand(a, b);
+    return n.gap > R.weite || n.gap < (R.nah || 0) ? { k, a, b } : { k, a, b, R, ...n };
+  }
+  // Wurde geplant, während das Gelände noch glitt, wird neu geplant, sobald es steht: sonst hinge die Höhe von der Zahl der Bilder ab
+  schwebt(c) {
+    return c.fl && !this.W.T.mv;
+  }
+  unruhig({ a, b }) {
+    const l = b?.pts ? [a] : [a, b];
+    return !!this.W.T.mv && this.W.T.unruhig([Math.min(...l.map((i) => i.x)), Math.min(...l.map((i) => i.z)), Math.max(...l.map((i) => i.x)), Math.max(...l.map((i) => i.z))], 12);
+  }
+  werte(c) {
+    const { a, b } = c,
+      W = this.W;
+    return { ...c, W, vb: this, h: (x, z) => W.T.h(x, z), nass: (x, z) => W.T.h(x, z) < WL - 0.05, R: (...s) => rng((a.seed * 31 + (b.seed ?? 1)) % 1e6, 611, ...s), frei: (x, z, m = 0.2) => this.frei(x, z, m, [a, b]) };
+  }
+  lage(c) {
+    if (c.L !== undefined) return c.L;
+    c.fl = this.unruhig(c);
+    const l = c.R.plan(this.werte(c));
+    return (c.L = l && !this.versperrt(l, c) ? l : null);
+  }
+  krone(a, R, L, alt, fern) {
+    const k = 'b' + a.id,
+      o = alt && alt.get(k);
+    let c = o && !this.schwebt(o) && a !== this.hdAct && fern(a, a, 16) ? o : null;
+    if (!c) {
+      c = { k, a, L: null };
+      let l = this.lin.get(R);
+      if (!l) this.lin.set(R, (l = this.W.items.filter((t) => R.linie.includes(t.t))));
+      const t = l
+        .filter((t) => t.pts || (Math.abs(t.x - a.x) < 24 && Math.abs(t.z - a.z) < 24))
+        .map((t) => [t.pts ? Math.min(...t.pts.map((p, i) => (i ? segD(t.pts[i - 1], p, a.x, a.z) : 1e9))) : hyp(t.x - a.x, t.z - a.z) - 2 * t.s, t])
+        .filter((e) => e[0] < 13)
+        .sort((p, q) => p[0] - q[0] || p[1].seed - q[1].seed)
+        .slice(0, 8);
+      for (const [, b] of t) {
+        const e = { k, a, b, R, gap: 0, L: null };
+        e.fl = this.unruhig(e);
+        e.L = R.lose(this.werte(e));
+        if (e.L && !this.versperrt(e.L, e)) {
+          c = e;
+          break;
+        }
+      }
+    }
+    this.C.set(k, c);
+    c.a = a;
+    if (!c.L || L.some((o) => schneidet(c.L, o.L))) return null;
+    const an = (v) => ((d) => (d > 3.14159 ? 6.28319 - d : d))(Math.abs(v) % 6.28319);
+    return L.some((o) => (o.a === a || o.b === a) && ((n) => n && n.w !== undefined && an(n.w - c.L.an[0].w) < 0.8)(o.L.an?.[o.a === a ? 0 : 1])) ? null : c;
+  }
+  // Was im Weg stehen kann, in Fächern
+  hindernis(x, z) {
+    if (!this.hd) {
+      this.hd = new Map();
+      for (const o of [...this.W.items, ...this.W.virt.values()]) {
+        const e = this.hdAct && (o === this.hdAct || o.of === this.hdAct.id) ? null : this.hindern(o);
+        if (!e) continue;
+        const b = o.pts ? [Math.min(...o.pts.map((p) => p[0])), Math.min(...o.pts.map((p) => p[1])), Math.max(...o.pts.map((p) => p[0])), Math.max(...o.pts.map((p) => p[1]))] : ((r) => [o.x - r, o.z - r, o.x + r, o.z + r])(o.r || (o.w ? hyp(o.w, o.d) / 2 : 1));
+        for (let i = Math.floor((b[0] - 2) / 12); i <= Math.floor((b[2] + 2) / 12); i++) for (let j = Math.floor((b[1] - 2) / 12); j <= Math.floor((b[3] + 2) / 12); j++) ((k) => this.hd.get(k)?.push(e) ?? this.hd.set(k, [e]))(i * 4096 + j);
+      }
+    }
+    const l = this.hd.get(Math.floor(x / 12) * 4096 + Math.floor(z / 12)) || [];
+    return this.dort?.length ? [...l, ...this.dort] : l;
+  }
+  hindern(o) {
+    const art = o.of && !FOOT[o.t] ? (o.t === 'path' || o.t === 'tree' ? 0 : 1) : FOOT[o.t] ? 2 : KLEIN[o.t] ? 3 : { deco: 3, field: 4, wall: 5, tree: 6 }[o.t];
+    return art && !(o.pts && o.pts.length < 2) ? { o, art } : null;
+  }
+  trifft({ o, art }, x, z, m) {
+    if (art === 1) return o.pts ? o.pts.some((p, i) => i && segD(o.pts[i - 1], p, x, z) < (o.th || o.w || 1) + m) : hyp(o.x - x, o.z - z) < (o.r || (o.w || 1) / 2) + m;
+    if (art === 5) return o.pts.some((p, i) => i && segD(o.pts[i - 1], p, x, z) < 0.35 + m);
+    if (art === 6) return hyp(o.x - x, o.z - z) < (o.k === 'busch' || o.k === 'fels' ? 0.7 : 0.35) * o.s + m;
+    if (!o.w && !o.r) return hyp(o.x - x, o.z - z) < 1 + m;
+    return inside(o, x, z, m);
+  }
+  versperrt(l, c) {
+    const W = this.W,
+      m = (l.breit || 1) / 2,
+      { weg } = l;
+    for (let i = 1; i < weg.length; i++) {
+      const [p, q] = [weg[i - 1], weg[i]],
+        n = Math.max(1, Math.ceil(hyp(q[0] - p[0], q[2] - p[2]) / 0.6));
+      for (let k = 0; k <= n; k++) {
+        const t = k / n,
+          x = p[0] + (q[0] - p[0]) * t,
+          y = p[1] + (q[1] - p[1]) * t,
+          z = p[2] + (q[2] - p[2]) * t,
+          uH = y - W.T.h(x, z);
+        for (const e of this.hindernis(x, z)) {
+          const { o, art } = e;
+          if (o === c.a || o === c.b || (o.of && (o.of === c.a.id || o.of === c.b?.id))) continue;
+          if (l.hoch && ((art === 3 && KLEIN[o.t] !== 2) || art === 4 || (art === 5 && uH > 2.4) || (art === 6 && (o.k === 'busch' || o.k === 'fels' || l.baeume)))) continue;
+          if (!l.hoch && (art === 3 || art === 4 || art === 6) && l.locker) continue; // baut selbst drum herum
+          if (this.trifft(e, x, z, m)) return true;
+        }
+        if (l.hoch ? uH < 2.6 && !l.wegfrei && W.pathNear(x, z, 0.2) : !l.wegfrei && W.pathNear(x, z, m * 0.5)) return true;
+      }
+    }
+    return false;
+  }
+  frei(x, z, m, ohne = []) {
+    return !this.W.pathNear(x, z, m) && !this.hindernis(x, z).some((e) => !ohne.includes(e.o) && !(e.o.of && ohne.some((o) => o.id === e.o.of)) && this.trifft(e, x, z, m));
+  }
+  // Umgebung eines Baus wie beim Bauen selbst, für Türen und Höhen
+  umfeld(it) {
+    let c = this.or.get(it.id);
+    if (!c) this.or.set(it.id, (c = this.W.umfeld(it)));
+    return c;
+  }
+  // Netze eines Baus, auch wenn er aus Teilen besteht
+  netze(it) {
+    const W = this.W;
+    return (TEILE[it.t] ? [...W.virt.values()].filter((v) => v.of === it.id && FOOT[v.t]) : [it]).map((i) => W.M.get(i.id)).filter((n) => n?.mesh);
+  }
+  fertig(it) {
+    const W = this.W;
+    if (it.t === 'tree') return true;
+    if (!TEILE[it.t]) return W.ready(it.id) && W.M.has(it.id);
+    return W.ready(it.id) && [...W.virt.values()].every((v) => v.of !== it.id || v.t === 'tree' || (W.ready(v.id) && W.M.has(v.id)));
+  }
+  drop(m) {
+    if (m.gm) this.W.back(m.gm);
+    for (const [a] of m.anim || []) {
+      this.W.s.remove(a);
+      a.geometry.dispose();
+    }
+    if (!m.mesh) return;
+    this.W.s.remove(m.mesh);
+    m.mesh.geometry.dispose();
+    m.mesh.geometry.userData.gone = true;
+  }
+  // je Bild: ausstehende bauen, wachsen lassen, bewegen
+  tick(now, dt) {
+    const W = this.W,
+      t0 = performance.now();
+    let mv = false;
+    if (this.offen) {
+      let rest = false;
+      for (const c of this.L) {
+        const o = this.M.get(c.k);
+        if (!this.fertig(c.a) || !this.fertig(c.b)) {
+          if (o) {
+            this.drop(o);
+            this.M.delete(c.k);
+          }
+          rest = true;
+          continue;
+        }
+        const key = JSON.stringify([c.a, c.b, c.L.weg.map((p) => p.map((v) => +v.toFixed(2)))]) + (c.L.key || '') + (c.R.tasten ? [c.a, c.b].flatMap((i) => this.netze(i).map((n) => n.key)).join() : '');
+        if (o?.key === key) continue;
+        // beim Ziehen folgt das Stück so oft, wie es flüssig bleibt
+        if (performance.now() - t0 > 4 || (o && t0 - o.t < Math.max(40, o.cost * 10))) {
+          rest = true;
+          continue;
+        }
+        this.baue(c, o, key, now);
+        mv = true;
+      }
+      this.offen = rest;
+    }
+    for (const m of this.M.values()) {
+      for (const [a, f] of m.anim) {
+        f(a, now, dt, NIX);
+        mv = true;
+      }
+      if (m.gm) {
+        const t = now - m.grow;
+        m.gm.u.uT.value = t;
+        mv = true;
+        if (t > 1.2) {
+          W.wear(m.mesh, null);
+          W.back(m.gm);
+          m.gm = null;
+        }
+      }
+    }
+    if (this.fertigNeu && !this.offen && !W.hand) {
+      this.fertigNeu = false;
+      W.dirty = true; // Leute, Laternen und Höfe ziehen nach
+    }
+    return mv;
+  }
+  baue(c, o, key, now) {
+    const W = this.W,
+      t0 = performance.now(),
+      v = this.werte(c),
+      g = new G((c.a.seed * 31 + (c.b.seed ?? 1)) % 1e6);
+    try {
+      c.R.bau(g, v, c.L);
+    } catch (e) {
+      console.error('Verbund', c.a.t, c.b.t, e);
+      (W.errors ??= []).push('verbund ' + c.a.t + ': ' + e.message);
+    }
+    const n = { key, c, out: g.out, mesh: null, gm: null, anim: [], grow: o?.grow ?? now };
+    if (!g.empty) {
+      const m = (n.mesh = new T.Mesh(g.geometry(), W.mat));
+      m.castShadow = m.receiveShadow = true;
+      if (now - n.grow < 1.1 && !W.still && W.fuge.lief) {
+        const b = m.geometry.boundingBox,
+          lo = Math.max(b.min.y, b.max.y - 14);
+        m.geometry.setAttribute('aS', quick(g, () => true, lo, Math.max(1, b.max.y - lo)));
+        n.gm = W.mats();
+        n.gm.u.uPop.value.z = n.gm.u.uLit.value = 1;
+        n.gm.u.uT.value = now - n.grow;
+        W.wear(m, n.gm);
+      }
+      W.s.add(m);
+    }
+    for (const a of g.out.anim) {
+      const m = new T.Mesh(a.g.geometry(), W.mat);
+      m.position.set(...a.p);
+      m.rotation.order = 'YXZ';
+      m.rotation.y = a.r || 0;
+      m.castShadow = m.receiveShadow = true;
+      m.userData.p = m.position.clone();
+      W.s.add(m);
+      n.anim.push([m, a.f]);
+    }
+    if (o) this.drop(o);
+    n.t = performance.now();
+    n.cost = n.t - t0;
+    this.M.set(c.k, n);
+    this.neu();
+  }
+  paint(m) {
+    for (const n of this.M.values()) {
+      for (const [x, z, r] of n.out.lamps) m.dot(m.c1, x, z, r, '0,0,255');
+      n.c.R.mal?.(n.c.L, m);
+    }
+  }
+}

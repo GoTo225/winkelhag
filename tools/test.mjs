@@ -138,6 +138,102 @@ const TESTS = {
       await same(p, ok, 'edited map');
     },
   ],
+  // What near buildings of a kind put between them, read from the game's own table, so new rules are covered without a change here
+  connections: [
+    {},
+    async (p, ok) => {
+      await p.cdp('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'reduce' }] }); // shorter building sites
+      await p.meadow(85);
+      const types = await p.run(async () => {
+          const { VERBUND } = await import('./src/extra.js'),
+            seen = new Map(),
+            find = (t) => __g.TOOLS.flatMap((g, i) => (g.list || []).map((e, j) => ({ e, i, j }))).find(({ e }) => e.o?.t === t && (e.kind !== 'line' || e.w));
+          return Object.entries(VERBUND).flatMap(([t, r]) => {
+            const R = [r].flat()[0];
+            if (!R) return [];
+            const m = R.mit || [t],
+              a = find(t),
+              b = find(m.includes(t) ? t : m[0]);
+            if (!a || !b) return []; // parts of a farm have no tool of their own
+            const first = !seen.has(R.bau);
+            seen.set(R.bau, t);
+            const half = ({ e }) => (e.r || e.w / 2) || 3;
+            return [{ t, first, a: [a.i, a.j], b: [b.i, b.j], x: half(a), y: half(b), gap: Math.min(R.weite * 0.7, Math.max(6, (R.nah || 0) + 2)) }];
+          });
+        }),
+        clear = () => p.run(() => ((__g.W.items = []), __g.W.sync())),
+        screen = (x, z) =>
+          p.run((x, z) => {
+            let [u, v] = [800, 450];
+            const g = (u, v) => ((q) => [q.x, q.z])(__g.inp.ground({ clientX: u, clientY: v }));
+            for (let i = 0; i < 12; i++) {
+              const a = g(u, v), b = g(u + 4, v), c = g(u, v + 4),
+                m = [(b[0] - a[0]) / 4, (c[0] - a[0]) / 4, (b[1] - a[1]) / 4, (c[1] - a[1]) / 4],
+                d = m[0] * m[3] - m[1] * m[2],
+                [e, f] = [x - a[0], z - a[1]];
+              u += (e * m[3] - f * m[1]) / d;
+              v += (f * m[0] - e * m[2]) / d;
+            }
+            return [u, v];
+          }, x, z),
+        put = async ([i, j], x) => {
+          await p.run((i) => __g.setTool(__g.TOOLS[i]), i);
+          await p.press(`#sub button[data-i="${j}"]`);
+          await p.click(...(await screen(x, 2)));
+          await p.wait(150);
+        },
+        still = (n) => p.until(() => !__g.W.T.mv, n + ': ground at rest', 20), // heights only count once the ground has settled
+        links = () => p.run(() => __g.W.verbund.L.length),
+        built = () => p.run(() => [...__g.W.verbund.M.values()].filter((m) => m.mesh).length),
+        silent = [];
+      await ok('connected types found', types.length > 20, types.length);
+      for (const t of types) {
+        await clear();
+        const mid = (t.x + t.y + t.gap) / 2,
+          xb = mid;
+        await put(t.a, -mid);
+        await put(t.b, xb);
+        await putAway(p);
+        await still(t.t);
+        if (!t.first) {
+          if (!(await links())) silent.push(t.t);
+          continue;
+        }
+        const name = t.t;
+        await p.until(() => !__g.W.queue.length && [...__g.W.sites.values()].every((s) => s.done), name + ' building sites', 60);
+        await ok(name + ': connection appears', async () => (await built()) > 0, await links());
+        const before = await p.items(),
+          base = await screen(xb, 2),
+          // a spot where the mouse really meets the second building
+          s = await p.run(([x, y]) => {
+            for (let r = 0; r < 160; r += 8)
+              for (let a = 0; a < 6.3; a += 0.5) {
+                const e = { clientX: x + Math.sin(a) * r, clientY: y - Math.cos(a) * r };
+                if (__g.inp.pick(e) === __g.W.items[1]) return [e.clientX, e.clientY];
+              }
+            return [x, y];
+          }, base),
+          f = await screen(xb + 4, -34),
+          far = [s[0] + f[0] - base[0], Math.max(90, s[1] + f[1] - base[1])];
+        await p.drag([s, [(s[0] + far[0]) / 2, (s[1] + far[1]) / 2], far], 10);
+        await ok(name + ': gone after pulling away', async () => before !== (await p.items()) && !(await links()) && !(await built()));
+        await p.key('Escape');
+        await p.key('Control+z');
+        await ok(name + ': back after undo', async () => before === (await p.items()) && (await built()) > 0);
+      }
+      await ok('all other types connect', !silent.length, silent.join());
+      const ways = () => p.run(() => __g.W.verbund.L.map((l) => l.L.weg)),
+        a = await (await still('end'), ways());
+      await same(p, ok, 'connections');
+      await still('reload');
+      const b = await ways(),
+        flat = (l) => l.flat(2),
+        off = Math.max(...flat(a).map((v, i) => Math.abs(v - flat(b)[i])));
+      await ok('same connections after reload', a.length > 0 && flat(a).length === flat(b).length && off < 0.03, off);
+      await ok('no building errors', !(await p.run(() => __g.W.errors))?.length, await p.run(() => __g.W.errors));
+      await p.shot('connections');
+    },
+  ],
   surroundings: [
     {},
     async (p, ok) => {

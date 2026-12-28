@@ -176,7 +176,7 @@ export function gaenge(it, W, D) {
 // ---------- Hecke ----------
 const GRUEN = [hex(0x3f6a2a), hex(0x4a7530), hex(0x355f30), hex(0x55782c), hex(0x2f5a3a)];
 // Hecke entlang von Punkten im Rahmen, w breit, H hoch
-function hecke(g, ctx, F, pts, w, H, r, col, { wild = 0, zu = false, bl = null, dicht = 24 } = {}) {
+export function hecke(g, ctx, F, pts, w, H, r, col, { wild = 0, zu = false, bl = null, dicht = 24 } = {}) {
   const L = [];
   for (let i = 0; i < pts.length - 1; i++) {
     const a = pts[i],
@@ -459,6 +459,11 @@ function altmauer(g, ctx, F, l, H, r, sc) {
 }
 const ANSICHT = [hex(0xd84a5a), hex(0xf0e8e0), hex(0xe88aa0)],
   BLUETEN = [[hex(0xf2ece0), hex(0xf6dfe4)], [hex(0xd8405a), hex(0xe8728a)], [hex(0x8a6ac0), hex(0xb090d8)], [hex(0xf0b838), hex(0xf5e6a0)]];
+// Dieselbe Hecke für den Gang zum nächsten Irrgarten: Höhe, Farbe, Blüten
+export function heckenArt(it) {
+  const R = (...a) => rng(it.seed, 843, ...a);
+  return { H: Math.max(1.1, { 1: 0.85, 2: 1.5, 3: 2.15 }[it.hh] ?? R(4).p([1.25, 1.5, 1.7])), col: vary(R(5), R(6).p(GRUEN), 0.08), bl: R(7).is(0.35) ? BLUETEN[R(7, 1).i(4)] : null };
+}
 export function irrgarten(it, ctx) {
   const weg = toPath(it, ctx),
     { g, R, r, F, W, D, auf, top } = wiese(it, ctx, 843, it.vs ?? (weg ? weg.s : 0)),

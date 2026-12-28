@@ -13,6 +13,7 @@ import { abbey, inn, smithy, ruin, market, jetty } from './build2.js';
 import { Nature } from './nature.js';
 import { Between } from './between.js';
 import { Fugen } from './fuge.js';
+import { Verbund } from './verbund.js';
 import { PAL } from './parts.js';
 import { plan, stages, quick, works, AFTER, strecke } from './site.js';
 import { Crew } from './crew.js';
@@ -125,6 +126,7 @@ export class World {
     this.wind = WIND;
     this.btw = new Between(this);
     this.fuge = new Fugen(this);
+    this.verbund = new Verbund(this);
     this.draft = new Set(); // Häuser, die gerade gezogen werden: stehen nur im Rohbau
     this.sites = new Map(); // laufende Baustellen: Beginn, Dauer, Bauplan
     this.pool = [];
@@ -325,6 +327,11 @@ export class World {
         }
     return s;
   }
+  // Was ein Bau von seiner Lage weiß, ohne ihn zu bauen: Boden und Wege wie in werk()
+  umfeld(it) {
+    const b = bb(it);
+    return this.ctx(it, [], [], this.paths.filter((p) => p.id !== it.id && near(b, p.b, 8)));
+  }
   // Umgebung prüfen und Neubau einreihen; act = Ding, das gerade gezogen wird (sofort)
   // Geladener oder zurückgeholter Stand: bleibt genau so, niemand plant um
   ruhig() {
@@ -390,8 +397,13 @@ export class World {
       }
     this.J = joins(this.items, (i) => this.base(i), this.virt);
     this.fuge.sync(this.J.fugen, act);
+    // auch dort neu prüfen, wo das Gezogene zuletzt stand
+    const vz = full ? zone && [...zone] : act && [B.get(act.id)];
+    if (vz && this.zugB) vz.push(this.zugB);
+    this.zugB = act && B.get(act.id);
+    this.verbund.sync(vz, full ? null : act);
     // beim Ziehen sofort: das Ding selbst und Häuser, deren Anschluss sich gerade ändert
-    const jn = (i) => (i.of && this.M.get(i.id)?.pj !== J.get(i.id)) || this.M.get(i.id)?.key === '' || (this.M.get(i.id)?.jk ?? '') !== (this.J.get(i.id)?.key ?? ''),
+    const jn = (i) => (i.of && this.M.get(i.id)?.pj !== J.get(i.id)) || this.M.get(i.id)?.key === '' || (this.M.get(i.id)?.jk ?? '') !== (this.J.get(i.id)?.key ?? '') || (full && (this.M.get(i.id)?.vk ?? '') !== this.verbund.key(i.id)),
       list = !full
         ? solid.filter((i) => i === act || jn(i) || this.draft.has(i.id))
         : zone
@@ -423,7 +435,7 @@ export class World {
       else
         for (let i = 0; i <= 4; i++)
           for (let j = 0; j <= 4; j++) hh += this.T.h(b[0] + ((b[2] - b[0]) * i) / 4, b[1] + ((b[3] - b[1]) * j) / 4).toFixed(1);
-      const sig = J.get(it.id) + nb.map((o) => J.get(o.id)).join() + this.anhang(it, nb) + (this.draft.has(it.id) ? 'roh' : this.lite.has(it.of) || this.lite.has(it.id) ? 'leicht' : ''),
+      const sig = J.get(it.id) + nb.map((o) => J.get(o.id)).join() + this.anhang(it, nb) + (this.draft.has(it.id) ? 'roh' : this.lite.has(it.of) || this.lite.has(it.id) ? 'leicht' : '') + this.verbund.key(it.id),
         key = sig + hh + (this.J.get(it.id)?.key ?? ''),
         m = this.M.get(it.id);
       // Steht das Gelände wieder still, kommt neu, was unterwegs gebaut wurde: sonst hinge die Form von der Zahl der Bilder ab
@@ -432,7 +444,7 @@ export class World {
         this.queue = this.queue.filter((q) => q.it.id !== it.id || q.key === key);
         continue;
       }
-      const job = { it, key, sig, hh, nb, act: it === act, pj: it.of && J.get(it.id), J: this.J.get(it.id), fl: it.gm === undefined && this.T.unruhig(bb(it), 4) };
+      const job = { it, key, sig, hh, nb, act: it === act, pj: it.of && J.get(it.id), J: this.J.get(it.id), vb: this.verbund.V.get(it.id), fl: it.gm === undefined && this.T.unruhig(bb(it), 4) };
       if (this.draft.has(it.id) && OFFEN[it.t] !== 2) this.shell(job);
       else if (act && it.of === act.id && performance.now() - t0 < 6) {
         this.make(job);
@@ -563,7 +575,7 @@ export class World {
     this.wear(n.mesh, g);
   }
   // Bauplan ausführen: Bauteile, Umgebung und Häuser nebenan
-  werk({ it, nb }) {
+  werk({ it, nb, vb }) {
     const bs = nb.filter((o) => FOOT[o.t]),
       ps = this.paths.filter((p) => (p.id === it.id ? false : nb.some((o) => o.id === p.id))),
       ws = nb.filter((o) => (o.t === 'wall' && o.pts.length > 1) || o.of).map((o) => (o.pts ? { pts: sample(o.pts, 0.7), it: o } : { pts: [o], it: { th: o.r || o.w / 2 } }));
@@ -575,6 +587,7 @@ export class World {
       c.weg = FOOT[it.t] && K;
     }
     c.lo = this.lite.has(it.of) || this.lite.has(it.id);
+    c.verbund = vb?.l || [];
     if (it.t === 'path') {
       c.self = this.paths.find((p) => p.id === it.id)?.pts;
       if (!c.self) return;
@@ -616,7 +629,7 @@ export class World {
       mesh.userData.id = it.id;
       this.s.add(mesh);
     }
-    const n = { key, sig, hh, fliesst: f ? job.fl : !fr && it.gm === undefined && this.T.unruhig(bb(it), 4), jk: c.J?.key, mesh, out: g.out, anim: [], pj, lo: c.lo, roh: c.roh };
+    const n = { key, sig, hh, fliesst: f ? job.fl : !fr && it.gm === undefined && this.T.unruhig(bb(it), 4), jk: c.J?.key, vk: job.vb?.key, mesh, out: g.out, anim: [], pj, lo: c.lo, roh: c.roh };
     if (mesh) fr?.setz(mesh, it, g, this);
     if (mesh && it.of && !(STUFE && it.t !== 'wall')) mesh.geometry.userData.grob = 2.4; // lange Mauern aus vielen Teilen dürfen fern gröber werden
     else if (STUFE && mesh && HALME.has(it.t)) mesh.geometry.userData.grob = 0.4; // Halme sind schmal, ohne sie wäre das Feld braun
@@ -877,6 +890,7 @@ export class World {
       this.sync();
     }
     if (this.fuge.tick(now)) mv = true;
+    if (this.verbund.tick(now, dt)) mv = true;
     this.warm(now);
     this.crew.tick(now, dt);
     if (this.nat.until > now - 0.1) {
@@ -1022,6 +1036,7 @@ export class World {
     for (const it of this.items) MALEN[it.t]?.(it, { c1, c2, line, poly, dot, pflaster });
     this.btw.paint(c1, c2, line, poly, dot);
     this.fuge.paint(dot, c1);
+    this.verbund.paint({ c1, c2, line, dot, poly });
     for (const n of this.M.values()) if (!n.bau || n.bau.done) for (const [x, z, r] of n.out.lamps) dot(c1, x, z, r, '0,0,255');
     // Burggräben mit Wasser, zum Rand hin weich
     const c4 = this.T.c4;

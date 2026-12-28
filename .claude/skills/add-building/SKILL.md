@@ -30,7 +30,7 @@ Done when you can name the area, the model, and what makes the new building reco
 
 ### 2. Write the plan
 
-Build the silhouette first (footprint, walls, roof), register it (step 3), look at it (step 4), then add detail. Use shared parts so the building matches the village: `src/rathaus-teile.js` for whole storeys, roofs and the light version, `src/parts.js` for single walls, windows and doors, `src/werk-teile.js` for yards and goods, `src/gilde-teile.js` for people at work and embers, `src/harbor-parts.js` for jetties.
+Build the silhouette first (footprint, walls, roof), register it (step 3), look at it (step 5), then add detail. Use shared parts so the building matches the village: `src/rathaus-teile.js` for whole storeys, roofs and the light version, `src/parts.js` for single walls, windows and doors, `src/werk-teile.js` for yards and goods, `src/gilde-teile.js` for people at work and embers, `src/harbor-parts.js` for jetties.
 
 Import three.js from `../vendor/three.webgpu.js`: plans also run in a worker, which knows no import map.
 
@@ -50,7 +50,29 @@ Done when every rule under [Rules for plans](#rules-for-plans) holds.
 
 Done when every box is ticked or deliberately skipped, and you can say why.
 
-### 4. Check it in the game
+### 4. Let it react to its neighbors
+
+Required for every building. A player who puts two of them side by side, or one beside a house, should see that they belong together.
+
+| Neighbor | What to do |
+|---|---|
+| Same or related type | A rule in `verbund`, see below |
+| Houses | List `'house'` in `mit` if a link suits, otherwise make sure picture `6-neighbors` shows nothing sticking out |
+| Paths | Door, stairs and yard turn to `ctx.nearPath`. A link leaves paths open (`v.W.pathNear`) |
+| City walls | `ctx.free` for things outside the footprint. Links never cross a wall |
+
+`verbund: { type: rule }` in the area object describes what appears between two near buildings. It follows from their position alone, is not saved, and vanishes when one is pulled away. The header of `src/verbund.js` lists all fields. In short:
+
+- `mit`: partner types, `weite`: largest gap in meters, `max`: links per building
+- `plan(v)` decides cheaply and returns `{ weg, breit, hoch, an }`, or `null` if it does not work here. The world then rejects links through buildings, walls, trees and other links
+- `bau(g, v, L)` builds it in world coordinates, with `v.R(stream)` for randomness and `v.frei(x, z, m)` before anything touches the ground
+- `an: [note, note]` arrives in the two plans as `ctx.verbund`, so a building can open its railing where a bridge docks. Export the docking places as a function of `(it, ctx)`, like `baumLage` in `src/waldhaus.js`
+
+Reuse a rule from `src/verbund-boden.js` or `src/verbund-baum.js` where one fits: bridge, footbridge, covered passage, cloister, fence with gate, bunting, flower band, lantern path. Add the type to its list in `src/verbund-regeln.js`. If the building should stay alone, write `false` there with the reason.
+
+Done when picture `10-connections` shows a link that suits the building at every distance where it says yes, or the type is `false` on purpose.
+
+### 5. Check it in the game
 
 ```
 node tools/building.mjs '{"t":"kapelle","w":5,"d":7,"h":2}'
@@ -58,7 +80,7 @@ node tools/building.mjs '{"t":"kapelle","w":5,"d":7,"h":2}'
 
 Takes one to two minutes, longer with `--webgl`, and uses its own browser profile, so the player's maps are safe. Add `--webgl` for the fallback renderer, `--out` for the picture folder. Two can run at the same time. Let it finish by itself: a browser killed from outside looks like a crash of the game.
 
-It checks determinism, numbers, registration, translations and the building site, and takes nine pictures. **Look at every picture:**
+It checks determinism, numbers, registration, translations and the building site, and takes ten pictures. **Look at every picture:**
 
 | Picture | Look for |
 |---|---|
@@ -69,6 +91,7 @@ It checks determinism, numbers, registration, translations and the building site
 | `6-neighbors` | Door to the path, nothing sticking into the houses beside it, foundation closed on the slope and at the water |
 | `7-site-early`, `8-site-late` | Scaffolding fits around the building, parts appear bottom to top |
 | `9-panel` | English labels, sensible choices |
+| `10-connections` | Links between two of the same at 2, 5 and 8 m and beside a house: they end at the walls, nothing floats or cuts through |
 
 Done when the script prints `PASSED` for WebGPU and `--webgl`, for the smallest and the largest size the player can drag, and you have found nothing to fix in the pictures.
 
