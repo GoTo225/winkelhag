@@ -436,6 +436,8 @@ function kreis(S, P, N) {
   if (Math.abs(u0) > R * 0.6 || g.length < l.length * 0.7) return null;
   return { R, n, p: plus(plus(plus(P, U, u0), N, w), n, R) };
 }
+// Dasselbe Teil noch einmal an derselben Stelle: zwei Klicks kurz nacheinander setzen es sonst doppelt, und man sieht nur eins
+export const doppelt = (a, b) => a.k === b.k && Math.hypot(a.p[0] - b.p[0], a.p[1] - b.p[1], a.p[2] - b.p[2]) < 0.25 && (!a.n || !b.n || a.n[0] * b.n[0] + a.n[1] * b.n[1] + a.n[2] * b.n[2] > 0.9);
 // Punkt auf der Wand, x quer und y hoch ab dem Platz s, samt Richtung. Auf runden Wänden um den Turm herum
 const wandort = (s, x, y) => {
   if (!s.rund) return { p: s.f.p(x, y, 0), n: s.n };

@@ -82,7 +82,7 @@ const attach = async (p, ort, nr = 0) => {
       if ((await p.run(() => __g.det.passt())) !== k) continue;
       await p.click(x, y);
       await p.wait(250);
-      if ((await parts(p)) > n) return k;
+      if ((await parts(p)) > n) return (attach.at = [x, y]), k;
     }
   return false;
 };
@@ -234,6 +234,10 @@ const TESTS = {
         if (!(await p.run((o) => [...__g.det.bilder.keys()].some((t) => t.ort === o), ort))) continue;
         const k = await attach(p, ort);
         await ok('a part can be placed: ' + ort, k !== false);
+        const n = await parts(p);
+        if (k) await p.click(...attach.at);
+        await p.wait(250);
+        await ok('a second click adds nothing: ' + ort, (await parts(p)) === n);
         if (k) put.push(k);
         await p.key('Escape');
       }
@@ -269,6 +273,29 @@ const TESTS = {
         await ok('Delete removes it', (await parts(p)) === n - 1);
         await p.key('Control+z');
         await ok('undo brings it back', async () => (await parts(p)) === n);
+        // older villages hold parts stacked in one place, only one of them can be seen
+        await p.run((n) => {
+          const { it } = __g.det;
+          window.kept = it.zu;
+          it.zu = [...it.zu, { ...it.zu[0], s: 77 }];
+          __g.det.nach();
+          __g.det.waehle(it.zu[n]);
+        }, n);
+        await p.key('Delete');
+        await ok('stacked parts go together', async () => (await parts(p)) === n - 1, [n, await parts(p)]);
+        // the last part of a building has to disappear from the picture as well
+        await p.run(() => {
+          const { it } = __g.det;
+          it.zu = window.kept.slice(0, 1);
+          __g.det.nach();
+          __g.det.waehle(it.zu[0]);
+        });
+        await p.key('Delete');
+        await ok('the last part disappears', async () => await p.run(() => !__g.det.it.zu && !__g.W.zu.M.get(__g.det.it.id)?.L.length && !__g.W.s.children.some((m) => m.userData.zu)));
+        await p.run(() => {
+          __g.det.it.zu = window.kept;
+          __g.det.nach();
+        });
       }
       await p.key('Escape');
       await p.key('Escape');
