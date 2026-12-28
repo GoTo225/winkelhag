@@ -4,6 +4,8 @@ What is new for the player. Versions follow `MAJOR.MINOR.PATCH`: PATCH repairs o
 
 ## Unreleased
 
+## 1.2.0 (2026-12-28)
+
 - The name of the game is now an illuminated lettering: while the game loads, vines grow around the letters, roses open and a robin and a blue tit fly in
 - The game has its own typeface. three.js is now the only thing in it made by others
 - **Sounds of nature instead of music:** brooks gurgle and trickle, different at every bend and never the same twice. Lakes lap at the shore, wind comes in gusts through the leaves, blackbirds, tits, finches and doves sing from the trees, at night an owl calls
