@@ -13,6 +13,25 @@ const R2 = Math.SQRT2,
   DR = { well: 1.35, fountain: 2.45, lamp: 0.35, fire: 1.05, hay: 1.1, scare: 0.35, sign: 0.4, shrine: 0.85 };
 export const ci = (v) => clamp(((v - O) / CS) | 0, 0, NN - 1),
   cc = (i) => O + (i + 0.5) * CS;
+// Durchgänge durch Gebäude (umbau-loch.js) sind Wege mit eigener Höhe
+const gaenge = (W) =>
+  [...W.M.values()].flatMap((n) =>
+    (n.out?.loch || [])
+      .filter((l) => l.durch)
+      .map((l) => {
+        const pts = [],
+          L = l.D + 2.2,
+          m = Math.ceil(L / 0.4);
+        for (let i = 0; i <= m; i++) {
+          const s = (i * L) / m,
+            w = 1.1 - s,
+            x = l.x + l.n[0] * w,
+            z = l.z + l.n[2] * w;
+          pts.push({ x, z, y: w > 0.3 || w < -l.D - 0.3 ? W.T.h(x, z) : l.y + l.st * w, tx: -l.n[0], tz: -l.n[2], s });
+        }
+        return { id: 'gang', gang: 1, w: l.w + 0.2, pts };
+      }),
+  );
 export class Nav {
   // plan: nur zum Rechnen eines neuen Plans, ohne die Felder der Wegsuche
   constructor(W, plan) {
@@ -127,7 +146,7 @@ export class Nav {
     this.wd.set(this.w0);
     // Wege, auf Brücken mit eigener Höhe
     // eigene Kopie: bis zum nächsten Bau gelten die alten Wege
-    const ways = [...W.paths, ...(W.stege || [])]; // Stege im Hafen zählen wie Brücken
+    const ways = [...W.paths, ...(W.stege || []), ...gaenge(W)]; // Stege im Hafen zählen wie Brücken
     this.lines = ways.map((p) => p.pts);
     for (const [q, p] of ways.entries()) {
       const w = p.w / 2;
@@ -165,10 +184,10 @@ export class Nav {
         const r = it.r || hyp(it.w, it.d) / 2,
           pass = it.t === 'house' || it.t === 'barn' || it.t === 'keep';
         box(it.x - r - 1, it.z - r - 1, it.x + r + 1, it.z + r + 1, (k, x, z) => {
-          if (inside(it, x, z, 0.34) && !(pass && core(k, 0.25))) solid[k] = 1;
+          if (inside(it, x, z, 0.34) && !((pass || ways[pi[k]]?.gang) && core(k, 0.25))) solid[k] = 1;
         });
       }
-      if (m && (FOOT[it.t] || KLEIN[it.t] || it.t === 'wall')) for (const k of this.shape(m)) if (!core(k, it.t === 'wall' ? 0.3 : 0.55)) solid[k] = 1;
+      if (m && (FOOT[it.t] || KLEIN[it.t] || it.t === 'wall')) for (const k of this.shape(m)) if (!core(k, it.t === 'wall' ? 0.3 : ways[pi[k]]?.gang ? 0.32 : 0.55)) solid[k] = 1;
       if (it.t === 'wall' && it.pts.length > 1) {
         const w = it.kind === 'mauer' || !it.kind ? 0.75 : 0.55;
         for (const s of sample(it.pts, 0.4))

@@ -72,3 +72,7 @@ Done when the script prints `PASSED` and you have found nothing to fix in the pi
 - **Size** is applied by `zutat`. Draw at size 1, and do not use the size yourself.
 - **Moving parts**: `schwing` for things that hang and sway, `regt` for things with their own mesh. `z.still` asks for a version without motion, `regt` handles it.
 - **Weight**: 100 to 1,500 triangles and less than 2 ms. The script lists heavier parts and fails above 3,800 triangles or 4 ms. A player may place dozens of them.
+
+## Openings in walls
+
+Passages, arcades, alcoves and windows cut into the wall are not `zutat(…)` parts. Add a `loch(…)` entry or a kind in `src/umbau-loch-teile.js`, build everything that closes the hole (reveal, ceiling, floor, back wall), reach back by `z.sag` with the frame for round walls, add the texts to `src/en.js`, then run `node tools/test.mjs openings`. New kinds go to the end of the list: the position is saved.

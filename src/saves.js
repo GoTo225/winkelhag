@@ -224,12 +224,23 @@ export function checkItems(l, soft) {
   if (g.length < l.length && !soft) throw err('Schaden');
   // Verzierungen: Kaputtes fällt weg. Unbekannte Teile bleiben stehen, vielleicht kennt sie eine neuere Fassung
   const punkt = (p) => Array.isArray(p) && p.length === 3 && p.every(num);
-  for (const o of g)
+  for (const o of g) {
+    if (o.um !== undefined) {
+      // Umbauten: kaputte Öffnungen fallen weg, Unbekanntes aus einer neueren Fassung bleibt
+      if (!o.um || typeof o.um !== 'object' || Array.isArray(o.um)) delete o.um;
+      else if (o.um.off !== undefined) {
+        const { off, ...rest } = o.um,
+          l = Array.isArray(off) ? off.filter((z) => z && typeof z.k === 'string' && num(z.s) && punkt(z.p) && punkt(z.n) && ['v', 'g', 'rd'].every((k) => z[k] == null || num(z[k]))) : [];
+        o.um = l.length ? { ...o.um, off: l } : rest;
+        if (!Object.keys(o.um).length) delete o.um;
+      }
+    }
     if (o.zu !== undefined) {
       const z = Array.isArray(o.zu) ? o.zu.filter((z) => z && typeof z.k === 'string' && num(z.s) && punkt(z.p) && punkt(z.n) && ['v', 'g', 'a'].every((k) => z[k] == null || num(z[k]))) : [];
       if (z.length) o.zu = z;
       else delete o.zu;
     }
+  }
   for (const o of g) if (o.id != null) id = Math.max(id, o.id + 1);
   for (const o of g) {
     if (o.id == null || ids.has(o.id)) o.id = id++;

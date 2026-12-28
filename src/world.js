@@ -14,6 +14,7 @@ import { Nature } from './nature.js';
 import { Between } from './between.js';
 import { Fugen } from './fuge.js';
 import { Verbund } from './verbund.js';
+import * as umbau from './umbau.js';
 import { PAL } from './parts.js';
 import { plan, stages, quick, works, AFTER, strecke } from './site.js';
 import { Crew } from './crew.js';
@@ -37,7 +38,7 @@ export const topOf = (b) =>
     : b.t === 'market' || b.t === 'smithy' || b.t === 'inn' || b.t === 'abbey'
       ? b.h * 2.6 + 2.5
       : b.t === 'speicher' ? b.h * 2.3 + b.w * 0.7 + 0.5 : b.t === 'house' ? b.h * 2.6 + Math.min(b.w, b.d) * 0.55 : b.t === 'barn' ? 3.4 + Math.min(b.w, b.d) * 0.5 : (b.h || 0) * 2.7 + 2;
-export const buildAny = (it, c) =>
+const bauen = (it, c) =>
   (
     ({ house, barn: house, tower, keep, church, mill, path, wall, field, abbey, inn, smithy, ruin, market, jetty })[it.t] ||
     BUILD[it.t] ||
@@ -49,6 +50,8 @@ export const buildAny = (it, c) =>
       return g;
     })
   )(it, c);
+// it.um: Umbauten am Gebäude selbst, siehe umbau.js
+export const buildAny = (it, c) => (it.um ? umbau.nach(bauen(umbau.vor(it, c), c), it, c) : bauen(it, c));
 export const freeCtx = {
   G,
   paths: [],
@@ -664,7 +667,7 @@ export class World {
       mesh.userData.id = it.id;
       this.s.add(mesh);
     }
-    const n = { key, sig, hh, fliesst: f ? job.fl : !fr && it.gm === undefined && this.T.unruhig(bb(it), 4), jk: c.J?.key, vk: job.vb?.key, mesh, out: g.out, anim: [], pj, lo: c.lo, roh: c.roh };
+    const n = { nb: job.nb, vb: job.vb, key, sig, hh, fliesst: f ? job.fl : !fr && it.gm === undefined && this.T.unruhig(bb(it), 4), jk: c.J?.key, vk: job.vb?.key, mesh, out: g.out, anim: [], pj, lo: c.lo, roh: c.roh };
     if (mesh) fr?.setz(mesh, it, g, this);
     if (mesh && it.of && !(STUFE && it.t !== 'wall')) mesh.geometry.userData.grob = 2.4; // lange Mauern aus vielen Teilen dürfen fern gröber werden
     else if (STUFE && mesh && HALME.has(it.t)) mesh.geometry.userData.grob = 0.4; // Halme sind schmal, ohne sie wäre das Feld braun
@@ -1079,6 +1082,10 @@ export class World {
     this.verbund.paint({ c1, c2, line, dot, poly });
     for (const n of this.M.values()) if (!n.bau || n.bau.done) for (const [x, z, r] of n.out.lamps) dot(c1, x, z, r, '0,0,255');
     this.zu.male(dot, c1);
+    // Unter Durchgängen und Bogengängen wächst nichts, auch wo das Haus über seinen Grundriss hinausragt
+    for (const n of this.M.values())
+      for (const l of n.out.loch || [])
+        if (l.y - this.T.h(l.x, l.z) < 0.3) line(c1, [0.1, -l.D - (l.durch ? 0.1 : -l.w / 2)].map((t) => ({ x: l.x + l.n[0] * t, z: l.z + l.n[2] * t })), l.w, 'rgb(0,150,0)');
     // Burggräben mit Wasser, zum Rand hin weich
     const c4 = this.T.c4;
     c4.globalCompositeOperation = 'source-over';

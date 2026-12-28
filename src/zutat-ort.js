@@ -223,17 +223,24 @@ export function merken(S, z, s) {
 }
 // Das Gebäude wurde anders aufgezogen (s vorher, it jetzt): was nicht mitwandert, bleibt in der Welt stehen, wo es ist
 export function halten(it, s) {
-  if (!s.zu?.length) return;
+  const off = s.um?.off?.length && s.um.off; // Öffnungen in der Wand ebenso
+  if (!s.zu?.length && !off) return;
   const f = (i) => (i.pts ? { x: i.pts[0][0], z: i.pts[0][1], c: 1, s: 0 } : { x: i.x, z: i.z, c: Math.cos(i.rot || 0), s: Math.sin(i.rot || 0) }),
     a = f(s),
     b = f(it),
     ganz = it.pts ? it.pts.length === s.pts.length && it.pts.every((p, i) => Math.abs(p[0] - s.pts[i][0] - b.x + a.x) + Math.abs(p[1] - s.pts[i][1] - b.z + a.z) < 1e-6) : it.w === s.w && it.d === s.d && it.r === s.r;
-  if (ganz) return void (it.zu = s.zu);
-  it.zu = s.zu.map((z) => {
+  if (ganz) {
+    if (s.zu) it.zu = s.zu;
+    if (off) it.um = s.um;
+    return;
+  }
+  const mit = (z) => {
     const w = hin(a, z.p),
       p = zurueck(b, w[0] + a.x - b.x, w[2] + a.z - b.z);
     return { ...z, p: [r3(p[0]), z.p[1], r3(p[1])] };
-  });
+  };
+  if (s.zu) it.zu = s.zu.map(mit);
+  if (off) it.um = { ...s.um, off: off.map(mit) };
 }
 // Nur, was höchstens R von p entfernt ist, das spart bei Burgen die meisten Strahlen
 const um = (S, p, R) => ({
@@ -456,7 +463,8 @@ export function platz(S, ort, M, P, N, a = 0, rund = 0) {
     }
     // nicht an die Innenseite einer Mauer
     const v = plus(s.p, s.n, 0.5);
-    if (haelt(U, ort, M, s) && !(ort === 'wand' && drin(S, v[0], v[1], v[2]))) return s;
+    // frei: ob es hier hält, prüft der Aufrufer selbst (umbau-loch.js)
+    if ((M.frei || haelt(U, ort, M, s)) && !(ort === 'wand' && drin(S, v[0], v[1], v[2]))) return s;
   }
   return null;
 }

@@ -137,7 +137,7 @@ export function lage(S, t, m, s, still) {
 // Ein Teil an seiner Stelle bauen. f: anderer Rahmen, etwa der Ursprung für die Vorschau
 export const baue = (S, t, z, s, f = s.f, still = false) => roh(t, z, f, lage(S, t, masse(t, z.v, z.g), s, still));
 // Für das Bild in der Leiste
-export const abbild = (t) => roh(t, { s: 5, v: 0, g: 1 }, new Frame(), { neig: 0.8, st: STOFF, y0u: t.ort === 'boden' ? 0 : 3, h: () => (t.ort === 'boden' ? 0 : -3), frei: [9, 9, 9, 9], lo: false, still: true, pic: true });
+export const abbild = (t) => t.abbild?.() || roh(t, { s: 5, v: 0, g: 1 }, new Frame(), { neig: 0.8, st: STOFF, y0u: t.ort === 'boden' ? 0 : 3, h: () => (t.ort === 'boden' ? 0 : -3), frei: [9, 9, 9, 9], lo: false, still: true, pic: true });
 // ---------- Alle Verzierungen der Welt ----------
 export class Zutaten {
   constructor(W) {
