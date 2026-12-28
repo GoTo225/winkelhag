@@ -232,7 +232,7 @@ Maps are saved automatically in the browser profile (IndexedDB) and can also be 
 ## Lettering and typeface
 
 - `tools/schrift.mjs` draws the typeface from pen strokes (`src/strich.js`) and writes everything in `schrift/`. Change the script, never the files. It has the characters of German, English and the common European accents. Anything else falls back to the system font: add a new character there first
-- `src/namenszug.js` draws the name. `male(z, t)` paints the picture after `t` seconds, `Infinity` is the finished one. `z` is a canvas or writes SVG, so the loading screen, the corner of the game and the README share one drawing
+- `src/namenszug.js` draws the name. `male(z, t)` paints the picture after `t` seconds, `Infinity` is the finished one. `z` is a canvas or writes SVG, so the loading screen, the corner of the game and the README share one drawing. `runde(z, u)` is an endless loop, `node tools/logo.mjs` writes it as the GIF in the README
 - The loading screen is painted in its own worker (`src/faden-name.js`, started by `src/auftakt.js`), because the main thread is blocked for seconds while loading. With reduced motion it shows the finished picture
 
 ## Content from strangers

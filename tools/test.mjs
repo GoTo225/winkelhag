@@ -2164,6 +2164,8 @@ if (names.includes('files')) {
   const t0 = Date.now(),
     bad = await files();
   // the policy in index.html names every inline script by its hash
+  // a number that went wrong makes a stroke vanish without an error
+  for (const f of ['winkelhag.svg', 'winkelhag-klein.svg']) if (readFileSync(join(root, 'schrift', f), 'utf8').includes('NaN')) bad.push(`schrift/${f}: broken stroke`);
   // the own typeface has every character of the interface
   const drawn = readFileSync(join(root, 'tools/schrift.mjs'), 'utf8');
   for (const f of readdirSync(join(root, 'src')).filter((f) => /^(en|main|villages|karten|detail)\.js$/.test(f)))

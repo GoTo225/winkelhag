@@ -1,6 +1,6 @@
 # Winkelhag
 
-<img src="schrift/winkelhag.svg" width="640" alt="The name Winkelhag in illuminated letters with vines, roses and two birds">
+<img src="schrift/winkelhag.gif" width="640" alt="The name Winkelhag in illuminated letters with vines, roses and two birds">
 
 A calm building game for medieval villages. No goals, no money, no way to lose.
 

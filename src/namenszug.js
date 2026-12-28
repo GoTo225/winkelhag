@@ -1,5 +1,5 @@
 // Der Namenszug: gebrochene Buchstaben mit der Breitfeder, umrankt von einer Hecke (Hag), mit zwei Vögeln.
-// male(z, t) malt den Stand nach t Sekunden, t = Infinity das fertige Bild. z ist eine Leinwand (faden-name.js) oder schreibt SVG (tools/schrift.mjs)
+// male(z, t) malt den Stand nach t Sekunden, t = Infinity das fertige Bild. runde(z, u) malt eine Schleife ohne Anfang und Ende, u 0 bis 1. z ist eine Leinwand (faden-name.js) oder schreibt SVG (tools/schrift.mjs)
 import { Weg } from './strich.js';
 const { cos, sin, PI, hypot, atan2, min, max, abs, floor } = Math,
   r1 = (v) => Math.round(v * 10) / 10,
@@ -183,10 +183,11 @@ export function namenszug(klein) {
     [[-10, -520, 135, 60, 520], [600, -170, 120, 200, 500], [20, -90, 120, 280, -500], [610, -640, 125, 120, -500], [330, -690, 95, 40, 480], [330, -60, 90, 200, -470], [200, -330, 100, 90, 470], [420, -380, 95, 90, -470]].forEach((k, i) => grund.push(ranke(kringel(...k), 14, 6, 0.1 + i * 0.12, 1.3 + i * 0.12, weiss)));
   }
   // ---------- Malen ----------
+  let kreislauf = null; // in der Schleife 0 bis 1, dann ist alles gewachsen
   const ding = (z, b, t) => {
     const u = t === Infinity ? 1 : (t - b.t0) / (b.wie === 'blatt' ? 0.45 : 0.7);
     if (u <= 0) return;
-    const wind = t === Infinity ? 0 : weich(u - 1) * sin(t * 1.5 + b.x * 0.006 + b.y * 0.004),
+    const wind = kreislauf !== null ? sin(kreislauf * 4 * PI + b.x * 0.006 + b.y * 0.004) : t === Infinity ? 0 : weich(u - 1) * sin(t * 1.5 + b.x * 0.006 + b.y * 0.004),
       g = b.g * max(0.01, auf(u));
     z.an(b.x, b.y, b.w + (b.wie === 'blatt' ? wind * 5 : b.wie === 'eichel' ? wind * 7 : b.wie === 'rose' ? wind * 3 + (1 - weich(u)) * -70 : 0), g, g);
     if (b.wie === 'blatt') {
@@ -240,7 +241,7 @@ export function namenszug(klein) {
       }
       // die Spitze ist dünn und tastet beim Wachsen hin und her
       const nah = u < 1 ? cl(1 - (E - p.s) / 260) : 0,
-        such = k.fest ? 0 : sin(t * 9 - p.s * 0.025) * 26 * nah * nah * min(1, (1 - u) * 5) * min(1, E / 200),
+        such = k.fest || !nah ? 0 : sin(t * 9 - p.s * 0.025) * 26 * nah * nah * min(1, (1 - u) * 5) * min(1, E / 200),
         d = ((k.d0 + ((k.d1 - k.d0) * p.s) / k.L) / 2) * (u < 1 && k.spitz ? 0.25 + 0.75 * cl((E - p.s) / 120) : 1),
         px = p.x - p.ty * such,
         py = p.y + p.tx * such;
@@ -367,6 +368,33 @@ export function namenszug(klein) {
     const s = sitzen(t, 2.6);
     vogel(z, 'meise', { x: nach[0], y: nach[1] - s.huepf, g: 0.95, blick: u > 2.4 ? -blick : blick, kopf: s.kopf, schwanz: s.schwanz, t });
   };
+  // Schleife: jeder Vogel sitzt, fliegt hinüber, sitzt und kommt zurück. ab, zu: wann er losfliegt, dauer der Flug
+  const RUNDE = 3 / 0.37; // Sekunden, dann gehen auch Blinzeln und Blicke glatt auf
+  const pendeln = (z, art, u, a, b, g, ab, zu, dauer, hoehe, n) => {
+    const t = u * RUNDE,
+      hin = (u - ab) / dauer,
+      her = (u - zu) / dauer,
+      k = u * 8,
+      i = floor(k),
+      blicke = (j) => ((sin(((j + 8) % 8) * 91.7 + n * 13) * 43758.5) % 1) * 22,
+      flug = hin > 0 && hin < 1 ? hin : her > 0 && her < 1 ? her : 0,
+      dort = hin >= 1 && her < 1,
+      weg = flug === hin && flug > 0;
+    if (flug) {
+      const v = weich(flug),
+        [q, w] = weg ? [a, b] : [b, a],
+        blick = w[0] > q[0] ? 1 : -1;
+      return vogel(z, art, { ...fliegen(q, w, v, hoehe), g, blick, w: blick * (-16 + 28 * v), flug: 1, t });
+    }
+    // kurz vor dem Abflug dreht er sich um, davor hüpft er einmal
+    const bald = (ab - u + 1) % 1 < 0.05 || (zu - u + 1) % 1 < 0.05,
+      seit = dort ? u - ab - dauer : (u - zu - dauer + 1) % 1,
+      [x0, y0] = dort ? b : a,
+      zum = b[0] > a[0] === !dort ? 1 : -1;
+    const hupf = seit > 0.16 && seit < 0.2 ? sin(((seit - 0.16) / 0.04) * PI) * 26 : 0,
+      sing = art === 'rot' && !bald && seit > 0.22 && seit < 0.36;
+    vogel(z, art, { x: x0, y: y0 - hupf, g, blick: bald ? zum : -zum, kopf: sing ? -16 + sin(t * 24) * 3 : bald ? 0 : blicke(i - 1) + (blicke(i) - blicke(i - 1)) * weich((k - i) * 7), auf: sing ? 0.5 + 0.5 * sin(t * 24) : 0, schwanz: seit < 0.1 ? max(0, sin(seit * 200)) * 13 : 0, t });
+  };
   // Einzelne Blütenblätter segeln herab
   const blueten = (z, t) => {
     if (t === Infinity) return;
@@ -396,22 +424,36 @@ export function namenszug(klein) {
       z.aus();
     }
   };
+  const bild = (z, t, voegel) => {
+    pflanzen(z, hinten, t);
+    rahmen(z);
+    pflanzen(z, grund, t);
+    ecken(z);
+    buchstaben(z, S.slice(1), '#6d231c', '#d0705c', '#2f0c09', 26);
+    buchstaben(z, S.slice(0, 1), '#e3ad38', '#fff0b8', '#8a5410', 34);
+    pflanzen(z, vorn, t);
+    voegel();
+  };
   return {
+    dauer: RUNDE,
+    runde(z, u) {
+      kreislauf = u;
+      bild(z, Infinity, () => {
+        pendeln(z, 'rot', u, AST.rot, [x.h - 14, -914], 1.12, 0.36, 0.86, 0.07, 45, 1);
+        pendeln(z, 'meise', u, AST.ecke, AST.n, 0.95, 0.12, 0.62, 0.12, 150, 2.6);
+      });
+      kreislauf = null;
+    },
     kasten: klein ? [-260, -1000, bx + 520, 1260] : [-380, -1100, bx + 640, 1470],
     male(z, t = Infinity) {
       if (klein) {
         buchstaben(z, S, '#f7ecd2', null, null, 62);
         return pflanzen(z, vorn, t);
       }
-      pflanzen(z, hinten, t);
-      rahmen(z);
-      pflanzen(z, grund, t);
-      ecken(z);
-      buchstaben(z, S.slice(1), '#6d231c', '#d0705c', '#2f0c09', 26);
-      buchstaben(z, S.slice(0, 1), '#e3ad38', '#fff0b8', '#8a5410', 34);
-      pflanzen(z, vorn, t);
-      rotkehlchen(z, t);
-      meise(z, t);
+      bild(z, t, () => {
+        rotkehlchen(z, t);
+        meise(z, t);
+      });
       blueten(z, t);
     },
   };
