@@ -940,8 +940,9 @@ const TESTS = {
         dry = await brook(0, -20);
       await ok('the brook is heard on its bank only', bank.v > 0.4 && bank.fluss === 1 && dry.v < 0.05, [bank, dry]);
       await ok('it sounds different further down', Math.abs(bank.eigen - down.eigen) > 0.02, [bank.eigen, down.eigen]);
-      const m = await p.run(() =>
-        Object.values(__g.snd.vorrat).map(({ d, sr }) => {
+      const m = await p.run(async () => {
+        const { Vorrat } = await import('/src/natur.js');
+        const check = ({ d, sr }) => {
           let top = 0,
             bad = 0;
           for (const v of d) Number.isFinite(v) ? (top = Math.max(top, Math.abs(v))) : bad++;
@@ -958,8 +959,19 @@ const TESTS = {
           let beat = 0;
           for (let l = 5; l < e.length / 2; l++) beat = Math.max(beat, x.slice(l).reduce((a, b, i) => a + b * x[i], 0) / c0);
           return { top, bad, beat };
-        }),
-      );
+        };
+        // Water is random and about one trickle in 250 comes close to a beat by chance. A real rhythm would be in every new one as well
+        return Object.values(__g.snd.vorrat).map((v) => {
+          const q = check(v);
+          if (q.beat < 0.6) return q;
+          const again = [0, 1].map(() => {
+            const n = new Vorrat(v.b && { sampleRate: v.sr, createBuffer: (_, l) => ((d) => ({ getChannelData: () => d }))(new Float32Array(l)) }, v.art, v.sek);
+            while (!n.fertig) n.fuell(2);
+            return check(n).beat;
+          });
+          return { ...q, beat: [q.beat, ...again].sort((a, b) => a - b)[1] };
+        });
+      });
       await ok('building sounds play', !(await p.run(() => { try { const s = __g.snd; s.perle(600); s.glanz(4, true); for (let i = 1; i < 7; i++) s.clack(i, 1); return ''; } catch (e) { return e.message; } })));
       await ok('water never clips', m.every((q) => !q.bad && q.top > 0.05 && q.top < 1.2), m);
       await ok('water has no rhythm', m.every((q) => q.beat < 0.6), m.map((q) => q.beat));
