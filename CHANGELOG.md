@@ -8,6 +8,7 @@ What is new for the player. Versions follow `MAJOR.MINOR.PATCH`: PATCH repairs o
 - **Sound has a place:** voices, animals, hammering, bells and water come from where they are on the screen, and get duller with distance
 - **Sound follows the zoom:** down in the village it is lively, from high up you hear mostly wind. Birds sing where trees stand, crickets chirp in meadows, rain patters when you are close
 - Building sounds like wood instead of glass
+- **Share a map as a link:** the share button under *Maps* and *Saved games* copies a link that holds the whole map. Whoever opens it gets their own copy, nothing is uploaded. By @krdmllr
 
 ## 1.1.2 (2026-12-28)
 
