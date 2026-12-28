@@ -975,6 +975,193 @@ const TESTS = {
       await same(p, ok, 'edited map');
     },
   ],
+  // The eraser: marks exactly what goes, a click takes it, a drag rubs, one drag is one step
+  eraser: [
+    {},
+    async (p, ok) => {
+      const set = async (items, d = 60) => {
+          await p.meadow(d);
+          await p.run((l) => {
+            for (const it of l) __g.W.add(it);
+            __g.W.sync();
+          }, items);
+          await p.until(() => __g.ready() && !__g.W.T.mv, 'things stand');
+          await p.key('x');
+          await p.fill('#size', 1);
+          await p.wait(300);
+        },
+        at = (x, z, y = 0) => spot(p, x, y, z),
+        marked = () => p.run(() => [...__g.rad.marken.values()].filter((m) => m.ziel).map((m) => m.it.id).sort((a, b) => a - b).join()),
+        ids = () => p.run(() => __g.W.items.map((i) => i.id).join()),
+        steps = () => p.run(() => __g.steps[0]),
+        away = async () => (await p.move(...(await at(0, 24))), await p.wait(500)),
+        clean = () => p.run(() => !__g.rad.marken.size && !__g.rad.geht.length),
+        house = { id: 1, t: 'house', x: 0, z: 0, w: 7, d: 6, h: 2, rot: 0, seed: 11 },
+        tree = (id, x, z) => ({ id, t: 'tree', k: 'busch', x, z, s: 1, seed: 5 });
+
+      await set([house, { ...house, id: 2, x: 14, seed: 12 }, tree(3, -9, 2), tree(4, -11, 2), tree(5, -10, 4), tree(6, -16, 2)]);
+      await away();
+      await ok('nothing is marked on the meadow', (await marked()) === '' && (await clean()));
+      const roof = await at(0, 0, 4);
+      await p.move(...roof);
+      await ok('hover marks the house and nothing else', async () => (await marked()) === '1');
+      await ok('its name stands beside the mouse', () => p.run(() => document.querySelector('#radn.an')?.textContent === 'Haus'));
+      await p.wait(400);
+      await ok('the marking lies on the model', () => p.run(() => [...__g.rad.marken.values()][0].L.some((e) => e.visible && e.parent)));
+      await p.shot('hover-house');
+      await away();
+      await ok('the marking goes with the mouse', clean);
+      await p.fill('#size', 3);
+      await p.move(...(await at(-10, 2.6)));
+      await ok('a large eraser marks what it covers', async () => (await marked()) === '3,4,5');
+      await ok('and counts it', () => p.run(() => document.querySelector('#radn.an')?.textContent === '3 Dinge'));
+      await p.shot('hover-several');
+      let was = await p.items(),
+        n = await steps();
+      await p.click(...(await at(-10, 2.6)));
+      await ok('a click takes exactly the marked', async () => (await ids()) === '1,2,6');
+      await ok('a click is one step', (await steps()) === n + 1);
+      await p.key('Control+z');
+      await ok('undo restores exactly', async () => was === (await p.items()));
+
+      // a big building: safe from a twitch, gone after a rub, quick with a click
+      await p.fill('#size', 1);
+      await away();
+      n = await steps();
+      const [l, r] = [await at(-6, 0, 3), await at(7, 0, 3)];
+      await p.move(...l);
+      await p.down();
+      await p.move(...r, 3);
+      await p.move(...(await at(4, 12)), 2);
+      await p.up();
+      await p.wait(300);
+      await ok('a twitch across a house leaves it', (await ids()) === '1,2,3,4,5,6' && (await steps()) === n);
+      await ok('and it springs back', () => p.run(() => { const m = __g.W.M.get(1).mesh; return m.matrixAutoUpdate && !m.position.y; }));
+      await p.move(...roof);
+      await p.down();
+      for (let i = 0; i < 60 && (await ids()).startsWith('1,'); i++) {
+        await p.move(roof[0] + (i % 2 ? 22 : -22), roof[1] + (i % 3) * 3, 2);
+        if (i === 2) await p.shot('rubbing');
+      }
+      await p.up();
+      await ok('rubbing removes it', (await ids()) === '2,3,4,5,6', await ids());
+      await ok('nothing is left of it', clean);
+      await p.key('Control+z');
+      await p.wait(500);
+      await p.move(...(await at(14, 0, 4)));
+      await p.wait(200);
+      await p.down();
+      await p.up();
+      await ok('a click removes a house at once', async () => (await ids()) === '1,3,4,5,6');
+      await p.key('Control+z');
+      await ok('back again', async () => was === (await p.items()));
+
+      // one drag over a row of bushes, fast enough to jump over them between two pictures
+      const row = Array.from({ length: 9 }, (_, i) => tree(i + 1, -16 + i * 4, 0));
+      await set([...row, { ...house, id: 20, z: -12 }]);
+      was = await p.items();
+      n = await steps();
+      await p.move(...(await at(-19, 0)));
+      await p.down();
+      await p.move(...(await at(19, 0)), 4);
+      await p.wait(200);
+      await p.shot('drag');
+      await p.up();
+      await ok('a drag takes everything it passes', async () => (await ids()) === '20', await ids());
+      await ok('a drag is one step', (await steps()) === n + 1, [n, await steps()]);
+      await p.key('Control+z');
+      await ok('one undo brings all back', async () => was === (await p.items()));
+      await p.move(...(await at(-19, 0)));
+      await p.down();
+      await p.move(...(await at(3, 0)), 6);
+      await p.wait(200);
+      const left = (await ids()).split(',').length;
+      await p.key('Escape');
+      await ok('Escape during a drag brings everything back', async () => left < 10 && was === (await p.items()) && (await steps()) === n, left);
+      await p.move(...(await at(19, 0)), 4);
+      await p.up();
+      await p.wait(300);
+      await ok('and the rest of that drag does nothing', was === (await p.items()));
+
+      // lines: only the piece under the eraser, the rest does not move
+      const path = { id: 1, t: 'path', w: 2, cob: 1, seed: 3, pts: [[-22, 4], [-14, -2], [-5, 3], [6, -3], [15, 4], [23, 0]] },
+        ring = Array.from({ length: 13 }, (_, i) => [Math.round(Math.sin((i / 12) * Math.PI * 2) * 80) / 10, Math.round(-160 - Math.cos((i / 12) * Math.PI * 2) * 80) / 10]);
+      await set([path, { id: 2, t: 'wall', kind: 'mauer', h: 1.3, seed: 4, pts: ring }], 75);
+      was = await p.items();
+      const mid = await p.run(() => {
+        const l = __g.W.paths[0].pts, q = l[l.length >> 1];
+        return [q.x, q.z];
+      });
+      await p.move(...(await at(...mid)));
+      await ok('a path shows the piece that goes', () => p.run(() => document.querySelector('#radn.an')?.textContent === 'Weg, ein Stück'));
+      await p.wait(300);
+      await p.shot('hover-path');
+      await p.click(...(await at(...mid)));
+      const off = await p.run(async (path) => {
+        const { sample } = await import('/src/util.js'),
+          o = sample(path.pts, 0.2),
+          l = __g.W.items.filter((i) => i.t === 'path');
+        return [l.length, Math.max(...l.flatMap((i) => sample(i.pts, 0.5).map((q) => Math.min(...o.map((s) => Math.hypot(s.x - q.x, s.z - q.z))))))];
+      }, path);
+      await ok('a click opens a gap in the path, the rest stays in place', off[0] === 2 && off[1] < 0.35, off);
+      await ok('the gap is as wide as it was marked', () => p.run((m) => Math.min(...__g.W.paths.flatMap((l) => l.pts.map((q) => Math.hypot(q.x - m[0], q.z - m[1])))) - 1 > 0.9, mid));
+      await p.move(...(await at(0, -8, 0.6)));
+      await p.wait(300);
+      await p.shot('hover-wall');
+      await p.click(...(await at(0, -8, 0.6)));
+      await ok('a ring of wall gets one gap and stays one wall', async () => p.run(() => { const l = __g.W.items.filter((i) => i.t === 'wall'), q = l[0]?.pts; return l.length === 1 && Math.hypot(q[0][0] - q.at(-1)[0], q[0][1] - q.at(-1)[1]) > 1; }));
+      await p.wait(1200);
+      await p.shot('gaps');
+      await same(p, ok, 'erased lines');
+      await p.key('x');
+      const q = await at(-14, 0);
+      await p.move(...q);
+      await p.cdp('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Shift', code: 'ShiftLeft', windowsVirtualKeyCode: 16, modifiers: 8 });
+      await p.wait(300);
+      const whole = await p.run(() => [...__g.rad.marken.values()].filter((m) => m.ziel && !m.s).length);
+      for (const type of ['mousePressed', 'mouseReleased']) await p.cdp('Input.dispatchMouseEvent', { type, x: q[0], y: q[1], button: 'left', buttons: +(type === 'mousePressed'), clickCount: 1, modifiers: 8 });
+      await p.cdp('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Shift', code: 'ShiftLeft', windowsVirtualKeyCode: 16 });
+      await ok('with Shift the whole path goes', async () => whole === 1 && (await p.count()).path === 1, [whole, JSON.stringify(await p.count())]);
+
+      // the ground: a click takes a hill, a drag across it never does
+      await set([{ id: 1, t: 'hill', x: 0, z: 0, r: 9, h: 3, seed: 2 }, tree(2, 12, 6)]);
+      await p.drag([await at(-6, 1), await at(4, 2)], 8);
+      await ok('dragging over a hill leaves it', (await ids()) === '1,2');
+      await p.move(...(await at(0, 0)));
+      await p.wait(200);
+      await p.click(...(await at(0, 0)));
+      await ok('a click takes the hill', async () => (await ids()) === '2');
+      await p.key('Control+z');
+      await p.wait(300);
+
+      // every kind of building of a village: marked, removed and brought back without an error or a leftover
+      await p.run((n) => void __g.newVillage(n), 82);
+      await p.wait(500);
+      await p.loaded();
+      await p.key('x');
+      was = await p.items();
+      const kinds = await p.run(async () => {
+        const seen = new Set(), bad = [], W = __g.W, wait = (ms) => new Promise((r) => setTimeout(r, ms));
+        for (const it of [...W.items]) {
+          if (seen.has(it.t) || ['river', 'lake', 'sea', 'hill', 'platz'].includes(it.t)) continue;
+          seen.add(it.t);
+          const [x, z] = it.pts ? it.pts[it.pts.length >> 1] : [it.x, it.z];
+          Object.assign(__g.view, { x, z, d: 45 }), Object.assign(__g.goal, { x, z, d: 45 });
+          const n = W.items.length, act = {}, e = { clientX: innerWidth / 2, clientY: innerHeight / 2, shiftKey: true };
+          await wait(60);
+          act.wahl = null;
+          __g.rad.druck(e, act);
+          act.wahl = new Map([[it, null]]);
+          __g.rad.los(e, act);
+          if (W.items.length !== n - 1 || W.items.includes(it)) bad.push(it.t);
+          await wait(550);
+          if ([...W.M.values()].some((m) => m.mesh?.userData.id === it.id)) bad.push(it.t + ' left behind');
+        }
+        return [seen.size, bad.join()];
+      });
+      await ok('every kind of thing can be erased', kinds[0] > 8 && !kinds[1], kinds);
+    },
+  ],
   // What near buildings of a kind put between them, read from the game's own table, so new rules are covered without a change here
   connections: [
     {},

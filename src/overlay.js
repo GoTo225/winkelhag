@@ -9,16 +9,23 @@ const KINDS = ['over', 'gone', 'fill', 'ghost', 'high', 'sel', 'dock', 'band'];
 export class Overlay {
   constructor(svg, cam, ter) {
     this.cam = cam;
+    this.svg = svg;
     this.T = ter;
     svg.innerHTML = KINDS.map((k) => `<path class="${k}"/>`).join('');
     this.p = Object.fromEntries(KINDS.map((k, i) => [k, { el: svg.children[i], d: '', last: '' }]));
     this.v = new T.Vector4();
   }
+  // weitere Umrisse zur Laufzeit, siehe radierer.js
+  dazu(el) {
+    const k = 'x' + Object.keys(this.p).length;
+    this.p[k] = { el, d: '', last: '' };
+    return k;
+  }
   begin() {
-    for (const k of KINDS) this.p[k].d = '';
+    for (const k in this.p) this.p[k].d = '';
   }
   end() {
-    for (const k of KINDS) {
+    for (const k in this.p) {
       const p = this.p[k];
       if (p.d !== p.last) p.el.setAttribute('d', (p.last = p.d));
     }

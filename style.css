@@ -544,6 +544,45 @@ body.touch #handles .plus {
   stroke: #e2553a;
   fill: #e2553a4d;
 }
+/* Radierer: dunkle Linie, darauf helle Striche. Schraffur nur, wo kein Modell sie trägt */
+#ov .rad path {
+  fill: none;
+  filter: none;
+}
+#ov .rad .u {
+  stroke: #3a0f07b8;
+  stroke-width: 4.6;
+}
+#ov .rad .o {
+  stroke: #fff6e2;
+  stroke-width: 2.4;
+  stroke-dasharray: 7 6.5;
+}
+#ov .rad .f,
+#radschraff rect {
+  stroke: none;
+}
+#ov .rad.voll .f {
+  fill: url(#radschraff);
+}
+#radn {
+  position: fixed;
+  left: 0;
+  top: 0;
+  padding: 4px 11px;
+  border-radius: 8px;
+  background: #2e2a22e6;
+  color: #fff;
+  font-weight: 600;
+  white-space: nowrap;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 0.14s;
+  z-index: 3;
+}
+#radn.an {
+  opacity: 1;
+}
 #ov .sel {
   stroke: #ffc94d;
 }

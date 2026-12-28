@@ -20,6 +20,7 @@ import { PAL } from './parts.js';
 import { plan, stages, quick, works, AFTER, strecke } from './site.js';
 import { Crew } from './crew.js';
 import { Faden } from './faden.js';
+import { strahl } from './strahl.js';
 import { Zutaten } from './zutat.js';
 const WIND = 0.65,
   HALME = new Set(['field', 'gartenbeet', 'obstgarten']),
@@ -1182,22 +1183,8 @@ export class World {
     g.cyl(new Frame(0, 0, 0), 0, -0.12, 0, 0.2, 0.2, 0.24, 8, w);
     return new T.Mesh(g.geometry(), this.mat);
   }
-  pick(ray) {
-    const l = [];
-    for (const n of this.M.values()) {
-      if (n.mesh) {
-        n.mesh.geometry.setDrawRange(0, Infinity);
-        l.push(n.mesh, ...n.mesh.children);
-      }
-      for (const a of n.anim) l.push(a[0]);
-    }
-    for (const E of this.zu.da)
-      for (const m of this.zu.netze(E)) {
-        m.geometry.setDrawRange(0, Infinity);
-        l.push(m);
-      }
-    const h = ray.intersectObjects(l, false)[0];
-    let best = h ? { d: h.distance, id: h.object.userData.id } : null;
+  // Welcher Baum steht im Strahl, näher als best?
+  baum(ray, best = null) {
     const o = ray.ray.origin,
       d = ray.ray.direction,
       c = new T.Vector3();
@@ -1209,6 +1196,42 @@ export class World {
       const q = c.dot(d);
       if (q > 0 && c.addScaledVector(d, -q).length() < r && (!best || q < best.d)) best = { d: q, id: t.id };
     }
+    return best;
+  }
+  pick(ray) {
+    const l = [],
+      B = new T.Box3(),
+      p = new T.Vector3(),
+      // Wo tritt der Strahl in den Kasten? Zuerst kommt der nächste dran, und was erst dahinter anfängt, wird gar nicht geprüft
+      dazu = (m) => {
+        const g = m.geometry;
+        if (!g?.attributes.position) return;
+        g.boundingBox || g.computeBoundingBox();
+        B.copy(g.boundingBox).applyMatrix4(m.matrixWorld).expandByScalar(0.01);
+        if (m.isInstancedMesh || B.containsPoint(ray.ray.origin)) l.push([0, m]);
+        else if (ray.ray.intersectBox(B, p)) l.push([p.distanceTo(ray.ray.origin), m]);
+      };
+    for (const n of this.M.values()) {
+      if (n.mesh) {
+        dazu(n.mesh);
+        n.mesh.children.forEach(dazu);
+      }
+      for (const a of n.anim) dazu(a[0]);
+    }
+    for (const E of this.zu.da) this.zu.netze(E).forEach(dazu);
+    let best = null;
+    for (const [q, m] of l.sort((a, b) => a[0] - b[0])) {
+      if (best && q > best.d) break;
+      let h = m.raycast === T.Mesh.prototype.raycast ? strahl(ray.ray, m, best?.d) : undefined;
+      if (h === undefined) {
+        m.geometry.setDrawRange(0, Infinity);
+        h = ray.intersectObject(m, false)[0]?.distance;
+      }
+      if (h && (!best || h < best.d)) best = { d: h, id: m.userData.id };
+    }
+    const o = ray.ray.origin,
+      d = ray.ray.direction;
+    best = this.baum(ray, best);
     // Zwischen Halmen, Beeten und Buden liegt nur Boden: Dort zählt die ganze Fläche. Liegt etwas davor, gewinnt das
     let eng = Infinity,
       flur = null;
