@@ -221,6 +221,32 @@ export class Between {
     m.mesh.geometry.dispose();
     m.mesh.geometry.userData.gone = true;
   }
+  // Was zwischen it und seinen Nachbarn entstünde, als Linien für die Vorschau
+  ahnung(it) {
+    const W = this.W,
+      l = [];
+    if (!YES[it.t]) return l;
+    const r = (b) => b.r || hyp(...half(b)),
+      I = W.items.filter((b) => b.id !== it.id && !LAND[b.t] && !(b.pts && b.pts.length < 2));
+    for (const b of I) {
+      if (!YES[b.t] || (it.r && b.r) || !W.ready(b.id) || hyp(b.x - it.x, b.z - it.z) > r(it) + r(b) + 6.2) continue;
+      const o = { ...it, id: it.id ?? -1 },
+        [A, B] = b.r ? [o, b] : [b, o]; // wie in sync, das neue Haus steht in der Liste hinten
+      this.near = I.filter((c) => (c.pts ? c.pts.some((p, i) => i && segD(c.pts[i - 1], p, it.x, it.z) < 22) : hyp(c.x - it.x, c.z - it.z) < 26)).concat(o);
+      const e = this.link(A, B);
+      if (!e?.yard) continue;
+      const { F, a, b: c, g0, g1 } = e.yard,
+        q = (x, y, z) => ((p) => [p[0], W.T.h(p[0], p[2]) + y, p[2]])(F.p(x, 0, z)),
+        zm = (a + c) / 2,
+        gm = (g0 + g1) / 2;
+      if (/^(tor|mauer|gang|bau)/.test(e.key)) {
+        const w = Math.min(0.75, gm * 0.4);
+        for (const z of [zm - 0.4, zm + 0.4]) l.push([q(0, 0.1, z), q(gm, 0.1, z)]);
+        l.push([q(gm / 2 - w, 0, zm), ...Array.from({ length: 11 }, (_, i) => q(gm / 2 - Math.cos((i / 10) * Math.PI) * w, 1.6 + Math.sin((i / 10) * Math.PI) * w, zm)), q(gm / 2 + w, 0, zm)]);
+      } else l.push([q(0, 0.1, a), q(g0, 0.1, a), q(g1, 0.1, c), q(0, 0.1, c), q(0, 0.1, a)]);
+    }
+    return l;
+  }
   // Lücke zwischen zwei Häusern vermessen und eine Lösung wählen
   link(A, B) {
     const W = this.W,

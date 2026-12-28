@@ -3,6 +3,9 @@
 import { leben } from './verbund-leben.js';
 import { baumRegel, stelzRegel, pilzRegel, bruecke, wehrgang, stadt, kreuzgang, hof, wimpel, blumenband, irrlicht, steinreihe, hecken, gleis, tuecher } from './verbund-boden.js';
 import { baumHaus, baumTurm, baumHoch, baumMauer } from './verbund-haus.js';
+import { NACHBARSCHAFT } from './verbund-nachbar.js';
+import { WAREN } from './verbund-waren.js';
+import { brunnenhof } from './verbund-hof.js';
 const STADT = ['rathaus', 'zunfthaus', 'uhrturm', 'badehaus', 'kornhaus', 'schule', 'baecker', 'brauer', 'glashuette', 'seiler', 'giesser', 'muenze', 'apotheke', 'bibliothek', 'theater', 'toepfer', 'wagner', 'zoll', 'speicher'],
   FROMM = ['kapelle', 'rundkap', 'stabkirche', 'friedhof', 'spital'],
   HOF = ['hofbau', 'backhaus', 'kelter', 'heuschober', 'taubenturm', 'gutshof', 'stallkoppel', 'huehnerhof', 'schweinestall', 'almhaus', 'darre', 'forsthaus', 'raeucherei'],
@@ -15,6 +18,8 @@ const STADT = ['rathaus', 'zunfthaus', 'uhrturm', 'badehaus', 'kornhaus', 'schul
 const alle = (l, regel, mit = []) => Object.fromEntries(l.map((t) => [t, { ...regel, mit: [...l, ...mit] }]));
 export const VERBUENDE = {
   life: leben,
+  nachbarn: [...NACHBARSCHAFT, ...WAREN],
+  gruppen: [brunnenhof],
   verbund: {
     baumhaus: [baumRegel, baumHaus, baumTurm, baumHoch, baumMauer],
     stelzenhaus: stelzRegel,

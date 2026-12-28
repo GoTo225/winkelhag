@@ -5,7 +5,7 @@ import { WL } from './shade.js';
 import { half, sample, TAU, KLEIN } from './util.js';
 import { Frame } from './geo.js';
 import { FREI } from './extra.js';
-const KINDS = ['over', 'gone', 'fill', 'ghost', 'high', 'sel', 'dock'];
+const KINDS = ['over', 'gone', 'fill', 'ghost', 'high', 'sel', 'dock', 'band'];
 export class Overlay {
   constructor(svg, cam, ter) {
     this.cam = cam;

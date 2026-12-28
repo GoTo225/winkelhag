@@ -68,8 +68,10 @@ function kinds(S, c, h) {
   return {
     hof: {
       hover(p, t, ov) {
-        ov.shape('ghost', gesetzt(p, t));
+        const it = gesetzt(p, t);
+        ov.shape('ghost', it);
         for (const l of S.docks) ov.line('dock', l);
+        return it; // damit die Verbindungen zu den Nachbarn aufscheinen
       },
       start(p, t) {
         const rot = S.snapping() ? align(W, p, view) : view.a,

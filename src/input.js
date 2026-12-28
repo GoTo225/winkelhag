@@ -427,6 +427,14 @@ export function input(c) {
   const X = kinds(S, c, { snapEnd, seed, pick: (e) => pick(e), pickLand, ground, m1, smoothLine: (r) => smoothLine(r) });
   S.stale = () => (next = ghost = hover = rest = null);
   const isMouse = () => S.ptr && S.ptr.pointerType !== 'touch';
+  // Höchstens alle 70 ms neu, wenn sich etwas bewegt hat
+  let ah = { k: '', l: [], t: 0, ms: 0 };
+  const ahnung = (it) => {
+    const k = [it.t, it.x, it.z, it.w, it.d, it.r, it.h, it.rot].map((v) => (typeof v === 'number' ? v.toFixed(2) : v)).join(),
+      n = performance.now();
+    if (k !== ah.k && n - ah.t > Math.max(70, ah.ms * 12)) ah = { k, l: [...W.verbund.ahnung(it), ...W.btw.ahnung(it)], t: n, ms: performance.now() - n };
+    return ah.l;
+  };
   // je Bild: Umrisse zeichnen
   S.draw = () => {
     ov.begin();
@@ -440,11 +448,12 @@ export function input(c) {
     const a = S.act,
       t = c.cur();
     ghost = null;
+    let gleich = null; // Bau, den ein Werkzeug eines Bereichs hier hinstellen würde
     if (rest && S.ptr && hyp(S.ptr.clientX - rest[0], S.ptr.clientY - rest[1]) > 24) rest = null;
     if (!a && !S.hd && !rest && isMouse() && !c.photo.on) {
       if (t && X[t.kind]) {
         const p = ground(S.ptr);
-        if (p && !p.out) X[t.kind].hover?.(p, t, ov, S.ptr);
+        if (p && !p.out) gleich = X[t.kind].hover?.(p, t, ov, S.ptr);
       } else if (t && ['box', 'round', 'spot', 'line', 'row', 'sea', 'river', 'lake', 'hill', 'bridge'].includes(t.kind)) {
         const p = ground(S.ptr);
         if (p && !p.out) {
@@ -481,6 +490,9 @@ export function input(c) {
       }
     }
     if (a?.it && a.on) ov.shape('ghost', a.it, 0);
+    // Was sich gleich mit den Nachbarn verbindet, glänzt schon als feine Linie. Steht der Bau selbst schon, zeigt es sich von allein
+    const neu = ghost || (gleich?.t && gleich) || (a?.it && a.on && W.draft.has(a.it.id) && a.it);
+    if (neu) for (const l of ahnung(neu)) ov.line('band', l);
     if (a?.kind === 'row') for (const it of a.my.values()) ov.shape('ghost', it, 0);
     if (!c.photo.on) for (const it of c.group) ov.shape('sel', it);
     if (a?.kind || S.hd || ghost) for (const l of S.docks) ov.line('dock', l);
