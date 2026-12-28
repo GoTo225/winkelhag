@@ -48,6 +48,19 @@ const same = async (p, ok, name) => {
       return [__g.W.items.length, __g.ter.G.length, h].join();
     });
 
+// Copies the link of a map the way a player does and returns the part after the address
+const link = async (p, selector) => {
+  await p.run(() => {
+    window.__link = null;
+    navigator.clipboard.writeText = async (t) => void (window.__link = t);
+  });
+  await p.press('#b-dorf');
+  await p.press(selector);
+  await p.until(() => !!window.__link, 'link', 10);
+  await p.key('Escape');
+  return p.run(() => window.__link.slice(window.__link.indexOf('#')));
+};
+
 // Places to try a tool that needs water: a grid over the whole picture
 const COAST = [240, 340, 440, 540, 640].flatMap((y) => [420, 720, 1020].map((x) => [x, y]));
 
@@ -1367,6 +1380,86 @@ const TESTS = {
       await p.reloads(() => p.run(() => [...document.querySelectorAll('#dorf li')].find((l) => /Vor dem/.test(l.textContent)).querySelector('[data-a=lade]').click()), 1500);
       await ok('the state before loading is kept', async () => B === (await p.items()));
       await same(p, ok, 'after loading twice');
+    },
+  ],
+  share: [
+    {},
+    async (p, ok) => {
+      await p.newMap('fluss-normal-viele-3', 'River <b>');
+      await p.run(() => {
+        const G = __g.ter.G.slice();
+        for (let i = 40000; i < 40060; i++) G[i] += 3.5;
+        __g.ter.load(G);
+        __g.W.tv++;
+        __g.W.sync();
+        __g.vil.dirt();
+      });
+      await p.wait(1500);
+      const a = await sum(p),
+        l = await link(p, '#dorf .new [data-a=teil]');
+      await ok('link is short enough', l.length < 40000, l.length + ' characters');
+      await p.shot('share');
+      const maps = () => p.run(async () => (await __g.vil.saves.list()).length),
+        n = await maps();
+      await p.go('?frisch' + l);
+      await ok('opening the link gives the same map', a === (await sum(p)), (await sum(p)) + ' / ' + a);
+      await ok('as a new map, address short again', (await maps()) === n + 1 && !(await p.run(() => location.hash)));
+      await p.reload();
+      await ok('stays after reload, no second copy', a === (await sum(p)) && (await maps()) === n + 1);
+    },
+  ],
+  // into the running game, damaged links and links with bad intentions
+  shareRunning: [
+    {},
+    async (p, ok) => {
+      await p.newMap('fluss-normal-viele-3', 'River');
+      await p.run(() => {
+        const G = __g.ter.G.slice();
+        for (let i = 40000; i < 40060; i++) G[i] += 3.5;
+        __g.ter.load(G);
+        __g.W.tv++;
+        __g.W.sync();
+        __g.vil.dirt();
+      });
+      await p.wait(1500);
+      const a = await sum(p),
+        l = await link(p, '#dorf .new [data-a=teil]');
+      await p.newMap('wiese-normal-ohne-7', 'Empty');
+      await p.run((l) => void (location.hash = l), l);
+      await ok('works in a running game', async () => a === (await sum(p)));
+      const b = await p.items();
+      await p.run((l) => void (location.hash = l.slice(0, -40)), l);
+      await ok('damaged link: message, map untouched', async () => /beschädigt/.test(await p.hint()) && b === (await p.items()));
+      // text from a stranger never reaches the page
+      const evil = await p.run(async () => {
+        const { alsLink } = await import('/src/teilen.js'),
+          G = __g.ter.G,
+          u = new Uint8Array(Int16Array.from(G, (v) => Math.round(v * 400)).buffer);
+        let s = '';
+        for (let i = 0; i < u.length; i += 8192) s += String.fromCharCode(...u.subarray(i, i + 8192));
+        const x = await alsLink({ h: btoa(s), items: [{ t: '<img src=x onerror=alert(1)>', x: 0, z: 0, id: 1 }] }, { name: 'x' }, () => __g.ter.roh);
+        return x.slice(x.indexOf('#'));
+      });
+      await p.run((l) => void (location.hash = l), evil);
+      await p.wait(1500);
+      await ok('markup inside a link is refused', b === (await p.items()));
+    },
+  ],
+  // another size reloads by itself
+  shareLarge: [
+    {},
+    async (p, ok) => {
+      await p.newMap('dorf-gross-82', 'Big');
+      const a = await sum(p),
+        l = await link(p, '#dorf li.on [data-a=teil]');
+      await p.newMap('wiese-normal-ohne-7', 'Small');
+      await p.run((l) => void (location.hash = l), l);
+      await p.until(() => __g.ter.G.length === 332929 && __g.ready(), 'large map', 40);
+      await ok('large map by link', a === (await sum(p)), (await sum(p)) + ' / ' + a + ', ' + l.length + ' characters');
+      await p.run(() => (sessionStorage.clear(), localStorage.setItem('winkelhag.gross', 0)));
+      await p.go('?fresh' + l);
+      await p.until(() => __g.ter.G.length === 332929 && __g.ready(), 'large map from outside', 40);
+      await ok('also when the game was closed', a === (await sum(p)));
     },
   ],
   maps: [

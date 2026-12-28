@@ -44,6 +44,7 @@ The game renders with WebGPU (three.js 0.188, `WebGPURenderer`). All shaders are
 - `src/extra.js`: the extension point for new areas such as fortifications, harbor or farm
 - `src/input.js`: mouse, touch, keys. `src/row.js`: rows of houses. `src/snap.js`: snapping and docking. `src/handles.js`: handles. `src/overlay.js`: outlines
 - `src/villages.js` and `src/saves.js`: maps and saved games. `src/karten.js`: landscapes for new maps, their previews and map codes. Landscapes consist of ordinary items: river, lake, hill, sea, trees
+- `src/teilen.js`: a map as a link. Everything is compressed behind the `#`, heights only where someone changed the ground, the rest follows from the seed (`grund` in `src/karten.js`). Links are maps too and live forever: a change to that or to `base` in `src/terrain.js` needs a new link version. Text from a link is checked before it reaches the page
 - `src/sprache.js` shows the game in English or German. The German texts in the code are the keys, `src/en.js` is the dictionary. Texts are translated only when they are shown (`hint`, `ask`, `chips`, toolbars, handles, `S.dim`), logic and saved data stay German. Add new texts to `src/en.js`. `?lang=en&sprachtest` in the address reports missing ones in the console
 - `src/guide.js`: first steps. `src/photo.js`: photo mode. `src/vollbild.js`: borderless full screen (F11, remembered)
 

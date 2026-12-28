@@ -1,7 +1,8 @@
 // Karten und Spielstände: Dialog mit Bildchen, automatisches Sichern der offenen Karte, Dateien, zwei Fenster
 import { Saves } from './saves.js';
 import { STUFE, stufeVon } from './mass.js';
-import { code } from './karten.js';
+import { code, KARTEN } from './karten.js';
+import { alsLink, ausLink, groesse, istLink } from './teilen.js';
 import { txt, EN, LOKAL } from './sprache.js';
 const $ = (s) => document.querySelector(s);
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
@@ -201,7 +202,7 @@ export function villages(c) {
     const id = uid();
     name = await freeName(name);
     await S.lock(id);
-    c.show(state, karte, view);
+    c.show(state, state ? null : karte, view); // mit Inhalt sagt karte nur, woher er stammt
     start({ id, name, karte });
     box.close();
     await flush(true);
@@ -314,6 +315,61 @@ export function villages(c) {
     }
     if (await fresh({ name: n || txt('Dorf'), state: s, view: d.view })) hint(txt('Dorf geöffnet: {n}', { n: cur.name }));
   };
+  // ---------- Link ----------
+  const teilen = async (id) => {
+    let u;
+    try {
+      const { d, i } = await contents(id),
+        gr = gross(d);
+      if (gr >= 0 && gr !== STUFE) return hint('Öffne diese Karte zuerst, dann kannst du sie teilen.');
+      u = await alsLink(d, { ...i, name: zeig(i) }, c.grund);
+    } catch (e) {
+      console.warn('Link', e?.message);
+      return hint('Der Link ließ sich nicht erstellen. Sicher die Karte als Datei und gib die weiter.');
+    }
+    try {
+      await navigator.clipboard.writeText(u);
+    } catch {
+      ask('Karte teilen', txt('Kopier diesen Link und schick ihn weiter:') + `<input class="link" readonly value="${esc(u)}">`, 'Fertig', () => {}, null);
+      return document.querySelector('.link')?.select();
+    }
+    hint(
+      /^(localhost|127\.|\[::1)/.test(location.hostname)
+        ? 'Link kopiert. Er führt zum Spiel auf diesem Computer und geht darum nur hier auf.'
+        : u.length > 16000
+          ? 'Link kopiert. Er ist lang, manche Messenger kürzen ihn. Dann hilft die Karte als Datei.'
+          : 'Link kopiert. Wer ihn öffnet, bekommt eine eigene Kopie dieser Karte.',
+      8000,
+    );
+  };
+  // Inhalt eines Links für fresh und boot, null bei Schäden
+  const lesen = async (h) => {
+    try {
+      const d = await ausLink(h, c.grund),
+        k = d.karte;
+      return {
+        name: (typeof d.name === 'string' && d.name.trim().slice(0, 40)) || txt('Dorf'),
+        state: c.unpack(d),
+        view: d.view && typeof d.view === 'object' ? d.view : undefined,
+        karte: k && Object.hasOwn(KARTEN, k.art) && k.gr === STUFE && Number.isInteger(k.wald) && Number.isFinite(k.seed) ? { art: k.art, gr: k.gr, wald: k.wald, seed: k.seed } : null,
+      };
+    } catch (e) {
+      console.warn('Link', e?.message);
+      hint('Dieser Link ist beschädigt oder unvollständig.', 9000);
+      return null;
+    }
+  };
+  // Die Adresse wieder kurz machen, sonst käme die Karte bei jedem Neuladen noch einmal
+  const kurz = () => history.replaceState(null, '', location.pathname + location.search);
+  addEventListener('hashchange', async () => {
+    const h = location.hash;
+    if (!istLink(h) || weg) return;
+    kurz();
+    const gr = groesse(h);
+    if (gr >= 0 && gr !== STUFE) return void ((await leave()) && umzug(gr, { link: h }));
+    const o = await lesen(h);
+    if (o && (await fresh(o))) hint(txt('Geteilte Karte geöffnet: {n}. Sie gehört jetzt dir.', { n: cur.name }), 8000);
+  });
   addEventListener('dragover', (e) => e.preventDefault());
   addEventListener('drop', (e) => {
     e.preventDefault();
@@ -392,7 +448,7 @@ ${l.length ? '' : `<p>${txt('Noch keine Spielstände.')} ${txt(von === cur.id ? 
         const n = esc(zeig(i));
         return `<li data-id="${esc(i.id)}"><button class="pic" data-a="lade" aria-label="${txt('{n} laden', { n })}">${i.thumb ? `<img src="${esc(i.thumb)}" alt="">` : '<span></span>'}</button>
 ${ren === i.id ? `<form><input type="text" maxlength="40" value="${n}" aria-label="${txt('Name')}"><button data-a="ok">${txt('Fertig')}</button></form>` : `<b>${n}</b>`}
-<small>${when(i.changed)}</small><div class="tl">${t('lade', 'load', txt('Laden'))}${i.auto ? '' : t('ren', 'pen', txt('Umbenennen'))}${t('save', 'datei', txt('Als Datei sichern'))}${t('del', 'del', txt('Löschen'))}</div></li>`;
+<small>${when(i.changed)}</small><div class="tl">${t('lade', 'load', txt('Laden'))}${t('teil', 'teilen', txt('Link zum Teilen kopieren'))}${i.auto ? '' : t('ren', 'pen', txt('Umbenennen'))}${t('save', 'datei', txt('Als Datei sichern'))}${t('del', 'del', txt('Löschen'))}</div></li>`;
       })
       .join('')}</ul>`;
     feld();
@@ -406,7 +462,7 @@ ${ren === i.id ? `<form><input type="text" maxlength="40" value="${n}" aria-labe
     if (!l.some((i) => i.id === cur.id)) l.unshift({ id: cur.id, name: cur.name, thumb: cur.thumb, changed: 0 });
     const t = (a, k, n) => `<button data-a="${a}" title="${n}" aria-label="${n}">${ic(k)}</button>`;
     box.innerHTML = `<div class="hd"><h2>${txt('Karten')}</h2>${t('x', 'x', txt('Schließen'))}</div>
-<div class="new"><button data-a="neu">${ic('new')}${txt('Neue Karte')}</button><button data-a="load">${ic('load')}${txt('Datei öffnen')}</button></div>
+<div class="new"><button data-a="neu">${ic('new')}${txt('Neue Karte')}</button><button data-a="load">${ic('load')}${txt('Datei öffnen')}</button><button data-a="teil">${ic('teilen')}${txt('Karte teilen')}</button></div>
 ${S.blocked ? `<p class="warn">${txt('Dein Browser lässt hier kein Sichern zu. Sicher dein Dorf als Datei, bevor du das Fenster schließt.')}</p>` : ''}
 <ul>${l
       .map((i) => {
@@ -415,7 +471,7 @@ ${S.blocked ? `<p class="warn">${txt('Dein Browser lässt hier kein Sichern zu. 
         return `<li data-id="${esc(i.id)}"${on ? ' class="on"' : ''}><button class="pic" data-a="open" aria-label="${txt('{n} öffnen', { n })}">${i.thumb ? `<img src="${esc(i.thumb)}" alt="">` : '<span></span>'}</button>
 ${ren === i.id ? `<form><input type="text" maxlength="40" value="${n}" aria-label="${txt('Name')}"><button data-a="ok">${txt('Fertig')}</button></form>` : `<b>${n}</b>`}
 <small>${on ? txt('Gerade offen') : busy.has(i.id) ? txt('In anderem Fenster offen') : when(i.changed)}${zahl[i.id] ? ` · ${txt(zahl[i.id] === 1 ? '{n} Spielstand' : '{n} Spielstände', { n: zahl[i.id] })}` : ''}</small>${i.karte?.art ? `<button class="code" data-a="code" title="${txt('Kartencode kopieren')}">${esc(code(i.karte))}</button>` : ''}
-<div class="tl">${t('st', 'save', txt('Spielstände'))}${t('ren', 'pen', txt('Umbenennen'))}${t('dup', 'copy', txt('Kopie anlegen'))}${t('save', 'datei', txt('Als Datei sichern'))}${t('del', 'del', txt('Löschen'))}</div></li>`;
+<div class="tl">${t('teil', 'teilen', txt('Link zum Teilen kopieren'))}${t('st', 'save', txt('Spielstände'))}${t('ren', 'pen', txt('Umbenennen'))}${t('dup', 'copy', txt('Kopie anlegen'))}${t('save', 'datei', txt('Als Datei sichern'))}${t('del', 'del', txt('Löschen'))}</div></li>`;
       })
       .join('')}</ul>`;
     feld();
@@ -486,6 +542,7 @@ ${ren === i.id ? `<form><input type="text" maxlength="40" value="${n}" aria-labe
       if (await sichern()) await draw();
       return;
     }
+    if (a === 'teil') return teilen(id ?? cur.id);
     if (a === 'lade') return laden(id);
     if (von && a === 'del') {
       const n = b.closest('li').querySelector('b')?.textContent || txt('Spielstand');
@@ -590,6 +647,29 @@ ${ren === i.id ? `<form><input type="text" maxlength="40" value="${n}" aria-labe
       await flush(true);
       c.after(thumbLater);
       return 'dorf';
+    }
+    // Geteilte Karte aus der Adresse: wird eine eigene Karte, alles andere bleibt liegen
+    const link = auf?.link ?? (istLink(location.hash) ? location.hash : null);
+    if (link) {
+      kurz();
+      const gr = groesse(link);
+      if (gr >= 0 && gr !== STUFE && !auf?.link && umzug(gr, { link })) await new Promise(() => {});
+      const o = await lesen(link);
+      if (o)
+        try {
+          const id = uid();
+          await S.lock(id);
+          c.show(o.state, null, o.view, true);
+          start({ id, name: await freeName(o.name), karte: o.karte });
+          await flush(true);
+          c.after(thumbLater);
+          c.after(() => hint(txt('Geteilte Karte geöffnet: {n}. Sie gehört jetzt dir.', { n: cur.name }), 8000));
+          return 'dorf';
+        } catch (e) {
+          console.error('Link', e);
+          S.release();
+        }
+      c.after(() => hint('Dieser Link ist beschädigt oder unvollständig.', 9000));
     }
     if (auf?.laden) c.after(() => laden(auf.laden));
     if (!force) {

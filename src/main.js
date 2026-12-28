@@ -12,7 +12,7 @@ import { Life } from './life.js';
 import { Sound } from './audio.js';
 import { village } from './gen.js';
 import { vollbild } from './vollbild.js';
-import { KARTEN, WALD, GROSS, anlegen, skizze, code, lies, echt, wuerfel } from './karten.js';
+import { KARTEN, WALD, GROSS, anlegen, grund, skizze, code, lies, echt, wuerfel } from './karten.js';
 import { treeG, TREES } from './nature.js';
 import { BAU, TURM, HELM, CHOR, FORM, GLAS, MOTIV } from './church.js';
 import { magic } from './magic.js';
@@ -251,6 +251,7 @@ const I = {
   lake: '<path d="M3 13c0-5 6-3 9-5s9 0 9 5-6 6-10 6-8-2-8-6zM8 13h4M12 16h4"/>',
   hill: '<path d="M2 19c5 0 6-10 10-10s5 10 10 10zM12 6V2M10 4l2-2 2 2"/>',
   fest: '<path d="M2.500 5c5 4 14 4 19 0M5 6.600l1 6 3-4.600M10 8l2 6 2-6M15 8l3 4.600 1-6"/><path d="M12 18v3M7 18l-1.500 2M17 18l1.500 2"/>',
+  teilen: '<circle cx="6" cy="12" r="2.500"/><circle cx="17.500" cy="5.500" r="2.500"/><circle cx="17.500" cy="18.500" r="2.500"/><path d="M8.200 10.800l7.100-4M8.200 13.200l7.100 4"/>',
   zier: '<path d="M4 20l9-9M11 7l1.500 1.500M12 3l1 2.800L16 7l-3 1.200L12 11l-1-2.800L8 7l3-1.200zM18.500 12l.7 1.800 1.800.7-1.800.7-.7 1.800-.7-1.800-1.800-.7 1.800-.7z"/>',
   voll: '<path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"/>',
   buch: '<path d="M6 3h12v18l-6-4-6 4z"/>',
@@ -1486,6 +1487,7 @@ const vil = villages({
   ic,
   pack,
   unpack,
+  grund: (seed) => grund(ter, seed),
   show,
   view: goal,
   count: () => W.items.length,
