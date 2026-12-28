@@ -258,8 +258,6 @@ function wellen(G, seed) {
     }
   return G;
 }
-// Unberührter Boden einer Karte, seed null: die gewohnte Wiese. Für Links, siehe teilen.js
-export const grund = (T, seed) => (seed === null ? T.roh : wellen(T.roh.slice(), seed));
 // Karte in die leere Welt legen. Gibt den Abstand der ersten Ansicht zurück
 export function anlegen(W, o) {
   const l = landschaft(o),

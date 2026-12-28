@@ -171,7 +171,7 @@ Then press F5 once in the game. Your maps are kept. `main` holds the newest test
 
 - **Landscape and size:** choose anything from an empty meadow to a coast, an island or a finished village.
 - **Seed:** a number or any word decides how the map turns out. The map code, such as `island-large-many-482913`, contains every setting. The same code gives the same map, in both languages.
-- **Share by link:** the share button under *Maps* or *Saved games* copies a link that contains the whole map. Whoever opens it gets their own copy, and nothing is uploaded. A link from the local version leads to that same computer, so sharing with others needs a hosted copy of the game. Links to big villages are long. If a messenger cuts one off, send the map as a file instead.
+- **Share by link:** the share button under *Maps* or *Saved games* copies a link that contains the whole map. Whoever opens it gets their own copy, and nothing is uploaded. A link from the local version leads to that same computer, so sharing with others needs a hosted copy of the game. The link holds your changes to the generated map, so it is short for a new map and grows with what you build, to a few thousand characters for a big village. If a messenger cuts one off, send the map as a file instead.
 - **Saved games:** each map can have as many as you like. The game also saves by itself all the time.
 
 ## Where are my maps?

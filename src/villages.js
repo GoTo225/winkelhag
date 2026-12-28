@@ -322,7 +322,7 @@ export function villages(c) {
       const { d, i } = await contents(id),
         gr = gross(d);
       if (gr >= 0 && gr !== STUFE) return hint('Öffne diese Karte zuerst, dann kannst du sie teilen.');
-      u = await alsLink(d, { ...i, name: zeig(i) }, c.grund);
+      u = await alsLink(d, { ...i, name: zeig(i) }, c.roh());
     } catch (e) {
       console.warn('Link', e?.message);
       return hint('Der Link ließ sich nicht erstellen. Sicher die Karte als Datei und gib die weiter.');
@@ -336,7 +336,7 @@ export function villages(c) {
     hint(
       /^(localhost|127\.|\[::1)/.test(location.hostname)
         ? 'Link kopiert. Er führt zum Spiel auf diesem Computer und geht darum nur hier auf.'
-        : u.length > 16000
+        : u.length > 4000
           ? 'Link kopiert. Er ist lang, manche Messenger kürzen ihn. Dann hilft die Karte als Datei.'
           : 'Link kopiert. Wer ihn öffnet, bekommt eine eigene Kopie dieser Karte.',
       8000,
@@ -345,7 +345,7 @@ export function villages(c) {
   // Inhalt eines Links für fresh und boot, null bei Schäden
   const lesen = async (h) => {
     try {
-      const d = await ausLink(h, c.grund),
+      const d = await ausLink(h, c.roh()),
         k = d.karte;
       return {
         name: (typeof d.name === 'string' && d.name.trim().slice(0, 40)) || txt('Dorf'),

@@ -44,7 +44,10 @@ The game renders with WebGPU (three.js 0.188, `WebGPURenderer`). All shaders are
 - `src/extra.js`: the extension point for new areas such as fortifications, harbor or farm
 - `src/input.js`: mouse, touch, keys. `src/row.js`: rows of houses. `src/snap.js`: snapping and docking. `src/handles.js`: handles. `src/overlay.js`: outlines
 - `src/villages.js` and `src/saves.js`: maps and saved games. `src/karten.js`: landscapes for new maps, their previews and map codes. Landscapes consist of ordinary items: river, lake, hill, sea, trees
-- `src/teilen.js`: a map as a link. Everything is compressed behind the `#`, heights only where someone changed the ground, the rest follows from the seed (`grund` in `src/karten.js`). Links are maps too and live forever: a change to that or to `base` in `src/terrain.js` needs a new link version. Text from a link is checked before it reaches the page
+- `src/teilen.js`: a map as a link. Everything is compressed behind the `#`. The link holds the map code and only what differs from the map this code creates: untouched trees cost nothing, a moved tree costs its new position, items of the player are there in full with every digit, and the ground is a list of runs and differences. `src/urbild.js` and its worker `src/urbild-welt.js` create that original map again for sender and receiver, in a worker because creating a map changes the sea and the terrain in memory. Maps without a code are compared with the village everyone starts with, or sent whole
+- A link is about 200 characters for an untouched landscape, 300 to 1,000 for a random village, a few thousand for a large map with a lot built by hand. Nothing is rounded: rounding every number of the player's items to a millimeter would save another fifth, but docked buildings compare their numbers exactly and other sizes could tip a window or a gap. Brotli would save about an eighth, Chrome cannot do it in `CompressionStream`
+- Links are maps too and live forever: when a map code or `base` in `src/terrain.js` creates something else than before, the link needs a new version number and the old way has to stay. The test `shareRunning` opens fixed old links. A check number refuses links whose original came out differently, another one refuses links that are damaged or cut off. Text from a link is checked before it reaches the page
+- Browsers may round the last digit of a sine differently, so in another browser an untouched tree can stand a fraction of a nanometer beside its place. The check of the original map ignores that
 - `src/sprache.js` shows the game in English or German. The German texts in the code are the keys, `src/en.js` is the dictionary. Texts are translated only when they are shown (`hint`, `ask`, `chips`, toolbars, handles, `S.dim`), logic and saved data stay German. Add new texts to `src/en.js`. `?lang=en&sprachtest` in the address reports missing ones in the console
 - `src/guide.js`: first steps. `src/photo.js`: photo mode. `src/vollbild.js`: borderless full screen (F11, remembered)
 
@@ -216,7 +219,7 @@ Maps are saved automatically in the browser profile (IndexedDB) and can also be 
 
 Maps arrive as files and links. Neither can run code:
 
-- They are only ever parsed as JSON. `checkItems` in `src/saves.js` checks the shape, `src/teilen.js` also refuses markup and giant sizes in links
+- They are only ever parsed as JSON. `checkItems` in `src/saves.js` checks the shape, `src/teilen.js` also refuses markup and giant sizes in links, a map code of another size, and more than 24 MB unpacked. The map of a foreign code is created in a worker that is stopped after 30 seconds
 - The policy in the head of `index.html` lets the browser run only the game's own files. It holds a hash of each inline script: the test `files` fails if a script changes without its hash
 - Text from a map is escaped or stripped before it reaches `innerHTML`
 

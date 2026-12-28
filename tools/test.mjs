@@ -1509,7 +1509,7 @@ const TESTS = {
       await p.wait(1500);
       const a = await sum(p),
         l = await link(p, '#dorf .new [data-a=teil]');
-      await ok('link is short enough', l.length < 40000, l.length + ' characters');
+      await ok('link is short enough', l.length < 500, l.length + ' characters');
       await p.shot('share');
       const maps = () => p.run(async () => (await __g.vil.saves.list()).length),
         n = await maps();
@@ -1540,8 +1540,24 @@ const TESTS = {
       await p.run((l) => void (location.hash = l), l);
       await ok('works in a running game', async () => a === (await sum(p)));
       const b = await p.items();
+      await p.until(() => /Geteilte/.test(document.querySelector('#hint').textContent), 'message of the shared map');
       await p.run((l) => void (location.hash = l.slice(0, -40)), l);
       await ok('damaged link: message, map untouched', async () => /beschädigt/.test(await p.hint()) && b === (await p.items()));
+      const open = await p.run(async (l) => {
+        const { ausLink } = await import('/src/teilen.js'),
+          a = l.indexOf('.') + 1,
+          bad = [];
+        for (let i = a; i < l.length; i++) bad.push(l.slice(0, i), l.slice(0, i) + 'e', l.slice(0, i) + (l[i] === 'A' ? 'B' : 'A') + l.slice(i + 1));
+        const right = JSON.stringify(await ausLink(l, __g.ter.roh));
+        let n = 0;
+        for (const x of bad)
+          try {
+            // the last bits of the last character mean nothing, so the right map may come out
+            if (JSON.stringify(await ausLink(x, __g.ter.roh)) !== right) n++;
+          } catch {}
+        return n;
+      }, l);
+      await ok('cut off anywhere or with one wrong character it never opens wrongly', open === 0, open + ' opened');
       // text from a stranger never reaches the page
       const evil = await p.run(async () => {
         const { alsLink } = await import('/src/teilen.js'),
@@ -1549,7 +1565,7 @@ const TESTS = {
           u = new Uint8Array(Int16Array.from(G, (v) => Math.round(v * 400)).buffer);
         let s = '';
         for (let i = 0; i < u.length; i += 8192) s += String.fromCharCode(...u.subarray(i, i + 8192));
-        const x = await alsLink({ h: btoa(s), items: [{ t: '<img src=x onerror=alert(1)>', x: 0, z: 0, id: 1 }] }, { name: 'x' }, () => __g.ter.roh);
+        const x = await alsLink({ h: btoa(s), items: [{ t: '<img src=x onerror=alert(1)>', x: 0, z: 0, id: 1 }] }, { name: 'x' }, __g.ter.roh);
         return x.slice(x.indexOf('#'));
       });
       await p.run((l) => void (location.hash = l), evil);
@@ -1560,7 +1576,7 @@ const TESTS = {
         const { alsLink, ausLink } = await import('/src/teilen.js'),
           n = __g.ter.G.length,
           h = btoa(String.fromCharCode(0).repeat(n * 2)),
-          roh = () => new Float32Array(n),
+          roh = new Float32Array(n),
           r = [];
         for (const [q, w] of [['{"t":"speicher","x":1}', 5], ['{"t":"<img src=x>"}', 5], ['["\\u003cimg\\u003e"]', 5], ['{"t":"speicher"}', 1e9]])
           try {
@@ -1573,6 +1589,39 @@ const TESTS = {
         return r.join('');
       });
       await ok('joints pass, markup in them and giant sizes do not', joint === '1000', joint);
+      // the same when it hides in a change to a generated item, and a map code may not ask for another size
+      const changed = await p.run(async () => {
+        const { alsLink, ausLink } = await import('/src/teilen.js'),
+          { urbild } = await import('/src/urbild.js'),
+          karte = { art: 'fluss', gr: 0, wald: 2, seed: 3 },
+          u = await urbild(karte),
+          b = new Uint8Array(Int16Array.from(u.G, (v) => Math.round(v * 400)).buffer),
+          r = [];
+        let h = '';
+        for (let i = 0; i < b.length; i += 8192) h += String.fromCharCode(...b.subarray(i, i + 8192));
+        for (const [k, gr] of [['eiche', 0], ['<img src=x>', 0], ['eiche', 1e6]])
+          try {
+            const l = await alsLink({ h: btoa(h), items: u.items.map((o, i) => (i === 40 ? { ...o, k } : o)) }, { name: 'x', karte: { ...karte, gr } }, __g.ter.roh),
+              d = await ausLink(l.slice(l.indexOf('#')), __g.ter.roh);
+            r.push(d.items.length === u.items.length && l.length < 500 ? 1 : 2);
+          } catch {
+            r.push(0);
+          }
+        return r.join('');
+      });
+      // 2: the link of the odd size is written without the map code and opens as plain items
+      await ok('markup in a changed item is refused, a wrong size creates nothing', changed === '102', changed);
+      // Links live forever. When this fails, a map code creates something new: give the link a new version number and keep the old way
+      const OLD = {
+        'fluss-normal-viele-3': '#karte=10.HcvNDYJAEIbhvdjId54QGP506vBmPGyygyGiJrsLqIQOrMCbpdiJpRi4vO_pMZ_2Z4x5T7jai0Kw1xDdzTcgDK2OkAl3SEp4rn1AOOGK4CBbJlhImtQEXV7xTDhbH3Vh1kcImq4PAYSTX31QdZCcMNrOQRbQQzjLs7Io65QwQLjeETrIgYvyOH9fmz8e',
+        start: '#karte=10.ZY5NSgRBDEbHhRfJOg5JKklV6hzuml4MTAvCqODo-NP0DbyNK5dzEq8i9qB06SaEx_eS7-PzeLFanb2PcLu5GaDC5bB_2N7dXwHC4Xp4gjrCM1RCeJ3nC1RZWyjCFqorwgYqrSMhDN-LTQiPUJmUjcyJEA6zt4PaMWM3wm4PtVMuLorUTz2y_OIUlI1O-Id5FC5_mEWooi4Ri6gFlkbNljxaNcIlectUi7oj5_ag5iJtUKhIBDY5yazmyLyEJQphNF0shxIma2Ay--dmYSJHmT_ronh45FMfSd5Px7fzLwe',
+      };
+      const river = a;
+      for (const [name, l] of Object.entries(OLD)) {
+        await p.run((l) => void (location.hash = l), l);
+        await p.until((n) => __g.W.items.length === n && __g.ready(), 'old link ' + name, 40, name === 'start' ? 279 : 245);
+        await ok('an old link still opens: ' + name, name === 'start' || (await sum(p)).startsWith(river.split(',').slice(0, 2).join()));
+      }
       // the second lock: even if text of a stranger reached the page, the browser would not run it
       const ran = await p.run(async () => {
         await new Promise((r) => setTimeout(r, 50)); // the remote control itself may run text until its first pause
@@ -1598,6 +1647,69 @@ const TESTS = {
         __g.select?.(__g.W.items.at(-1));
       });
       await ok('an unknown type is shown as plain text', !(await p.run(() => document.querySelector('#sel img[src=x]'))));
+    },
+  ],
+  // everything a player changes on a generated map arrives exactly, although the link only holds the changes
+  shareExact: [
+    {},
+    async (p, ok) => {
+      // Packs and unpacks the open map: characters of the link, and whether items (with ids and order) and ground are the same
+      const trip = () =>
+        p.run(async () => {
+          const { alsLink, ausLink } = await import('/src/teilen.js'),
+            u = new Uint8Array(Int16Array.from(__g.ter.G, (v) => Math.round(v * 400)).buffer),
+            karte = (await __g.vil.saves.one('info', __g.vil.id))?.karte;
+          let s = '';
+          for (let i = 0; i < u.length; i += 8192) s += String.fromCharCode(...u.subarray(i, i + 8192));
+          const h = btoa(s),
+            items = __g.W.items,
+            l = await alsLink({ items, h }, { name: 'x', karte }, __g.ter.roh),
+            d = await ausLink(l.slice(l.indexOf('#')), __g.ter.roh);
+          return [l.length - l.indexOf('#'), JSON.stringify(items) === JSON.stringify(d.items), h === d.h];
+        });
+      let [n, a, b] = await trip();
+      await ok('the village everyone starts with is a short link', a && b && n < 400, n + ' characters');
+      await p.newMap('dorf-normal-82', 'Village');
+      await p.wait(1500);
+      [n, a, b] = await trip();
+      await ok('so is an untouched random village', a && b && n < 400, n + ' characters');
+      await p.newMap('fluss-normal-viele-3', 'Exact');
+      const docked = await p.run(async () => {
+        const { TEIL } = await import('/src/zutat.js'),
+          W = __g.W,
+          teil = [...TEIL].find(([, t]) => t.ort === 'wand')[0],
+          trees = W.items.filter((i) => i.t === 'tree');
+        W.del(trees[3]);
+        W.del(trees[4]);
+        trees[7].x += 0.123456789;
+        delete trees[8].s;
+        W.items.push(W.items.splice(W.items.indexOf(trees[9]), 1)[0]);
+        const o = W.items.find((i) => i.t === 'river').pts[4];
+        W.add({ t: 'fleet', w: 7, h: 3, pts: [[o[0] + 16, o[1] - 20], [o[0] + 17.3, o[1] + 1 / 3], [o[0] + 16, o[1] + 20]], seed: 11 });
+        W.add({
+          t: 'house', x: -30.1, z: 1 / 7, rot: 0.3, w: 10, d: 6, h: 2, seed: 13,
+          zu: [{ k: teil, s: 4, p: [1.234, 1.5, 3], n: [0, 0, 1], g: 1.1 }],
+          um: { ei: { eck: 1 }, off: [{ k: 'durchgang', v: 0, s: 5, p: [-1.5, 0.1, 3], n: [0, 0, 1] }], fl: { l: [{ o: 'dach', m: 'biber', c: 'smal' }] } },
+        });
+        for (let i = 0; i < 6; i++) __g.ter.brush(-20, 25, 7, i % 2 ? 'up' : 'dig', 0.7);
+        W.tv++;
+        W.sync();
+        __g.vil.dirt();
+        return W.items.filter((i) => i.an?.q && i.t === 'speicher').length;
+      });
+      await p.wait(2000);
+      await ok('storehouses stand docked to the canal', docked > 2, docked);
+      [n, a, b] = await trip();
+      await ok('changed items, docked buildings, parts, conversions, openings, order and ground are exact', a && b, `${n} characters, items ${a}, ground ${b}`);
+      const before = await sum(p),
+        l = await link(p, '#dorf .new [data-a=teil]');
+      await ok('and only the changes are in the link', l.length < 6000, l.length + ' characters');
+      await p.newMap('wiese-normal-ohne-7', 'Empty');
+      await p.run((l) => void (location.hash = l), l);
+      await p.until(() => __g.W.items.length > 200 && __g.ready(), 'shared map');
+      await ok('opened in the game it is the same map', before === (await sum(p)), (await sum(p)) + ' / ' + before);
+      await p.shot('exact');
+      await same(p, ok, 'shared map');
     },
   ],
   // another size reloads by itself

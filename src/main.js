@@ -12,7 +12,7 @@ import { Life } from './life.js';
 import { Sound } from './audio.js';
 import { village } from './gen.js';
 import { vollbild } from './vollbild.js';
-import { KARTEN, WALD, GROSS, anlegen, grund, skizze, code, lies, echt, wuerfel } from './karten.js';
+import { KARTEN, WALD, GROSS, anlegen, skizze, code, lies, echt, wuerfel } from './karten.js';
 import { treeG, TREES } from './nature.js';
 import { BAU, TURM, HELM, CHOR, FORM, GLAS, MOTIV } from './church.js';
 import { magic } from './magic.js';
@@ -1487,7 +1487,7 @@ const vil = villages({
   ic,
   pack,
   unpack,
-  grund: (seed) => grund(ter, seed),
+  roh: () => ter.roh,
   show,
   view: goal,
   count: () => W.items.length,
