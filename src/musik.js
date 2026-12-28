@@ -78,7 +78,7 @@ export class Musik {
         ['peaking', 118, 1.6, 4],
         ['peaking', 235, 1.8, 3.5],
         ['peaking', 520, 1.2, 1.5],
-        ['lowpass', 3400, 0.5, 0],
+        ['lowpass', 2700, 0.5, 0],
       ].map(([t, f, q, g]) => {
         const b = c.createBiquadFilter();
         b.type = t;
@@ -97,12 +97,17 @@ export class Musik {
   R(a, b) {
     return a + this.r() * (b - a);
   }
-  // Ein Zupfer. art: 0 Laute (Kuppe), 1 Harfe (länger, dunkler), 2 kurz gedämpft
-  zupf(f, t, v, art = 0, ziel = this.ein) {
+  // Jede Tonhöhe wird einmal gerechnet und behalten
+  saite(f, art) {
     const k = art * 4096 + Math.round(12 * Math.log2(f / 55));
     let b = this.S.get(k);
-    if (!b) this.S.set(k, (b = saite(this.c, f, [0.42, 0.26, 0.3][art], [2.8, 3.8, 0.7][art])));
-    const s = this.c.createBufferSource(),
+    if (!b) this.S.set(k, (b = saite(this.c, 55 * 2 ** (Math.round(12 * Math.log2(f / 55)) / 12), [0.24, 0.17, 0.2][art], [2.8, 3.8, 0.7][art])));
+    return b;
+  }
+  // Ein Zupfer. art: 0 Laute (Kuppe), 1 Harfe (länger, dunkler), 2 kurz gedämpft
+  zupf(f, t, v, art = 0, ziel = this.ein) {
+    const b = this.saite(f, art),
+      s = this.c.createBufferSource(),
       g = this.c.createGain();
     s.buffer = b;
     s.playbackRate.value = f / (55 * 2 ** (Math.round(12 * Math.log2(f / 55)) / 12)); // liegt fast immer genau auf dem Halbton
@@ -232,7 +237,7 @@ export class Musik {
       leiter: LEITER[m],
       grund: [146.83, 130.81, 164.81, 110, 123.47][w(5)] * (nacht ? 0.8909 : 1),
       z,
-      schlag: 60 / this.R(58, 70) / (drei ? 1.15 : 1),
+      schlag: 60 / this.R(48, 60) / (drei ? 1.15 : 1),
       takte: [...A, ...A, ...B, ...A],
       harfe: art === 1,
       fl: !nacht && art >= 2, // nachts nur Saiten
@@ -244,12 +249,15 @@ export class Musik {
   weiter(t, nacht = false, still = false) {
     if (!this.st) {
       if (still || t < (this.ab ?? (this.ab = t + this.R(3, 8)))) return;
-      this.st = Object.assign(this.stueck(nacht), { i: 0, t: t + 0.3 });
+      this.st = Object.assign(this.stueck(nacht), { i: 0, t: t + 4 });
+      this.vor = this.toene(this.st);
       const { st } = this,
         l = st.takte.length * st.z * st.schlag;
       if (st.bo) this.bordun(st.grund / (st.grund > 140 ? 2 : 1), st.t + st.z * st.schlag * 8, l * 0.72, 0.011);
     }
     const { st } = this;
+    // Saiten bis zum ersten Ton auf Vorrat, je Aufruf eine, sonst stockt das Bild
+    if (this.vor?.length) this.saite(...this.vor.pop());
     while (st && st.i < st.takte.length && st.t < t + 0.6) {
       this.takt(st, st.takte[st.i], st.i, Math.max(st.t, t));
       st.t += st.z * st.schlag * (st.i % 8 === 7 ? 1.12 : 1); // am Ende jeder Zeile Luft holen
@@ -259,6 +267,18 @@ export class Musik {
       this.st = null;
       this.ab = t + this.R(14, 38);
     }
+  }
+  toene(T) {
+    const m = new Map(),
+      art = T.harfe ? 1 : 0,
+      dazu = (f) => m.set(Math.round(12 * Math.log2(f / 55)), [f, art]);
+    for (const { b, T: M } of T.takte) {
+      const be = b > 3 ? b - 7 : b;
+      for (const q of [0, 4, 7, 11]) dazu(this.ton(T, be + q) / 2);
+      if (T.grund <= 150) for (const q of [4, 7]) dazu(this.ton(T, be + q));
+      for (const [, s] of M) dazu(this.ton(T, s));
+    }
+    return [...m.values()];
   }
   takt(T, { b, T: M }, i, t) {
     const s = T.schlag,
@@ -278,7 +298,7 @@ export class Musik {
         z = t + u * s + Math.max(0, hu()),
         v = (u ? 0.085 : 0.11) * this.R(0.88, 1.08);
       if (sg) this.floete(f * 2, z + 0.02, l * s * 0.94, 0.016 * (u ? 0.9 : 1));
-      this.zupf(f * (T.harfe ? 1 : 1), z, sg ? v * 0.45 : v, art);
+      this.zupf(f, z, sg ? v * 0.45 : v, art);
       // selten ein Vorschlag von oben, wie ihn Lautenisten spielen
       if (!sg && l >= 2 && this.r() < 0.16) this.zupf(this.ton(T, st + 1), z - 0.07, v * 0.45, 2);
     }

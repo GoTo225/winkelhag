@@ -1918,6 +1918,7 @@ let glatt = 0, // flüssige Bilder in Folge beim Laden
   boot0 = 1,
   tour = false;
 window.__g = {
+  snd,
   ruhe,
   weit,
   R,

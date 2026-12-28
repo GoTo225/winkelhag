@@ -4,6 +4,11 @@ What is new for the player. Versions follow `MAJOR.MINOR.PATCH`: PATCH repairs o
 
 ## Unreleased
 
+- **New music:** quiet pieces for lute, harp, recorder and fiddle in old church modes, with long pauses between them. At night only strings play. The dance band plays the same instruments
+- **Sound has a place:** voices, animals, hammering, bells and water come from where they are on the screen, and get duller with distance
+- **Sound follows the zoom:** down in the village it is lively, from high up you hear mostly wind. Birds sing where trees stand, crickets chirp in meadows, rain patters when you are close
+- Building answers with wood and a plucked string instead of glassy tones
+
 ## 1.1.1 (2026-12-28)
 
 - **Fixed:** in clear weather the haze no longer grows when you zoom out on a map of normal size. Rain stays misty, but you can make out the village again

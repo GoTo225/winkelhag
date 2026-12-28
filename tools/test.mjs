@@ -810,6 +810,92 @@ const TESTS = {
       await p.shot('copies');
     },
   ],
+  // Sound: follows zoom, place and direction. Reads the values the sound engine sets, nothing is recorded
+  sound: [
+    {},
+    async (p, ok) => {
+      await p.meadow(60);
+      await p.click(800, 450); // browsers only allow sound after a click
+      await p.run(() => {
+        __g.auto = false;
+        __g.W.add({ t: 'church', x: 0, z: -14, w: 7, d: 12, h: 3, rot: 0, seed: 12 });
+        for (let i = 0; i < 9; i++) __g.W.add({ t: 'tree', k: 'eiche', x: -34 + (i % 3) * 4, z: 30 + ((i / 3) | 0) * 4, s: 1 });
+        __g.W.sync();
+      });
+      await p.until(() => __g.ready(), 'the church stands', 60);
+      await ok('sound runs after the first click', async () => p.run(() => __g.snd.on && __g.snd.c.state === 'running'));
+      const at = async (x, z, d) => {
+          await p.look({ x, z, d, a: 0, e: 0.6 });
+          await p.wait(2600);
+          return p.run(() => ({ wind: __g.snd.wind.f.value, leaves: __g.snd.near.b, meadow: __g.snd.near.f }));
+        },
+        near = await at(0, 20, 18),
+        far = await at(0, 20, 150),
+        wood = await at(-30, 34, 18);
+      await ok('more wind from high up', far.wind > near.wind + 100, [near.wind, far.wind]);
+      await ok('trees are heard where they stand', wood.leaves > near.leaves + 0.3, [near.leaves, wood.leaves]);
+      const side = await p.run(async () => {
+        const s = __g.snd,
+          o = s.orte[0],
+          w = () => new Promise((r) => setTimeout(r, 120)),
+          r = [];
+        for (const [x, a] of [[-52, 0], [-8, 0], [-52, Math.PI]]) {
+          Object.assign(__g.goal, { x: -30, z: 34, d: 40, a });
+          Object.assign(__g.view, __g.goal);
+          await w();
+          await w();
+          r.push(+s.stelle(o, x, 34)[0].toFixed(2));
+        }
+        return [...r, s.stelle(o, -30, 34)[1], s.stelle(o, -30, -160)[1]];
+      });
+      await ok('left is left, right is right, and turning swaps them', side[0] < -0.2 && side[1] > 0.2 && side[2] > 0.2, side);
+      await ok('far away is dull', side[4] < side[3] / 2, side);
+      // the quiet music: in tune, never louder than allowed, and long silences
+      const m = await p.run(async () => {
+        const { Musik, saite, hallraum } = await import('./src/musik.js'),
+          sr = 24000,
+          out = [];
+        for (const f of [98, 146.8, 440]) {
+          const D = saite({ sampleRate: sr, createBuffer: (a, n) => ((d) => ({ getChannelData: () => d }))(new Float32Array(n)) }, f).getChannelData(0),
+            P = (sr / f) * 8;
+          let best = -1,
+            bp = 0;
+          for (let x = P * 0.99; x < P * 1.01; x += 0.1) {
+            let a = 0;
+            for (let i = 2500; i < 5500; i++) {
+              const j = i + x,
+                k = j | 0;
+              a += D[i] * (D[k] * (1 - j + k) + D[k + 1] * (j - k));
+            }
+            if (a > best) (best = a), (bp = x);
+          }
+          out.push(Math.abs(1200 * Math.log2(P / bp)));
+        }
+        const c = new OfflineAudioContext(2, sr * 30, sr),
+          h = hallraum(c);
+        h.connect(c.destination);
+        const M = new Musik(c, c.destination, h);
+        M.ab = 0;
+        let pause = null;
+        for (let t = 0; t < 26; t += 0.25) M.weiter(t);
+        const d = (await c.startRendering()).getChannelData(0);
+        let top = 0,
+          bad = 0;
+        for (const v of d) Number.isFinite(v) ? (top = Math.max(top, Math.abs(v))) : bad++;
+        for (let t = 26; t < 400 && pause === null; t += 0.25) {
+          M.weiter(t);
+          if (!M.st) pause = M.ab - t;
+        }
+        return { cent: Math.max(...out), top, bad, pause };
+      });
+      await ok('strings are in tune', m.cent < 4, m.cent);
+      await ok('music stays quiet', !m.bad && m.top > 0.02 && m.top < 0.45, m.top);
+      await ok('pieces end and leave a pause', m.pause > 10, m.pause);
+      await p.key('m');
+      await p.wait(900);
+      await ok('sound off is silent', async () => p.run(() => !__g.snd.on && __g.snd.m.gain.value < 0.02));
+    },
+  ],
   edit: [
     {},
     async (p, ok) => {

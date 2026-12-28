@@ -76,7 +76,7 @@ Every building gets its own roof, facade and small details. There are houses, ca
 |---|---|
 | ![Village at night](docs/bilder/nacht.jpg) | ![Village in winter](docs/bilder/winter.jpg) |
 
-Villagers, animals, wagons and boats go about their day. You choose the time of day, the season and the weather.
+Villagers, animals, wagons and boats go about their day. You choose the time of day, the season and the weather. Zoom in and you hear hammering, voices and animals from where they are, zoom out and the wind takes over. Now and then a lute plays.
 
 ### A new map whenever you like
 

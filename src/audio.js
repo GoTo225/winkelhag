@@ -123,6 +123,7 @@ export class Sound {
       o.lp.frequency.cancelScheduledValues(t);
       o.lp.frequency.setValueAtTime(hz, t);
     }
+    return [seite, hz];
   }
   tone(f, t, l, g, ty = 'sine', to = f, rev = 0.4) {
     to = to || f;
@@ -189,7 +190,7 @@ export class Sound {
     // hoch: 0 mitten im Dorf, 1 ganz oben. Oben weht der Wind freier, das Dorf wird leise und dumpf
     const hoch = cl((view.d - 16) / 110),
       N = this.near;
-    this.wind.gain.setTargetAtTime((0.045 + 0.04 * Math.sin(t * 0.23) + env.wind * 0.05) * (0.65 + 0.75 * hoch), t, 0.8);
+    this.wind.gain.setTargetAtTime((0.045 + 0.04 * Math.sin(t * 0.23) + env.wind * 0.05) * (0.7 + 0.25 * hoch), t, 0.8);
     this.wind.f.setTargetAtTime(330 + 330 * hoch + env.wind * 120, t, 0.8);
     this.laub.gain.setTargetAtTime(N.b * (0.004 + 0.0025 * Math.sin(t * 0.37) + env.wind * 0.006) * (env.cold ? 0.3 : 1), t, 0.9);
     // Regen: nah prasselt er, von oben bleibt ein weiches Rauschen

@@ -81,7 +81,7 @@ How to add one, with rules and checks: [`.claude/skills/add-building/SKILL.md`](
 - `src/site.js`: building site with construction sequence, scaffolding, crane and topping-out wreath. `src/crew.js`: builders, dust and hammer blows
 - `src/people.js` and `src/figure.js`: people. `src/beasts.js`: animals. `src/birds.js`: birds. `src/wheels.js`: wagons and boats. `src/festival.js`: village festival
 - `src/nav.js`: walking routes. `src/rig.js`: joints
-- `src/life.js`: weather, smoke and the pace of village life. `src/fx.js`: smoke and particles. `src/sky.js`: light. `src/audio.js`: sound
+- `src/life.js`: weather, smoke and the pace of village life. `src/fx.js`: smoke and particles. `src/sky.js`: light. `src/audio.js`: sound, `src/musik.js`: music, see "Sound"
 - `src/magic.js`: sparkles, notes and the ghost hand while building
 
 ## Walls and buildings
@@ -194,6 +194,15 @@ Tree houses hang rope bridges between them, farm buildings share a yard, town ho
 - A building's own outside stairs are part of its mesh, not of its footprint. The stairs on a slope check the finished mesh (`belegt`) and move aside
 - Tree houses reach houses, barns, towers, town walls, mills, lookouts and stilt houses. These rules have `rang: 1`: they are planned after all others and only take what is left, so links between tree houses stay as they were. A new tall building with an open platform joins them by an entry in `hochZiele` (`src/verbund-haus.js`) and in the `mit` of `baumHoch`. The plan picks the end from the shape of the building alone (upper storey, gable, a dormer with a door, wall walk, gallery). The door is a mesh of its own on the finished wall, so the house is not rebuilt. Only then does `suche` feel for a quiet spot, up to 1.8 m to the side and 1 m higher, and covers a window it cannot avoid. If nothing fits, a gate closes the railing and a line with bunting, laundry or lanterns hangs across
 - Only the town wall, mills, lookouts and stilt houses open their railing, by the notes in `an`. `wer` sends a note to another id, here to the piece of the town wall
+
+## Sound
+
+Everything is synthesized, there are no recordings.
+
+- `bei(x, z, fn)` in `src/audio.js` plays whatever `fn` starts from a place in the world: left or right as seen on the screen, duller with distance. It takes one of ten slots in turn. Long sounds that move, such as water and the dance band, own a slot and follow with `stelle()`
+- `tick` mixes by height (`view.d`), `umsicht` counts trees and houses around the view, a few hundred per call
+- `src/musik.js` composes pieces of four times eight bars in dorian, mixolydian or aeolian. Plucked strings are Karplus-Strong loops, computed once per pitch, one per call before a piece begins, so no frame has to wait
+- The sound world is wood, gut and breath. Bells ring only from a church or a ship
 
 ## Saving
 
