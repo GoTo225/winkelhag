@@ -35,4 +35,5 @@ Take the first home that fits and offer the idea in that one place only.
 - **Nothing merely stands beside.** Two things put close together react: they grow together, share a wall, a yard, a bridge or goods. The link tells why they are neighbors (the mill's sacks go to the baker). *Would someone notice that they belong together?*
 - **Several answers.** The same pair links in different ways depending on distance, height and ground. *Do three such pairs in one village look different?*
 - **Clean joints.** Walls, quays and roofs meet without a gap, and paths, doors and water stay open. *Does it hold when seen from above and from the ground?*
+- **Newcomers fill gaps.** On an old map something new only appears where nothing stood before. *Does an old map keep every link it had?*
 - **It follows from position.** Pull the neighbor away and the link is gone, put it back and the same one returns. *Is nothing left behind?*

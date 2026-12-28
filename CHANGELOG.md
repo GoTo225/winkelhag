@@ -4,6 +4,11 @@ What is new for the player. Versions follow `MAJOR.MINOR.PATCH`: PATCH repairs o
 
 ## Unreleased
 
+- **Neighbors work together:** flour slides from the mill to the baker, barrels roll from the brewery to the inn, and 19 more trades deliver to each other
+- **Castles and towers** reach out to neighbors with battlements, gates and bridges, and three houses around a free spot share a yard with a well, a fountain or a linden tree
+- **More links** for fields, markets, monasteries, ruins, chapels and houses on a slope
+- **The preview shows links** as fine golden lines before you let go
+
 ## 1.0.1 (2026-12-28)
 
 - **Fixed:** fields, farm yards and fairgrounds can be clicked anywhere on their ground, not only on a plant or a post
