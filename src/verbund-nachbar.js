@@ -431,7 +431,7 @@ function tisch(g, f, r, c) {
   for (let i = 0; i < 3; i++) {
     const x = (i - 1) * 0.54;
     g.box(f, x, 0.78, 0, 0.46, 0.13, 0.52, PAL.wood[3]);
-    for (let k = 0; k < 10; k++) g.sphere(f.p(x + r.r(-0.17, 0.17), 0.94, r.r(-0.2, 0.2)), 0.075, 0.065, 0.075, vary(r, o[(i + (f.x | 0) + 9) % 4], 0.18), 0, 6, 4);
+    for (let k = 0; k < 10; k++) g.sphere(f.p(x + r.r(-0.17, 0.17), 0.94, r.r(-0.2, 0.2)), 0.075, 0.065, 0.075, vary(r, o[(i + (f.x | 0) + 9) & 3], 0.18), 0, 6, 4);
   }
 }
 // ---------- Feld: eine Gasse aus Zäunen vom Hof zum Gatter, je nach Frucht anders ----------

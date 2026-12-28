@@ -27,7 +27,11 @@ const same = async (p, ok, name) => {
     const a = await p.items();
     await p.wait(1500); // saving happens shortly after the last change
     await p.reload();
-    await ok(name + ': same after reload', async () => a === (await p.items()));
+    let b;
+    await ok(name + ': same after reload', async () => a === (b = await p.items()), () => {
+      const [x, y] = [a, b].map((t) => JSON.parse(t).map((i) => JSON.stringify(i)));
+      return JSON.stringify({ gone: x.filter((i) => !y.includes(i)).slice(0, 3), came: y.filter((i) => !x.includes(i)).slice(0, 3), items: [x.length, y.length] });
+    });
   },
   undoRedo = async (p, ok, name, n = 1) => {
     const a = await p.items();
@@ -1013,6 +1017,27 @@ const TESTS = {
         n = JSON.stringify([a, b].map(({ workers, ...o }) => o));
       await ok('three.js forgets removed buildings', b.gone <= a.gone + 3 && b.mb < a.mb + 4, n);
       await ok('the graphics card gets its memory back', b.gpu < a.gpu + 4 && b.geometries <= a.geometries + 3, n);
+    },
+  ],
+  // Stalls between a market hall and its neighbours, on the left half of the map as well
+  stalls: [
+    {},
+    async (p, ok) => {
+      await p.meadow(120);
+      const n = await p.run(() => {
+        const { W } = __g;
+        for (let i = 0; i < 12; i++) {
+          const x = -46 + (i % 4) * 11,
+            z = -36 + ((i / 4) | 0) * 26;
+          W.add({ t: 'market', x, z, w: 6, d: 5, h: 1, rot: 0, seed: 11 + i * 7 });
+          W.add({ t: 'house', x, z: z + 11, w: 6, d: 6, h: 1, rot: 0, seed: 5 + i });
+        }
+        W.sync();
+        return W.items.length;
+      });
+      await p.until(() => __g.ready() && !__g.W.verbund.offen, 'the market stands', 60);
+      const r = await p.run(() => ({ rows: __g.W.verbund.L.filter((c) => c.R?.n === 'markt' && c.L?.art === 'reihe').length, errors: __g.W.errors || [] }));
+      await ok('rows of stalls stand without errors', n > 20 && r.rows > 0 && !r.errors.length, JSON.stringify(r));
     },
   ],
   // Quays and warehouses have moving parts and are built on the main thread: next to a dragged house they wait for the hand to rest
@@ -2359,7 +2384,7 @@ const todo = names.filter((n) => n !== 'files'),
         await test(p, async (what, passed, detail) => {
           let r = passed;
           if (typeof passed === 'function') for (const end = Date.now() + 8000; !(r = await passed()) && Date.now() < end; ) await wait(150);
-          rows.push([what, !!r, detail]);
+          rows.push([what, !!r, !r && typeof detail === 'function' ? detail() : detail]);
         });
         await wait(300);
       } catch (e) {

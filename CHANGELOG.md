@@ -4,9 +4,8 @@ What is new for the player. Versions follow `MAJOR.MINOR.PATCH`: PATCH repairs o
 
 ## Unreleased
 
-## Unreleased
-
 - **Smoother building:** the picture hardly stutters any more after you put a house down, above all in harbors and on large maps. Quays and warehouses stay as they are when the new house changes nothing about them, and the models for the distant view are prepared in small steps
+- **Fixed:** market stalls between a market hall and its neighbour were missing in the left part of the map
 
 ## 1.2.2 (2026-12-28)
 
