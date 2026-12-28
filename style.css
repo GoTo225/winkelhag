@@ -966,7 +966,7 @@ dd {
 }
 #help h2 small {
   float: right;
-  font: 500 14px/2.2 'Alegreya Sans', sans-serif;
+  font: 500 15px/2.2 Alegreya, sans-serif;
   opacity: 0.75;
 }
 #help .cols {
