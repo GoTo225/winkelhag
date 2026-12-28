@@ -215,8 +215,8 @@ export class Sound {
     const f = (this.strich ? 1250 : 820) * R(0.85, 1.2),
       t = this.c.currentTime;
     this.bei(x, z, () => {
-      this.puff(t, R(0.09, 0.15), f, 0.9, 0.05 * k * R(0.7, 1.1), f * (this.strich ? 1.35 : 0.75), 0.06, 0.035);
-      this.puff(t, 0.12, R(260, 340), 0.8, 0.03 * k, 220, 0.04, 0.04);
+      this.puff(t, R(0.09, 0.15), f, 0.9, 0.75 * k * R(0.7, 1.1), f * (this.strich ? 1.35 : 0.75), 0.06, 0.035);
+      this.puff(t, 0.12, R(260, 340), 0.8, 0.55 * k, 220, 0.04, 0.04);
     }, 0.4);
   }
   // Etwas ist wegradiert und zerbröselt: Laub raschelt, Holz klappert, Stein kullert. gross 0 bis 1.3
@@ -232,17 +232,17 @@ export class Sound {
       n = Math.round(R(2, 3.6) + gross * 4);
     this.bei(x, z, () => {
       if (art === 'laub' || art === 'stroh') {
-        for (let i = 0; i < 3; i++) this.puff(t + i * R(0.04, 0.09), R(0.09, 0.2), R(2100, 4200), 0.8, 0.05 * v, R(1500, 2600), 0.1, 0.02);
-        if (art === 'laub') this.puff(t, 0.06, R(420, 620), 3, 0.05 * v, 330, 0.15, 0.003);
+        for (let i = 0; i < 3; i++) this.puff(t + i * R(0.04, 0.09), R(0.09, 0.2), R(2100, 4200), 0.8, 0.75 * v, R(1500, 2600), 0.1, 0.02);
+        if (art === 'laub') this.puff(t, 0.06, R(420, 620), 3, 0.75 * v, 330, 0.15, 0.003);
         return;
       }
-      this.puff(t, 0.16 + gross * 0.18, R(240, 330), 0.7, 0.12 * v, 150, 0.15, 0.012);
+      this.puff(t, 0.16 + gross * 0.18, R(240, 330), 0.7, 1.3 * v, 150, 0.15, 0.012);
       const [lo, hi, q] = art === 'holz' ? [520, 1150, 5] : art === 'boden' ? [260, 520, 1.6] : [900, 2100, 3.2];
       for (let i = 0, u = t + 0.02; i < n; i++) {
-        this.puff(u, R(0.035, 0.07), R(lo, hi), q, 0.085 * v * (1 - (i / n) * 0.7), R(lo, hi) * 0.8, 0.14, 0.002);
+        this.puff(u, R(0.035, 0.07), R(lo, hi), q, (art === 'holz' ? 2.4 : 1.2) * v * (1 - (i / n) * 0.7), R(lo, hi) * 0.8, 0.14, 0.002);
         u += R(0.025, 0.075) * (1 + i * 0.12);
       }
-      this.puff(t + 0.05, 0.3 + gross * 0.35, R(1300, 1900), 0.5, 0.022 * v, 800, 0.1, 0.08); // es rieselt nach
+      this.puff(t + 0.05, 0.3 + gross * 0.35, R(1300, 1900), 0.5, 0.25 * v, 800, 0.1, 0.08); // es rieselt nach
     }, 1.2 + warte);
   }
   tick(env, time, cam, view, life) {
@@ -570,7 +570,7 @@ export class Sound {
     else if (k === 'ziege') this.cry(t, R(0.4, 0.7), [430 * q, 460 * q, 390 * q], [800, 900], [1900, 1600], 0.06 * v, 45, 11);
     else if (k === 'kuh' || k === 'ochse') this.cry(t, R(1.1, 1.8), [118 * q, 150 * q, 142 * q, 105 * q], [260, 560], [700, 1000], 0.13 * v, 3, 5);
     else if (k === 'schwein') for (let i = 0, n = 1 + Math.random() * 3; i < n; i++) this.cry(t + i * R(0.2, 0.3), R(0.1, 0.2), [95 * q, 120 * q, 90 * q], [420, 520], [1100, 950], 0.1 * v, 30, 34, 1);
-    else if (k === 'hund') for (let i = 0, n = 1 + Math.random() * 3; i < n; i++) (this.cry(t + i * R(0.24, 0.4), 0.13, [260 * q, 420 * q, 210 * q], [600, 850], [1300, 1100], 0.11 * v), this.puff(t + i * 0.3, 0.06, 1200, 2, 0.02 * v));
+    else if (k === 'hund') for (let i = 0, n = 1 + Math.random() * 3; i < n; i++) (this.cry(t + i * R(0.24, 0.4), 0.13, [260 * q, 420 * q, 210 * q], [600, 850], [1300, 1100], 0.25 * v), this.puff(t + i * 0.3, 0.06, 1200, 2, 0.02 * v));
     else if (k === 'katze') this.cry(t, R(0.45, 0.8), [520 * q, 720 * q, 560 * q], [700, 1250], [2100, 1500], 0.045 * v, 6, 6);
     else if (k === 'huhn') {
       const n = 3 + ((Math.random() * 4) | 0);
