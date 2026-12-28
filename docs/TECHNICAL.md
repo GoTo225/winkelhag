@@ -83,6 +83,26 @@ How to add one, with rules and checks: [`.claude/skills/add-building/SKILL.md`](
 - `src/life.js`: weather, smoke and the pace of village life. `src/fx.js`: smoke and particles. `src/sky.js`: light. `src/audio.js`: sound
 - `src/magic.js`: sparkles, notes and the ghost hand while building
 
+## Decorating buildings
+
+Double click, V or "Verschönern" opens the detail mode, in which the player puts parts such as doors, dormers and barrels on one building.
+
+**Data.** `it.zu` is an optional list of `{ k, s, p, n, v?, g?, a? }`: catalog key, seed, position and direction in building coordinates (origin at the center on the ground, turned with `it.rot`), variant, size factor and rotation. Maps without it load as before. Entries with an unknown `k` stay in the file and are not shown.
+
+**Rules**
+
+- Parts never rebuild the building. Everything that compares buildings uses `kenn(it)` from `src/util.js`, the JSON of an item without `zu`. Use it for every new key too
+- Parts sit on the finished model, found by rays, so a new building needs no preparation. Where a part sits is a function of the entry, the model and the ground. It is never written back, so the result does not depend on speed or build order
+- When a building changes, its parts are seated again: along `n`, else at the nearest place that fits. A part without a place stays saved, is hidden and comes back when it fits
+- For an item built from several pieces, such as a castle, the parts belong to the whole item
+
+**Files**
+
+- `src/zutat-wand.js`, `src/zutat-dach.js`, `src/zutat-boden.js`: the catalogs. Each entry is `{ k, name, gruppe, ort, arten, gr, b, h, bau(g, f, r, o) }` with `ort` one of `wand`, `dach`, `first`, `boden`. A new part is one entry here plus its texts in `src/en.js`; bar, picture, panel and test pick it up. Never rename or remove a `k`
+- `src/zutat-ort.js`: rays through a grid of the model's faces, seating, search for the nearest place
+- `src/zutat.js`: `W.zu` builds the parts, one merged mesh per building, time-sliced. Only the building being decorated has one mesh per part. Lamps, smoke and moving parts go the same way as those of buildings
+- `src/detail.js`: the mode itself: camera, bar, preview, snapping, panel, keys and touch
+
 ## Saving
 
 Maps are saved automatically in the browser profile (IndexedDB) and can also be saved as files. Saved games are in the same tables, marked with `art: 'stand'` and `von` (the map they belong to). Add `#neu` to the address for a fresh start that doesn't touch any saved map.

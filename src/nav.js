@@ -228,7 +228,7 @@ export class Nav {
       });
     }
     // was die Bauten selbst um sich herum abgestellt haben
-    for (const m of W.M.values())
+    for (const m of [...W.M.values(), ...W.zu.da])
       for (const [x, z, r] of m.out?.obst || [])
         box(x - r, z - r, x + r, z + r, (k, a, b) => {
           if (hyp(a - x, b - z) < r) {

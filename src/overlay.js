@@ -46,6 +46,26 @@ export class Overlay {
     }
     this.p[kind].d += d + (closed && !cut ? 'Z' : '');
   }
+  // Umriss einer Punktwolke [x, y, z], so wie man sie sieht
+  huelle(kind, pts) {
+    const v = this.v,
+      l = [];
+    for (const q of pts) {
+      v.set(q[0], q[1], q[2], 1).applyMatrix4(this.cam.matrixWorldInverse).applyMatrix4(this.cam.projectionMatrix);
+      if (v.w < 0.5) return;
+      l.push([(v.x / v.w / 2 + 0.5) * innerWidth, (0.5 - v.y / v.w / 2) * innerHeight]);
+    }
+    l.sort((a, b) => a[0] - b[0] || a[1] - b[1]);
+    const halb = (L) => {
+      const o = [];
+      for (const p of L) {
+        while (o.length > 1 && (o.at(-1)[0] - o.at(-2)[0]) * (p[1] - o.at(-2)[1]) - (o.at(-1)[1] - o.at(-2)[1]) * (p[0] - o.at(-2)[0]) <= 0) o.pop();
+        o.push(p);
+      }
+      return o.slice(0, -1);
+    };
+    this.p[kind].d += 'M' + [...halb(l), ...halb(l.reverse())].map((p) => p[0].toFixed(1) + ' ' + p[1].toFixed(1)).join('L') + 'Z';
+  }
   // Umriss eines Dings, Kanten folgen dem Gelände
   shape(kind, it, m = 0.12) {
     const o = FREI[it.t]?.ort(it);

@@ -30,6 +30,8 @@ import { checkItems } from './saves.js';
 import { villages } from './villages.js';
 import { guide } from './guide.js';
 import { photo } from './photo.js';
+import { detail } from './detail.js';
+import { abbild } from './zutat.js';
 import { txt, uhr, EN, wechsleSprache } from './sprache.js';
 const $ = (s) => document.querySelector(s),
   cv = $('#c'),
@@ -160,6 +162,7 @@ const apply = (s) => {
   else W.tv++;
   pickAll(g.map((i) => W.get(i)).filter(Boolean));
   W.ruhig();
+  det.nach();
 };
 // laufende Handlung verwerfen
 const revert = () => {
@@ -247,6 +250,7 @@ const I = {
   lake: '<path d="M3 13c0-5 6-3 9-5s9 0 9 5-6 6-10 6-8-2-8-6zM8 13h4M12 16h4"/>',
   hill: '<path d="M2 19c5 0 6-10 10-10s5 10 10 10zM12 6V2M10 4l2-2 2 2"/>',
   fest: '<path d="M2.500 5c5 4 14 4 19 0M5 6.600l1 6 3-4.600M10 8l2 6 2-6M15 8l3 4.600 1-6"/><path d="M12 18v3M7 18l-1.500 2M17 18l1.500 2"/>',
+  zier: '<path d="M4 20l9-9M11 7l1.500 1.500M12 3l1 2.800L16 7l-3 1.200L12 11l-1-2.800L8 7l3-1.200zM18.500 12l.7 1.800 1.800.7-1.800.7-.7 1.800-.7-1.800-1.800-.7 1.800-.7z"/>',
   voll: '<path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"/>',
   buch: '<path d="M6 3h12v18l-6-4-6 4z"/>',
   gear: '<path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/>',
@@ -493,6 +497,7 @@ async function thumbs() {
     sc.remove(me);
     ge.dispose();
   };
+  for (const e of det.bilder.values()) e.bild = () => abbild(e.teil);
   const f = { ...freeCtx };
   // Was das Bild zeigt: ein Ding in der Größe aus dem Menü
   const ding = (e) => {
@@ -563,19 +568,19 @@ async function thumbs() {
   for (const t of TOOLS) if (!t.icon) einzeln(t.list[0]);
   await Promise.all(lauf).catch((e) => console.error('Bildchen', e));
   // Der Rest kommt nach dem Start, eins nach dem anderen und nie, während die Hand etwas zieht. Die offene Gruppe zuerst
-  const offen = new Set(TOOLS.flatMap((t) => (t.icon ? t.list || [] : t.list.slice(1))).filter((e) => !e.icon));
+  const offen = new Set(TOOLS.flatMap((t) => (t.icon ? t.list || [] : t.list.slice(1))).filter((e) => !e.icon).concat([...det.bilder.values()]));
   return async () => {
     while (offen.size) {
       await new Promise((r) => setTimeout(r, 60));
       if (inp.act || inp.hd || W.queue.length || document.hidden) continue;
       // was gerade zu sehen ist sofort, der Rest nur in einer Pause
-      const da = tool.list?.find((e) => offen.has(e));
+      const da = (det.on ? det.liste().map((t) => det.bilder.get(t)) : tool.list)?.find((e) => offen.has(e));
       if (!da && performance.now() - regung < 2500) continue;
       const e = da || offen.values().next().value;
       offen.delete(e);
       lauf.length = 0;
       // Große Baupläne rechnet der Nebenfaden, hier wird dann nur gezeichnet
-      const ge = e.bild || ((e.kind === 'box' || e.kind === 'round') && !e.ell) ? await W.faden?.bild(e.bild ? { name: e.name } : { it: ding(e) }) : null;
+      const ge = e.teil ? null : e.bild || ((e.kind === 'box' || e.kind === 'round') && !e.ell) ? await W.faden?.bild(e.bild ? { name: e.name } : { it: ding(e) }) : null;
       if (ge) {
         while (inp.act || inp.hd) await new Promise((r) => setTimeout(r, 60));
         shot(e, { geometry: () => ge });
@@ -584,6 +589,7 @@ async function thumbs() {
       await Promise.all(lauf).catch((err) => console.error('Bildchen', e.name, err));
       const b = tool.list?.includes(e) && $(`#sub button[data-i="${tool.list.indexOf(e)}"] .ic`);
       if (b && e.img) b.outerHTML = pic(e);
+      if (e.teil) det.bild(e);
     }
     rt.dispose();
     m.dispose();
@@ -821,6 +827,16 @@ const help = () => {
     ['Ein Finger', 'Bauen. Mit „Auswählen“: Ansicht drehen und neigen'],
     ['Zwei Finger', 'Verschieben, zoomen, drehen'],
     ['Lange drücken', 'Auswählen, danach weitere dazu'],
+  ])}`,
+    zier = `<h4>${txt('Gebäude verschönern')}</h4>${dl([
+    ['Doppelklick oder V', 'Gebäude von nahem verzieren'],
+    ['Klick', 'Teil anbringen. Ein Teil, das schon da ist, lässt sich so ändern'],
+    ['Teil ziehen', 'Teil versetzen'],
+    ['Links ziehen', 'Ansicht drehen. Rechts ziehen verschiebt sie'],
+    ['Rad', 'Größe des Teils, sonst näher heran'],
+    ['Rechtsklick', 'Nächste Spielart'],
+    ['Komma, Punkt', 'Teil am Boden drehen'],
+    ['Entf, Esc', 'Teil entfernen, zurück ins Dorf'],
   ])}`;
   dlg.innerHTML = `<h2>${txt('So baust du')}</h2><div class="cols"><section>${document.body.classList.contains('touch') ? finger + maus : maus + finger}</section><section><h4>${txt('Tasten')}</h4>${dl([
     ['1 bis 0, X', 'Werkzeuge. Nochmal drücken: nächste Variante'],
@@ -836,7 +852,7 @@ const help = () => {
     ['N, O', 'Neue Karte, alle Karten'],
     ['F, M', 'Fotomodus, Ton'],
     ['F11', 'Vollbild. Esc lange halten beendet es auch'],
-  ])}</section></div><h4>${txt('Probier das aus')}</h4><p>${txt('Zieh unter Land einen Fluss quer über eine Straße: Die Brücke baut sich von selbst. Klick ihn später an, um seinen Lauf und seine Breite zu ändern. Hügel ziehst du mit gedrückter Maus aus dem Boden. Das Mausrad ändert dabei die Größe. Brücken über Täler gibt es unter Wege.')}</p><p>${txt('Zieh einen Weg durch ein Haus, durch eine Burgmauer und über einen Fluss. Stell ein Haus ans Wasser. Setz Häuser dicht an eine Straße, dann ziehen Bäcker, Schmied oder Wirt ein. Doppelklick auf einen Punkt entfernt ihn aus der Linie.')}</p><button class="ok" id="ok">${txt('Losbauen')}</button> <button class="ok no" id="tour">${txt('Erste Schritte zeigen')}</button> <button class="ok no" id="rand"></button> <button class="ok no" id="sprache" lang="${EN ? 'de' : 'en'}">${EN ? 'Deutsch' : 'English'}</button>`;
+  ])}${zier}</section></div><h4>${txt('Probier das aus')}</h4><p>${txt('Zieh unter Land einen Fluss quer über eine Straße: Die Brücke baut sich von selbst. Klick ihn später an, um seinen Lauf und seine Breite zu ändern. Hügel ziehst du mit gedrückter Maus aus dem Boden. Das Mausrad ändert dabei die Größe. Brücken über Täler gibt es unter Wege.')}</p><p>${txt('Zieh einen Weg durch ein Haus, durch eine Burgmauer und über einen Fluss. Stell ein Haus ans Wasser. Setz Häuser dicht an eine Straße, dann ziehen Bäcker, Schmied oder Wirt ein. Doppelklick auf einen Punkt entfernt ihn aus der Linie.')}</p><button class="ok" id="ok">${txt('Losbauen')}</button> <button class="ok no" id="tour">${txt('Erste Schritte zeigen')}</button> <button class="ok no" id="rand"></button> <button class="ok no" id="sprache" lang="${EN ? 'de' : 'en'}">${EN ? 'Deutsch' : 'English'}</button>`;
   dlg.showModal();
   dlg.scrollTop = 0;
   $('#ok').onclick = () => dlg.close();
@@ -888,6 +904,7 @@ function select(it, add) {
   else pickAll(it ? [it] : []);
 }
 function pickAll(l) {
+  if (det.on && l[0] !== det.it) det.close();
   inp.endNudge();
   group = l;
   sel = l.at(-1) || null;
@@ -899,11 +916,13 @@ function pickAll(l) {
 function selUI() {
   keep($('#sel'), selHTML);
 }
+const titel = (it) => (it.t === 'deco' ? DECOS[it.k] : it.t === 'tree' ? TREES[it.k] : brueckenName(it) || NAME[it.t] || it.t);
 function selHTML() {
+  if (det.on) return det.panel($('#sel'), titel(sel));
   const btn = (a, k, n, t) => `<button data-a="${a}" title="${txt(t)}" aria-label="${txt(t)}">${ic(k)}<span>${txt(n, null, 'Auswahl')}</span></button>`,
     head = (n) =>
       `<div class="hd"><h3>${txt(n)}</h3><button data-a="fold" class="fo" title="${txt('Optionen auf oder zu')}" aria-label="${txt('Optionen auf oder zu')}" aria-expanded="${document.body.classList.contains('opts')}">${ic('fold')}</button><button data-a="x" title="${txt('Auswahl aufheben (Escape)')}" aria-label="${txt('Auswahl aufheben')}">${ic('x')}</button></div>`,
-    acts = `<div class="act">${btn('dice', 'dice', 'Neu würfeln', 'Neu würfeln (R)')}${btn('copy', 'copy', 'Kopie', 'Kopie anlegen (Strg+D)')}${btn('del', 'del', 'Weg', 'Abreißen (Entf)')}</div>`;
+    acts = `<div class="act">${group.length === 1 && det.geht(sel) ? btn('zier', 'zier', 'Verschönern', 'Verschönern mit Fässern, Gauben, Türen und mehr (V oder Doppelklick)') : ''}${btn('dice', 'dice', 'Neu würfeln', 'Neu würfeln (R)')}${btn('copy', 'copy', 'Kopie', 'Kopie anlegen (Strg+D)')}${btn('del', 'del', 'Weg', 'Abreißen (Entf)')}</div>`;
   if (group.length > 1) {
     $('#sel').innerHTML = head(txt('{n} Dinge', { n: group.length })) + `<div class="opts"><small>${txt('Zieh eins davon, dann wandern alle mit.')}</small></div>` + acts;
     return;
@@ -1106,12 +1125,14 @@ function selHTML() {
   if (b === 'deco') chips('k', Object.entries(DECOS), 'Stück');
   if (b === 'tree') chips('k', Object.entries(TREES), 'Art');
   $('#sel').innerHTML =
-    head(b === 'deco' ? DECOS[it.k] : b === 'tree' ? TREES[it.k] : brueckenName(it) || NAME[b] || it.t) + `<div class="opts">${o.join('')}</div>` + acts;
+    head(titel(it)) + `<div class="opts">${o.join('')}</div>` + acts;
 }
 $('#sel').onclick = (e) => {
   const b = e.target.closest('button');
   if (!b || !sel) return;
   const a = b.dataset.a;
+  if (det.on && a !== 'fold') return det.klick(b);
+  if (a === 'zier') return det.open(sel);
   if (a === 'x') return select(null);
   if (a === 'fold') {
     document.body.classList.toggle('opts');
@@ -1134,6 +1155,7 @@ $('#sel').onclick = (e) => {
   snd.clack(3);
   save();
 };
+for (const k of ['input', 'change']) $('#sel').addEventListener(k, (e) => det.on && e.target.dataset.r && det.regler(e.target, k === 'change'));
 const reroll = () => {
     if (!sel) return;
     mark();
@@ -1263,6 +1285,9 @@ const inp = input({
   get photo() {
     return pho;
   },
+  get detail() {
+    return det;
+  },
 });
 const { keys } = inp;
 const pho = photo({
@@ -1288,6 +1313,36 @@ const pho = photo({
       p = inp.ground(e);
     if (h) return r.ray.at(h.d, new T.Vector3());
     return p && { x: p.x, y: Math.max(ter.h(p.x, p.z), WL), z: p.z };
+  },
+});
+const det = detail({
+  W,
+  ter,
+  cam,
+  view,
+  goal,
+  snd,
+  hint,
+  ic,
+  life,
+  inp,
+  select,
+  setTool,
+  selUI,
+  layout,
+  mark,
+  save,
+  TOOLS,
+  calm: () => calm.matches,
+  busy: () => !!(inp.act || inp.hd || pho.on),
+  get tool() {
+    return tool;
+  },
+  get sel() {
+    return sel;
+  },
+  get group() {
+    return group;
   },
 });
 const gui = guide({ W, E, goal, store, hint, snd, TOOLS, tool: () => tool.id, layout, busy: () => !!(inp.act || inp.hd) });
@@ -1624,7 +1679,8 @@ function frame(ms, once) {
   goal.a += ((keys.has('q') ? 1 : 0) - (keys.has('e') ? 1 : 0)) * dt * 1.6;
   const k = calm.matches ? 1 : 1 - Math.exp(-dt * 9);
   for (const q of ['x', 'z', 'd', 'a', 'e']) view[q] += (goal[q] - view[q]) * k;
-  view.y += (Math.max(ter.h(view.x, view.z), WL) + 1.4 - view.y) * (1 - Math.exp(-dt * 4));
+  det.tick(dt, once);
+  view.y += (Math.max(ter.h(view.x, view.z), WL) + 1.4 + det.hoch - view.y) * (det.on && calm.matches ? 1 : 1 - Math.exp(-dt * (det.on ? 7 : 4)));
   const ce = Math.cos(view.e);
   cam.position.set(view.x + Math.sin(view.a) * ce * view.d, view.y + Math.sin(view.e) * view.d, view.z + Math.cos(view.a) * ce * view.d);
   cam.position.y = Math.max(cam.position.y, ter.h(clamp(cam.position.x, -71 - MEHR, 71 + MEHR), clamp(cam.position.z, -71 - MEHR, 71 + MEHR)) + 1.2);
@@ -1728,7 +1784,7 @@ function frame(ms, once) {
   }
   if (once || (booting ? malt && ++mb % curQ.w === 0 : fr % curQ.w === curQ.w - 1)) mirror(once); // versetzt, damit Schatten und Spiegelung nicht im selben Bild anfallen
   lod.px = tan / post.h;
-  if (malt) post.render(scene, cam, { foc: pho.foc(view.d), dof: pho.on ? pho.dof : curQ.dof * (once || view.d < 120 ? 1 : 0.4), night: U.uNight.value, ao: curQ.ao, aoN: curQ.aoN || 14, t: time, sky, rays: curQ.ray || 0 });
+  if (malt) post.render(scene, cam, { foc: pho.foc(view.d), dof: pho.on ? pho.dof : curQ.dof * (once || view.d < 120 ? 1 : 0.4), night: U.uNight.value, ao: curQ.ao, aoN: curQ.aoN || 14, t: time, sky, rays: curQ.ray || 0, feld: det.feld() });
   zugleich = false;
   weit?.nach();
   if (booting && malt && !once) unterwegs();
@@ -1775,7 +1831,7 @@ function frame(ms, once) {
         () => (durch = true),
       );
     }
-    if (!n && ((glatt > 8 && durch) || ms - leer > 9000)) {
+    if (!n && !(W.zu.offen && ms - leer < 9000) && ((glatt > 8 && durch) || ms - leer > 9000)) {
       booting = false;
       W.nebenher();
       if (document.body.classList.contains('probe')) {
@@ -1869,6 +1925,7 @@ window.__g = {
   inp,
   vil,
   pho,
+  det,
   gui,
   get group() {
     return group;
@@ -1880,7 +1937,7 @@ window.__g = {
     return sel;
   },
   subI,
-  ready: () => !booting && !W.queue.length,
+  ready: () => !booting && !W.queue.length && !W.zu.offen,
 };
 if (!muted) snd.vor();
 const bilder = thumbs();

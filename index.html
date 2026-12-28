@@ -9,7 +9,7 @@ document.documentElement.lang = l === 'en' || l === 'de' ? l : /^de/i.test(navig
 <aside id="env" class="card" aria-label="Uhrzeit, Jahreszeit und Wetter"></aside><aside id="sel" class="card" aria-label="Auswahl" hidden></aside>
 <section id="guide" class="card" aria-live="polite" aria-label="Erste Schritte" hidden></section>
 <div id="hint" role="status"></div><div id="note" class="card" role="alert" hidden></div>
-<div id="dock"><div id="sub" class="card" role="toolbar" aria-label="Varianten"></div><nav id="bar" class="card" aria-label="Werkzeuge"></nav></div>
+<div id="dock"><section id="teile" class="card" aria-label="Teile zum Verschönern" hidden></section><div id="sub" class="card" role="toolbar" aria-label="Varianten"></div><nav id="bar" class="card" aria-label="Werkzeuge"></nav></div>
 <div id="dim" aria-hidden="true" hidden></div><div id="frame" hidden></div><section id="photo" class="card" aria-label="Fotomodus" hidden></section>
 <dialog id="dorf" aria-label="Karten"></dialog><dialog id="help"></dialog><div id="load"><h2>Winkelhag</h2><p>Steine werden behauen …</p><div><i></i></div></div>
 <script>if (document.documentElement.lang === 'en') document.querySelector('#load p').textContent = 'Cutting the stones …';</script>

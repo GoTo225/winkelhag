@@ -2,7 +2,7 @@
 // Grundriss und Gelände in castle-plan.js, Baupläne in castle-bau.js, Zugbrücken in castle-bridge.js.
 // Mauern, Türme und Tore sind die der Stadtmauer (fort-plan.js, fort-bau.js), je Ebene ein eigener Ring.
 import { txt } from './sprache.js';
-import { clamp, hyp, rng, lerp, FOOT, inside, half } from './util.js';
+import { clamp, hyp, rng, lerp, FOOT, inside, half, kenn } from './util.js';
 import { Frame } from './geo.js';
 import { PLAY } from './terrain.js';
 import { WL } from './shade.js';
@@ -54,7 +54,7 @@ function festung(it, W) {
   if (!F?.E.length) return [];
   const lo = W.lite.has(it.id),
     ro = strassen(W, F.b);
-  return memo('t' + lo + JSON.stringify([it, F.y, ro.map((p) => p.key)]), () => {
+  return memo('t' + lo + JSON.stringify([kenn(it), F.y, ro.map((p) => p.key)]), () => {
     const L = ebenen(it),
       n = L.length,
       h = (x, z) => W.T.hz(x, z),
@@ -305,7 +305,7 @@ function schloss(it, W) {
   if (!F?.E.length) return [];
   const ro = strassen(W, F.b),
     lo = W.lite.has(it.id);
-  return memo('q' + lo + JSON.stringify([it, F.y, ro.map((p) => p.key)]), () => {
+  return memo('q' + lo + JSON.stringify([kenn(it), F.y, ro.map((p) => p.key)]), () => {
     const h = (x, z) => W.T.hz(x, z),
       B = grund(it),
       y = f2(F.E[0].y),

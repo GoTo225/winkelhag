@@ -123,6 +123,8 @@ export const FOOT = { house: 1, barn: 1, keep: 1, church: 1, tower: 1, mill: 1, 
 export const FELD = {}; // art: (it, S) => Teil des Grundstücks, an dem Gerüst und Leute stehen
 // Schmuck mit eigener Grundfläche, kein Gebäude: 2 hält Nachbarn auf Abstand, 1 steht nur sich selbst im Weg
 export const KLEIN = {};
+// Ein Ding als Text, ohne seine Verzierungen: die sind kein Teil des Bauplans, siehe zutat.js
+export const kenn = (it) => JSON.stringify(it.zu ? { ...it, zu: undefined } : it);
 export const half = (b) => (b.r ? [b.r, b.r] : [b.w / 2, b.d / 2]);
 export function inside(b, x, z, m = 0) {
   // weit weg: gar nicht erst drehen

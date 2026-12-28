@@ -425,6 +425,13 @@ export function input(c) {
   // je Bild: Umrisse zeichnen
   S.draw = () => {
     ov.begin();
+    if (c.detail.on) {
+      const z = c.detail.male(ov);
+      ov.end();
+      const m = S.act?.cam ? S.act.m > 4 && 'move' : S.act?.on && 'grabbing';
+      cv.style.cursor = m || z;
+      return;
+    }
     const a = S.act,
       t = c.cur();
     ghost = null;
@@ -491,6 +498,7 @@ export function input(c) {
     S.act = null;
     S.docks = [];
     S.dim(null);
+    if (c.detail.on) return c.detail.ab();
     W.draft.clear();
     if (a?.kind && a.kind !== 'arm') c.revert();
   };
@@ -500,6 +508,20 @@ export function input(c) {
     true,
   );
   document.body.classList.toggle('touch', matchMedia('(pointer:coarse)').matches);
+  // Doppelklick auf ein Gebäude: verschönern. Eigene Uhr, weil der zweite Klick auf einem Griff landen kann
+  let tippT = 0,
+    tippE = null;
+  S.tipp = (e, it) => {
+    const t = e.timeStamp,
+      zwei = tippE && it && tippE.it === it && t - tippT < 450 && hyp(e.clientX - tippE.x, e.clientY - tippE.y) < 12;
+    tippT = t;
+    tippE = zwei ? null : { it, x: e.clientX, y: e.clientY };
+    if (!zwei || !c.detail.geht(it)) return false;
+    const h = W.pick((aim(e), rc)),
+      p = h && rc.ray.at(h.d, new T.Vector3());
+    c.detail.open(it, p && { x: p.x, z: p.z });
+    return true;
+  };
   cv.onpointerdown = (e) => {
     if (S.hd) return;
     document.activeElement?.blur?.();
@@ -522,6 +544,7 @@ export function input(c) {
       return;
     }
     if (e.button) return;
+    if (c.detail.on) return void (S.act = c.detail.druck(e, touch));
     if (c.photo.on) {
       S.act = { cam: e.shiftKey ? 'pan' : 'orb', x: e.clientX, y: e.clientY, m: 0, click: 'foto' };
       return;
@@ -669,7 +692,7 @@ export function input(c) {
     const [x, y] = rand || [99, 99],
       u = !rand ? 0 : x < RAND ? -1 : x > innerWidth - RAND ? 1 : 0,
       v = !rand ? 0 : y < RAND ? -1 : y > innerHeight - RAND ? 1 : 0,
-      an = (u || v) && c.rand() && !S.act?.cam && !S.hd && !c.photo.on && document.hasFocus() && !document.querySelector('dialog[open]');
+      an = (u || v) && c.rand() && !c.detail.on && !S.act?.cam && !S.hd && !c.photo.on && document.hasFocus() && !document.querySelector('dialog[open]');
     randK = an ? Math.min(1, randK + dt * 2.6) : 0;
     S.randl = an && randK > 0.25 ? [u, v] : null;
     // kurz warten: wer nur über den Rand huscht, verschiebt nichts
@@ -684,6 +707,7 @@ export function input(c) {
       goal.e = clamp(goal.e + dy * 0.004, 0.09, 1.45);
     },
     pan = (dx, dy) => {
+      if (c.detail.on) return c.detail.schieb(dx, dy);
       // die Stelle unter der Maus bleibt unter der Maus
       const k = (2 * Math.tan((cam.fov * Math.PI) / 360) * view.d) / innerHeight,
         C = Math.cos(view.a),
@@ -757,7 +781,7 @@ export function input(c) {
       let da = n.an - a.an;
       da -= Math.round(da / TAU) * TAU;
       pan(n.mx - a.mx, n.my - a.my);
-      goal.d = clamp((goal.d * a.l) / n.l, 9, 150 + MEHR);
+      goal.d = clamp((goal.d * a.l) / n.l, c.detail.on ? c.detail.nah : 9, c.detail.on ? 60 : 150 + MEHR);
       goal.a += da;
       Object.assign(a, n);
       return;
@@ -782,6 +806,7 @@ export function input(c) {
   };
   function drag(e) {
     const a = S.act;
+    if (a.kind === 'zutat') return c.detail.zieh(e, a);
     if (a.kind === 'del') return erase(e);
     // rechte Taste beim Ziehen: Zeile auf die andere Seite, Haus neu würfeln
     const two = (e.buttons & 2) > 0;
@@ -950,6 +975,12 @@ export function input(c) {
     S.ptr = e.pointerType === 'touch' ? null : e;
     S.dim(null);
     if (!a) return;
+    if (a.kind === 'zutat') return c.detail.los(e, a);
+    if (a.cam && c.detail.on) {
+      if (a.right) a.m <= 5 && c.detail.rechts(e);
+      else if (a.click && a.m <= a.dead) c.detail.tipp(e);
+      return;
+    }
     if (a.cam) {
       if (a.right) {
         if (a.m <= 5 && !c.photo.on) {
@@ -963,16 +994,21 @@ export function input(c) {
         if (a.m <= 6) c.photo.focus(e);
       } else if (a.click !== undefined && a.m <= (a.dead || 4)) {
         aim(e);
-        if (a.add || !c.pet(rc)) c.select(a.click, a.add);
+        if (a.add || !c.pet(rc)) {
+          c.select(a.click, a.add);
+          if (!a.add) S.tipp(e, a.click);
+        }
       }
       return;
     }
     if (a.take && !a.st) {
       aim(e);
       if (!c.pet(rc)) c.select(a.take);
+      S.tipp(e, a.take);
       return;
     }
     rest = [e.clientX, e.clientY];
+    if (a.kind === 'move' && !a.st && S.tipp(e, c.sel)) return c.save();
     if (X[a.kind]) return X[a.kind].end(a, e);
     if (a.kind === 'row') return rowEnd(a);
     if (LANDS.includes(a.kind)) return landEnd(a);
@@ -1025,6 +1061,7 @@ export function input(c) {
     'wheel',
     (e) => {
       e.preventDefault();
+      if (c.detail.on) return void (c.detail.rad(-Math.sign(e.deltaY), e) || c.detail.zoom(Math.exp(clamp(e.deltaY, -240, 240) * 0.0011), e));
       if (X[S.act?.kind]) return X[S.act.kind].wheel?.(-Math.sign(e.deltaY), S.act, e);
       if (LANDS.includes(S.act?.kind)) return landWheel(e);
       if (S.act?.kind === 'land') {
@@ -1109,6 +1146,7 @@ export function input(c) {
       if (!e.ctrlKey && !e.metaKey && !(tag === 'INPUT' && k.startsWith('arrow'))) S.keys.add(k);
       return;
     }
+    if (c.detail.on && c.detail.taste(k, e)) return;
     if (e.ctrlKey || e.metaKey) {
       if (k === 's') {
         e.preventDefault();
@@ -1161,6 +1199,7 @@ export function input(c) {
     if (k === 'h') c.help();
     if (k === 'm') c.sound();
     if (k === 'f') c.photo.open();
+    if (k === 'v') c.detail.umschalten();
     if (k === 'g') S.toggleSnap();
     if (k === 'o') c.villages();
     if (k === 'n') c.neueKarte();

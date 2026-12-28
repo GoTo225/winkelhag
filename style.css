@@ -437,10 +437,17 @@ body.touch #sel .sw button {
   align-items: center;
   justify-content: center;
 }
-#sel .act button:first-child {
+#sel .act button:is([data-a='dice'], [data-d='wurf']),
+#sel .act [data-a='zier'] {
   grid-column: 1/-1;
   background: var(--tile);
   color: #fff;
+}
+#sel .act [data-a='zier'] {
+  background: var(--moss);
+}
+#sel .act [data-a='zier']:hover {
+  background: #648536;
 }
 #handles button {
   position: fixed;
@@ -1044,6 +1051,99 @@ body:not(.photo) > #photo {
 body.photo > *:not(#c, #photo, #frame, #hint, dialog) {
   display: none !important;
 }
+/* Detailmodus: Leiste mit den Teilen statt der Werkzeuge */
+body.detail :is(#bar, #sub, #guide, #hand) {
+  display: none !important;
+}
+#teile {
+  display: grid;
+  gap: 4px;
+  padding: 6px;
+  overflow: visible !important;
+}
+#teile .kopf {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  justify-content: space-between;
+  min-width: 0;
+}
+#teile .gr,
+#teile .tl {
+  display: flex;
+  gap: 2px;
+  min-width: 0;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+#teile .gr button {
+  flex: none;
+  min-height: 38px;
+  padding: 0 13px;
+  font-weight: 700;
+  color: var(--mut);
+}
+#teile .gr button[aria-selected='true'] {
+  color: var(--ink);
+  box-shadow: inset 0 -3px 0 var(--moss);
+  border-radius: 8px 8px 0 0;
+}
+#teile [data-a='fertig'] {
+  flex: none;
+  min-height: 40px;
+  padding: 0 20px;
+  background: var(--moss);
+  color: #fff;
+  font-weight: 700;
+}
+#teile [data-a='fertig']:hover {
+  background: #648536;
+}
+#teile .tl {
+  justify-content: safe center;
+}
+#teile .tl button {
+  flex: none;
+  display: grid;
+  justify-items: center;
+  min-width: 82px;
+  padding: 4px 6px 5px;
+  font-size: 14px;
+  white-space: nowrap;
+}
+#teile .tl button:hover,
+#teile .gr button:hover {
+  background: #e6dabd;
+}
+#teile .tl button[aria-pressed='true'] {
+  background: var(--beam);
+  color: #fff;
+}
+#teile :is(img, .ic) {
+  display: block;
+  width: 62px;
+  height: 56px;
+  object-fit: contain;
+  pointer-events: none;
+}
+body.touch #teile :is(.gr button, [data-a='fertig']) {
+  min-height: 44px;
+}
+@media (min-width: 1001px) and (min-height: 760px) {
+  #teile .tl.viel {
+    display: grid;
+    grid-template-columns: repeat(var(--n), auto);
+    justify-content: safe center;
+    gap: 0 2px;
+  }
+  #teile .viel :is(img, .ic) {
+    width: 52px;
+    height: 46px;
+  }
+}
+#sel label {
+  display: block;
+}
 /* schmale Tablets */
 @media (min-width: 1001px) and (max-width: 1380px) {
   #bar button {
@@ -1146,11 +1246,18 @@ body.photo > *:not(#c, #photo, #frame, #hint, dialog) {
     padding: 0;
     margin: 0;
   }
-  #sel .act button,
-  #sel .act button:first-child {
+  #sel .act button:is([data-a], [data-d]) {
     width: 44px;
     background: none;
     color: inherit;
+  }
+  #sel .act button[data-a='zier'] {
+    background: var(--moss);
+    color: #fff;
+  }
+  /* erst den Platz für die Teile lassen */
+  body.detail #sel {
+    z-index: 1;
   }
   #sel .act span {
     display: none;
@@ -1237,6 +1344,7 @@ body.photo > *:not(#c, #photo, #frame, #hint, dialog) {
 }
 /* Telefon quer: wenig Höhe */
 @media (max-height: 560px) {
+  #teile .tl button > span:last-child,
   #bar button > span:last-child,
   #sub button > span:last-child {
     display: none;

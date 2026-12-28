@@ -51,9 +51,208 @@ const same = async (p, ok, name) => {
 // Places to try a tool that needs water: a grid over the whole picture
 const COAST = [240, 340, 440, 540, 640].flatMap((y) => [420, 720, 1020].map((x) => [x, y]));
 
+// Detail mode: put a part on the building the way a player does. Takes the first part of this kind of place from the menu,
+// moves the mouse over the picture until the preview fits, and clicks. Returns how many parts the building has then
+const attach = async (p, ort, nr = 0) => {
+  const [g, k] = await p.run(
+    (ort, nr) => {
+      const t = [...__g.det.bilder.keys()].filter((t) => t.ort === ort)[nr];
+      return [[...document.querySelectorAll('#teile .gr button')].findIndex((_, i) => (document.querySelector(`#teile [data-g="${i}"]`).click(), !!document.querySelector(`#teile [data-k="${t.k}"]`))), t.k];
+    },
+    ort,
+    nr,
+  );
+  await p.press(`#teile [data-g="${g}"]`);
+  await p.press(`#teile [data-k="${k}"]`);
+  const n = await parts(p),
+    b = await p.run(() => {
+      const V = __g.inp.V,
+        q = __g.det.raum(),
+        [a, c] = [q.slice(0, 3), q.slice(3)],
+        l = [0, 1, 2, 3, 4, 5, 6, 7].map((i) => new V(i & 1 ? a[0] : c[0], i & 2 ? a[1] : c[1], i & 4 ? a[2] : c[2]).project(__g.cam)).map((v) => [(v.x * 0.5 + 0.5) * innerWidth, (0.5 - v.y * 0.5) * innerHeight]);
+      return [Math.min(...l.map((p) => p[0])), Math.min(...l.map((p) => p[1])), Math.max(...l.map((p) => p[0])), Math.min(document.querySelector('#teile').getBoundingClientRect().top - 12, Math.max(...l.map((p) => p[1])))];
+    });
+  for (const v of ort === 'boden' ? [0.97, 0.88, 0.8] : ort === 'wand' ? [0.62, 0.5, 0.75] : [0.3, 0.2, 0.42])
+    for (const u of [0.5, 0.35, 0.65, 0.25, 0.75, 0.12, 0.9]) {
+      const x = b[0] + (b[2] - b[0]) * u,
+        y = Math.max(80, b[1]) + (b[3] - Math.max(80, b[1])) * v;
+      if (await p.run((x, y) => document.elementFromPoint(x, y)?.id !== 'c', x, y)) continue;
+      await p.move(x, y);
+      await p.wait(90);
+      if ((await p.run(() => __g.det.passt())) !== k) continue;
+      await p.click(x, y);
+      await p.wait(250);
+      if ((await parts(p)) > n) return k;
+    }
+  return false;
+};
+const parts = (p) => p.run(() => __g.det.it?.zu?.length || 0),
+  // What stands there: every part with its place and the size of its model, or how many found no place
+  seated = (p) =>
+    p.run(() => {
+      const E = [...__g.W.zu.M.values()].sort((a, b) => a.id - b.id);
+      return JSON.stringify(E.map((e) => [e.id, e.mesh?.geometry.userData.n, e.L.map((q) => q.s && [q.z.k, ...q.s.p.map((v) => v.toFixed(2)), q.s.f.r.toFixed(2)])]));
+    }),
+  twice = async (p, x, y) => {
+    await p.move(x, y);
+    await Promise.all([p.down(), p.up(), p.down(), p.up()]); // without waiting in between, a busy computer would be too slow for a double click
+    await p.until(() => __g.det.on, 'detail mode opens on a double click', 5);
+    await p.wait(1500); // the camera glides closer
+  },
+  spot = (p, x, y, z) =>
+    p.run(
+      (x, y, z) => {
+        const v = new __g.inp.V(x, __g.ter.h(x, z) + y, z).project(__g.cam);
+        return [(v.x * 0.5 + 0.5) * innerWidth, (0.5 - v.y * 0.5) * innerHeight];
+      },
+      x,
+      y,
+      z,
+    );
+
 // Each test: options for the browser, then (page, ok). ok(what, passed, detail) notes a result.
 // passed may be a function: it is asked again for a few seconds, because a busy computer answers late
 const TESTS = {
+  // Decorating buildings from close by. Reads the catalogs, so new parts are covered without a change here
+  details: [
+    {},
+    async (p, ok) => {
+      await p.meadow(60);
+      await p.run(() => {
+        const { W } = __g,
+          l = [
+            { t: 'house', x: 0, z: 0, w: 7, d: 5.5, h: 2, rot: 0.5, seed: 11 },
+            { t: 'house', x: 20, z: 0, w: 6, d: 5, h: 2, rot: 0, seed: 21 },
+            { t: 'house', x: 26, z: 0, w: 6, d: 5, h: 2, rot: 0, seed: 22 },
+            { t: 'tower', x: -14, z: 0, r: 2, h: 3, top: 'kegel', seed: 4 },
+            { t: 'fest', x: 0, z: -34, r: 12, lv: 1, rot: 0, seed: 9 },
+            { t: 'fort', h: 4.5, d: 2, pts: [[-16, 16], [16, 18]], seed: 3 },
+          ];
+        for (const o of l) W.add(o);
+        W.sync();
+      });
+      await p.until(() => __g.ready(), 'the buildings stand', 60);
+      const built = () => p.run(() => __g.W.items.map((i) => __g.W.M.get(i.id)?.mesh?.geometry.id).join());
+      const shell = await built();
+      // entry by double click, one part of each kind of place
+      await twice(p, ...(await spot(p, 0, 2.5, 0)));
+      await ok('double click opens the detail mode', await p.run(() => __g.det.on && __g.det.it.x === 0 && !document.querySelector('#teile').hidden));
+      const put = [];
+      for (const ort of ['wand', 'dach', 'first', 'boden']) {
+        if (!(await p.run((o) => [...__g.det.bilder.keys()].some((t) => t.ort === o), ort))) continue;
+        const k = await attach(p, ort);
+        await ok('a part can be placed: ' + ort, k !== false);
+        if (k) put.push(k);
+        await p.key('Escape');
+      }
+      await ok('every part is one step', (await p.run(() => __g.steps[0])) === put.length, await p.run(() => __g.steps));
+      await ok('all placed parts are seated', async () => (await p.run(() => __g.W.zu.M.get(__g.det.it.id).L.filter((e) => e.s && (e.mesh || e.anim?.length)).length)) === put.length);
+      await undoRedo(p, ok, 'parts', 2);
+      await ok('undo stays in the detail mode', await p.run(() => __g.det.on));
+      // choose, change, copy, remove
+      const at = await p.run(() => {
+        const L = __g.W.zu.M.get(__g.det.it.id).L,
+          l = [];
+        for (let y = 90; y < innerHeight - 190; y += 14) for (let x = 200; x < innerWidth - 270; x += 14) {
+          const h = __g.W.zu.treffer(__g.inp.aim({ clientX: x, clientY: y }));
+          if (h) l.push([x, y, L.indexOf(h.e), h.d]);
+        }
+        const n = l.map((q) => q[2]).sort((a, b) => l.filter((r) => r[2] === b).length - l.filter((r) => r[2] === a).length)[0],
+          m = l.filter((q) => q[2] === n);
+        return m[m.length >> 1];
+      });
+      await p.click(at[0], at[1]);
+      await ok('a click selects a placed part', async () => await p.run(() => !!__g.det.sel));
+      if (await p.run(() => !!__g.det.sel)) {
+        const j = () => p.run(() => JSON.stringify(__g.det.sel)),
+          a = await j();
+        await p.press('#sel [data-d="wurf"]');
+        await ok('reroll changes the part', a !== (await j()));
+        if (await p.run(() => document.querySelectorAll('#sel [data-v]').length > 1)) {
+          await p.press('#sel [data-v="1"]');
+          await ok('variant is saved', (await p.run(() => __g.det.sel.v)) === 1);
+        }
+        const n = await parts(p);
+        await p.key('Delete');
+        await ok('Delete removes it', (await parts(p)) === n - 1);
+        await p.key('Control+z');
+        await ok('undo brings it back', async () => (await parts(p)) === n);
+      }
+      await p.key('Escape');
+      await p.key('Escape');
+      await ok('Escape leads back', async () => await p.run(() => !__g.det.on && !document.body.classList.contains('detail')));
+      await ok('no building was rebuilt', shell === (await built()));
+      // other buildings: joined houses, tower, fort, wall
+      const again = async (x, z, name, orte, y = 2.2) => {
+        await p.key('Escape');
+        await p.look({ x, z, d: 44, a: 0, e: 0.6 });
+        await p.wait(700);
+        await twice(p, ...(await spot(p, x, y, z)));
+        for (const o of orte) await ok(`${name}: ${o}`, (await attach(p, o)) !== false);
+        await p.shot(name.replace(' ', '-'));
+        if (await p.run(() => __g.det.on)) await p.press('#teile [data-a="fertig"]');
+      };
+      await again(20, 2.5, 'joined house', ['wand', 'dach']);
+      await again(-14, 0, 'round tower', ['wand', 'boden']);
+      await again(0, 17, 'town wall', ['wand'], 2);
+      const f = await p.run(() => {
+        const v = [...__g.W.virt.values()].filter((q) => q.r && __g.W.get(q.of)?.t === 'fest' && __g.W.M.get(q.id)?.mesh);
+        const q = v.sort((a, b) => b.z - a.z)[0];
+        return q && [q.x, q.z];
+      });
+      if (f) await again(f[0], f[1], 'castle', ['wand'], 3);
+      await p.until(() => __g.ready() && ![...__g.W.zu.M.values()].some((e) => e.einzeln), 'parts are one model again', 20);
+      const a = await seated(p);
+      await ok('all parts found their place', !a.includes('null'), a);
+      await same(p, ok, 'details');
+      await p.until(() => __g.ready(), 'parts stand after reload', 20);
+      const c = await seated(p);
+      // heights are stored in steps of a few millimetres
+      const numbers = (s) => JSON.parse(s).map((e) => [e[1], e[2].map((q) => q?.slice(1).map(Number))]).flat(4);
+      await ok('details stand the same after reload', numbers(a).length === numbers(c).length && numbers(a).every((v, i) => Math.abs(v - numbers(c)[i]) < 0.03), [a, c]);
+      // a larger house: the parts sit on the new walls
+      const wide = await p.run(() => {
+        const { W } = __g,
+          it = W.items.find((i) => i.x === 0 && i.t === 'house');
+        it.w += 2.4;
+        it.h = 3;
+        W.sync(it);
+        return it.id;
+      });
+      await p.until(() => __g.ready() && __g.W.hand === false, 'the larger house stands', 30);
+      await p.wait(400);
+      const gap = await p.run((id) => {
+        const { W, inp } = __g,
+          E = W.zu.M.get(id),
+          V = inp.V;
+        return E.L.map((e) => {
+          if (!e.s) return e.z.k + ' lost';
+          if (e.s.erde || e.t.ort === 'first') return 0;
+          const n = new V(...e.s.n),
+            rc = inp.aim({ clientX: 1, clientY: 1 });
+          rc.ray.origin.set(...e.s.p).addScaledVector(n, 1);
+          rc.ray.direction.copy(n).negate();
+          const m = W.M.get(id).mesh;
+          m.geometry.setDrawRange(0, Infinity);
+          const h = rc.intersectObject(m, false)[0];
+          return h ? +(h.distance - 1).toFixed(2) : e.z.k + ' in the air';
+        });
+      }, wide);
+      await ok('parts follow a larger house', gap.every((v) => Math.abs(v) < 0.45), gap);
+      // moving takes them along
+      const b = await seated(p);
+      await p.run((id) => {
+        const { W } = __g,
+          it = W.items.find((i) => i.id === id);
+        it.x += 3;
+        W.sync(it);
+      }, wide);
+      await p.until(() => __g.ready(), 'the moved house stands', 30);
+      await ok('parts move with the house', async () => b !== (await seated(p)));
+      await p.key('Escape');
+      await p.shot('details');
+    },
+  ],
   // Every tool of every menu, read from the game, so new ones are covered without a change here
   tools: [
     {},
@@ -287,6 +486,23 @@ const TESTS = {
           }
         __g.select(null);
       });
+      // decorating: every group and part
+      await p.meadow(60);
+      await p.run(() => {
+        __g.W.add({ t: 'house', x: 0, z: 0, w: 7, d: 5.5, h: 2, rot: 0, seed: 11 });
+        __g.W.sync();
+      });
+      await p.until(() => __g.ready(), 'house');
+      await p.run(async () => {
+        __g.select(__g.W.items[0]);
+        __g.det.open(__g.W.items[0]);
+        for (const t of [...__g.det.bilder.keys()]) {
+          __g.det.nimm(t);
+          await new Promise((r) => setTimeout(r, 40));
+        }
+      });
+      await p.shot('english-parts');
+      await p.run(() => __g.det.close());
       for (const b of ['#b-help', '#b-new', '#b-save', '#b-dorf']) {
         await p.press(b);
         await p.wait(400);
@@ -320,6 +536,25 @@ const TESTS = {
         await ok(`nothing outside the window at ${w} x ${h}`, !wrong.length, wrong.slice(0, 4).join(', '));
         await p.shot('layout-' + w);
       }
+      // the bar with the parts
+      await p.meadow(60);
+      await p.run(() => {
+        __g.W.add({ t: 'house', x: 0, z: 0, w: 7, d: 5.5, h: 2, rot: 0, seed: 11 });
+        __g.W.sync();
+      });
+      await p.until(() => __g.ready(), 'house');
+      await p.run(() => (__g.select(__g.W.items[0]), __g.det.open(__g.W.items[0])));
+      for (const [w, h] of [[1600, 900], [1280, 720], [390, 780]]) {
+        await p.size(w, h);
+        await p.wait(300);
+        const r = await p.run(() => {
+          const r = document.querySelector('#teile').getBoundingClientRect();
+          return [r.left, r.top, innerWidth - r.right, innerHeight - r.bottom, r.width].map(Math.round);
+        });
+        await ok(`parts fit the window at ${w} x ${h}`, r[4] > 0 && r.slice(0, 4).every((v) => v >= 0), r.join(' '));
+        await p.shot('layout-parts-' + w);
+      }
+      await p.run(() => __g.det.close());
       await p.size(1600, 900);
       const empty = () => p.run(() => [...document.querySelectorAll('#sub button:not(.sn) .ic')].filter((e) => !e.innerHTML).length);
       const n = await p.run(() => __g.TOOLS.length),
