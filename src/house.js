@@ -10,18 +10,35 @@ const { PAL, IRON, GOLD } = P;
 const pick = (it, k, l, r) => (it[k] ? l[(it[k] - 1) % l.length] : r.p(l));
 const w2 = (m, u, v, o) => m.at(u, v, o);
 // Wo Wege die Wände kreuzen: Durchfahrt. Endet der Weg am Haus: Tür.
-function access(ctx, f, L, D) {
+function access(ctx, f, L, D, off) {
   const F = { x: f.x, z: f.z, rot: f.r },
     hw = L / 2,
     hd = D / 2,
     pass = [];
   let best = null;
+  // Ein Weg, der auf einen Durchgang des Spielers führt (umbau-loch.js), gehört dem: keine Haustür, keine zweite Durchfahrt
+  const gang = (off || []).filter((o) => o.k === 'durchgang'),
+    dort = (p) => {
+      let b = null,
+        was = null;
+      const cr = [];
+      for (const w of p.pts) {
+        const [x, z] = local(F, w.x, w.z),
+          q = [clamp(x, -hw, hw), clamp(z, -hd, hd)],
+          d = hyp(x - q[0], z - q[1]);
+        if (was && !d !== !was[2]) cr.push([(x + was[0]) / 2, (z + was[1]) / 2]);
+        if (!b || d < b[2]) b = [...q, d];
+        was = [x, z, d];
+      }
+      return b && gang.some(({ p: a, n }) => (cr.length ? cr : [b]).every(([x, z]) => Math.abs((x - a[0]) * n[2] - (z - a[2]) * n[0]) < 1.2));
+    };
   const side = (x, z) => {
     const a = [hd - z, hw - x, hd + z, hw + x].map(Math.abs),
       s = a.indexOf(Math.min(...a));
     return [s, s === 0 ? x + hw : s === 1 ? hd - z : s === 2 ? hw - x : z + hd];
   };
   for (const p of ctx.paths) {
+    if (gang.length && dort(p)) continue;
     const cr = [];
     let was = null;
     for (const q of p.pts) {
@@ -112,7 +129,7 @@ export function house(it, ctx) {
     barn = it.t === 'barn',
     f = PL.f,
     n = barn ? 1 : it.h;
-  const acc = access(ctx, f, L, D);
+  const acc = access(ctx, f, L, D, it.um?.off);
   let { mat, gm, rk, pc, rc, tc, sc, wc, pt, bs, jet, shut, box, inf, st, bc } = PL.s;
   const X = PL.s;
   g.hw = R(90)();
@@ -767,6 +784,7 @@ function hillside(g, PL, S0, ctx, door, gs, frei, avoid, { sc, tc, wc, pt }, R) 
         sd = door.u > m.L / 2 ? -1 : 1,
         M = out ? { at: (a, v, o) => m.at(door.u + o, v, 0.72 + a) } : { at: (a, v, o) => m.at(door.u + sd * (w / 2 + a), v, 0.52 + o) },
         hw = out ? w / 2 : 0.45;
+      const q0 = g.n;
       // Podest, dann Stufen nach vorn oder an der Wand entlang
       for (let v = -d - 0.7; v < -0.16; v += 0.32)
         for (let u = -w / 2; u < w / 2 - 0.01; u += w / 3) g.brick({ at: (a, b, o) => m.at(door.u + a, b, o) }, u + 0.006, u + w / 3 - 0.006, v, Math.min(-0.14, v + 0.31), 0, out ? 0.74 : 0.97, vary(q, sc, 0.16));
@@ -787,6 +805,7 @@ function hillside(g, PL, S0, ctx, door, gs, frei, avoid, { sc, tc, wc, pt }, R) 
           g.beam(M, 0.02, 0.78, n * 0.29, -d + 0.78, 0.08, e * hw - 0.09, e * hw - 0.01, tc);
         }
       }
+      g.out.treppe = [q0, g.n, ...m.at(door.u, 1, 0)]; // umbau-loch.js nimmt sie mit der Tür weg
       avoid.push({ s: door.s, u: door.u + (out ? 0 : (sd * far) / 2), w: out ? w : far + w });
     }
   }
@@ -1186,7 +1205,7 @@ export function keep(it, ctx) {
     sc = PAL.stone[q.i(5)],
     pt = PAL.paint[q.i(7)],
     S = rectSides(f, hw, hd, 0),
-    acc = access(ctx, f, it.w, it.d),
+    acc = access(ctx, f, it.w, it.d, it.um?.off),
     rk = it.roof || q.p(['schiefer', 'ziegel']),
     rc = pick(it, 'rc', PAL[rk], R(3)),
     lt = mixc(sc, PAL.plaster[3], 0.3),

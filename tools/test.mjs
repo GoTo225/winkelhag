@@ -508,6 +508,27 @@ const TESTS = {
       await ok('Delete walls it up', async () => await p.run(() => __g.det.on && !__g.det.it.um));
       await there(0);
       await p.shot('openings');
+      // 4. a path to or through a passage uses it, no door and no second archway; stairs on a slope go with their door
+      const w = await p.run(async () => {
+        const { buildAny, freeCtx } = await import('./src/world.js');
+        const it = { id: 1, t: 'house', x: 0, z: 0, rot: 0, w: 10, d: 6, h: 2, seed: 13, um: { off: [{ k: 'durchgang', v: 0, s: 5, p: [-1.5, 0.1, 3], n: [0, 0, 1] }] } },
+          path = (...l) => {
+            const pts = [];
+            for (let i = 1; i < l.length; i++) for (let k = 0; k < 20; k++) pts.push({ x: l[i - 1][0] + ((l[i][0] - l[i - 1][0]) * k) / 20, z: l[i - 1][1] + ((l[i][1] - l[i - 1][1]) * k) / 20, y: 0 });
+            return { w: 1.8, pts: [...pts, { x: l.at(-1)[0], z: l.at(-1)[1], y: 0 }] };
+          },
+          x = (paths) => buildAny(it, { ...freeCtx, paths }).out.loch?.map((l) => l.x.toFixed(1) + ' ' + l.w.toFixed(1)).join(),
+          hill = (x, z) => 2 - Math.max(0, Math.min(3, z) - 2),
+          steps = (off) => {
+            const o = { ...it, um: { off } };
+            if (!off) delete o.um;
+            return !!buildAny(o, { ...freeCtx, h: hill, y0: 2, ymin: 0.5 }).out.treppe;
+          };
+        const d = buildAny({ ...it, um: undefined }, { ...freeCtx, h: hill, y0: 2, ymin: 0.5 }).out.door;
+        return { a: x([]), b: x([path([-6, -11], [-1.3, -3.7])]), c: x([path([-1.5, 12], [-1.5, -12])]), before: steps(null), after: d && steps([{ k: 'mauernische', v: 0, s: 5, p: [d[0], -0.9, 3], n: [0, 0, 1] }]) };
+      });
+      await ok('paths to and through a passage leave it where it is', w.a && w.a === w.b && w.a === w.c, JSON.stringify(w));
+      await ok('the stairs of a front door go with it', w.before && !w.after, JSON.stringify(w));
     },
   ],
   edit: [

@@ -12,7 +12,7 @@ import { look } from './join.js';
 import { TEILE, FREI } from './extra.js';
 import { WL } from './shade.js';
 import { platz, stellen, strahl, plus, dot, hin } from './zutat-ort.js';
-import { raum, schneide, fuege } from './umbau-loch-schnitt.js';
+import { raum, koerper, lage, kasten, schneide, fuege } from './umbau-loch-schnitt.js';
 import { LOCH, LOECHER, umriss, form } from './umbau-loch-teile.js';
 export { LOCH, LOECHER };
 // Mauern und Burgen bestehen aus eigenen Teilen, die sich nach allem anderen richten: dort gibt es das bewusst nicht
@@ -29,52 +29,76 @@ export function mass(z) {
 }
 // ---------- Strahlen auf rohe Vierecke ----------
 // Ausschnitt von g als Fläche für zutat-ort.js: nur ein Streifen quer zur Wand, das hält es schnell. P, N, R fehlen: alles
+const NAH = 3; // so weit neben dem Streifen (w / 2 + 1.7) kann noch ein Fensterladen oder Spalier dazugehören
 export function flaechen(g, P, N, R) {
   const [Q, A, NN] = g.D,
     n = g.n,
-    L = new Int32Array(n);
-  let k = 0;
-  for (let q = 0; q < n; q++) {
-    if (A[q * 16 + 3] >= 2) continue;
-    if (P) {
-      let a = 1e9,
-        b = -1e9;
-      for (let i = q * 12; i < q * 12 + 12; i += 3) {
-        const u = (Q[i] - P[0]) * N[2] - (Q[i + 2] - P[2]) * N[0];
-        if (u < a) a = u;
-        if (u > b) b = u;
+    L = new Int32Array(n),
+    px = P ? P[0] : 0,
+    pz = P ? P[2] : 0,
+    nx = P ? N[0] : 0,
+    nz = P ? N[2] : 0;
+  let k = 0,
+    x0 = 1e9,
+    y0 = 1e9,
+    z0 = 1e9,
+    x1 = -1e9,
+    y1 = -1e9,
+    z1 = -1e9,
+    nah = null;
+  const nimm = (q, o) => {
+      L[k++] = q;
+      for (let i = o; i < o + 12; i += 3) {
+        const x = Q[i],
+          y = Q[i + 1],
+          z = Q[i + 2];
+        x0 = Math.min(x0, x);
+        x1 = Math.max(x1, x);
+        y0 = Math.min(y0, y);
+        y1 = Math.max(y1, y);
+        z0 = Math.min(z0, z);
+        z1 = Math.max(z1, z);
       }
-      if (a > R || b < -R) continue;
+    },
+    d = px * nz - pz * nx;
+  if (!P) {
+    for (let q = 0; q < n; q++) if (A[q * 16 + 3] < 2) nimm(q, q * 12);
+  } else {
+    // Nebenbei: welche Körper reichen in den weiteren Streifen, in dem umgebaut wird
+    const R2 = R + NAH,
+      { K, m } = koerper(g),
+      N2 = new Uint32Array(m * 2);
+    let j = 0;
+    for (let b = 0; b < m; b++) {
+      const e = K[b * 2 + 1],
+        fest = A[K[b * 2] * 16 + 3] < 2;
+      let nahe = false;
+      for (let q = K[b * 2], o = q * 12; q < e; q++, o += 12) {
+        const u0 = Q[o] * nz - Q[o + 2] * nx - d,
+          u1 = Q[o + 3] * nz - Q[o + 5] * nx - d,
+          u2 = Q[o + 6] * nz - Q[o + 8] * nx - d,
+          u3 = Q[o + 9] * nz - Q[o + 11] * nx - d,
+          a = Math.min(Math.min(u0, u1), Math.min(u2, u3)),
+          c = Math.max(Math.max(u0, u1), Math.max(u2, u3));
+        if (a > R2 || c < -R2) continue;
+        nahe = true;
+        if (fest && a <= R && c >= -R) nimm(q, o);
+      }
+      if (nahe) {
+        N2[j * 2] = K[b * 2];
+        N2[j++ * 2 + 1] = e;
+      }
     }
-    L[k++] = q;
+    nah = { K: N2, m: j, P, N };
   }
-  const p = new Float32Array(k * 12),
-    a = new Int16Array(k * 16),
-    m = new Float32Array(k * 16),
-    b = { min: { x: 1e9, y: 1e9, z: 1e9 }, max: { x: -1e9, y: -1e9, z: -1e9 } };
-  for (let i = 0; i < k; i++) {
-    const q = L[i];
-    for (let j = 0; j < 12; j += 3) {
-      const x = (p[i * 12 + j] = Q[q * 12 + j]),
-        y = (p[i * 12 + j + 1] = Q[q * 12 + j + 1]),
-        z = (p[i * 12 + j + 2] = Q[q * 12 + j + 2]);
-      if (x < b.min.x) b.min.x = x;
-      if (x > b.max.x) b.max.x = x;
-      if (y < b.min.y) b.min.y = y;
-      if (y > b.max.y) b.max.y = y;
-      if (z < b.min.z) b.min.z = z;
-      if (z > b.max.z) b.max.z = z;
-    }
-    for (let j = 0; j < 3; j++) m[i * 16 + j] = NN[q * 6 + j];
-  }
-  return { attributes: { position: { array: p }, aP: { array: a }, normal: { array: m } }, boundingBox: b, userData: { n: k } };
+  return { roh: { P: Q, N: NN, L, z: 6 }, nah, boundingBox: { min: { x: x0, y: y0, z: z0 }, max: { x: x1, y: y1, z: z1 } }, userData: { n: k } };
 }
 // Szene wie in zutat-ort.js. h: Bodenhöhe, F: Ursprung des Gebäudes
 // out: Nebensachen des Modells, daraus zählen vorhandene Öffnungen und was davor steht
 export const szeneVon = (K, h, F, out) => {
   const b = [1e9, 1e9, 1e9, -1e9, -1e9, -1e9];
   for (const { boundingBox: { min: a, max: c } } of K) [a.x, a.y, a.z].forEach((v, i) => (b[i] = Math.min(b[i], v))), [c.x, c.y, c.z].forEach((v, i) => (b[i + 3] = Math.max(b[i + 3], v)));
-  return { W: { T: { h } }, K, b, F, loch: out?.loch, obst: out?.obst };
+  return { W: { T: { h } }, K, b, F, loch: out?.loch, obst: out?.obst, treppe: out?.treppe };
 };
 // ---------- Platz ----------
 const quer = (n) => [n[2], 0, -n[0]],
@@ -89,6 +113,7 @@ const quer = (n) => [n[2], 0, -n[0]],
 // Woran es zuletzt lag, für den Hinweis am Zeiger
 export const woran = { g: '' };
 const nein = (g) => ((woran.g = g), null);
+// S.treu: eine schon gesetzte Öffnung, da zählt nur, was sie wirklich unmöglich macht
 // Steht rund um die Öffnung wirklich Wand, auch für den Rahmen? s: Platz aus platz()
 function traegt(S, s, w, h, rand, unten) {
   const um = s.n.map((v) => -v),
@@ -103,7 +128,7 @@ function traegt(S, s, w, h, rand, unten) {
   for (const u of [-1, 1]) {
     let k = 0;
     for (const v of unten ? [0.3, 0.5, 0.75, 1] : [0, 0.3, 0.6, 1]) k += da(u * (w / 2 + rand * 0.85), h * v, v > 0.9 ? 0.35 : 0.8);
-    if (k < 3) return 'eng';
+    if (k < (S.treu ? 2 : 3)) return 'eng';
   }
   // Dicke Steine stehen vor der Wand: der Rahmen setzt auf ihnen auf, nicht dahinter
   vors.sort((a, b) => a - b);
@@ -120,7 +145,7 @@ function traegt(S, s, w, h, rand, unten) {
     const q = plus(plus([s.p[0], s.p[1] + h + rand * 0.6, s.p[2]], U, (u * w) / 2), s.n, 0.32);
     if (strahl(S, plus(q, s.n, 0), um, 0.03, false)) k--;
   }
-  return k > 3 ? '' : 'hoch';
+  return k > (S.treu ? 1 : 3) ? '' : 'hoch';
 }
 // Passt die Öffnung z an die Stelle P mit Richtung N? Liefert alles, was der Bau braucht, oder null.
 // In niedrigen Häusern wird sie bis auf drei Viertel kleiner
@@ -227,8 +252,18 @@ function probe(S, z, P, N, rd, kh, kw) {
       for (const u of [-0.42, -0.2, 0, 0.2, 0.42]) k += !!strahl(S, im(u * w, h * 0.45, t), d, 2.2, false);
       if (k > 1) return nein('drueben');
     }
+  // Nicht hinter eine Freitreppe oder einen Vorbau: davor muss man stehen können
+  // Steht dort die Haustür mit ihrer Treppe, kommen beide weg
+  const tr = S.treppe,
+    [tu, tw] = tr ? [(tr[2] - p[0]) * U[0] + (tr[4] - p[2]) * U[2], (tr[2] - p[0]) * n[0] + (tr[4] - p[2]) * n[2]] : [];
+  if (unten && !(tr && Math.abs(tu) < w / 2 + 0.4 && (Math.abs(tw) < 0.8 || (durch && Math.abs(tw + D) < 0.8))))
+    for (const [t, d, e] of durch ? [[-2, um, sag], [D + 2, n, sag]] : [[-2, um, sag]]) {
+      let k = 0;
+      for (const u of [-0.5, -0.25, 0, 0.25, 0.5]) for (const v of [0.2, 0.36, 0.6]) k += !!strahl(S, im(u * w, h * v + (t > 0 ? st * -D : 0), t), d, 1.6 - e);
+      if (k > (S.treu ? 3 : 2)) return nein('eng');
+    }
   // Ein Durchgang bleibt frei: kein Gestell und kein Trog vor den Mündungen
-  if (durch)
+  if (durch && !S.treu)
     for (const [x, y, q] of S.obst || []) {
       if (q < 0.45) continue;
       const a = Math.abs((x - p[0]) * U[0] + (y - p[2]) * U[2]),
@@ -257,18 +292,37 @@ function sitz(g, z, h, F) {
   const [P, N] = wo(F, z),
     { w } = mass(z);
   if (hyp(N[0], N[2]) < 0.5) return null;
-  let o = passt(szeneVon([flaechen(g, P, N, w / 2 + 1.7)], h, F, g.out), z, P, N, z.rd);
-  if (o) return o;
+  const K = flaechen(g, P, N, w / 2 + 1.7);
+  const S = szeneVon([K], h, F, g.out);
+  let o = passt(S, z, P, N, z.rd);
+  // Hat das Haus dort nur Tür oder Zierrat umgestellt, etwa für einen neuen Weg, bleibt sie, wo der Spieler sie wollte
+  if (!o) (S.treu = 1), (o = passt(S, z, P, N, z.rd));
+  if (o) {
+    // sitzt sie wie gespeichert, gilt die Vorauswahl auch für den Schnitt
+    if (dot(o.n, N) > 0.9998 && Math.abs((o.p[0] - P[0]) * N[2] - (o.p[2] - P[2]) * N[0]) < 0.3) o.nah = K.nah;
+    return o;
+  }
   return suche(szeneVon([flaechen(g)], h, F, g.out), z, P, N);
 }
 // Die nächste gute Stelle im Umkreis von R, in ungefähr derselben Richtung
-export function suche(S, z, P, N, R = 5, max = 24, schritt = 0.6) {
+export function suche(...a) {
+  const g = sucht(...a);
+  for (;;) {
+    const { done, value } = g.next();
+    if (done) return value;
+  }
+}
+// Dasselbe in Schritten, für die Vorschau
+export function* sucht(S, z, P, N, R = 5, max = 24, schritt = 0.6) {
   let k = 0;
-  for (const [, p, n] of stellen(S, 'wand', P, R, schritt)) {
+  const l = stellen(S, 'wand', P, R, schritt);
+  yield;
+  for (const [, p, n] of l) {
     if (dot(n, N) < 0.3) continue;
     const o = passt(S, z, p, n);
     if (o) return o;
     if (++k > max) return null;
+    yield;
   }
   return null;
 }
@@ -276,27 +330,41 @@ export function suche(S, z, P, N, R = 5, max = 24, schritt = 0.6) {
 const DECKE = { [M.tile]: 'ziegel', [M.biber]: 'ziegel', [M.spitz]: 'ziegel', [M.pfanne]: 'ziegel', [M.schiefer]: 'schiefer', [M.schuppe]: 'schiefer' };
 // Was an der Wand rund um die Stelle am meisten vorkommt
 export function stoff(g, it, o) {
-  const [P, A, N, S, W] = g.D,
+  const [P, A, N, , W] = g.D,
     E = {},
-    s = Math.max(1, Math.floor(g.n / 3000));
+    s = Math.max(1, Math.floor(g.n / 3000)),
+    ton = (v) => Math.round(Math.sqrt(v < 0 ? 0 : v > 1 ? 1 : v) * 7),
+    [ox, oy, oz] = o.p;
   for (let q = 0; q < g.n; q += s) {
     if (A[q * 16 + 3] >= 1) continue;
     const m = W[q] & 255,
       k = m === M.wood ? 'tc' : m === M.putz || m === M.feld ? 'pc' : m === M.stone || m === M.bruch || m === M.quader ? 'sc' : m >= M.verband && m < M.bruch ? 'bc' : m === M.stuelp ? 'wc' : DECKE[m];
     if (!k) continue;
     const i = q * 12,
-      a = [P[i + 3] - P[i], P[i + 4] - P[i + 1], P[i + 5] - P[i + 2]],
-      b = [P[i + 9] - P[i], P[i + 10] - P[i + 1], P[i + 11] - P[i + 2]],
-      nah = hyp(P[i] - o.p[0], P[i + 2] - o.p[2]) < 4 && Math.abs(P[i + 1] - o.p[1] - 1) < 3.5 ? 5 : 1,
-      F = hyp(a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]) * nah,
-      c = [N[q * 6 + 3], N[q * 6 + 4], N[q * 6 + 5]],
-      t = c.reduce((a, v) => a * 9 + Math.round(Math.sqrt(clamp(v, 0, 1)) * 7), 0),
-      e = ((E[k] ??= {})[t] ??= [0, 0, 0, 0]);
+      x = P[i],
+      y = P[i + 1],
+      z = P[i + 2],
+      ax = P[i + 3] - x,
+      ay = P[i + 4] - y,
+      az = P[i + 5] - z,
+      bx = P[i + 9] - x,
+      by = P[i + 10] - y,
+      bz = P[i + 11] - z,
+      nah = (x - ox) ** 2 + (z - oz) ** 2 < 16 && Math.abs(y - oy - 1) < 3.5 ? 5 : 1,
+      F = Math.sqrt((ay * bz - az * by) ** 2 + (az * bx - ax * bz) ** 2 + (ax * by - ay * bx) ** 2) * nah,
+      c = q * 6 + 3,
+      t = (ton(N[c]) * 9 + ton(N[c + 1])) * 9 + ton(N[c + 2]);
+    let l = E[k];
+    if (!l) l = E[k] = new Map();
+    let e = l.get(t);
+    if (!e) l.set(t, (e = [0, 0, 0, 0]));
     e[0] += F;
-    for (let j = 0; j < 3; j++) e[j + 1] += c[j] * F;
+    e[1] += N[c] * F;
+    e[2] += N[c + 1] * F;
+    e[3] += N[c + 2] * F;
   }
   const best = (w) => {
-      const l = Object.values(E[w] || {});
+      const l = [...(E[w]?.entries() || [])].sort((a, b) => a[0] - b[0]).map((e) => e[1]);
       if (!l.length) return null;
       const e = l.reduce((a, b) => (b[0] > a[0] ? b : a));
       return { f: l.reduce((a, b) => a + b[0], 0), c: e.slice(1).map((v) => v / e[0]) };
@@ -324,7 +392,8 @@ export function stoff(g, it, o) {
 // ---------- Bau ----------
 // Fenster, Türen und ihre Rahmen, die die Öffnung berührt, verschwinden ganz, nicht nur zur Hälfte. Dahinter wird
 // zugemauert, wo keine Wand war. Liefert das Flickwerk, noch ungeschnitten. zone: Umriss mit Rand
-function schliessen(g, r, weg, zone, S, sd) {
+// schraeg: Aufruf für ein Fenster oder eine Tür auf einer anderen Wandfläche, etwa an einer vieleckigen Mühle
+function schliessen(g, r, weg, zone, S, sd, { L: LA, K, B, m: mz }, schraeg = false) {
   const [P, A, N, Z, W] = g.D,
     { f } = r,
     [a0, a1, b0, b1] = zone,
@@ -332,48 +401,35 @@ function schliessen(g, r, weg, zone, S, sd) {
     L2 = [], // Zierrat, L3 Laub daran
     L3 = [],
     H = []; // Wandflächen
-  const kasten = (q, e) => {
-    const k = [1e9, -1e9, 1e9, -1e9, 1e9, -1e9];
-    for (let i = q * 12; i < e * 12; i += 3) {
-      const [u, v, w] = r.hin(P[i], P[i + 1], P[i + 2]);
-      if (u < k[0]) k[0] = u;
-      if (u > k[1]) k[1] = u;
-      if (v < k[2]) k[2] = v;
-      if (v > k[3]) k[3] = v;
-      if (w < k[4]) k[4] = w;
-      if (w > k[5]) k[5] = w;
-    }
-    return k;
-  };
-  for (let q = 0, e; q < g.n; q = e) {
-    const kw = A[q * 16 + 3],
-      x = A[q * 16],
-      y = A[q * 16 + 1],
-      z = A[q * 16 + 2],
-      ph = (Z[q] >> 3) & 3;
-    for (e = q + 1; e < g.n && A[e * 16 + 3] === kw && A[e * 16] === x && A[e * 16 + 1] === y && A[e * 16 + 2] === z && ((Z[e] >> 3) & 3) === ph; ) e++;
-    const [u, , w] = r.hin(x, y, z);
+  for (let j = 0; j < mz; j++) {
+    const o = j * 6;
+    if (B[o] > a1 + 9 || B[o + 1] < a0 - 9 || B[o + 4] > 5 || B[o + 5] < -5) continue;
+    const a = K[j * 2] * 16,
+      kw = A[a + 3],
+      [u, , w] = r.hin(A[a], A[a + 1], A[a + 2]),
+      ende = K[j * 2 + 1];
     if (u < a0 - 9 || u > a1 + 9 || w < -5 || w > 5) continue;
     const tief = w < -1 || w > 2;
-    // Zierrat auch: ein halbes Spalier oder eine Laterne ohne Dach sieht nach Fehler aus
-    if (tief && (ph || kw >= 1)) continue;
-    if ((ph === 2 && kw < 7) || (kw >= 1 && kw < 2 && !W[q])) {
-      if (u < a0 - 3.5 || u > a1 + 3.5) continue;
-      const k = kasten(q, e);
-      if (k[5] - k[4] < 1.4 && k[4] > -0.4 && k[5] < 1.5 && k[1] - k[0] < 2.6 && k[3] - k[2] < 3) (kw < 2 ? L2 : L3).push([...k.slice(0, 4), q, e, false]);
-    } else if (ph === 1 || (kw >= 1 && kw < 2)) {
-      const k = kasten(q, e);
-      if (k[4] > -0.95 && k[5] < 1.7 && k[1] - k[0] < 3.4 && k[3] - k[2] < 3.6) L.push([...k.slice(0, 4), q, e, kw >= 1 && kw < 2]);
-    } else if (!ph && kw < 1)
-      for (let i = q; i < e; i++) {
-        if (Math.abs(N[i * 6] * f.s + N[i * 6 + 2] * f.c) < 0.8) continue;
-        const t = (P[i * 12] - f.x) * f.s + (P[i * 12 + 2] - f.z) * f.c;
-        if (t < -0.8 || t > 0.6) continue;
-        const k = kasten(i, i + 1);
-        if (k[4] < -0.6 || k[5] > 0.35 || k[0] > a1 + 3 || k[1] < a0 - 3 || k[2] > b1 + 2 || k[3] < b0 - 1) continue;
-        const m = W[i] & 255;
-        H.push([...k.slice(0, 4), (k[4] + k[5]) / 2, m, [N[i * 6 + 3], N[i * 6 + 4], N[i * 6 + 5]]]);
-      }
+    for (let q = K[j * 2], e; q < ende; q = e) {
+      const ph = (Z[q] >> 3) & 3;
+      for (e = q + 1; e < ende && ((Z[e] >> 3) & 3) === ph; ) e++;
+      // Zierrat auch: ein halbes Spalier oder eine Laterne ohne Dach sieht nach Fehler aus
+      if (tief && (ph || kw >= 1)) continue;
+      if ((ph === 2 && kw < 7) || (kw >= 1 && kw < 2 && !W[q])) {
+        if (u < a0 - 3.5 || u > a1 + 3.5) continue;
+        const k = kasten(LA, q, e);
+        if (k[5] - k[4] < 1.4 && k[4] > -0.4 && k[5] < 1.5 && k[1] - k[0] < 2.6 && k[3] - k[2] < 3) (kw < 2 ? L2 : L3).push([...k.slice(0, 4), q, e, false]);
+      } else if (ph === 1 || (kw >= 1 && kw < 2)) {
+        const k = kasten(LA, q, e);
+        if (k[4] > -0.95 && k[5] < 1.7 && k[1] - k[0] < 3.4 && k[3] - k[2] < 3.6) L.push([...k.slice(0, 4), q, e, kw >= 1 && kw < 2]);
+      } else if (!ph && kw < 1)
+        for (let i = q; i < e; i++) {
+          const l = i * 6;
+          if (LA[l + 4] < -0.6 || LA[l + 5] > 0.35 || LA[l] > a1 + 3 || LA[l + 1] < a0 - 3 || LA[l + 2] > b1 + 2 || LA[l + 3] < b0 - 1) continue;
+          if (Math.abs(N[l] * f.s + N[l + 2] * f.c) < 0.8) continue;
+          H.push([LA[l], LA[l + 1], LA[l + 2], LA[l + 3], (LA[l + 4] + LA[l + 5]) / 2, W[i] & 255, [N[l + 3], N[l + 4], N[l + 5]], i]);
+        }
+    }
   }
   // Was sich berührt, gehört zusammen
   const trifft = (a, b, m) => a[0] < b[1] + m && a[1] > b[0] - m && a[2] < b[3] + m && a[3] > b[2] - m,
@@ -398,24 +454,72 @@ function schliessen(g, r, weg, zone, S, sd) {
   const G0 = gruppen(L, 0.015),
     b = new G(sd);
   if (!G0.length) return b;
-  let stein = 0;
-  const farbe = new Map();
-  for (const [p0, p1, q0, q1, t, m, c] of H) {
-    if (!m || m === M.wood || m === M.box || t < -0.22) continue;
-    if (m === M.stone) stein += (p1 - p0) * (q1 - q0);
-    const n = m + '|' + c.map((v) => v.toFixed(2)),
-      e = farbe.get(n) || { m, f: 0, c, t: 0 },
-      F = (p1 - p0) * (q1 - q0);
-    e.f += F;
-    e.t += t * F;
-    farbe.set(n, e);
-  }
-  const e = [...farbe.values()].sort((x, y) => y.f - x.f)[0],
-    t = e ? Math.min(0, e.t / e.f) - 0.02 : -0.05;
+  // Farbe und Tiefe der Wand gleich neben dem Kasten k: das Obergeschoss darüber ist oft anders gestrichen
+  const wand = (k) => {
+    for (const m of [0.25, 1, 9]) {
+      const farbe = new Map();
+      const stoffe = new Map();
+      for (const [p0, p1, q0, q1, t, mk, c] of H) {
+        if (!mk || mk === M.box || t < -0.22) continue;
+        // Balken im Fachwerk sind auch Holz, zählen aber nicht als Wand
+        const F = (mk === M.wood ? 0.4 : 1) * (Math.min(p1, k[1] + m) - Math.max(p0, k[0] - m)) * (Math.min(q1, k[3] + (m < 9 ? 0 : m)) - Math.max(q0, k[2] - (m < 9 ? 0 : m)));
+        if (F <= 0 || p1 < k[0] - m || p0 > k[1] + m) continue;
+        stoffe.set(mk, (stoffe.get(mk) || 0) + F);
+        const n = ((Math.round(c[0] * 100) * 128 + Math.round(c[1] * 100)) * 128 + Math.round(c[2] * 100)) * 256 + mk,
+          e = farbe.get(n) || { m: mk, f: 0, c, t: 0 };
+        e.f += F;
+        e.t += t * F;
+        farbe.set(n, e);
+      }
+      // erst der Stoff, dann seine häufigste Farbe: Bretter haben jedes eine eigene
+      let mk = 0,
+        e = null;
+      for (const [k, F] of stoffe) if (!mk || F > stoffe.get(mk)) mk = k;
+      for (const o of farbe.values()) if (o.m === mk && (!e || o.f > e.f)) e = o;
+      if (e && (stoffe.get(mk) > 0.3 || m === 9)) return e;
+    }
+    return null;
+  };
+  // Wohin schaut die größte Fläche einer Gruppe? Liefert ihren Platz, wenn sie schräg zur Öffnung steht
+  const eben = (T) => {
+    const E = new Map();
+    for (const l of T)
+      for (let q = l[4]; q < l[5]; q++) {
+        const n = N[q * 6] * f.s + N[q * 6 + 2] * f.c,
+          i = q * 12;
+        if (Math.abs(N[q * 6 + 1]) > 0.3 || n < 0.3) continue;
+        const a = Math.atan2(N[q * 6] * f.c - N[q * 6 + 2] * f.s, n),
+          k = Math.round(a * 12),
+          F = hyp(P[i + 3] - P[i], P[i + 5] - P[i + 2]) * Math.abs(P[i + 10] - P[i + 1]) + hyp(P[i + 9] - P[i], P[i + 11] - P[i + 2]) * Math.abs(P[i + 4] - P[i + 1]);
+        let e = E.get(k);
+        if (!e) E.set(k, (e = [0, 0, 0, 0]));
+        e[0] += F;
+        e[1] += a * F;
+        e[2] += ((P[i] + P[i + 6]) / 2) * F;
+        e[3] += ((P[i + 2] + P[i + 8]) / 2) * F;
+      }
+    let b = null;
+    for (const e of E.values()) if (!b || e[0] > b[0]) b = e;
+    return b && b[0] > 0 && Math.abs(b[1] / b[0]) > 0.2 ? [b[2] / b[0], b[3] / b[0], b[1] / b[0]] : null;
+  };
   for (const T of G0) {
+    const s = !schraeg && eben(T);
+    if (s) {
+      const q = raum(new Frame(s[0], f.y, s[1], f.r + s[2]), 0),
+        l2 = lage(g, q, 2),
+        z = T.map((l) => kasten(l2.L, l[4], l[5])).reduce((a, k) => [Math.min(a[0], k[0]), Math.max(a[1], k[1]), Math.min(a[2], k[2]), Math.max(a[3], k[3])], [1e9, -1e9, 1e9, -1e9]);
+      b.add(schliessen(g, q, weg, z, S, sd + 5, l2, true));
+      continue;
+    }
+    // die Freitreppe geht mit ihrer Haustür
+    const tr = g.out?.treppe;
+    if (tr) {
+      const [u, v, w] = r.hin(...tr.slice(2));
+      if (Math.abs(w) < 1 && T.some((l) => u > l[0] - 0.1 && u < l[1] + 0.1 && v > l[2] - 0.6 && v < l[3])) weg.fill(1, tr[0], tr[1]);
+    }
     const huelle = (T) => T.reduce((a, l) => [Math.min(a[0], l[0]), Math.max(a[1], l[1]), Math.min(a[2], l[2]), Math.max(a[3], l[3])], [1e9, -1e9, 1e9, -1e9]),
       F = (k) => (k[1] - k[0]) * (k[3] - k[2]),
-      K = huelle(T),
+      K = huelle(schraeg ? T.filter((l) => l[3] > 0.15) : T), // Trittstufen ragen über die Tür hinaus
       G1 = huelle(T.filter((l) => l[6])),
       gl = F(G1) > F(K) * 0.12 && G1[0] < G1[1] && G1[2] - K[2] < 0.55, // die Scheibe einer Tür zählt nicht
       k = gl ? G1 : K;
@@ -424,21 +528,37 @@ function schliessen(g, r, weg, zone, S, sd) {
       const [u, v] = [(l[0] + l[1]) / 2, (l[2] + l[3]) / 2];
       if (l[1] - l[0] < 0.9 && l[3] - l[2] < 0.9 && u > K[0] - 0.05 && u < K[1] + 0.05 && v > K[2] - 0.1 && v < K[3] + 0.1) weg.fill(1, l[4], l[5]);
     }
+    // auf den Putz gemalte Umrandung: ohne ihr Fenster ein leerer Rahmen
+    const e = wand(!schraeg && K[3] > b1 && K[2] < b1 ? [K[0], K[1], b1 - 0.2, K[3]] : K);
+    if (e)
+      for (const h of H) if (h[4] > e.t / e.f + 0.008 && h[4] < 0.2 && h[0] > K[0] - 0.35 && h[1] < K[1] + 0.35 && h[2] > K[2] - 0.35 && h[3] < K[3] + 0.35 && (h[5] === M.putz || !h[5])) (weg[h[7]] = 1), (h[4] = 9);
     const m = gl ? -0.1 : 0.1, // die Scheibe ist etwas kleiner als ihr Loch, der Rahmen etwas größer
       [x0, x1, y0, y1] = [k[0] + m, k[1] - m, k[2] + m, k[3] - m];
     let fehlt = 0;
     // dicht genug für einen schmalen Streifen, der neben dem neuen Rahmen übrig bleibt
     if (x1 - x0 < 0.05 || y1 - y0 < 0.05) continue;
     const nu = Math.ceil((x1 - x0) / 0.12);
-    for (let i = 0.02; i < 1; i += 0.96 / nu) for (const j of [0.1, 0.3, 0.5, 0.7, 0.9]) {
+    for (let i = 0.02; i < 1 && fehlt < 2; i += 0.96 / nu) for (const j of [0.1, 0.3, 0.5, 0.7, 0.9]) {
       const u = lerp(x0, x1, i),
         v = lerp(y0, y1, j);
-      if (u > a0 + 0.2 && u < a1 - 0.2 && v > b0 + 0.2 && v < b1 - 0.2) continue;
+      if (!schraeg && u > a0 + 0.2 && u < a1 - 0.2 && v > b0 + 0.2 && v < b1 - 0.2) continue;
       fehlt += !H.some((h) => (h[5] || h[4] > -0.04) && h[0] < u + 0.02 && h[1] > u - 0.02 && h[2] < v + 0.02 && h[3] > v - 0.02 && h[4] < 0.3 && h[4] > -0.22);
     }
     if (fehlt < 2) continue;
-    if (!e || stein > e.f) masonry(b, { L: x1 - x0, at: (u, v, d) => r.at(x0 + u, y0 + v, d - 0.02) }, x1 - x0, 0, y1 - y0, S.sc, rng(sd, 9), { t: 0.14 });
-    else {
+    const t = e ? Math.min(0, e.t / e.f) - 0.02 : -0.05;
+    if (!e || e.m === M.stone) masonry(b, { L: x1 - x0, at: (u, v, d) => r.at(x0 + u, y0 + v, d - 0.02) }, x1 - x0, 0, y1 - y0, S.sc, rng(sd, 9), { t: 0.14 });
+    else if (e.m === M.wood || e.m === M.stuelp) {
+      // Bretter wie nebenan
+      const z = Math.max(1, Math.round((x1 - x0) / 0.3)),
+        R = rng(sd, 8);
+      b.qk = e.m;
+      for (let i = 0; i < z; i++) {
+        const [p, q] = [lerp(x0, x1, i / z), lerp(x0, x1, (i + 1) / z)],
+          f = 0.92 + R() * 0.16;
+        b.quad(r.at(p, y0, t), r.at(q, y0, t), r.at(q, y1, t), r.at(p, y1, t), e.c.map((v) => v * f), 0, null, b.house());
+      }
+      b.qk = 0;
+    } else {
       b.qk = e.m === M.feld || e.m === M.feld + 1 ? M.putz : e.m;
       b.quad(r.at(x0, y0, t), r.at(x1, y0, t), r.at(x1, y1, t), r.at(x0, y1, t), e.c, 0, null, b.house());
       b.qk = 0;
@@ -455,8 +575,11 @@ export function schnitt(g, it, z, o, S, ruhig) {
     P = umriss(fo, A.unten ? -0.14 : 0),
     frei = [-w / 2 - rand, w / 2 + rand, A.unten ? -0.3 : -0.22, h + rand],
     opt = { durch, weg: new Uint8Array(g.n) },
-    F0 = [schliessen(g, r, opt.weg, frei, S, z.s)];
-  if (durch) F0.push(schliessen(g, raum(new Frame(...r.at(0, 0, -D), o.f.r + Math.PI), -o.st), opt.weg, [-frei[1], -frei[0], frei[2], frei[3]], S, z.s + 1));
+    F0 = [schliessen(g, r, opt.weg, frei, S, z.s, (opt.wo = lage(g, r, 0, o.nah)))];
+  if (durch) {
+    const r2 = raum(new Frame(...r.at(0, 0, -D), o.f.r + Math.PI), -o.st);
+    F0.push(schliessen(g, r2, opt.weg, [-frei[1], -frei[0], frei[2], frei[3]], S, z.s + 1, lage(g, r2, 1, o.nah)));
+  }
   const { weg, neu, zahl } = schneide(g, r, P, durch ? -D - 0.5 : -D, 0.5, frei, opt),
     b = new G(z.s);
   b.hw = g.hw;

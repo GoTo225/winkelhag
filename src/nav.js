@@ -29,6 +29,7 @@ const gaenge = (W) =>
             z = l.z + l.n[2] * w;
           pts.push({ x, z, y: w > 0.3 || w < -l.D - 0.3 ? W.T.h(x, z) : l.y + l.st * w, tx: -l.n[0], tz: -l.n[2], s });
         }
+        pts.br = [[0, pts.length - 1]]; // eigene Höhe wie auf einer Brücke
         return { id: 'gang', gang: 1, w: l.w + 0.2, pts };
       }),
   );
