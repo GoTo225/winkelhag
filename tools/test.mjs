@@ -158,7 +158,7 @@ const TESTS = {
             const first = !seen.has(R.bau);
             seen.set(R.bau, t);
             const half = ({ e }) => (e.r || e.w / 2) || 3;
-            return [{ t, first, a: [a.i, a.j], b: [b.i, b.j], x: half(a) * 1.1, y: half(b) * 1.1, gap: Math.min(R.weite * 0.7, Math.max(6, (R.nah || 0) + 1)) }];
+            return [{ t, first, a: [a.i, a.j], b: [b.i, b.j], x: half(a), y: half(b), gap: Math.min(R.weite * 0.7, Math.max(6, (R.nah || 0) + 2)) }];
           });
         }),
         clear = () => p.run(() => ((__g.W.items = []), __g.W.sync())),
@@ -182,6 +182,7 @@ const TESTS = {
           await p.click(...(await screen(x, 2)));
           await p.wait(150);
         },
+        still = (n) => p.until(() => !__g.W.T.mv, n + ': ground at rest', 20), // heights only count once the ground has settled
         links = () => p.run(() => __g.W.verbund.L.length),
         built = () => p.run(() => [...__g.W.verbund.M.values()].filter((m) => m.mesh).length),
         silent = [];
@@ -193,6 +194,7 @@ const TESTS = {
         await put(t.a, -mid);
         await put(t.b, xb);
         await putAway(p);
+        await still(t.t);
         if (!t.first) {
           if (!(await links())) silent.push(t.t);
           continue;
@@ -220,10 +222,14 @@ const TESTS = {
         await ok(name + ': back after undo', async () => before === (await p.items()) && (await built()) > 0);
       }
       await ok('all other types connect', !silent.length, silent.join());
-      const ways = () => p.run(() => __g.W.verbund.L.map((l) => JSON.stringify(l.L.weg.map((q) => q.map((v) => +v.toFixed(2))))).join()),
-        a = await ways();
+      const ways = () => p.run(() => __g.W.verbund.L.map((l) => l.L.weg)),
+        a = await (await still('end'), ways());
       await same(p, ok, 'connections');
-      await ok('same connections after reload', async () => a === (await ways()), [a, await ways()]);
+      await still('reload');
+      const b = await ways(),
+        flat = (l) => l.flat(2),
+        off = Math.max(...flat(a).map((v, i) => Math.abs(v - flat(b)[i])));
+      await ok('same connections after reload', a.length > 0 && flat(a).length === flat(b).length && off < 0.03, off);
       await ok('no building errors', !(await p.run(() => __g.W.errors))?.length, await p.run(() => __g.W.errors));
       await p.shot('connections');
     },

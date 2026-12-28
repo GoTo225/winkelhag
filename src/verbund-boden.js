@@ -950,10 +950,20 @@ export const gleis = {
   nah: 0.8,
   max: 2,
   plan(v) {
-    const weg = flachweg(v);
-    return trocken(v, weg) && steil(v) < 0.4 ? { weg, breit: 1.2, locker: true, wegfrei: true } : null;
+    // Ragt an einer Ecke eine Felswand auf, führt das Gleis seitlich daran vorbei
+    const tief = Math.min(...[v.a, v.b].map((i) => i.d || i.r * 2)),
+      l = hyp(v.Q[0] - v.P[0], v.Q[1] - v.P[1]) || 1,
+      q = [-(v.Q[1] - v.P[1]) / l, (v.Q[0] - v.P[0]) / l];
+    for (const k of [0, 0.2, -0.2, 0.4, -0.4]) {
+      const [P, Q] = [v.P, v.Q].map((p) => [p[0] + q[0] * k * tief, p[1] + q[1] * k * tief]),
+        w = { ...v, P, Q },
+        weg = flachweg(w);
+      if (trocken(v, weg) && steil(w) < 0.4) return { weg, P, Q, breit: 1.2, locker: true, wegfrei: true };
+    }
+    return null;
   },
   bau(g, v) {
+    v = { ...v, P: v.L.P, Q: v.L.Q };
     const r = v.R(1),
       w = bogenweg(v, 0.1),
       n = Math.max(4, Math.round(w.L / 0.48));

@@ -139,10 +139,10 @@ try {
 
   // 4. What it puts between itself and its neighbors: three pairs further and further apart, then one beside a house
   const gaps = [2, 5, 8],
-    wide = size + 14,
+    wide = size + 18, // no links from row to row
     pairs = gaps.map((g, i) => [at(-w / 2 - g / 2, (i - 1.5) * wide, 3 + i), at(w / 2 + g / 2, (i - 1.5) * wide, 13 + i)]);
   await scene([...pairs.flat(), at(-w / 2 - 2, 1.5 * wide, 6), { t: 'house', x: 5, z: 1.5 * wide, w: 6, d: 7, h: 2, rot: 0, seed: 7 }]);
-  await look({ x: 0, z: 0, d: wide * 4.2, a: 0.5, e: 0.75 }, { t: 15.5 });
+  await look({ x: 0, z: 0, d: wide * 3.1, a: 0.9, e: 0.7 }, { t: 15.5 });
   await wait(1500);
   await shot('10-connections');
   const links = await run((wide) => __g.W.verbund.L.map((l) => [Math.round(l.a.z / wide + 1.5), l.a.t, l.b.t, !!__g.W.verbund.M.get(l.k)?.mesh]), wide);

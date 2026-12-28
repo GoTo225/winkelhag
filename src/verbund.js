@@ -136,7 +136,7 @@ export class Verbund {
             if (!R || (a.x - b.x) ** 2 + (a.z - b.z) ** 2 > (um(a) + um(b) + R.weite) ** 2) continue;
             const k = a.id + ':' + b.id;
             let c = alt && alt.get(k);
-            if (c && a !== act && b !== act && fern(a, b)) [c.a, c.b] = c.a.id === a.id ? [a, b] : [b, a];
+            if (c && !this.schwebt(c) && a !== act && b !== act && fern(a, b)) [c.a, c.b] = c.a.id === a.id ? [a, b] : [b, a];
             else c = this.paar(k, a, b);
             C.set(k, c);
             if (c.R) K.push(c);
@@ -205,6 +205,14 @@ export class Verbund {
     const n = abstand(a, b);
     return n.gap > R.weite || n.gap < (R.nah || 0) ? { k, a, b } : { k, a, b, R, ...n };
   }
+  // Wurde geplant, während das Gelände noch glitt, wird neu geplant, sobald es steht: sonst hinge die Höhe von der Zahl der Bilder ab
+  schwebt(c) {
+    return c.fl && !this.W.T.mv;
+  }
+  unruhig({ a, b }) {
+    const l = b?.pts ? [a] : [a, b];
+    return !!this.W.T.mv && this.W.T.unruhig([Math.min(...l.map((i) => i.x)), Math.min(...l.map((i) => i.z)), Math.max(...l.map((i) => i.x)), Math.max(...l.map((i) => i.z))], 12);
+  }
   werte(c) {
     const { a, b } = c,
       W = this.W;
@@ -212,13 +220,14 @@ export class Verbund {
   }
   lage(c) {
     if (c.L !== undefined) return c.L;
+    c.fl = this.unruhig(c);
     const l = c.R.plan(this.werte(c));
     return (c.L = l && !this.versperrt(l, c) ? l : null);
   }
   krone(a, R, L, alt, fern) {
     const k = 'b' + a.id,
       o = alt && alt.get(k);
-    let c = o && a !== this.hdAct && fern(a, a, 16) ? o : null;
+    let c = o && !this.schwebt(o) && a !== this.hdAct && fern(a, a, 16) ? o : null;
     if (!c) {
       c = { k, a, L: null };
       let l = this.lin.get(R);
@@ -231,6 +240,7 @@ export class Verbund {
         .slice(0, 8);
       for (const [, b] of t) {
         const e = { k, a, b, R, gap: 0, L: null };
+        e.fl = this.unruhig(e);
         e.L = R.lose(this.werte(e));
         if (e.L && !this.versperrt(e.L, e)) {
           c = e;

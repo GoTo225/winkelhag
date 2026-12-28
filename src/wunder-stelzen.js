@@ -311,19 +311,18 @@ export function stelzLage(it, ctx) {
       if (q.re) da(1, q.a1, q.b1 - 0.75, q.y, i, q.b0);
     });
   else {
-    // das Hebenetz braucht seine Seite für sich
+    // Das Hebenetz braucht seine Seite für sich. Liegt nur dort Wasser, bleibt es da, sonst weicht es dem Nachbarn aus
     let a = [x0, x1];
     if (fo === 'netz' && W > 4.2) {
       const nass = (x) => ((p) => ctx.h(p[0], p[2]) < WL - 0.1)(f.p(x, 0, 0)),
-        sp = rng(it.seed, 845, 4).is(0.5) ? -1 : 1,
-        sd = ctx.wet ? (nass(W / 2) && !nass(-W / 2) ? 1 : nass(-W / 2) && !nass(W / 2) ? -1 : sp) : sp;
-      a = sd > 0 ? [x0, null] : [null, x1];
+        sd = ctx.wet ? nass(W / 2) - nass(-W / 2) : 0;
+      if (sd) a = sd > 0 ? [x0, null] : [null, x1];
     }
     if (a[0] !== null) da(3, a[0], z1 - 0.75);
     if (a[1] !== null) da(1, a[1], z1 - 0.75);
     // vorn, wo die Treppe nicht hinreicht
     const sp = rng(it.seed, 845, 4).is(0.5) ? -1 : 1,
-      ri = klein ? 0 : fo === 'turm' ? sp : fo === 'netz' && W > 4.2 ? (a[0] === null ? -1 : 1) : sp,
+      ri = klein ? 0 : sp,
       hv = ctx.h(...((q) => [q[0], q[2]])(f.p(0, 0, z1 + 0.5))),
       n = hv < WL ? 0 : Math.ceil((f.y - hv) / 0.21); // im Wasser steht nur eine Leiter
     if (ri && fo !== 'netz' && W > n * 0.26 + 3) da(0, ri > 0 ? x1 - 0.8 : x0 + 0.8, z1);
@@ -496,9 +495,11 @@ export function stelzenhaus(it, ctx) {
     tuer = aufgang(g, ctx, f, tx, z1, klein ? 1 : sp, klein ? W / 2 + 0.6 : W - 1.6, r, st);
   } else {
     // eine Hütte mit Veranda; beim Netzhaus hängt an der Seite das große Hebenetz
-    const nt = fo === 'netz' && W > 4.2,
+    const zu = [3, 1].map((s) => (ctx.verbund || []).some((v) => v.s === s)),
+      nt = fo === 'netz' && W > 4.2 && !(zu[0] && zu[1]), // Stege auf beiden Seiten lassen dem Netz keinen Platz
       nb = nt ? clamp(W * 0.42, 1.8, 5) : 0, // so breit bleibt es offen
-      sd = nt && ctx.wet ? (nass(W / 2, 0) && !nass(-W / 2, 0) ? 1 : nass(-W / 2, 0) && !nass(W / 2, 0) ? -1 : sp) : sp,
+      ws = ctx.wet ? nass(W / 2, 0) - nass(-W / 2, 0) : 0,
+      sd = nt ? ws || (zu[0] ? 1 : zu[1] ? -1 : sp) : sp,
       a0 = sd > 0 ? x0 : x0 + nb,
       a1 = sd > 0 ? x1 - nb : x1;
     rand = [a0, a1];
