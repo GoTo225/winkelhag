@@ -27,7 +27,9 @@ export class Faden {
         this.lage(); // das große Paket jetzt, nicht erst beim ersten Ziehen
       } else if (d.fehler) this.aus(d.fehler);
       else if (d.bild) {
-        this.bilder.get(d.bild)?.(d.netz ? netz(d.netz) : null);
+        const g = d.netz ? netz(d.netz) : null;
+        if (g) g.userData.um = d.um; // wo am Haus der Umbau sitzt
+        this.bilder.get(d.bild)?.(g);
         this.bilder.delete(d.bild);
       }
       else this.da.push(d);

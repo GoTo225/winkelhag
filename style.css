@@ -1119,12 +1119,25 @@ body.detail :is(#bar, #sub, #guide, #hand) {
   background: var(--beam);
   color: #fff;
 }
+/* gewählter Umbau: Ring, damit man ihn von den übrigen aufgesetzten unterscheidet */
+#teile .tl button.an {
+  box-shadow: inset 0 0 0 3px var(--moss);
+}
+#teile [data-g='eigen'] {
+  color: var(--ink);
+}
 #teile :is(img, .ic) {
   display: block;
   width: 62px;
   height: 56px;
   object-fit: contain;
   pointer-events: none;
+}
+/* Umbauten sind wenige, ihre Bilder dürfen groß sein */
+#teile [data-u] :is(img, .ic) {
+  width: 92px;
+  height: 84px;
+  border-radius: 8px;
 }
 body.touch #teile :is(.gr button, [data-a='fertig']) {
   min-height: 44px;

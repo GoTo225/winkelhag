@@ -114,6 +114,88 @@ const parts = (p) => p.run(() => __g.det.it?.zu?.length || 0),
 // passed may be a function: it is asked again for a few seconds, because a busy computer answers late
 const TESTS = {
   // Decorating buildings from close by. Reads the catalogs, so new parts are covered without a change here
+  // conversions of a building type: the card with its name in the detail mode
+  conversions: [
+    {},
+    async (p, ok) => {
+      await p.meadow(60);
+      const list = await p.run(async () => {
+        const [{ LISTE }, { verzierbar }, { MENUE, BUILD }, { buildAny, freeCtx }] = await Promise.all(['umbau-art-liste', 'zutat', 'extra', 'world'].map((f) => import(`/src/${f}.js`))),
+          types = [...new Set([...MENUE.map((e) => e.o?.t).filter(Boolean), 'house', 'church', 'tower', 'mill', 'wall', 'keep', 'barn'])].filter((t) => verzierbar({ t }) && !['tree', 'path'].includes(t)),
+          sum = (g) => {
+            let h = g.n;
+            for (let i = 0; i < g.n * 12; i++) h = (Math.imul(h, 31) + Math.round(g.D[0][i] * 1000)) | 0;
+            return h;
+          };
+        // every kind of the main types, twice: finite numbers, same result, and the original item stays as it was
+        const bad = [];
+        for (const it of [{ t: 'house', w: 6, d: 7, h: 2 }, { t: 'church', w: 7, d: 12, h: 3 }, { t: 'tower', r: 2.2, h: 3, top: 'kegel' }, { t: 'mill', r: 2.4, h: 3 }, { t: 'barn', w: 7, d: 9, h: 2 }])
+          for (const e of LISTE[it.t])
+            for (let a = 1; a <= e.arten.length; a++) {
+              const q = { ...it, x: 3, z: -4, rot: 0.6, seed: 12, um: { ei: { [e.k]: a } } },
+                was = JSON.stringify(q),
+                [m, n] = [0, 1].map(() => buildAny(q, { ...freeCtx, pruef: 1 }));
+              if (!m.out.um.ok.length || sum(m) !== sum(n) || JSON.stringify(q) !== was || [...m.D[0].slice(0, m.n * 12)].some((v) => !Number.isFinite(v))) bad.push(`${it.t} ${e.k} ${a}`);
+              await new Promise((r) => setTimeout(r));
+            }
+        return { few: types.filter((t) => (LISTE[t] || []).length < 2), twice: Object.entries(LISTE).filter(([, l]) => new Set(l.map((e) => e.k)).size < l.length).map(([t]) => t), count: types.length, bad };
+      });
+      await ok('every type that can be decorated has at least two conversions of its own', list.count > 80 && !list.few.length, list.few.join(', ') || list.count);
+      await ok('keys are unique within a type', !list.twice.length, list.twice.join(', '));
+      await ok('conversions build the same every time', !list.bad.length, list.bad.join(', '));
+      await p.run(() => {
+        const { W } = __g;
+        W.add({ t: 'church', x: 0, z: 0, w: 7, d: 12, h: 3, rot: 0, seed: 12 });
+        W.add({ t: 'house', x: 22, z: 0, w: 6, d: 7, h: 2, rot: 0, seed: 3 });
+        W.sync();
+      });
+      await p.until(() => __g.ready(), 'the buildings stand', 60);
+      const um = () => p.run(() => JSON.stringify(__g.W.items.find((i) => i.t === 'church').um?.ei ?? null)),
+        other = () => p.run(() => __g.W.M.get(__g.W.items.find((i) => i.t === 'house').id).mesh.geometry.id),
+        house = await other(),
+        still = () => p.until(() => __g.ready(), 'the conversion stands', 60),
+        tile = (k) => p.run((k) => ((b) => [b.x + b.width / 2, b.y + b.height / 2])(document.querySelector(`[data-u="${k}"]`).getBoundingClientRect()), k);
+      await p.run(() => __g.det.open(__g.W.items.find((i) => i.t === 'church')));
+      await p.press('#teile [data-g="eigen"]');
+      await ok('the card shows pictures', async () => p.run(() => [...document.querySelectorAll('#teile [data-u]')].every((b) => b.querySelector('img')) && document.querySelectorAll('#teile [data-u]').length > 2));
+      await p.shot('card');
+      const steps = await p.run(() => __g.steps[0]);
+      await p.move(...(await tile('streben')));
+      await ok('resting on a picture tries it out', async () => (await um()) === '{"streben":1}');
+      await p.move(800, 300);
+      await ok('leaving puts it back without a step', async () => (await um()) === 'null' && (await p.run(() => __g.steps[0])) === steps);
+      await p.click(...(await tile('kreuzgang')));
+      await ok('a click converts', async () => (await um()) === '{"kreuzgang":1}');
+      await still();
+      await ok('the building has it', async () => p.run(() => __g.W.M.get(__g.det.it.id).out.um.ok.join() === 'kreuzgang'));
+      await p.press('#sel [data-us="4"]');
+      await ok('its side can be chosen', async () => (await um()) === '{"kreuzgang":[1,4]}');
+      await p.click(...(await tile('reiter')));
+      await p.press('#sel [data-uv="1"]');
+      await ok('its kind can be chosen', async () => (await um()) === '{"kreuzgang":[1,4],"reiter":2}');
+      await still();
+      await p.shot('church');
+      await undoRedo(p, ok, 'conversions', 2);
+      await p.click(...(await tile('kreuzgang')));
+      await p.key('Delete');
+      await ok('Delete takes it back', async () => (await um()) === '{"reiter":2}');
+      await still();
+      await ok('no other building was rebuilt', (await other()) === house);
+      await p.key('Escape');
+      await p.key('Escape');
+      await same(p, ok, 'conversions');
+      // main thread and worker build the same
+      await p.until(() => __g.ready() && __g.W.faden?.bereit, 'the church stands after reload', 60);
+      const [a, b] = await p.run(async () => {
+        const { buildAny, freeCtx } = await import('/src/world.js'),
+          it = { ...__g.W.items.find((i) => i.t === 'church'), x: 0, z: 0 },
+          [m, n] = [buildAny(it, { ...freeCtx }).geometry(), await __g.W.faden.bild({ it })],
+          s = (g) => [...g.attributes.position.array].reduce((h, v) => (Math.imul(h, 31) + Math.round(v * 1000)) | 0, 7);
+        return [s(m), s(n)];
+      });
+      await ok('page and worker build the same', a === b, [a, b]);
+    },
+  ],
   details: [
     {},
     async (p, ok) => {

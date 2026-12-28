@@ -44,6 +44,7 @@ Done when every rule under [Rules for plans](#rules-for-plans) holds.
 - [ ] `MIN` in `src/main.js` if the building needs more than 2.6 m to look right. The largest size is 22 m, round ones go from a radius of 1.2 to 4.5
 - [ ] `FELD` (`feld` and `hausplatz` from `src/werk-teile.js`) if there is a yard, so the scaffolding surrounds the house only
 - [ ] `offen` in the area object if people may walk across the plot
+- [ ] At least two conversions of its own in `LISTE` in `src/umbau-art-liste.js`, the card with the building's name in the detail mode. Take modules from `src/umbau-art-wand.js`, `-dach.js` and `-hof.js`, choose what only this trade or building would have, and let the kinds differ in shape. `node tools/test.mjs conversions` fails while a type has fewer than two, see "Conversions of a building type" in `docs/TECHNICAL.md`
 - [ ] English for every new text in `src/en.js`. Search for the German text first, many exist already
 - [ ] The building in the README or `docs/TECHNICAL.md` if they list its area
 - [ ] Optional: `src/gen.js` and `src/weiler.js`, so random villages use it. This changes what existing map codes produce, so ask the user first

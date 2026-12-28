@@ -230,6 +230,18 @@ export function checkItems(l, soft) {
       if (z.length) o.zu = z;
       else delete o.zu;
     }
+  // Umbauten: je Schlüssel eine Zahl oder Zahl und Seite
+  for (const o of g)
+    if (o.um !== undefined) {
+      const u = o.um && typeof o.um === 'object' && !Array.isArray(o.um) ? o.um : {};
+      if (u.ei !== undefined) {
+        const l = u.ei && typeof u.ei === 'object' && !Array.isArray(u.ei) ? Object.entries(u.ei).filter(([, v]) => num(v) || (Array.isArray(v) && v.length === 2 && v.every(num))) : [];
+        if (l.length) u.ei = Object.fromEntries(l);
+        else delete u.ei;
+      }
+      if (Object.keys(u).length) o.um = u;
+      else delete o.um;
+    }
   for (const o of g) if (o.id != null) id = Math.max(id, o.id + 1);
   for (const o of g) {
     if (o.id == null || ids.has(o.id)) o.id = id++;

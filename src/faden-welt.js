@@ -127,7 +127,7 @@ try {
       g = teil ? Z.abbild(Z.TEIL.get(teil)) : e ? e.bild({ ...freeCtx }) : it && buildAny(it, { ...freeCtx });
     if (!g?.daten || g.empty) return postMessage({ bild: nr });
     const o = g.daten();
-    postMessage({ bild: nr, netz: o }, [o.P, o.N, o.C, o.A, o.I].map((a) => a.buffer));
+    postMessage({ bild: nr, netz: o, um: g.out.um }, [o.P, o.N, o.C, o.A, o.I].map((a) => a.buffer));
   };
   const auf = ({ data: d }) => {
     try {

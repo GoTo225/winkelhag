@@ -9,6 +9,8 @@
 import * as LOCH from './umbau-loch.js';
 import * as FLAECHE from './umbau-flaeche.js';
 import * as ART from './umbau-art.js';
+// Bewegtes aus einem Umbau wird erst im Hauptfaden zum Netz, und Ganze aus Teilen geben ihre Umbauten an die Teile weiter
+export const { regung, teile, male, platz, anders } = ART;
 // Darf das Ding vor dem Bauplan verändern. Liefert das Ding, nach dem gebaut wird, nie das Original geändert
 export const vor = (it, c) => (it.um ? ART.vor(it, c) : it);
 export function nach(g, it, c) {
