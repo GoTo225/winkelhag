@@ -127,12 +127,15 @@ const TESTS = {
             { t: 'tower', x: -14, z: 0, r: 2, h: 3, top: 'kegel', seed: 4 },
             { t: 'fest', x: 0, z: -34, r: 12, lv: 1, rot: 0, seed: 9 },
             { t: 'fort', h: 4.5, d: 2, pts: [[-16, 16], [16, 18]], seed: 3 },
+            { t: 'baumhaus', x: 26, z: 18, r: 2.4, h: 3, rot: 0, seed: 3 },
+            { t: 'baumhaus', x: 38, z: 18, r: 2.4, h: 3, rot: 0, seed: 8 },
           ];
         for (const o of l) W.add(o);
         W.sync();
       });
       await p.until(() => __g.ready(), 'the buildings stand', 60);
-      const built = () => p.run(() => __g.W.items.map((i) => __g.W.M.get(i.id)?.mesh?.geometry.id).join());
+      // every building with its neighbors' links, gap fillers and town wall pieces
+      const built = () => p.run(() => [__g.W.M, __g.W.verbund.M, __g.W.fuge.M, __g.W.btw.M].map((M) => [...M.values()].map((m) => m.mesh?.geometry.id).sort().join()).join('|'));
       const shell = await built();
       // entry by double click, one part of each kind of place
       await twice(p, ...(await spot(p, 0, 2.5, 0)));
@@ -360,7 +363,11 @@ const TESTS = {
             return [{ t, first, a: [a.i, a.j], b: [b.i, b.j], x: half(a), y: half(b), gap: Math.min(R.weite * 0.7, Math.max(6, (R.nah || 0) + 2)) }];
           });
         }),
-        clear = () => p.run(() => ((__g.W.items = []), __g.W.sync())),
+        // the mouse may have scrolled the map while it rested at the edge
+        clear = async () => {
+          await p.run(() => ((__g.W.items = []), __g.W.sync()));
+          await p.look({ x: 0, z: 0, d: 85, a: 0, e: 0.95 }, { t: 15 });
+        },
         screen = (x, z) =>
           p.run((x, z) => {
             let [u, v] = [800, 450];

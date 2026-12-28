@@ -17,7 +17,7 @@
 // Eine Art mit verbund: false bleibt absichtlich für sich.
 import * as T from '../vendor/three.webgpu.js';
 import { G, Frame } from './geo.js';
-import { rng, hyp, inside, half, local, FOOT, KLEIN, clamp } from './util.js';
+import { kenn, rng, hyp, inside, half, local, FOOT, KLEIN, clamp } from './util.js';
 import { quick } from './site.js';
 import { WL } from './shade.js';
 import { VERBUND, TEILE } from './extra.js';
@@ -352,7 +352,7 @@ export class Verbund {
           rest = true;
           continue;
         }
-        const key = JSON.stringify([c.a, c.b, c.L.weg.map((p) => p.map((v) => +v.toFixed(2)))]) + (c.L.key || '') + (c.R.tasten ? [c.a, c.b].flatMap((i) => this.netze(i).map((n) => n.key)).join() : '');
+        const key = kenn(c.a) + (c.b ? kenn(c.b) : '') + JSON.stringify([c.L.weg.map((p) => p.map((v) => +v.toFixed(2)))]) + (c.L.key || '') + (c.R.tasten ? [c.a, c.b].flatMap((i) => this.netze(i).map((n) => n.key)).join() : '');
         if (o?.key === key) continue;
         // beim Ziehen folgt das Stück so oft, wie es flüssig bleibt
         if (performance.now() - t0 > 4 || (o && t0 - o.t < Math.max(40, o.cost * 10))) {

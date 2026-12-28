@@ -185,7 +185,17 @@ export function ursprung(W, it) {
   return new Frame(it.x, TEILE[it.t] ? W.T.hz(it.x, it.z) : (W.M.get(it.id)?.y0 ?? W.T.h(it.x, it.z)), it.z, it.rot || 0);
 }
 // Alle Bauwerke der Welt, aus denen das Ding besteht
-export const bauten = (W, it) => (TEILE[it.t] ? [...W.virt.values()].filter((p) => p.of === it.id).map((p) => W.M.get(p.id)) : [W.M.get(it.id)]).filter(Boolean);
+// Was die Stadtmauer an ein Haus anbaut, gehört zu seiner Oberfläche. virt wird bei jeder Änderung neu angelegt
+const SCHALE = new WeakMap();
+export function schale(W, id) {
+  let m = SCHALE.get(W.virt);
+  if (!m) {
+    SCHALE.set(W.virt, (m = new Map()));
+    for (const p of W.virt.values()) if (p.hid !== undefined) (m.get(p.hid) || m.set(p.hid, []).get(p.hid)).push(p.id);
+  }
+  return m.get(id) || [];
+}
+export const bauten = (W, it) => (TEILE[it.t] ? [...W.virt.values()].filter((p) => p.of === it.id).map((p) => p.id) : [it.id]).flatMap((id) => [id, ...schale(W, id)]).map((id) => W.M.get(id)).filter(Boolean);
 export function szene(W, it) {
   const K = bauten(W, it)
       .map((n) => n.mesh?.geometry)
