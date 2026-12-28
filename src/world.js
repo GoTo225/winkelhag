@@ -462,7 +462,7 @@ export class World {
       else if (act && it.of === act.id && performance.now() - t0 < 6) {
         this.make(job);
         this.queue = this.queue.filter((q) => q.it.id !== it.id);
-      } else if (it === act) {
+      } else if (it === act && !(this.sanft && this.faden?.kann(job))) { // sanft: ein eigener Umbau entsteht im Nebenfaden, das Bild bleibt flüssig
         if (this.glide(m, it)) continue;
         // gleitet weiter, während im Nebenfaden der neue Stand entsteht
         if (this.faden?.kann(job) && this.glide(m, it, true)) {
@@ -496,6 +496,7 @@ export class World {
     this.masks();
   }
   baeume(now) {
+    umbau.platz(this.M);
     this.nat.sync(this, now, this.natZ);
     this.natZ = undefined;
   }
@@ -517,7 +518,7 @@ export class World {
     this.geo = null;
     for (const it of [...teile.filter((it) => it.t !== 'fort'), ...mauern]) {
       if (it.t === 'fort') this.geo ??= { h: (x, z) => this.T.h(x, z), base: (b) => this.base(b), virt: [...this.virt.values()] };
-      for (const p of TEILE[it.t](it, this)) if (!p.pts || p.pts.length > 1) this.virt.set(p.id, p), this.byId.set(p.id, p); // eine Auffahrt aus einem Punkt ist keine
+      for (const p of umbau.teile(it, TEILE[it.t](it, this))) if (!p.pts || p.pts.length > 1) this.virt.set(p.id, p), this.byId.set(p.id, p); // eine Auffahrt aus einem Punkt ist keine
     }
     // Wege, die zu einem Ganzen gehören (Auffahrt zur Festung)
     for (const it of this.virt.values())
@@ -706,6 +707,11 @@ export class World {
     if (o) this.drop(o);
     Object.assign(n, { art: it.k, x: f ? f.x : it.x, z: f ? f.z : it.z, shape: n0(it), t: performance.now(), cost: performance.now() - t0 });
     this.M.set(it.id, n);
+    if (umbau.anders(o, n)) {
+      // Bäume weichen dem Umbau, sobald die Hand ruht
+      if (this.natZ !== null) this.natZ = [...(this.natZ || []), bb(it)];
+      this.nat.spaet = true;
+    }
     if (f && (n.x !== it.x || n.z !== it.z)) this.glide(n, it, true); // inzwischen weitergezogen
     if (key === '?') this.hot.push(bb(it)); // Umgebung stimmte nicht ganz: beim nächsten Abgleich noch einmal
     this.dirty = this.zu.neu = this.verbund.offen = true;
@@ -713,6 +719,7 @@ export class World {
   }
   // Mühlrad, Flügel oder eigenes bewegtes Stück eines Baus: [Mesh, Tempo]
   drehteil(a, id) {
+    if (a.k === 'um') a = umbau.regung(a);
     const m = a.k === 'wheel' ? new T.Mesh(this.wheelG, this.mat) : a.k === 'teil' ? new T.Mesh(a.g.isBufferGeometry ? a.g : a.g.geometry(), a.m || this.mat) : this.sails(a);
     m.position.set(...a.p);
     m.rotation.order = 'YXZ';
@@ -1086,6 +1093,7 @@ export class World {
     for (const n of this.M.values())
       for (const l of n.out.loch || [])
         if (l.y - this.T.h(l.x, l.z) < 0.3) line(c1, [0.1, -l.D - (l.durch ? 0.1 : -l.w / 2)].map((t) => ({ x: l.x + l.n[0] * t, z: l.z + l.n[2] * t })), l.w, 'rgb(0,150,0)');
+    umbau.male(this.M, poly, c1);
     // Burggräben mit Wasser, zum Rand hin weich
     const c4 = this.T.c4;
     c4.globalCompositeOperation = 'source-over';
@@ -1126,15 +1134,29 @@ export class World {
     g.tube([0, 0, -0.7], [0, 0, 0.45], 0.14, PAL.timber[0], 8);
     return g.geometry();
   }
-  sails({ R, c }) {
+  // art: eigene Flügel aus dem Detailmodus, siehe umbau-art-liste.js
+  sails({ R, c, art }) {
     const g = new G(6),
       m = { at: (u, v, o) => [u, v, o] },
-      w = PAL.timber[1];
-    for (let i = 0; i < 4; i++) {
-      const a = (i * Math.PI) / 2,
+      w = PAL.timber[1],
+      N = art === 'sechs' ? 6 : art === 'dreieck' ? 8 : 4;
+    for (let i = 0; i < N; i++) {
+      const a = (i * 2 * Math.PI) / N,
         C = Math.cos(a),
         S = Math.sin(a),
         q = { at: (u, v, o) => [C * u - S * v, S * u + C * v, o + (v > 0 ? v * 0.18 : 0)] };
+      if (art === 'dreieck') {
+        // Stange, daran ein Dreieck aus Tuch, dessen Zipfel ein Seil zur nächsten Stange hält. Außen läuft ein Seil ringsum
+        const b = (TAU / N) * 0.62,
+          p = (r, e, o) => q.at(Math.cos(e) * r, Math.sin(e) * r, o - Math.max(0, Math.sin(e) * r) * 0.18),
+          z = p(R * 0.8, b, 0.34),
+          t = i % 2 ? c : [0.58, 0.09, 0.06];
+        g.hx(q, 0, R, -0.05, 0.05, -0.05, 0.05, w);
+        for (const [u, v, k] of [[0.2, 0.58, 1], [0.58, 0.97, 0.94]]) g.quad(q.at(R * u, 0, 0.06), q.at(R * v, 0, 0.06), z, z, t.map((x) => x * k), 2, null, 0.3);
+        g.tube(z, p(R * 0.95, TAU / N, 0.02), 0.015, [0.5, 0.42, 0.28], 3);
+        g.tube(p(R * 0.98, 0, 0), p(R * 0.98, TAU / N, 0), 0.015, [0.5, 0.42, 0.28], 3);
+        continue;
+      }
       g.hx(q, 0, R, -0.07, 0.07, -0.07, 0.07, w);
       const n = Math.round(R / 0.42);
       for (let k = 2; k < n; k++) {
@@ -1145,7 +1167,10 @@ export class World {
       for (let k = 2; k < n - 1; k++) {
         const A = (k * R) / n,
           B = ((k + 1) * R) / n;
-        g.quad(q.at(A, 0.09, 0.04), q.at(B, 0.09, 0.04), q.at(B, 0.9, 0.05), q.at(A, 0.9, 0.05), k % 2 ? c : c.map((x) => x * 0.93), 2, null, 0.3);
+        // Gitter: nacktes Lattenwerk. Lamellen: schräg gestellte Brettchen. Sonst Tuch
+        if (art === 'gitter') for (const v of [0.25, 0.72]) g.hx(q, A, B, v - 0.02, v + 0.02, -0.015, 0.035, w);
+        else if (art === 'lamellen') for (const e of [0, 1]) g.quad(q.at((A + ((B - A) * e) / 2) + 0.02, 0.1, 0.02), q.at((A + ((B - A) * (e + 1)) / 2), 0.1, 0.12), q.at((A + ((B - A) * (e + 1)) / 2), 0.92, 0.12), q.at((A + ((B - A) * e) / 2) + 0.02, 0.92, 0.02), e ? [0.72, 0.64, 0.5] : [0.62, 0.54, 0.41]);
+        else g.quad(q.at(A, 0.09, 0.04), q.at(B, 0.09, 0.04), q.at(B, 0.9, 0.05), q.at(A, 0.9, 0.05), k % 2 ? c : c.map((x) => x * 0.93), 2, null, 0.3);
       }
     }
     g.cyl(new Frame(0, 0, 0), 0, -0.12, 0, 0.2, 0.2, 0.24, 8, w);

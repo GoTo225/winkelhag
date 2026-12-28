@@ -142,6 +142,24 @@ Double click, V or "Verschönern" opens the detail mode, in which the player put
 
 To add a part, write one `zutat(…)` entry, add its texts to `src/en.js` and run `node tools/details.mjs <key>`. Bar, pictures, panel and tests read the catalogs. Never rename or remove a key or change the order of the kinds, saved maps point to them; new kinds go to the end. How, with rules and checks: [`.claude/skills/add-detail/SKILL.md`](../.claude/skills/add-detail/SKILL.md).
 
+## Conversions of a building type
+
+The first tab of the detail mode carries the name of the building and holds conversions that only suit its type: a cloister for the church, a drawbridge for the keep, sails for the mill.
+
+**Data.** `it.um.ei` is an optional object `{ key: kind }` or `{ key: [kind, side] }`, kind counted from 1, side 1 to 4 for front, right, back and left. The key stays in saved maps for good. The order of the keys is the order in which they were chosen, and a later one never moves an earlier one. A missing or empty `um` builds exactly the old model.
+
+**Rules**
+
+- `buildAny` calls `nach(g, it, ctx)` from `src/umbau-art.js` on the finished model, in the page and in the worker. A conversion finds walls, eaves, ridge and door by rays (`Tast` in `src/umbau-art-teile.js`), so it fits every size and variant. No DOM, randomness only from the seed of the item
+- `g.out.um` reports `ok` and `nein` (keys with and without a place), `boden` (areas on the meadow where grass and trees give way) and `wo` (the box of each, for the picture and the camera). A conversion without a place stays saved and appears as soon as it fits
+- Each conversion is tried exactly first and then leniently, across buttresses and ledges. `sonst` in the list names a different one for buildings where neither works
+- `kopf` conversions replace the top of a tower. They come first, everything else is placed on the new model
+- For an item built from several pieces, such as a castle, `an(part)` picks the pieces and `teile` in `src/umbau-art.js` hands `um` on to them. The key of the whole decides about the look, `von` on the piece names the type of the whole
+- Resting on a picture changes the item for a moment without an undo step. Everything that ends the hover puts the old value back. With `W.sanft` set during `W.sync(it)` the changed building is built in the worker, so hovering drops no frames
+- Gates of a castle carry `g.out.tor`; `torzug`, `fallgatter` and `torwache` work on the real opening and leave the way through free
+
+**Files:** `src/umbau-art-liste.js` (which type has what), `src/umbau-art-wand.js` (on walls), `-dach.js` (on roofs and towers), `-hof.js` (yards, rings around small things, rafts, and what stands in them), `-leiste.js` (tab, pictures, panel). `node tools/test.mjs conversions` counts that no type is left with fewer than two, builds them twice, and plays through the card.
+
 ## Connections between buildings
 
 Tree houses hang rope bridges between them, farm buildings share a yard, town houses lean on flying arches. `src/verbund.js` does this for every type with a rule in `verbund` (see `src/extra.js`). Houses and barns have their own, older system (`src/join.js`, `src/fuge.js`, `src/between.js`).

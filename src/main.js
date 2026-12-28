@@ -471,9 +471,19 @@ async function thumbs() {
       me = new T.Mesh(ge, m);
     sc.add(me);
     const s = ge.boundingSphere,
-      b = ge.boundingBox,
-      ce = b.getCenter(new T.Vector3());
+      um = e.u && ge.userData.um?.wo[e.u];
+    let b = ge.boundingBox;
+    if (um) {
+      // Umbau: seine Seite nach vorn drehen und nah heran, mit etwas Haus ringsum
+      const [x, z] = [(um[0] + um[3]) / 2, (um[2] + um[5]) / 2],
+        k = Math.hypot(um[3] - um[0], um[4] - um[1], um[5] - um[2]) * 0.22 + 0.5;
+      b = new T.Box3(new T.Vector3(um[0] - k, um[1] - k, um[2] - k), new T.Vector3(um[3] + k, um[4] + k, um[5] + k)).intersect(b);
+      if (Math.hypot(x, z) > 0.8) me.rotation.y = Math.round((0.35 - Math.atan2(x, z)) / 0.05) * 0.05;
+      me.updateMatrixWorld();
+    }
+    const ce = b.getCenter(new T.Vector3());
     ce.y = lerp(Math.max(b.min.y, -0.2), b.max.y, 0.5);
+    ce.applyMatrix4(me.matrixWorld);
     const d = new T.Vector3(0.75, 0.55, 1).normalize();
     c.position.copy(ce).addScaledVector(d, 120);
     c.lookAt(ce);
@@ -483,7 +493,7 @@ async function thumbs() {
     for (const u of [b.min.x, b.max.x])
       for (const v of [Math.max(-0.2, b.min.y), b.max.y])
         for (const w of [b.min.z, b.max.z]) {
-          q.set(u, v, w).applyMatrix4(c.matrixWorldInverse);
+          q.set(u, v, w).applyMatrix4(me.matrixWorld).applyMatrix4(c.matrixWorldInverse);
           r = Math.max(r, Math.abs(q.x), Math.abs(q.y));
         }
     r *= 0.93;
@@ -571,11 +581,12 @@ async function thumbs() {
   // Der Rest kommt nach dem Start, eins nach dem anderen und nie, während die Hand etwas zieht. Die offene Gruppe zuerst
   const offen = new Set(TOOLS.flatMap((t) => (t.icon ? t.list || [] : t.list.slice(1))).filter((e) => !e.icon).concat([...det.bilder.values()]));
   return async () => {
-    while (offen.size) {
-      await new Promise((r) => setTimeout(r, det.on ? 16 : 60));
+    for (;;) {
+      await new Promise((r) => setTimeout(r, offen.size ? (det.on ? 16 : 60) : 200));
       if (inp.act || inp.hd || W.queue.length || document.hidden) continue;
       // was gerade zu sehen ist sofort, der Rest nur in einer Pause
-      const da = (det.on ? det.liste().map((t) => det.bilder.get(t)) : tool.list)?.find((e) => offen.has(e));
+      const um = det.art.fehlt(); // Umbauten des Gebäudes, das gerade verschönert wird
+      const da = um || (det.on ? det.liste().map((t) => det.bilder.get(t)) : tool.list)?.find((e) => offen.has(e));
       if (!da && performance.now() - regung < 2500) continue;
       // Teile zum Verschönern erst, wenn jemand verschönert: beim Bauen soll nichts nebenher laufen
       const e = da || [...offen].find((q) => det.on || !q.teil);
@@ -583,7 +594,7 @@ async function thumbs() {
       offen.delete(e);
       lauf.length = 0;
       // Große Baupläne rechnet der Nebenfaden, hier wird dann nur gezeichnet
-      const ge = e.teil ? await W.faden?.bild({ teil: e.teil.k }) : e.bild || ((e.kind === 'box' || e.kind === 'round') && !e.ell) ? await W.faden?.bild(e.bild ? { name: e.name } : { it: ding(e) }) : null;
+      const ge = um ? await W.faden?.bild({ it: um.it }) : e.teil ? await W.faden?.bild({ teil: e.teil.k }) : e.bild || ((e.kind === 'box' || e.kind === 'round') && !e.ell) ? await W.faden?.bild(e.bild ? { name: e.name } : { it: ding(e) }) : null;
       if (ge) {
         while (inp.act || inp.hd) await new Promise((r) => setTimeout(r, 60));
         shot(e, { geometry: () => ge });
@@ -592,10 +603,9 @@ async function thumbs() {
       await Promise.all(lauf).catch((err) => console.error('Bildchen', e.name, err));
       const b = tool.list?.includes(e) && $(`#sub button[data-i="${tool.list.indexOf(e)}"] .ic`);
       if (b && e.img) b.outerHTML = pic(e);
+      if (um) det.art.zeig(um);
       if (e.teil) det.bild(e);
     }
-    rt.dispose();
-    m.dispose();
   };
 }
 const bridgeG = (o) => {
@@ -1332,6 +1342,7 @@ const det = detail({
   select,
   setTool,
   selUI,
+  titel: (it) => titel(it),
   layout,
   mark,
   save,

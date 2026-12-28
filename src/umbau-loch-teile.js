@@ -576,7 +576,7 @@ loch(
     ['Eingangslaube', { w: 2, h: 2.45, d: 1.35, form: 'rund', unten: 1 }],
     ['Ruheplatz mit Rosen', { w: 1.95, h: 2.15, d: 0.95, form: 'flach', unten: 1 }],
     ['Werkstatt', { w: 2.3, h: 2.15, d: 1.2, form: 'eck', unten: 1, rand: 0.3 }],
-    ['Holzlager', { w: 2, h: 1.9, d: 0.85, form: 'flach', unten: 1 }],
+    ['Brennholzlager', { w: 2, h: 1.9, d: 0.85, form: 'flach', unten: 1 }],
     ['Verkaufsbogen', { w: 2.2, h: 2.2, d: 1.15, form: 'rund', unten: 1 }],
   ],
   (z) => {

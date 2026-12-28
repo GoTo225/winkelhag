@@ -21,6 +21,8 @@ Player texts and comments in the code are German, documentation is English.
 | `first` | `src/zutat-dach.js` | `wetterhahn` (moving part) |
 | `boden` | `src/zutat-boden.js` | `kuebel`, `huehner` |
 
+Something that suits one type of building only is a conversion, not a part: see "Conversions of a building type" in `docs/TECHNICAL.md`.
+
 Check that no part covers the idea already: a new kind of an existing part is often the better answer.
 
 Done when you can name the place, the model and three to six kinds that differ in shape, not only in color.

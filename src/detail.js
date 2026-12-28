@@ -6,6 +6,7 @@ import { Frame } from './geo.js';
 import { clamp, lerp, hyp, TAU } from './util.js';
 import { txt } from './sprache.js';
 import { KATALOG, TEIL, verzierbar, masse, baue } from './zutat.js';
+import { umbauLeiste } from './umbau-art-leiste.js';
 import { szene, unterZeiger, platz, merken, weite, wandNah, boden, strahl, vorrat, plus, dot } from './zutat-ort.js';
 import { hand as oeffnen } from './umbau-loch-hand.js';
 const $ = (s) => document.querySelector(s),
@@ -30,6 +31,7 @@ export function detail(c) {
     bauT = 0,
     gleich = null, // soll geöffnet werden, sobald es steht
     fertigT = 0;
+  const art0 = (D.art = umbauLeiste(D, c, el)); // Karte mit dem Namen des Gebäudes, siehe umbau-art-leiste.js
   const zahl = () => (Math.random() * 1e6) | 0,
     fx = () => c.life.fx,
     eintrag = (z) => W.zu.M.get(D.it?.id)?.L.find((e) => e.z === z),
@@ -81,6 +83,7 @@ export function detail(c) {
   D.close = () => {
     if (!D.on) return;
     D.ab();
+    art0.zu();
     D.on = false;
     const it = D.it;
     W.zu.edit = null;
@@ -114,9 +117,10 @@ export function detail(c) {
     weg();
     W.zu.sofort(D.it);
     c.selUI();
+    art0.neu();
   };
   // ---------- Leiste ----------
-  D.liste = () => (D.on ? KATALOG.filter((t) => t.gruppe === gr) : []);
+  D.liste = () => (D.on && !art0.offen ? KATALOG.filter((t) => t.gruppe === gr) : []);
   const bild = (t) => (D.bilder.get(t)?.img ? `<img src="${D.bilder.get(t).img}" alt="">` : '<span class="ic"></span>');
   D.bilder = new Map(KATALOG.map((t) => [t, { name: t.name, teil: t }]));
   D.bild = (e) => {
@@ -126,8 +130,9 @@ export function detail(c) {
   function leiste() {
     const l = D.liste(),
       n = [el.querySelector('.tl')?.scrollLeft || 0, el.querySelector('.gr')?.scrollLeft || 0];
-    el.innerHTML = `<div class="kopf"><div class="gr" role="tablist">${GR.map((g, i) => `<button role="tab" data-g="${i}" aria-selected="${g === gr}">${txt(g, null, 'Teile')}</button>`).join('')}</div><button data-a="fertig" title="${txt('Zurück ins Dorf (Escape)')}">${txt('Fertig')}</button></div>
-<div class="tl${l.length > 14 ? ' viel' : ''}" style="--n:${Math.ceil(l.length / 2)}">${l.map((t) => `<button data-k="${t.k}" aria-pressed="${t === wahl}">${bild(t)}<span>${txt(t.name, null, 'Teil')}</span></button>`).join('')}</div>`;
+    const eig = art0.offen && art0.karte();
+    el.innerHTML = `<div class="kopf"><div class="gr" role="tablist">${art0.da() ? `<button role="tab" data-g="eigen" aria-selected="${!!eig}">${txt(c.titel(D.it))}</button>` : ''}${GR.map((g, i) => `<button role="tab" data-g="${i}" aria-selected="${!eig && g === gr}">${txt(g, null, 'Teile')}</button>`).join('')}</div><button data-a="fertig" title="${txt('Zurück ins Dorf (Escape)')}">${txt('Fertig')}</button></div>
+<div class="tl${l.length > 14 ? ' viel' : ''}" style="--n:${Math.ceil(l.length / 2)}">${eig ? eig.join('') : l.map((t) => `<button data-k="${t.k}" aria-pressed="${t === wahl}">${bild(t)}<span>${txt(t.name, null, 'Teil')}</span></button>`).join('')}</div>`;
     el.querySelector('.tl').scrollLeft = n[0];
     el.querySelector('.gr').scrollLeft = n[1];
     D.nachLeiste?.();
@@ -140,7 +145,8 @@ export function detail(c) {
     D.sel = null;
     muster = t && { k: t.k, s: zahl(), ...(z?.v ? { v: z.v } : {}), ...(z?.g ? { g: z.g } : {}), dreh: 0 };
     weg();
-    if (t && t.gruppe !== gr) {
+    if (t && (t.gruppe !== gr || art0.offen)) {
+      art0.offen = false;
       gr = t.gruppe;
       leiste();
     } else druecke();
@@ -152,7 +158,10 @@ export function detail(c) {
     if (!b) return;
     if (b.dataset.a === 'fertig') return D.close();
     if (b.dataset.g) {
-      gr = GR[b.dataset.g];
+      art0.offen = b.dataset.g === 'eigen';
+      art0.waehle(null);
+      if (art0.offen) nimm(null);
+      else gr = GR[b.dataset.g];
       const t = el.querySelector('.tl');
       if (t) t.scrollLeft = 0;
       leiste();
@@ -160,6 +169,7 @@ export function detail(c) {
       el.querySelector(`[data-g="${b.dataset.g}"]`).scrollIntoView({ block: 'nearest', inline: 'nearest' });
       return;
     }
+    if (b.dataset.u) return (D.sel = null), art0.klick(b.dataset.u);
     const t = TEIL.get(b.dataset.k);
     nimm(t === wahl ? null : t);
     snd.clack(2, 1.2);
@@ -179,6 +189,8 @@ export function detail(c) {
       t = z && TEIL.get(z.k),
       kopf = (n, x, k) => `<div class="hd"><h3>${n}</h3><button data-a="fold" class="fo" title="${txt('Optionen auf oder zu')}" aria-label="${txt('Optionen auf oder zu')}" aria-expanded="${document.body.classList.contains('opts')}">${c.ic('fold')}</button><button data-d="${k}" title="${txt(x)}" aria-label="${txt(x)}">${c.ic('x')}</button></div>`,
       btn = (a, k, n, h) => `<button data-d="${a}" title="${txt(h)}" aria-label="${txt(h)}">${c.ic(k)}<span>${txt(n, null, 'Auswahl')}</span></button>`;
+    const um = !t && art0.gewaehlt() && art0.panel(btn);
+    if (um) return void (tafel.innerHTML = kopf(um.name, 'Auswahl aufheben (Escape)', 'x') + um.html);
     if (!t) {
       const n = (D.it.zu || []).filter((q) => TEIL.has(q.k) && eintrag(q) && !eintrag(q).s).length;
       tafel.innerHTML =
@@ -197,6 +209,10 @@ export function detail(c) {
   D.klick = (b) => {
     const a = b.dataset.d;
     if (a === 'fertig') return D.close();
+    if (!D.sel && !wahl && art0.gewaehlt()) {
+      if (a === 'x') return art0.waehle(null), c.selUI();
+      if (art0.chip(b)) return;
+    }
     if (a === 'x') return D.sel ? waehle(null) : nimm(null);
     if (a === 'wurf') return D.sel ? aendere({ s: zahl() }) : ((muster.s = zahl()), snd.clack(4));
     if (a === 'kopie') return kopie();
@@ -232,6 +248,7 @@ export function detail(c) {
   const waehle = (z) => {
     D.sel = z;
     wahl = muster = null;
+    art0.waehle(null);
     weg();
     druecke();
     c.selUI();
@@ -259,6 +276,7 @@ export function detail(c) {
     c.selUI();
   };
   const entferne = () => {
+    if (!D.sel && !wahl && art0.gewaehlt()) return art0.weg();
     const z = D.sel;
     if (!z) return;
     c.mark();
@@ -631,7 +649,7 @@ export function detail(c) {
     if (k === 'escape') {
       if (c.inp.act?.kind) c.inp.cancel();
       else if (wahl) nimm(null);
-      else if (D.sel) waehle(null);
+      else if (D.sel || art0.gewaehlt()) waehle(null);
       else D.close();
     } else if (k === 'v') D.sel || wahl ? D.rechts() : D.close();
     else if (k === 'delete' || k === 'backspace') entferne();
@@ -641,7 +659,8 @@ export function detail(c) {
         const G = TEIL.get(D.sel.k).gr;
         aendere({ g: Math.round(clamp((D.sel.g || 1) + (k === '+' ? 0.1 : -0.1), ...G) * 100) / 100 });
       } else if (muster) muster.g = clamp((muster.g || 1) + (k === '+' ? 0.1 : -0.1), ...TEIL.get(muster.k).gr);
-    } else if (/^[1-9]$/.test(k) && GR[k - 1]) el.querySelector(`[data-g="${k - 1}"]`).click();
+    } else if (k === '0') el.querySelector('[data-g="eigen"]')?.click();
+    else if (/^[1-9]$/.test(k) && GR[k - 1]) el.querySelector(`[data-g="${k - 1}"]`).click();
     else return !'hmg'.includes(k);
     return true;
   };
@@ -680,6 +699,7 @@ export function detail(c) {
     D.fokus = c.calm() ? +D.on : clamp(D.fokus + (D.on ? dt : -dt) * 2.2);
     if (!D.on) return;
     vorrat(szen());
+    art0.tick();
     const [x, z, R, H] = D.mitte,
       l = hyp(goal.x - x, goal.z - z);
     if (l > R + 5) {

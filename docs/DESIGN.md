@@ -9,6 +9,7 @@ What makes something belong in Winkelhag. Each principle ends with a question to
 | A thing of its own with a place on the map | A building or ornament: skill `add-building` |
 | A choice that makes sense for every building of one type (roof, sign, size of the yard) | A row in the side panel of that type: `panel`, same skill |
 | Something small the player puts on any wall, roof or spot of ground | A part of the detail mode: skill `add-detail` |
+| A change to the building itself (a passage, a new surface, an oven in the baker's yard) | A conversion in the detail mode, saved in `it.um`: `docs/TECHNICAL.md`, "Decorating buildings" and what follows |
 | Something that appears because two things stand close together | A connection: step 4 of `add-building` |
 
 Take the first home that fits and offer the idea in that one place only.
@@ -26,6 +27,7 @@ Take the first home that fits and offer the idea in that one place only.
 - **Silhouette first.** Shape tells what it is, detail rewards a closer look. *Is it recognizable from far away, in grey?*
 - **Never the same twice.** Variants differ in shape and construction; color alone makes no variant. *Do eight of them in a row look like eight builders?*
 - **Built by hand, for a reason.** Beams carry something, arches rest on something, stairs lead somewhere, goods belong to the trade. Edges are slightly uneven. *Could a medieval carpenter or mason have made it, and does it stand up?*
+- **Whole again.** What is removed leaves a closed wall, what is cut open is lined. Reveals stay light or keep the material of the wall, since a dark or bright blue patch looks like a hole. *Is everything around the new thing closed too?*
 - **Every side counts.** The camera goes everywhere: back, underside, inside of an opening, night, snow. *Is there something worth seeing from behind, and never a view into an empty shell?*
 - **Lived in.** Light in the windows, smoke, laundry, a cat, someone at work. *Does it look as if the owner has just stepped out?*
 - **One village.** Shared materials, proportions and colors, muted with a few bright accents. *Does it look at home between the old buildings?*
@@ -36,4 +38,5 @@ Take the first home that fits and offer the idea in that one place only.
 - **Several answers.** The same pair links in different ways depending on distance, height and ground. *Do three such pairs in one village look different?*
 - **Clean joints.** Walls, quays and roofs meet without a gap, and paths, doors and water stay open. *Does it hold when seen from above and from the ground?*
 - **Newcomers fill gaps.** On an old map something new only appears where nothing stood before. *Does an old map keep every link it had?*
+- **Use what is there.** A drawbridge belongs in the gate that exists, things on the ground follow the real ground in front of them, and under a roof there is neither snow nor grass. *Is nothing there twice, and does nothing hover?*
 - **It follows from position.** Pull the neighbor away and the link is gone, put it back and the same one returns. *Is nothing left behind?*
