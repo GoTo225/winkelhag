@@ -4,7 +4,8 @@ import { FOOT, clamp, hyp, rng } from './util.js';
 import { MEHR } from './mass.js';
 import { auf } from './harbor-ground.js';
 import { kaiW } from './harbor-build.js';
-import { ufer, linieVon, stueck, kaiAn } from './harbor.js';
+import { kaiAn } from './harbor.js';
+import { uferzug, ziehen, klick, ansatz } from './harbor-rast.js';
 import * as R from './row.js';
 import { speicher, ZIEGEL } from './speicher-haus.js';
 import { fleet } from './speicher-fleet.js';
@@ -63,17 +64,18 @@ function kinds(S, c, h) {
     a.z = performance.now();
     if (e) S.dim(Math.round(lauf(it).L) + ' m, ' + zahl(n, 'Speicher', 'Speicher'), e);
   };
+  const nah = (p) => uferzug(W, p.x, p.z, { weit: 5 });
   const stadt = {
     hover(p, t, ov) {
-      const u = ufer(p.x, p.z, 5);
+      const u = nah(p) && ansatz(W, p.x, p.z);
       ov.ring(u ? 'dock' : 'ghost', (u || p).x, (u || p).z, (t.o.w || 7) / 2);
     },
     start(p, t) {
       // am Wasser begonnen: eine Zeile am Ufer, sonst ein neues Fleet
-      const u = ufer(p.x, p.z, 5),
+      const u = nah(p),
         it = { ...t.o, seed: h.seed(), pts: [] };
       if (u) it.ufer = 1;
-      return { it, on: false, u, l: u && linieVon(u), s: 0, z: 0, raw: [[p.x, p.z]], p0: p };
+      return { it, on: false, u, s: 0, z: 0, raw: [[p.x, p.z]], p0: p };
     },
     drag(e, p, a) {
       const now = performance.now();
@@ -81,7 +83,7 @@ function kinds(S, c, h) {
         // vom Ufer weg gezogen: doch ein Fleet ins Land
         const d = hyp(p.x - a.p0.x, p.z - a.p0.z);
         if (d < 5) return;
-        const weg = Math.min(...a.l.map((q) => hyp(q.x - p.x, q.z - p.z)));
+        const weg = Math.min(...a.u.l.map((q) => hyp(q.x - p.x, q.z - p.z)));
         if (weg > d * 0.55) {
           a.u = null;
           delete a.it.ufer;
@@ -89,14 +91,8 @@ function kinds(S, c, h) {
         }
       }
       if (a.u) {
-        let b = null;
-        for (const q of a.l) {
-          const d = hyp(q.x - p.x, q.z - p.z) + 0.12 * Math.abs(q.s - a.s);
-          if (!b || d < b.d) b = { d, s: q.s };
-        }
-        if (Math.abs(b.s) < KURZ - 4 || Math.abs(b.s - a.s) < 0.5 || now - a.z < 45) return;
-        a.s = b.s;
-        a.it.pts = stueck(a.l, Math.sign(b.s) * rast(a.it, Math.abs(b.s)));
+        a.pu = p;
+        if (now - a.z < 45 || !ziehen(a.it, a.u, p, a, { min: KURZ - 4, mass: (v) => rast(a.it, v) })) return;
         if (a.it.pts.join() === a.k) return;
         a.k = a.it.pts.join();
         return zeig(e, a);
@@ -119,20 +115,23 @@ function kinds(S, c, h) {
       a.it.seed = h.seed();
       if (a.on) zeig(e, a);
     },
-    end(a) {
+    end(a, e) {
       if (!a.on) {
         // nur geklickt: ein kleines Viertel um die Stelle herum
         if (a.u) {
-          const s = clamp(-14, a.l[0].s, 0);
-          a.it.pts = stueck(a.l.map((q) => ({ ...q, s: q.s - s })), Math.min(28, a.l.at(-1).s - s));
+          klick(a.it, a.u, 28, (v) => rast(a.it, v));
         } else {
           const w = c.view?.a || 0,
             [x, z] = [Math.cos(w), -Math.sin(w)],
             { x: X, z: Z } = a.p0;
           a.it.pts = [-22, -8, 8, 22].map((s, i) => [X + x * s + z * (i % 3 ? 1.2 : 0), Z + z * s - x * (i % 3 ? 1.2 : 0)]);
         }
+        if (a.it.pts.length > 1) zeig(null, a, true);
+      } else {
+        if (a.u) a.pu = (e && S.ground(e)) || a.pu;
+        if (a.u && a.pu) ziehen(a.it, a.u, a.pu, a, { min: KURZ - 4, mass: (v) => rast(a.it, v) });
         zeig(null, a, true);
-      } else zeig(null, a, true);
+      }
       const l = kids(a.it.id);
       if (!l.some((k) => k.t === 'speicher')) {
         c.revert();

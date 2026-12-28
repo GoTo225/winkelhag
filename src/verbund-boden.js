@@ -14,19 +14,19 @@ const aus = (it, dach) => B.aussehen(it, (...a) => rng(it.seed, 711, ...a), dach
 const an = (g, m) => g.out.lauf = { l: m };
 // ---------- Wand suchen ----------
 // Die Umrisse sagen nur, wo ein Bau steht. Wo seine Wand wirklich ist, sagt sein Netz: ein Strahl von p in Richtung d (waagerecht)
+const ECKEN = [0, 3, 6, 0, 6, 9]; // zwei Dreiecke je Viereck
 export function fuehler(v, it) {
   const T3 = [];
   for (const n of v.vb.netze(it)) {
     const G = n.mesh.geometry,
       X = G.attributes.position.array,
-      I = G.index.array,
       o = n.mesh.position;
-    T3.push([X, I, o]);
+    T3.push([X, o]);
   }
   // y0..y1: nur diese Höhen, einmal vorsortiert
   return (p, d, breit = 1.2, hoch = 3) => {
     const D = [];
-    for (const [X, I, o] of T3) {
+    for (const [X, o] of T3) {
       const px = o.x - p[0],
         pz = o.z - p[2],
         lo = p[1] - hoch - o.y,
@@ -43,8 +43,9 @@ export function fuehler(v, it) {
           s2 = (X[q + 8] + pz) * d[0] - (X[q + 6] + px) * d[1],
           s3 = (X[q + 11] + pz) * d[0] - (X[q + 9] + px) * d[1];
         if ((s0 < -breit && s1 < -breit && s2 < -breit && s3 < -breit) || (s0 > breit && s1 > breit && s2 > breit && s3 > breit)) continue;
-        for (let k = q / 2; k < q / 2 + 6; k++) {
-          const i = I[k] * 3,
+        // nicht über den Index: lod.js sortiert ihn nach Größe um, sobald ein Bau ruht
+        for (const k of ECKEN) {
+          const i = q + k,
             x = X[i] + px,
             z = X[i + 2] + pz;
           D.push(z * d[0] - x * d[1], X[i + 1] + o.y, x * d[0] + z * d[1]);

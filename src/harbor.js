@@ -4,12 +4,13 @@ import { WL } from './shade.js';
 import { FOOT, hyp, clamp, sample } from './util.js';
 import { MEHR } from './mass.js';
 import { natur, kante, auf, lot, kaiY } from './harbor-ground.js';
+import { uferzug, ziehen, klick, ansatz } from './harbor-rast.js';
 import { kai, anleger, mole, kaiW } from './harbor-build.js';
 import { leuchtturm, speicher, hafenkran, werft } from './harbor-haus.js';
 import { leben } from './harbor-life.js';
 import { waren } from './harbor-waren.js';
 export { berths, sperre } from './harbor-plan.js';
-export { linieVon, stueck, kaiAn };
+export { kaiAn };
 export { kaimauer, linie, farbe } from './harbor-build.js'; // für Kanäle und andere Ufermauern
 Object.assign(FOOT, { speicher: 1, leuchtturm: 1, werft: 1 });
 const RAND = 58 + MEHR; // weiter draußen wird nicht gebaut
@@ -53,45 +54,6 @@ export function ufer(x, z, R = 24) {
     }
   }
   return b;
-}
-// Die Wasserlinie von einem Punkt aus in beide Richtungen, s < 0 in die eine, s > 0 in die andere
-function linieVon(p, max = 72) {
-  const l = [{ x: p.x, z: p.z, s: 0 }];
-  for (const e of [1, -1]) {
-    let { x, z } = p,
-      t = null;
-    for (let s = 0.7; s <= max; s += 0.7) {
-      const [a, b] = grad(x, z),
-        g = hyp(a, b);
-      if (g < 1e-3) break;
-      let d = [(-b / g) * e, (a / g) * e];
-      if (t && d[0] * t[0] + d[1] * t[1] < 0) d = t;
-      t = d;
-      const q = zurLinie(x + d[0] * 0.7, z + d[1] * 0.7);
-      if (hyp(q[0], q[1]) > RAND || Math.abs(natur(...q) - WL) > 0.15 || hyp(q[0] - x, q[1] - z) < 0.1) break;
-      if (s > 9 && hyp(q[0] - p.x, q[1] - p.z) < 1.5) break; // einmal um den See
-      [x, z] = q;
-      const o = { x, z, s: s * e };
-      if (e > 0) l.push(o);
-      else l.unshift(o);
-    }
-  }
-  return l;
-}
-// Punkte vom Anfang bis s, in festem Abstand, damit beim Ziehen nichts wandert
-function stueck(l, s) {
-  const e = Math.sign(s) || 1,
-    at = (v) => {
-      const i = l.findIndex((p) => p.s >= v),
-        b = l[i < 0 ? l.length - 1 : i],
-        a = l[Math.max(0, (i < 0 ? l.length : i) - 1)],
-        t = clamp((v - a.s) / (b.s - a.s || 1));
-      return [a.x + (b.x - a.x) * t, a.z + (b.z - a.z) * t].map((c) => Math.round(c * 100) / 100);
-    },
-    p = [at(0)];
-  for (let v = 5; v < Math.abs(s) - 2; v += 5) p.push(at(v * e));
-  p.push(at(s));
-  return p;
 }
 // Richtung vom Land zum Wasser an einer Stelle
 const hinaus = (x, z) => {
@@ -158,29 +120,21 @@ function kinds(S, c, h) {
     klack(a, (L / 3.2) | 0);
     if (e) S.dim(m1(L) + ' m' + (sp ? ', ' + sp + (sp > 1 ? ' Speicher' : ' Speicher') : '') + (an ? ', ' + an + ' Anleger' : ''), e);
   };
-  const kaiSet = (a, s) => {
-    a.s = s;
-    a.it.pts = stueck(a.l, s);
-  };
   const kaiK = {
-    hover: (p, t, ov) => ring(p, ov),
+    hover(p, t, ov) {
+      const u = ansatz(W, p.x, p.z);
+      ov.ring(u ? 'dock' : 'ghost', (u || p).x, (u || p).z, 1.4);
+    },
     start(p, t) {
-      const u = ufer(p.x, p.z);
-      return { it: { ...t.o, seed: h.seed(), pts: [] }, on: false, leer: !u, l: u && linieVon(u), s: 0, z: 0 };
+      const U = uferzug(W, p.x, p.z);
+      return { it: { ...t.o, seed: h.seed(), pts: [] }, on: false, leer: !U, U, s: 0, z: 0 };
     },
     drag(e, p, a) {
       if (a.leer) return;
-      // nächste Stelle der Uferlinie zur Maus, ohne Sprünge ans andere Ufer
-      let b = null;
-      for (const q of a.l) {
-        const d = hyp(q.x - p.x, q.z - p.z) + 0.12 * Math.abs(q.s - a.s);
-        if (!b || d < b.d) b = { d, s: q.s };
-      }
-      if (Math.abs(b.s) < 4 && !a.on) return;
-      const s = (Math.sign(b.s) || Math.sign(a.s) || 1) * Math.max(4, Math.abs(b.s)),
-        now = performance.now();
-      if (Math.abs(s - a.s) < 0.3 || now - a.z < 34) return;
-      kaiSet(a, s);
+      a.p = p;
+      if (performance.now() - a.z < 34) return;
+      const alt = a.it.pts.join();
+      if (!ziehen(a.it, a.U, p, a) || a.it.pts.join() === alt) return;
       kaiShow(e, a);
       a.z = performance.now();
     },
@@ -193,15 +147,11 @@ function kinds(S, c, h) {
       a.it.mat = ['stein', 'holz', 'ziegel'][a.v];
       if (a.on) kaiShow(e, a);
     },
-    end(a) {
-      if (!a.on && !a.leer) {
-        // nur geklickt: ein kleiner Kai um die Stelle herum
-        const [lo, hi] = [a.l[0].s, a.l.at(-1).s],
-          s = clamp(-9, lo, 0);
-        a.l = a.l.map((q) => ({ ...q, s: q.s - s }));
-        kaiSet(a, Math.min(18, hi - s));
-        if (kante({ ...a.it, id: -1 }).L > 3.5) kaiShow(null, a, true);
-      }
+    end(a, e) {
+      if (a.on) a.p = (e && S.ground(e)) || a.p;
+      // die letzte Bewegung zählt auch, wenn sie dicht auf die vorige folgte
+      if (a.on && a.p) ziehen(a.it, a.U, a.p, a), kaiShow(null, a, true);
+      else if (!a.leer && klick(a.it, a.U, 18)) kaiShow(null, a, true);
       fertig(a, 'Drück am Ufer und zieh die Maus am Wasser entlang.');
     },
   };

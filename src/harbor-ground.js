@@ -17,6 +17,7 @@ const bil = (A, x, z) => {
     a = j * N + i;
   return lerp(lerp(A[a], A[a + 1], f), lerp(A[a + N], A[a + N + 1], f), v - j);
 };
+export const gelaende = () => TT;
 export const natur = (x, z) => (TT ? bil(TT.Y, x, z) : 0),
   boden = (x, z) => (TT ? bil(TT.Z, x, z) : 0);
 export const kaiY = (it) => WL + (it.hoch ?? 1.15);
@@ -82,12 +83,17 @@ export function front(it, h = natur, out = OUT) {
   });
   return { pts: q, L: s, k };
 }
+// fest: die Kante läuft genau durch die Punkte, siehe harbor-rast.js. it.k: Seite mit dem Land
+const linie = (it) => {
+  const pts = sample(it.pts, 0.5);
+  return { pts, L: pts.at(-1).s, k: it.k || 1 };
+};
 const C = new Map();
 export function kante(it) {
-  const key = it.pts.join() + '|' + (TT?.yv ?? 0),
+  const key = it.pts.join() + '|' + (it.fest ? 'f' + it.k : (TT?.yv ?? 0)),
     o = C.get(it.id ?? 0);
   if (o?.key === key) return o.f;
-  const f = front(it);
+  const f = it.fest ? linie(it) : front(it);
   C.set(it.id ?? 0, { key, f });
   return f;
 }
@@ -145,7 +151,7 @@ export function press(T, items, d) {
     const now = new Map();
     for (const it of items) {
       if (!PRESS[it.t] || (it.pts && it.pts.length < 2)) continue;
-      const k = JSON.stringify([it.pts, it.x, it.z, it.r, it.w, it.d, it.rot, it.hoch, !!it.sp, PRESS[it.t].box ? it.seed : 0, it.bf, PRESS[it.t].key?.(it, items)]),
+      const k = JSON.stringify([it.pts, it.x, it.z, it.r, it.w, it.d, it.rot, it.hoch, it.fest, it.k, !!it.sp, PRESS[it.t].box ? it.seed : 0, it.bf, PRESS[it.t].key?.(it, items)]),
         o = T.press.get(it.id);
       if (o?.k === k) now.set(it.id, o);
       else {
@@ -176,8 +182,15 @@ export function press(T, items, d) {
   const each = (b, f) => {
     for (let j = Math.max(j0, c(b[1])); j <= Math.min(j1, c(b[3])); j++) for (let i = Math.max(i0, c(b[0])); i <= Math.min(i1, c(b[2])); i++) f(j * N + i, X(i), X(j));
   };
-  for (const { it, b } of [...T.press.values()].sort((a, b) => (a.it.t === 'kai' ? 0 : 1) - (b.it.t === 'kai' ? 0 : 1))) {
+  // feste Kais zuletzt, sie schließen an das an, was daneben steht
+  const rang = ({ it }) => (it.t !== 'kai' ? 1 : it.fest ? 2 : 0);
+  for (const { it, b } of [...T.press.values()].sort((a, b) => rang(a) - rang(b))) {
     if (!hit(b, d)) continue;
+    if (it.t === 'kai' && it.fest) {
+      const neben = [...T.press.values()].filter((o) => o.it !== it && (o.it.t === 'kai' || (o.it.t === 'fleet' && o.it.ufer)) && hit(o.b, b)).map((o) => ({ F: kante(o.it), w: o.it.t === 'kai' ? flach(o.it) : 14 }));
+      deck(it, Z, Z, each, (x, z) => neben.some(({ F, w }) => ((q) => q.s > -0.3 && q.s < F.L + 0.3 && q.o > -4 && q.o < w)(lot(F, x, z))));
+      continue;
+    }
     if (PRESS[it.t].box) PRESS[it.t](it, Y, Z, each); // eigene Form, siehe speicher-plan.js
     else if (it.t === 'kai') deck(it, Y, Z, each);
     else if (it.t === 'mole') wall(it, Z, each);
@@ -187,7 +200,8 @@ export function press(T, items, d) {
   return d;
 }
 // Ebene Fläche hinter der Kante, davor tiefes Wasser
-function deck(it, Y, Z, each) {
+// neben(x, z): hier steht schon ein Nachbar, über das eigene Ende hinaus bleibt dessen Boden
+function deck(it, Y, Z, each, neben) {
   const F = kante(it),
     y = kaiY(it),
     w = flach(it),
@@ -218,6 +232,7 @@ function deck(it, Y, Z, each) {
       o = (-dx * p.tz + dz * p.tx) * F.k,
       e = Math.max(0, -u, u - F.L), // über das Ende hinaus
       n = Y[a];
+    if (e > 0 && neben?.(x, z)) return;
     if (o > 0.42) {
       const back = 2.2 + 1.7 * Math.abs(n - y),
         t = smooth(w + 0.5, w + 0.5 + Math.min(back, REACH - 1), o);

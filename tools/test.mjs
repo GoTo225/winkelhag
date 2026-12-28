@@ -445,8 +445,106 @@ const TESTS = {
         flat = (l) => l.flat(2),
         off = Math.max(...flat(a).map((v, i) => Math.abs(v - flat(b)[i])));
       await ok('same connections after reload', a.length > 0 && flat(a).length === flat(b).length && off < 0.03, off);
+      // Buildings that have stood for a while keep their triangles in another order, see lod.js. A connection built then must look the same
+      const sizes = () => p.run(() => [...__g.W.verbund.M].map(([k, m]) => k + ' ' + (m.mesh?.geometry.attributes.position.count || 0)).sort().join()),
+        first = await sizes();
+      await p.run(() => {
+        for (const n of __g.W.M.values()) {
+          const I = n.mesh?.geometry.index?.array;
+          if (I) for (let a = 0, b = I.length - 6; a < b; a += 6, b -= 6) for (let i = 0; i < 6; i++) [I[a + i], I[b + i]] = [I[b + i], I[a + i]];
+        }
+        for (const m of __g.W.verbund.M.values()) m.key = '';
+        __g.W.verbund.offen = true;
+      });
+      await p.wait(800);
+      await ok('same connections beside buildings at rest', first === (await sizes()), first + ' / ' + (await sizes()));
       await ok('no building errors', !(await p.run(() => __g.W.errors))?.length, await p.run(() => __g.W.errors));
       await p.shot('connections');
+    },
+  ],
+  // Quays: the wall stands on the drawn line, follows the shore and joins its neighbors without a gap
+  quay: [
+    {},
+    async (p, ok) => {
+      await p.newMap('kueste-normal-ohne-7', 'Test quay');
+      await p.look({ x: -14, z: -4, d: 78, a: 1.6, e: 1.1 }, { t: 12 });
+      // The free shore as the player sees it, before anything stands there
+      const shore = await p.run(async () => {
+          const { uferzug } = await import('/src/harbor-rast.js');
+          return uferzug(__g.W, -14, -4).l;
+        }),
+        at = async (...l) => {
+          await p.move(700, 250); // the toolbar lies at the edge, where the view scrolls
+          await p.wait(600);
+          return p.run((q) => q.map(({ x, z }) => {
+              const v = __g.cam.position.clone().set(x, Math.max(__g.ter.h(x, z), -0.6), z).project(__g.cam);
+              return [((v.x + 1) / 2) * innerWidth, ((1 - v.y) / 2) * innerHeight];
+            }), l.map((s) => shore.reduce((m, q) => (Math.abs(q.s - s) < Math.abs(m.s - s) ? q : m))));
+        },
+        put = async (name, ...l) => {
+          await p.tool('Hafen', name);
+          await p.drag(await at(...l));
+          await putAway(p);
+          await p.wait(600);
+        },
+        // smallest distance between the ends of the last piece and all others
+        gap = () =>
+          p.run(async () => {
+            const { kante } = await import('/src/harbor-ground.js'),
+              l = __g.W.items.filter((i) => i.t === 'kai' || i.ufer).map((i) => kante(i).pts),
+              n = l.pop();
+            return l.length ? Math.min(...l.flatMap((q) => [q[0], q.at(-1)]).flatMap((a) => [n[0], n.at(-1)].map((b) => Math.hypot(a.x - b.x, a.z - b.z)))) : 99;
+          }),
+        clear = async (n) => {
+          for (let i = 0; i < n; i++) await p.key('Control+z'), await p.wait(500);
+        },
+        joined = async (name) => ((g) => ok(name, g < 0.05, 'gap ' + g.toFixed(2) + ' m'))(await gap());
+      await put('Kai', -14, -7, 0, 2);
+      await ok('a quay as long as drawn', async () => Math.abs((await p.run(() => __g.W.items.filter((i) => i.t === 'kai').at(-1).pts.length)) - 5) < 2);
+      await put('Kai', 5, 12, 20);
+      await joined('a quay begun near another joins it');
+      await clear(1);
+      await put('Kai', 22, 12, 0, -8);
+      await joined('a quay drawn into another ends at it');
+      await clear(1);
+      await put('Kai', -4, -4);
+      await joined('a click on a quay continues it');
+      await clear(1);
+      await put('Speicherstadt', 5, 14, 26);
+      await joined('warehouses join a quay');
+      await clear(2);
+      await put('Speicherstadt', -26, -14, 0);
+      await put('Kai', 22, 12, 0, -8);
+      await joined('a quay joins warehouses');
+      await p.shot('quay');
+      await clear(1);
+      // the end handle makes it longer along the shore, and the wall stays on the line
+      await clear(1);
+      await put('Kai', -14, -7, 0);
+      await p.run(() => __g.W.items.find((i) => i.t === 'kai').id);
+      const [mid] = await at(-7);
+      await p.until(() => !__g.W.queue.length && ![...__g.W.sites.values()].some((s) => !s.done), 'quay is built');
+      await p.click(mid[0], mid[1] + 9);
+      await p.wait(600);
+      const long = () => p.run(async () => (await import('/src/harbor-ground.js')).kante(__g.W.items.find((i) => i.t === 'kai')).L),
+        a = await long(),
+        d = await p.run(() => {
+          const l = [...document.querySelectorAll('#handles .dot:not(.plus)')].map((b) => b.getBoundingClientRect()).map((r) => [r.x + r.width / 2, r.y + r.height / 2]);
+          return l.at(-1);
+        });
+      const [to] = await at(16);
+      await p.drag([d, to]);
+      await p.wait(600);
+      await ok('the end handle follows the shore', async () => (await long()) > a + 8, a.toFixed(1) + ' m to ' + (await long()).toFixed(1) + ' m');
+      await ok('the wall stands on the line', async () =>
+        p.run(async () => {
+          const { kante } = await import('/src/harbor-ground.js'),
+            it = __g.W.items.find((i) => i.t === 'kai'),
+            F = kante(it);
+          return it.pts.every(([x, z]) => Math.min(...F.pts.map((q) => Math.hypot(q.x - x, q.z - z))) < 0.5);
+        }),
+      );
+      await same(p, ok, 'quay');
     },
   ],
   // Shadows or surfaces that jump back and forth from frame to frame while something is dragged

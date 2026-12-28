@@ -7,6 +7,7 @@ import { MEHR } from './mass.js';
 import { Frame } from './geo.js';
 import { clamp, lerp, hyp, TAU, FOOT, KLEIN, inside, local, sample } from './util.js';
 import { align, dock, stretch, corner, wallEnd } from './snap.js';
+import { greifbar, festigen, schieben } from './harbor-rast.js';
 import { makeHandles, shift } from './handles.js';
 import { Overlay } from './overlay.js';
 import * as R from './row.js';
@@ -124,6 +125,10 @@ export function input(c) {
       S.docks = dock(W, t, (q) => q === it);
       Object.assign(it, { x: t.x, z: t.z, rot: t.rot });
       return;
+    }
+    if (l.length === 1 && greifbar(l[0]) && S.snapping()) {
+      festigen(st[0]);
+      return schieben(W, l[0], st[0], dx, dz);
     }
     l.forEach((it, i) => shift(it, st[i], dx, dz));
   };

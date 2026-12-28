@@ -175,6 +175,14 @@ export function kai(it, ctx) {
       const p = auf(F, clamp(s, 0, L), o);
       return new Frame(p.x, y + h, p.z, Math.atan2(-p.nx, -p.nz) + ro);
     },
+    // in engen Bögen reicht der Belag nur bis zur Mitte des Bogens, sonst falten sich die Steine
+    eng = F.pts.map((p, i) => {
+      const a = F.pts[Math.max(0, i - 3)],
+        b = F.pts[Math.min(F.pts.length - 1, i + 3)],
+        dreh = (a.tx * b.tz - a.tz * b.tx) * F.k; // > 0: das Land liegt innen
+      return dreh > 0.02 ? Math.max(0.9, ((b.s - a.s) / Math.asin(Math.min(1, dreh))) * 0.92) : 99;
+    }),
+    flur = (s, o, h) => at(s, Math.min(o, eng[clamp(Math.round(s * 2), 0, eng.length - 1)]), h),
     T = teilung(it, L);
   const m = kaimauer(g, F, {
     y,
@@ -197,7 +205,7 @@ export function kai(it, ctx) {
           c = r.is(0.12) ? PAL.wood[3] : st.wc;
         for (const [o0, o1] of cut ? [[0.3, cut - 0.01], [cut + 0.01, t]] : [[0.3, t]]) {
           const p = [];
-          for (const v of [-0.07, 0.03 + h]) p.push(at(a + 0.012, o0, v), at(b - 0.012, o0, v), at(b - 0.012, o1, v), at(a + 0.012, o1, v));
+          for (const v of [-0.07, 0.03 + h]) p.push(flur(a + 0.012, o0, v), flur(b - 0.012, o0, v), flur(b - 0.012, o1, v), flur(a + 0.012, o1, v));
           g.hex8(p, vary(r, c, 0.2));
         }
         a = b;
@@ -221,7 +229,7 @@ export function kai(it, ctx) {
           const c = zi && j % 4 ? mixc(st.bc, PAL.stone[1], 0.35) : P.stoneC(r, gr, 0.55),
             h = 0.004 + r() * 0.022,
             k = () => 0.018 + r() * 0.03;
-          platte(g, at(a + k(), o0 + k(), h), at(b - k(), o0 + k(), h), at(b - k(), o1 - k(), h), at(a + k(), o1 - k(), h), vary(r, c, 0.07));
+          platte(g, flur(a + k(), o0 + k(), h), flur(b - k(), o0 + k(), h), flur(b - k(), o1 - k(), h), flur(a + k(), o1 - k(), h), vary(r, c, 0.07));
         }
         a = b;
       }

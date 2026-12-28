@@ -10,6 +10,7 @@ import { txt } from './sprache.js';
 import { GRIFFE, FREI, FLACH } from './extra.js';
 import { stretch } from './snap.js';
 import { halten } from './zutat-ort.js';
+import { greifbar, festigen, punktZiehen } from './harbor-rast.js';
 // Ding um dx, dz verschieben, s = Zustand vor dem Ziehen
 export const shift = (it, s, dx, dz) => {
   if (it.pts) it.pts = s.pts.map((q) => [q[0] + dx, q[1] + dz, ...q.slice(2)]);
@@ -129,6 +130,9 @@ export function makeHandles(c, S) {
     }
     GRIFFE[it.t]?.(add, it, { W, ter, gp, clamp, cam });
     if (it.pts) {
+      const kai = greifbar(it);
+      if (kai && festigen(it)) W.sync(it);
+      let zug = null; // Merker für einen Zug am Ufer
       const closed = isClosed(it),
         n = it.pts.length,
         drop = (i) => {
@@ -162,11 +166,17 @@ export function makeHandles(c, S) {
           'dot',
           '',
           'Punkt verschieben',
-          () => it.pts[i] && gp([it.pts[i][0], 0, it.pts[i][1]]),
-          (e, { p }) => {
-            if (p) put(i, p);
+          () => ((q) => q && gp([q[0], 0, q[1]]))(kai && i === n - 1 ? it.pts.at(-1) : it.pts[i]),
+          (e, { p, s }) => {
+            if (!p) return;
+            if (kai) {
+              festigen(s);
+              Object.assign(it, { fest: 1, k: s.k });
+              punktZiehen(W, it, s, Math.min(i, s.pts.length - 1), p, S.snapping(), (zug ??= {}));
+            } else put(i, p);
           },
           {
+            ...(kai && { start: () => (zug = null) }),
             fix: true,
             tip: 'Punkt verschieben. Doppelklick entfernt ihn.',
             drop: () => drop(i),
