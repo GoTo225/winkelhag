@@ -683,7 +683,7 @@ export class World {
       this.s.add(mesh);
     }
     const n = { key, sig, hh, fliesst: f ? job.fl : !fr && it.gm === undefined && this.T.unruhig(bb(it), 4), jk: c.J?.key, vk: job.vb?.key, nb: job.nb, vb: job.vb, fla: job.fla, mesh, out: g.out, anim: [], pj, lo: c.lo, roh: c.roh };
-    if (!f && !fr && g.out.anim.some((a) => a.k === 'teil')) n.ab = abdruck(g);
+    if (!f && !fr && !c.lo && g.out.anim.some((a) => a.k === 'teil')) n.ab = abdruck(g);
     if (mesh) fr?.setz(mesh, it, g, this);
     if (mesh && it.of && !(STUFE && it.t !== 'wall')) mesh.geometry.userData.grob = 2.4; // lange Mauern aus vielen Teilen dürfen fern gröber werden
     else if (STUFE && mesh && HALME.has(it.t)) mesh.geometry.userData.grob = 0.4; // Halme sind schmal, ohne sie wäre das Feld braun

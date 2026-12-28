@@ -4,6 +4,8 @@ What is new for the player. Versions follow `MAJOR.MINOR.PATCH`: PATCH repairs o
 
 ## Unreleased
 
+- **Quays follow the mouse:** drawing a quay or moving one of its points no longer stutters next to other quays. Crates, nets and rowing boats step aside while you pull and come back when you let go
+
 ## 1.2.3 (2026-12-28)
 
 - **Smoother building:** the picture hardly stutters any more after you put a house down, above all in harbors and on large maps. Quays and warehouses stay as they are when the new house changes nothing about them, and the models for the distant view are prepared in small steps

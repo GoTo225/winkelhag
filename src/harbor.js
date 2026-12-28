@@ -1,7 +1,7 @@
 // Hafen: Kai, Anleger, Mole, Leuchtturm, Kran, Bootswerft. Dieser Teil kennt Werkzeuge, Auswahl und Griffe.
 // harbor-ground.js formt das Ufer, harbor-build.js und harbor-haus.js bauen, harbor-plan.js stellt auf, harbor-life.js belebt
 import { WL } from './shade.js';
-import { FOOT, hyp, clamp, sample } from './util.js';
+import { FOOT, LEICHT, hyp, clamp, sample } from './util.js';
 import { MEHR } from './mass.js';
 import { natur, kante, auf, lot, kaiY } from './harbor-ground.js';
 import { uferzug, ziehen, klick, ansatz } from './harbor-rast.js';
@@ -13,6 +13,7 @@ export { berths, sperre } from './harbor-plan.js';
 export { kaiAn };
 export { kaimauer, linie, farbe } from './harbor-build.js'; // für Kanäle und andere Ufermauern
 Object.assign(FOOT, { speicher: 1, leuchtturm: 1, werft: 1 });
+LEICHT.kai = 1; // ohne Kleinkram, solange jemand zieht, siehe ctx.lo in harbor-build.js
 const RAND = 58 + MEHR; // weiter draußen wird nicht gebaut
 const m1 = (v) => (Math.round(v * 10) / 10).toLocaleString('de-DE');
 // ---------- Ufer finden und verfolgen ----------

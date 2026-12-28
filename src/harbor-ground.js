@@ -124,6 +124,53 @@ export const lot = (F, x, z) => {
 };
 export const moleW = (it) => it.w || 3.4,
   moleY = WL + 0.95;
+// Liegt der Punkt auf dem Platz hinter dieser Kante? Wie lot, nur ohne Objekte und Wurzeln: beim Ziehen wird das je Bild für
+// zehntausende Punkte gefragt. Der Kasten ist weit genug auch für scharfe Ecken
+const liegtAn = ({ F, w }, x, z) => {
+  let K = F.kasten;
+  const P = F.pts;
+  if (!K) {
+    const X = Float64Array.from(P, (p) => p.x),
+      V = Float64Array.from(P, (p) => p.z);
+    K = F.kasten = { X, V, b: [Math.min(...X), Math.min(...V), Math.max(...X), Math.max(...V)], B: [] };
+    // je acht Punkte ein Kreis: liegt er ferner als der beste Punkt, muss keiner davon geprüft werden
+    for (let k = 0; k < P.length; k += 8) {
+      const l = P.slice(k, k + 8),
+        q = l[l.length >> 1];
+      K.B.push(q.x, q.z, Math.max(...l.map((p) => hyp(p.x - q.x, p.z - q.z))) + 1e-6);
+    }
+  }
+  const { X, V, b, B } = K,
+    m = Math.max(4, w) * 1.5 + 2;
+  if (x < b[0] - m || x > b[2] + m || z < b[1] - m || z > b[3] + m) return false;
+  let i = 0,
+    d = Infinity;
+  for (let j = 0, k = 0; k < X.length; j += 3) {
+    const u = x - B[j],
+      v = z - B[j + 1],
+      r = Math.sqrt(d) + B[j + 2],
+      e = Math.min(X.length, k + 8);
+    if (u * u + v * v > r * r) {
+      k = e;
+      continue;
+    }
+    for (; k < e; k++) {
+      const p = x - X[k],
+        q = z - V[k],
+        n = p * p + q * q;
+      if (n < d) {
+        d = n;
+        i = k;
+      }
+    }
+  }
+  const p = P[i],
+    dx = x - p.x,
+    dz = z - p.z,
+    s = p.s + dx * p.tx + dz * p.tz,
+    o = (-dx * p.tz + dz * p.tx) * F.k;
+  return s > -0.3 && s < F.L + 0.3 && o > -4 && o < w;
+};
 // Drehung des Wassers: +z der Slipanlage zeigt zum Wasser, sie fällt vom Land hinein
 export const slip = (it, v) => {
   const t = clamp(v / it.d + 0.5);
@@ -164,11 +211,11 @@ export function press(T, items, d) {
     T.press = now;
   }
   if (!d) return null;
-  // ein Kai, dessen Ufer sich bewegt hat, zieht ganz um
+  // ein Kai, dessen Ufer sich bewegt hat, zieht ganz um. Feste Kais bleiben liegen, von ihnen wird nur der geänderte Bereich neu
   for (let more = true; more;) {
     more = false;
     for (const o of T.press.values())
-      if (o.it.t === 'kai' && hit(o.b, d) && (o.b[0] < d[0] || o.b[1] < d[1] || o.b[2] > d[2] || o.b[3] > d[3])) {
+      if (o.it.t === 'kai' && !o.it.fest && hit(o.b, d) && (o.b[0] < d[0] || o.b[1] < d[1] || o.b[2] > d[2] || o.b[3] > d[3])) {
         d = join(d, o.b);
         more = true;
       }
@@ -188,7 +235,7 @@ export function press(T, items, d) {
     if (!hit(b, d)) continue;
     if (it.t === 'kai' && it.fest) {
       const neben = [...T.press.values()].filter((o) => o.it !== it && (o.it.t === 'kai' || (o.it.t === 'fleet' && o.it.ufer)) && hit(o.b, b)).map((o) => ({ F: kante(o.it), w: o.it.t === 'kai' ? flach(o.it) : 14 }));
-      deck(it, Z, Z, each, (x, z) => neben.some(({ F, w }) => ((q) => q.s > -0.3 && q.s < F.L + 0.3 && q.o > -4 && q.o < w)(lot(F, x, z))));
+      deck(it, Z, Z, each, (x, z) => neben.some((n) => liegtAn(n, x, z)));
       continue;
     }
     if (PRESS[it.t].box) PRESS[it.t](it, Y, Z, each); // eigene Form, siehe speicher-plan.js

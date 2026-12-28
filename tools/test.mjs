@@ -1019,6 +1019,38 @@ const TESTS = {
       await ok('the graphics card gets its memory back', b.gpu < a.gpu + 4 && b.geometries <= a.geometries + 3, n);
     },
   ],
+  // A quay is built without its goods while a hand moves it. They must be back afterwards, the same as before
+  quayGoods: [
+    {},
+    async (p, ok) => {
+      await p.meadow(120);
+      const id = await p.run(() => {
+        const k = { t: 'kai', fest: 1, k: 1, w: 4.6, mat: 'stein', leb: 3, seed: 7, pts: [[-14, 0], [-5, 1], [5, 0], [14, 2]] };
+        __g.W.add(k);
+        __g.W.sync();
+        return k.id;
+      });
+      const done = () => p.until((id) => __g.ready() && !__g.W.lite.size && !__g.W.queue.length && __g.W.M.get(id)?.lo === false, 'the quay stands', 60, id),
+        look = () => p.run((id) => { const m = __g.W.M.get(id); return { corners: m.mesh.geometry.attributes.position.count, parts: m.anim.length }; }, id),
+        move = (dx) => p.run(([id, dx]) => {
+          const { W } = __g, it = W.get(id);
+          it.pts[1][0] += dx;
+          W.lite.set(id, performance.now());
+          W.sync(it, false);
+          const m = W.M.get(id);
+          return { corners: m.mesh.geometry.attributes.position.count, light: !!m.lo };
+        }, [id, dx]);
+      await done();
+      const a = await look(),
+        b = await move(1);
+      await done();
+      await move(-1);
+      await done();
+      const c = await look();
+      await ok('the quay is lighter in the hand', b.light && b.corners < a.corners * 0.9, JSON.stringify([a, b]));
+      await ok('its goods are back afterwards', a.corners === c.corners && a.parts === c.parts, JSON.stringify([a, c]));
+    },
+  ],
   // Stalls between a market hall and its neighbours, on the left half of the map as well
   stalls: [
     {},

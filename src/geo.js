@@ -541,7 +541,10 @@ export function abdruck(g) {
   let h = 2166136261;
   const zahlen = (a, n) => {
       const u = new Uint32Array(a.buffer, a.byteOffset, (n * a.BYTES_PER_ELEMENT) >> 2);
-      for (let i = 0; i < u.length; i++) h = Math.imul(h ^ u[i], 16777619) ^ (h >>> 15);
+      // k statt h: eine Zahl außerhalb der Funktion legt der Browser bei jedem Schritt neu an, das wäre zehnmal so langsam
+      let k = h | 0;
+      for (let i = 0, e = u.length; i < e; i++) k = Math.imul(k ^ u[i], 16777619) ^ (k >>> 15);
+      h = k;
     },
     netz = (g) => (zahlen(g.D[0], g.n * 12), zahlen(g.D[1], g.n * 16), zahlen(g.D[2], g.n * 6), zahlen(g.D[3], g.n), zahlen(g.D[4], g.n));
   netz(g);
