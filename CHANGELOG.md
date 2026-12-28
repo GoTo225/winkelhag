@@ -4,6 +4,8 @@ What is new for the player. Versions follow `MAJOR.MINOR.PATCH`: PATCH repairs o
 
 ## Unreleased
 
+- **Fixed:** fields, farm yards and fairgrounds can be clicked anywhere on their ground, not only on a plant or a post
+
 ## 1.0.0 (2026-12-28)
 
 The first numbered version. The game so far, and what came in last:

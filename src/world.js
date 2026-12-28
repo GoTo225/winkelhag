@@ -1171,6 +1171,26 @@ export class World {
       const q = c.dot(d);
       if (q > 0 && c.addScaledVector(d, -q).length() < r && (!best || q < best.d)) best = { d: q, id: t.id };
     }
+    // Zwischen Halmen, Beeten und Buden liegt nur Boden: Dort zählt die ganze Fläche. Liegt etwas davor, gewinnt das
+    let eng = Infinity,
+      flur = null;
+    if (d.y < -0.05)
+      for (const it of this.items) {
+        if (it.x === undefined || !(it.t === 'field' || FOOT[it.t] || KLEIN[it.t]) || !(it.r || (it.w && it.d))) continue;
+        const F = it.r ? it.r * it.r * 3 : it.w * it.d;
+        if (F >= eng) continue;
+        let y = this.T.h(it.x, it.z),
+          q;
+        for (let i = 0; i < 4; i++) {
+          q = (y - o.y) / d.y;
+          y = this.T.h(o.x + d.x * q, o.z + d.z * q);
+        }
+        if (q > 0 && (!best || q < best.d - 0.3) && inside(it, o.x + d.x * q, o.z + d.z * q)) {
+          eng = F;
+          flur = { d: q, id: it.id };
+        }
+      }
+    best = flur || best;
     const v = best && this.virt.get(best.id);
     if (v) this.teil = v; // welches Stück der Mauer
     // Anbauten der Stadtmauer gehören beim Anfassen zum Haus

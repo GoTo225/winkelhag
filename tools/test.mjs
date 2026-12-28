@@ -756,6 +756,29 @@ const TESTS = {
       await p.tool('Wege');
       await p.click(700, 300, 'right');
       await ok('right click puts the tool away', (await p.run(() => document.querySelector('#bar [aria-pressed=true]').textContent.trim())) === 'Auswählen');
+      // Fields are mostly bare ground: a click between the plants counts as well, and something in front of them wins
+      for (const crop of ['kuerbis', 'sonne', 'wein']) {
+        await p.meadow(45);
+        await p.run((crop) => {
+          __g.W.add({ t: 'field', crop, x: 0, z: 0, w: 10, d: 8, rot: 0.3, seed: 5 });
+          __g.W.add({ t: 'house', x: 0, z: 9, w: 6, d: 5, h: 1, rot: 0, seed: 3 });
+          __g.W.sync();
+        }, crop);
+        await p.until(() => __g.ready(), crop);
+        const spots = await p.run(() => {
+            const at = (x, y, z) => ((v) => [(v.x + 1) * innerWidth / 2, (1 - v.y) * innerHeight / 2])(__g.cam.position.clone().set(x, y, z).project(__g.cam));
+            return { field: [-3.3, -1.1, 1.1, 3.3].flatMap((x) => [-2.5, 0, 2].map((z) => at(x, __g.ter.h(x, z), z))), house: at(0, __g.ter.h(0, 9) + 2.5, 9) };
+          }),
+          hit = async ([x, y]) => {
+            await p.key('Escape');
+            await p.click(x, y);
+            return p.run(() => document.querySelector('#sel').hidden ? '' : __g.inp && (__g.W.items.find((i) => i.id === __g.sel?.id) || {}).t);
+          },
+          got = [];
+        for (const q of spots.field) got.push(await hit(q));
+        await ok(crop + ' field: every click selects it', got.every((t) => t === 'field'), got.join());
+        await ok(crop + ' field: the house beside it stays its own', (await hit(spots.house)) === 'house');
+      }
     },
   ],
   saves: [
