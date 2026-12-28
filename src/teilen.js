@@ -163,7 +163,7 @@ export async function ausLink(h, roh) {
   if (s.getUint32(0) !== summe(b.subarray(4))) throw Error('Link unvollständig');
   const a = 8 + s.getUint32(4),
     d = JSON.parse(new TextDecoder().decode(b.subarray(8, a)));
-  if (!Array.isArray(d.l) || !sauber(d.l) || !sauber(d.karte)) throw Error('Link enthält Fremdes');
+  if (!Array.isArray(d.l) || !Number.isInteger(d.v) || !sauber(d.l) || !sauber(d.karte)) throw Error('Link enthält Fremdes');
   const k = d.u !== undefined && quelle(d.karte, +gr),
     u = k && (await urbild(k));
   if (u ? kennung(u.items) !== d.u : k === null) throw Error('Kartencode ergibt etwas anderes');
