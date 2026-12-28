@@ -135,8 +135,15 @@ const TESTS = {
       });
       await p.until(() => __g.ready(), 'the buildings stand', 60);
       // every building with its neighbors' links, gap fillers and town wall pieces
-      const built = () => p.run(() => [__g.W.M, __g.W.verbund.M, __g.W.fuge.M, __g.W.btw.M].map((M) => [...M.values()].map((m) => m.mesh?.geometry.id).sort().join()).join('|'));
-      const shell = await built();
+      const built = () => p.run(() => Object.fromEntries(['W', 'verbund', 'fuge', 'btw'].flatMap((k) => [...(k === 'W' ? __g.W : __g.W[k]).M].map(([id, m]) => [k + ' ' + id, m.mesh?.geometry.id ?? 0]))));
+      // what buildings add to each other comes a moment after them
+      let shell = await built();
+      for (let i = 0; i < 20; i++) {
+        await p.wait(1000);
+        const next = await built();
+        if (JSON.stringify(next) === JSON.stringify(shell)) break;
+        shell = next;
+      }
       // entry by double click, one part of each kind of place
       await twice(p, ...(await spot(p, 0, 2.5, 0)));
       await ok('double click opens the detail mode', await p.run(() => __g.det.on && __g.det.it.x === 0 && !document.querySelector('#teile').hidden));
@@ -184,7 +191,9 @@ const TESTS = {
       await p.key('Escape');
       await p.key('Escape');
       await ok('Escape leads back', async () => await p.run(() => !__g.det.on && !document.body.classList.contains('detail')));
-      await ok('no building was rebuilt', shell === (await built()));
+      const after = await built(),
+        moved = [...new Set([...Object.keys(shell), ...Object.keys(after)])].filter((k) => shell[k] !== after[k]);
+      await ok('no building was rebuilt', !moved.length, moved.map((k) => `${k}: ${shell[k]} > ${after[k]}`).join('; '));
       // other buildings: joined houses, tower, fort, wall
       const again = async (x, z, name, orte, y = 2.2) => {
         await p.key('Escape');
@@ -887,6 +896,9 @@ const todo = names.filter((n) => n !== 'files'),
         rows.push(['ran to the end', false, e.message]);
         await p?.shot('failed').catch(() => {});
       } finally {
+        // without its worker the game still works, so nobody would notice, but it stutters
+        const lost = await p?.run(() => globalThis.__g?.W.fadenAus).catch(() => null);
+        if (lost) rows.push(['the worker is alive', false, lost]);
         if (p?.errors.length) rows.push(['no errors in the browser', false, [...new Set(p.errors)].slice(0, 5).join('\n        ')]);
         await p?.close();
       }

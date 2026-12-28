@@ -24,7 +24,9 @@ import { VERBUND, TEILE } from './extra.js';
 import { segD } from './fort-plan.js';
 const NIX = new T.Vector3(),
   WEIT = 24; // größer ist keine Weite
-const PARTNER = new Set(Object.entries(VERBUND).flatMap(([t, r]) => (r ? [t, ...[r].flat().flatMap((e) => e.mit || [])] : [])));
+// Erst beim ersten Gebrauch: extra.js lädt diese Datei im Kreis und ist hier vielleicht noch nicht fertig
+let partner = null;
+const PARTNER = () => (partner ??= new Set(Object.entries(VERBUND).flatMap(([t, r]) => (r ? [t, ...[r].flat().flatMap((e) => e.mit || [])] : []))));
 const liste = (t) => ((r) => (r ? [].concat(r) : []))(VERBUND[t]);
 // Bauten aus Teilen (Höfe, Ställe) und einzelne zählen gleich
 const PAAR = new Map();
@@ -101,7 +103,7 @@ export class Verbund {
   // dann bleibt alles gültig, was von den anderen Dingen gemerkt ist
   sync(zone, act = null) {
     const W = this.W,
-      I = W.items.filter((i) => PARTNER.has(i.t) && i.x !== undefined && !W.draft.has(i.id)),
+      I = W.items.filter((i) => PARTNER().has(i.t) && i.x !== undefined && !W.draft.has(i.id)),
       F = new Map(),
       alt = zone && this.C,
       C = (this.C = new Map()),

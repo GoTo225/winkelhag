@@ -154,4 +154,4 @@ A plan runs in one go and delays that frame, so spend triangles where the player
 
 ### Import order
 
-Areas are loaded in a circle with `src/site.js` and `src/world.js`. Take shared tables (`FOOT`, `KLEIN`, `LEICHT`, `FELD`) from `src/util.js`.
+Areas are loaded in a circle with `src/site.js` and `src/world.js`. Read tables from `src/extra.js` inside functions, never while a file loads: in the worker they may not exist yet, and the game then builds everything on the main thread without a visible error. Take shared tables (`FOOT`, `KLEIN`, `LEICHT`, `FELD`) from `src/util.js`.

@@ -45,6 +45,7 @@ export class Faden {
     console.warn('Nebenfaden', e);
     this.w.terminate();
     this.W.faden = null;
+    this.W.fadenAus = String(e); // für die Prüfungen: das Spiel läuft weiter, aber es stockt
     for (const r of this.bilder.values()) r(null);
     this.bilder.clear();
     for (const q of this.W.queue) q.an = 0;

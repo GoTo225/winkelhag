@@ -14,6 +14,17 @@ Draw rows of houses, town walls, rivers and castles with the mouse. You decide w
 
 Put houses next to each other and they grow into one row, with roofs that meet, shared chimneys and interlocking stonework. Leave a gap and the game fills it with a garden wall, a gate or a covered passage. Move a house away and the connection disappears again.
 
+| | |
+|---|---|
+| ![A house that has become part of the town wall](docs/bilder/mauerhaus.jpg) | ![Tree houses with rope bridges](docs/bilder/baumdorf.jpg) |
+| **A house in the town wall** gets a fortified front and doors to the wall walk | **Tree houses** hang rope bridges, slides and platforms between them. Towers, chapels, stilt houses and many others connect in their own way |
+
+### Decorate every building
+
+![Detail mode with a decorated house](docs/bilder/detail.jpg)
+
+Double-click a building and place details directly on it: doors, archways, dormers, bay windows, balconies, stairs, chimneys, lanterns, barrels, a stork's nest or a sleeping cat. There are 91 parts in more than 400 kinds. Each one finds its place on wall, roof or ground by itself, and moves along when you move the building.
+
 ### Everything reacts to its surroundings
 
 | | |
@@ -113,6 +124,7 @@ Then press F5 once in the game. Your maps are kept.
 | `Ctrl+S` | Save the game |
 | `Ctrl+Z` | Undo |
 | `F` | Photo mode |
+| Double click or `V` | Decorate the building |
 | `H` | Show all keys |
 
 ## Maps

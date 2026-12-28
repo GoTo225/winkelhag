@@ -5,6 +5,8 @@ self.matchMedia = () => ({ matches: false });
 const warten = [];
 onmessage = (e) => warten.push(e);
 try {
+  // Eine Datei zuerst: gleichzeitig geladen, liefe die Reihenfolge im Ladekreis jedes Mal anders
+  await import('./world.js');
   const [{ World, pids, fresh, buildAny, freeCtx }, { MENUE }, { Terrain }, { N, SIZE }, { PLATZ }, { pflege }, { tend }, { joins }, { plan, strecke, stages, quick, works }, { alsZahl }] = await Promise.all(
     ['world', 'extra', 'terrain', 'mass', 'square', 'speicher-plan', 'harbor-plan', 'join', 'site', 'geo', 'people'].map((n) => import(`./${n}.js`)),
   );

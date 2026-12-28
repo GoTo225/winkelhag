@@ -103,6 +103,8 @@ const play = async (name, root, round) => {
       a.d.push(...used.map((f) => f[1]));
       for (const f of used.toSorted((x, y) => y[1] - x[1]).slice(0, 3)) if (f[1] > 25) a.slow.push([f[1], causes(profile, f[0] - f[1] - zero, f[0] - zero)]);
     }
+    const lost = await p.run(() => __g.W.fadenAus || (!__g.W.faden && 'not started'));
+    if (lost) console.log(`${name}: the worker is gone, everything is built on the main thread. ${lost}`);
     if (p.errors.length) console.log(name, 'errors:', p.errors.slice(0, 3).join('\n'));
   } finally {
     await p.close();
