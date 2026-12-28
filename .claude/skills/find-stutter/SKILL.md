@@ -19,6 +19,8 @@ Make the older version with `git worktree add <folder> <commit>`. Without `--bas
 
 The tool takes turns between both versions because the load of the computer drifts. When it prints `WARNING`, other programs distort the numbers: wait until the computer is quiet, or trust only what stays true in every round.
 
+When no function of the game explains a long frame, the browser or Windows caused it. `page.trace(categories)` in `tools/browser.mjs` records what the graphics process does, and an almost empty page as a control shows whether the game is involved at all. `--show` measures in a visible window: ask the player first, it opens on their screen, which has to be unlocked.
+
 Done when the table shows the stutter the player described, in the older version.
 
 ### 2. Name the cause

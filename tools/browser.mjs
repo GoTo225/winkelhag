@@ -16,13 +16,14 @@ const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; ch
   KEYS = { Escape: 27, Enter: 13, F11: 122, ' ': 32 };
 
 // root: folder with the game. path: added to the address, such as '?seed=82#neu'. village: start from a copy of the player's maps
-export async function open({ root = ROOT, path = '', lang = 'de', out = null, village = false, size = [1600, 900], guide = false, ready = 120 } = {}) {
+export async function open({ root = ROOT, path = '', lang = 'de', out = null, village = false, size = [1600, 900], guide = false, ready = 120, flags = [], show = false } = {}) {
   const exe = EXE.find(existsSync);
   if (!exe) throw new Error('Chrome or Edge not found');
   const profile = mkdtempSync(join(tmpdir(), 'winkelhag-test-')),
     errors = [],
     calls = new Map(),
-    once = new Map();
+    once = new Map(),
+    many = new Map();
   if (village)
     for (const d of ['Local Storage', 'IndexedDB']) {
       const from = join(PLAYER, 'Default', d);
@@ -30,7 +31,7 @@ export async function open({ root = ROOT, path = '', lang = 'de', out = null, vi
     }
   const child = spawn(
     exe,
-    ['--headless=new', `--user-data-dir=${profile}`, '--remote-debugging-port=0', `--window-size=${size}`, `--lang=${lang}`, '--force_high_performance_gpu', '--enable-gpu', '--ignore-gpu-blocklist', '--no-first-run', '--no-default-browser-check', 'about:blank'],
+    [...(show ? [] : ['--headless=new']), `--user-data-dir=${profile}`, '--remote-debugging-port=0', `--window-size=${size}`, `--lang=${lang}`, '--force_high_performance_gpu', '--enable-gpu', '--ignore-gpu-blocklist', '--no-first-run', '--no-default-browser-check', ...flags, 'about:blank'],
     { stdio: 'ignore' },
   );
   let ws,
@@ -104,8 +105,9 @@ export async function open({ root = ROOT, path = '', lang = 'de', out = null, vi
     else if (method === 'Runtime.exceptionThrown') errors.push((p.exceptionDetails.exception?.description || p.exceptionDetails.text).slice(0, 500));
     else if (method === 'Runtime.consoleAPICalled' && p.type === 'error') errors.push('console: ' + p.args.map((a) => a.value ?? a.description).join(' ').slice(0, 500));
     else if (method === 'Inspector.targetCrashed') errors.push('the page crashed');
+    else if (many.has(method)) many.get(method)(p);
     else if (once.has(method)) {
-      once.get(method)();
+      once.get(method)(p);
       once.delete(method);
     }
   };
@@ -218,6 +220,19 @@ export async function open({ root = ROOT, path = '', lang = 'de', out = null, vi
   const page = {
     visit, newMap,
     root, errors, cdp, run, until, loaded, close, move, down, up, click, wheel, drag, key, press, fill, reloads, wait,
+    // Records what the browser and its graphics process do. The returned function stops and gives the trace events
+    trace: async (categories) => {
+      const l = [];
+      many.set('Tracing.dataCollected', (d) => l.push(...d.value));
+      await cdp('Tracing.start', { transferMode: 'ReportEvents', traceConfig: { recordMode: 'recordUntilFull', includedCategories: categories } });
+      return async () => {
+        const done = new Promise((r) => once.set('Tracing.tracingComplete', r));
+        await cdp('Tracing.end');
+        await done;
+        many.delete('Tracing.dataCollected');
+        return l;
+      };
+    },
     tool: async (group, name) => {
       await press('#bar button', group);
       if (name) await press('#sub button', name);

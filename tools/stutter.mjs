@@ -1,6 +1,7 @@
 // Finds stutters: plays the same scene in two versions by turns, compares the frames and names the causes.
 //   node tools/stutter.mjs --base ../old-copy          this copy against another one
 //   node tools/stutter.mjs                             this copy only, causes included
+//   --show                                             in a visible window, exactly as players see it (screen unlocked)
 //   --seed 57   --map dorf-gross-82   --rounds 3   --only drag-castle,build-castle
 import { resolve } from 'node:path';
 import { cpus } from 'node:os';
@@ -11,6 +12,7 @@ const opt = (n, d) => (process.argv.includes(n) ? process.argv[process.argv.inde
   base = opt('--base'),
   rounds = +opt('--rounds', base ? 3 : 1),
   only = opt('--only')?.split(','),
+  show = process.argv.includes('--show'),
   versions = base ? [['base', resolve(base)], ['new', ROOT]] : [['new', ROOT]];
 
 // Something else on the graphics card or processor makes every number worthless, so say it first
@@ -67,7 +69,8 @@ const causes = (profile, from, to) => {
 
 const all = {};
 const play = async (name, root, round) => {
-  const p = await open({ root, path: opt('--map') ? '' : `?seed=${opt('--seed', 57)}#neu` });
+  // Without a real window Windows sometimes takes 500 ms to accept a finished picture, even from an empty page. The flag avoids it
+  const p = await open({ root, show, flags: show ? [] : ['--disable-direct-composition'], path: opt('--map') ? '' : `?seed=${opt('--seed', 57)}#neu` });
   try {
     if (opt('--map')) await p.newMap(opt('--map'));
     await p.look({ x: 38, z: 30, d: 48, a: 0.7, e: 0.6 });
