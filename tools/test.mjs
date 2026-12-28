@@ -309,6 +309,207 @@ const TESTS = {
       await ok('tools found', built > (group ? 0 : 40), built);
     },
   ],
+  // Openings cut into finished buildings: passages, arcades, niches, windows, doors. Reads the catalog
+  openings: [
+    {},
+    async (p, ok) => {
+      // 1. every kind of every entry on three of eleven buildings: repeatable, no NaN, nothing open to the empty inside
+      const keys = await p.run(async () => (await import('./src/umbau-loch.js')).LOECHER.map((t) => t.k)),
+        r = { bad: new Set(keys).size < keys.length ? ['key used twice'] : [], cut: 0 };
+      // one call per entry, the last one for pairs: a single one would take too long to answer
+      const part = async (key) => {
+        const [{ buildAny, freeCtx }, L, { Frame }, { strahl }, { MENUE }] = await Promise.all(['world', 'umbau-loch', 'geo', 'zutat-ort', 'extra'].map((f) => import(`./src/${f}.js`))),
+          bad = [],
+          menu = (t) => {
+            const e = MENUE.find((e) => e.o?.t === t);
+            return { h: 1, w: e.w, d: e.d, seed: 7, ...e.o };
+          },
+          houses = [
+            { t: 'house', w: 10, d: 6, h: 3, seed: 14 },
+            { t: 'barn', w: 9, d: 6, h: 1, seed: 7 },
+            menu('gradier'),
+            { t: 'house', w: 10, d: 6, h: 3, seed: 13 },
+            { t: 'tower', r: 3, h: 4, top: 'kegel', seed: 4 },
+            menu('forsthaus'),
+            { t: 'speicher', w: 8, d: 9, h: 3, seed: 7 },
+            { t: 'keep', w: 9, d: 9, h: 4, seed: 7 },
+            menu('raeucherei'),
+            { t: 'house', w: 10, d: 6, h: 2, seed: 12 },
+            { t: 'house', w: 9, d: 6, h: 2, seed: 18 },
+          ].map((o) => ({ x: 0, z: 0, rot: 0, id: 1, ...o })),
+          F = new Frame(0, freeCtx.y0, 0, 0),
+          scene = (g) => L.szeneVon([L.flaechen(g)], freeCtx.h, F, g.out),
+          base = houses.map((it) => ({ it, S: scene(buildAny(it, { ...freeCtx })) })),
+          make = (it, off) => buildAny({ ...it, um: { off } }, { ...freeCtx }),
+          sum = (g) => {
+            let h = g.n;
+            for (const D of [g.P, g.A, g.N]) for (const q of D) (h = (Math.imul(h, 31) + Math.round(q * 1000)) | 0), Number.isFinite(q) || (h = NaN);
+            return h;
+          },
+          // look in from outside at many angles: every ray ends on something inside the opening
+          leaks = (T, l) => {
+            const f = new Frame(l.x, l.y, l.z, l.r);
+            let k = 0;
+            for (let i = 0; i < 90; i++) {
+              const u = (((i * 0.618) % 1) - 0.5) * l.w * 0.8,
+                y = l.h * (0.08 + 0.6 * ((i * 0.382) % 1)),
+                d = [(((i * 0.271) % 1) - 0.5) * 1.6, (((i * 0.733) % 1) - 0.5) * 0.9, -1],
+                n = Math.hypot(...d),
+                e = f.p(u, y, 0.02),
+                q = f.p(u + d[0], y + d[1], 0.02 - 1),
+                h = strahl(T, e, [0, 1, 2].map((j) => (q[j] - e[j]) / n), 40, false),
+                w = h ? 0.02 - h.t / n : -99,
+                side = h ? Math.abs(u + (d[0] * h.t) / n) > l.w / 2 + 0.25 : true;
+              if (l.durch ? w > -l.D && side : w < -l.D - 0.12 || side) k++;
+            }
+            return k;
+          };
+        // and the wall around it is closed: nowhere deeper than before
+        const around = (S, T, l) => {
+          const f = new Frame(l.x, l.y, l.z, l.r),
+            deep = (S, u, y) => {
+              const e = f.p(u, y, 1.2),
+                h = strahl(S, e, l.n.map((v) => -v), 40, false);
+              return !h || h.t > 2.1;
+            };
+          let k = 0;
+          for (let u = l.w / 2 + 0.3; u < l.w / 2 + 2; u += 0.15)
+            for (const s of [-u, u]) for (let y = 0.25; y < l.h + 0.8; y += 0.6) k += deep(T, s, y) && !deep(S, s, y);
+          return k;
+        };
+        let cut = 0,
+          turn = L.LOECHER.findIndex((t) => t.k === key);
+        const place = (S, t, v, N = [0, 0, 1]) => L.suche(S, { k: t.k, v }, [N[0] * S.b[3], L.mass({ k: t.k, v }).unten ? 0.2 : t.k === 'loggia' ? 3 : 1, N[2] * S.b[5]], N, 5, 30);
+        for (const t of L.LOECHER.filter((t) => t.k === key))
+          for (const v of t.arten.keys()) {
+            turn++;
+            for (let i = 0, n = 0; i < base.length && n < 3; i++) {
+              const { it, S } = base[(turn + i) % base.length],
+                o = place(S, t, v);
+              if (!o) continue;
+              n++;
+              const z = L.merken(F, { k: t.k, v, s: 5 }, o),
+                at = `${t.k} ${v} on ${it.t} ${it.seed}`,
+                a = make(it, [z]),
+                h = sum(a),
+                l = a.out.loch?.[0];
+              if (Number.isNaN(h)) bad.push(at + ': NaN');
+              if (n === 1 && h !== sum(make(it, [z]))) bad.push(at + ': differs between two runs');
+              if (!l) {
+                bad.push(at + ': lost its place');
+                continue;
+              }
+              cut++;
+              const T = scene(a),
+                k = leaks(T, l),
+                m = around(S, T, l);
+              if (k) bad.push(`${at}: ${k} rays leave the opening`);
+              if (m > 1) bad.push(`${at}: ${m} holes in the wall beside it`);
+            }
+          }
+        // a second opening keeps out of the first, around the corner too
+        let pairs = 0;
+        for (const { it, S } of key ? [] : base) {
+          const o = place(S, L.LOCH.get('durchgang'), 0);
+          if (!o) continue;
+          const z = L.merken(F, { k: 'durchgang', v: 0, s: 5 }, o),
+            T = scene(make(it, [z]));
+          for (const k of ['brunnenloch', 'mauernische', 'tuerloch'])
+            for (const N of [[1, 0, 0], [-1, 0, 0], [0, 0, 1]]) {
+              const o = place(T, L.LOCH.get(k), 0, N);
+              if (!o) continue;
+              const a = make(it, [z, L.merken(F, { k, v: 0, s: 6 }, o)]);
+              pairs++;
+              if (a.out.loch.length < 2) bad.push(`${k} beside a passage on ${it.t}: lost its place`);
+              for (const l of a.out.loch) if (leaks(scene(a), l)) bad.push(`${k} beside a passage on ${it.t}: ${l.k} is open`);
+            }
+        }
+        if (!key && pairs < 12) bad.push(`only ${pairs} pairs found a place`);
+        return { bad, cut };
+      };
+      for (const k of [...keys, null]) {
+        const e = await p.run(part, k);
+        r.bad.push(...e.bad);
+        r.cut += e.cut;
+      }
+      await ok(`${r.cut} openings are repeatable and closed inside`, !r.bad.length, r.bad.slice(0, 12).join('; '));
+      // 2. by hand: a passage through a house, its undo, another kind, moving, removing
+      await p.meadow(60);
+      await p.run(() => {
+        __g.W.add({ t: 'house', x: 0, z: 0, w: 8, d: 6, h: 2, rot: 0, seed: 13 });
+        __g.W.add({ t: 'house', x: 20, z: 0, w: 8, d: 6, h: 2, rot: 0, seed: 12 });
+        __g.W.sync();
+      });
+      await p.until(() => __g.ready(), 'the house stands', 60);
+      await twice(p, ...(await spot(p, 0, 2.5, 0)));
+      const off = () => p.run(() => JSON.stringify(__g.det.it?.um?.off || [])),
+        there = (n) => p.until((n) => __g.ready() && (__g.W.M.get(__g.det.it.id).out.loch || []).length === n, `${n} openings stand`, 20, n);
+      await p.press('#teile [data-loch]');
+      await p.press('#teile [data-o="durchgang"]');
+      let q = await spot(p, 0.4, 1.2, 3);
+      await p.move(...q);
+      await p.until(() => __g.det.passt() === 'durchgang', 'the preview finds a place', 10);
+      await ok('the preview changes nothing', (await off()) === '[]');
+      await p.shot('openings-preview');
+      await p.click(...q);
+      await there(1);
+      await ok('a click cuts one passage in one step', (await p.run(() => [__g.steps[0], __g.det.it.um.off.length].join())) === '1,1');
+      const one = await off();
+      await p.key('Control+z');
+      await there(0);
+      await ok('undo closes the wall', await p.run(() => __g.det.on && !__g.det.it.um));
+      await p.key('Control+y');
+      await there(1);
+      await ok('redo cuts it again', (await off()) === one);
+      const mouth = () =>
+        p.run(() => {
+          const l = __g.W.M.get(__g.det.it.id).out.loch[0];
+          return [l.x, 1.2, l.z];
+        });
+      await p.key('Escape');
+      await p.move(...(q = await spot(p, ...(await mouth()))));
+      await p.wait(300);
+      await p.click(...q);
+      await ok('a click selects the opening', async () => await p.run(() => !!__g.det.loch.sel));
+      await p.press('#sel [data-v="1"]');
+      await there(1);
+      await ok('another kind is saved', JSON.parse(await off())[0].v === 1);
+      const before = await mouth();
+      await p.drag([q, await spot(p, before[0] - 1.3, 1.2, 3)]);
+      await there(1);
+      await ok('dragging moves it', async () => Math.abs((await mouth())[0] - before[0]) > 0.4, [before, await mouth()]);
+      // people can walk through
+      await ok('the passage is part of the ways', async () =>
+        p.run(() => {
+          const l = __g.W.M.get(__g.det.it.id).out.loch[0],
+            N = __g.life.nav,
+            c = [1.5, -l.D / 2, -l.D - 1.5].map((w) => N.comp[N.k(l.x + l.n[0] * w, l.z + l.n[2] * w)]);
+          return c[0] >= 0 && c.every((v) => v === c[0]);
+        }),
+      );
+      // survives saving, and a larger house keeps it
+      await same(p, ok, 'openings');
+      await p.until(() => __g.ready(), 'the house stands after reload', 30);
+      const kept = await p.run(() => {
+        const it = __g.W.items.find((i) => i.um);
+        it.w += 1.5;
+        __g.W.sync(it);
+        return it.id;
+      });
+      await ok('a larger house keeps the opening', async () => p.run((id) => __g.ready() && __g.W.M.get(id).out.loch?.length === 1, kept));
+      // 3. removing by key
+      await p.look({ x: 0, z: 0, d: 40, a: 0, e: 0.6 });
+      await p.wait(700);
+      await twice(p, ...(await spot(p, 0, 2.5, 0)));
+      await p.move(...(q = await spot(p, ...(await mouth()))));
+      await p.wait(300);
+      await p.click(...q);
+      await p.key('Delete');
+      await ok('Delete walls it up', async () => await p.run(() => __g.det.on && !__g.det.it.um));
+      await there(0);
+      await p.shot('openings');
+    },
+  ],
   edit: [
     {},
     async (p, ok) => {

@@ -665,7 +665,7 @@ export class World {
       mesh.userData.id = it.id;
       this.s.add(mesh);
     }
-    const n = { key, sig, hh, fliesst: f ? job.fl : !fr && it.gm === undefined && this.T.unruhig(bb(it), 4), jk: c.J?.key, vk: job.vb?.key, mesh, out: g.out, anim: [], pj, lo: c.lo, roh: c.roh };
+    const n = { nb: job.nb, vb: job.vb, key, sig, hh, fliesst: f ? job.fl : !fr && it.gm === undefined && this.T.unruhig(bb(it), 4), jk: c.J?.key, vk: job.vb?.key, mesh, out: g.out, anim: [], pj, lo: c.lo, roh: c.roh };
     if (mesh) fr?.setz(mesh, it, g, this);
     if (mesh && it.of && !(STUFE && it.t !== 'wall')) mesh.geometry.userData.grob = 2.4; // lange Mauern aus vielen Teilen dürfen fern gröber werden
     else if (STUFE && mesh && HALME.has(it.t)) mesh.geometry.userData.grob = 0.4; // Halme sind schmal, ohne sie wäre das Feld braun
@@ -1080,6 +1080,10 @@ export class World {
     this.verbund.paint({ c1, c2, line, dot, poly });
     for (const n of this.M.values()) if (!n.bau || n.bau.done) for (const [x, z, r] of n.out.lamps) dot(c1, x, z, r, '0,0,255');
     this.zu.male(dot, c1);
+    // Unter Durchgängen und Bogengängen wächst nichts, auch wo das Haus über seinen Grundriss hinausragt
+    for (const n of this.M.values())
+      for (const l of n.out.loch || [])
+        if (l.y - this.T.h(l.x, l.z) < 0.3) line(c1, [0.1, -l.D - (l.durch ? 0.1 : -l.w / 2)].map((t) => ({ x: l.x + l.n[0] * t, z: l.z + l.n[2] * t })), l.w, 'rgb(0,150,0)');
     // Burggräben mit Wasser, zum Rand hin weich
     const c4 = this.T.c4;
     c4.globalCompositeOperation = 'source-over';

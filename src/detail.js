@@ -7,6 +7,7 @@ import { clamp, lerp, hyp, TAU } from './util.js';
 import { txt } from './sprache.js';
 import { KATALOG, TEIL, verzierbar, masse, baue } from './zutat.js';
 import { szene, unterZeiger, platz, merken, weite, wandNah, boden, strahl, vorrat, plus, dot } from './zutat-ort.js';
+import { hand as oeffnen } from './umbau-loch-hand.js';
 const $ = (s) => document.querySelector(s),
   GR = [...new Set(KATALOG.map((t) => t.gruppe))],
   NAH = 3.5, // so nah darf die Ansicht heran
@@ -129,8 +130,10 @@ export function detail(c) {
 <div class="tl${l.length > 14 ? ' viel' : ''}" style="--n:${Math.ceil(l.length / 2)}">${l.map((t) => `<button data-k="${t.k}" aria-pressed="${t === wahl}">${bild(t)}<span>${txt(t.name, null, 'Teil')}</span></button>`).join('')}</div>`;
     el.querySelector('.tl').scrollLeft = n[0];
     el.querySelector('.gr').scrollLeft = n[1];
+    D.nachLeiste?.();
     c.layout();
   }
+  D.leiste = leiste;
   const druecke = () => el.querySelectorAll('.tl button').forEach((b) => b.setAttribute('aria-pressed', b.dataset.k === wahl?.k));
   const nimm = (t, z) => {
     wahl = t;
@@ -718,5 +721,6 @@ export function detail(c) {
     if (vor?.s) for (const l of linien) ov.line('high', l);
     return wahl ? (vor?.nein ? 'not-allowed' : 'copy') : ueber ? 'grab' : 'default';
   };
+  oeffnen(D, c, el); // eigene Umbauten: Öffnungen
   return D;
 }

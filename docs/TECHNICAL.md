@@ -120,6 +120,17 @@ Double click, V or "Verschönern" opens the detail mode, in which the player put
 - `src/zutat.js`: `W.zu` builds the parts, one merged mesh per building, time-sliced. Only the building being decorated has one mesh per part. Lamps, smoke and moving parts go the same way as those of buildings
 - `src/detail.js`: the mode itself: camera, bar, preview, snapping, panel, keys and touch
 
+### Openings
+
+`it.um.off = [{ k, s, p, n, v?, g?, rd? }]` are openings cut into a building: passages, arcades, alcoves, loggias, large windows and doors. `umbau.js` applies them to the finished model, so they work for every building that is one model with walls. The castle and the town wall are made from parts and do not offer them, nor do the hermitage, the mushroom house and the hay barn, see `geht` in `umbau-loch.js`.
+
+- `src/umbau-loch.js`: finds the place (`passt`: wall all around, high and deep enough, ground not too steep, clear of other openings and of low eaves, a passage needs an exit and nothing in front of its mouths), makes the opening up to a quarter lower in low houses, or takes the next good place (`suche`). It removes windows and doors that are touched, as a whole with their frames, and walls up what is left of them. An opening that finds no place stays saved. What was built is in `g.out.loch`
+- `src/umbau-loch-schnitt.js`: cuts the quads at the outline of the opening. Remains keep pivot, color and material, so nothing else pops up on a rebuild
+- `src/umbau-loch-teile.js`: the catalog, one `loch(…)` entry with its kinds and `bau(z)`, which builds frame, reveal, ceiling, floor and furniture. What it builds has to close the hole: the test looks in from many angles
+- `src/umbau-loch-hand.js`: bar, preview and panel. It wraps the methods of `detail.js`. The preview is the real model, built once on the main thread and cut again at each place
+
+`nav.js` treats passages as ways with their own floor height, and `input.js` lets paths end at their mouths. Height `p[1]` is measured from the base of the house, openings down to the ground take it from the ground in front instead. `node tools/test.mjs openings` cuts every kind into three of eleven buildings and looks for gaps in the opening and in the wall around it.
+
 To add a part, write one `zutat(…)` entry, add its texts to `src/en.js` and run `node tools/details.mjs <key>`. Bar, pictures, panel and tests read the catalogs. Never rename or remove a key or change the order of the kinds, saved maps point to them; new kinds go to the end. How, with rules and checks: [`.claude/skills/add-detail/SKILL.md`](../.claude/skills/add-detail/SKILL.md).
 
 ## Connections between buildings

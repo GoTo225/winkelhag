@@ -470,6 +470,8 @@ export function house(it, ctx) {
     const s = door ? door.s : 0,
       m = S0[s],
       u = clamp(door.u, 1.6, m.L - 1.6);
+    const st = g.st;
+    g.st = 1; // Bauphase der Fenster und Türen, daran erkennt auch umbau-loch.js das Tor
     if (!acc.pass.length)
       for (const e of [-1, 1]) {
         const a = e < 0 ? u - 1.35 : u,
@@ -479,6 +481,7 @@ export function house(it, ctx) {
         g.beam(m, e < 0 ? a + 0.1 : b - 0.1, 0.25, e < 0 ? b - 0.1 : a + 0.1, 1.3, 0.13, 0.1, 0.15, PAL.plaster[3]);
         g.beam(m, e < 0 ? a + 0.1 : b - 0.1, 1.45, e < 0 ? b - 0.1 : a + 0.1, 2.5, 0.13, 0.1, 0.15, PAL.plaster[3]);
       }
+    g.st = st;
     const q = m.at(clamp(u + 2.4, 0, m.L - 0.2), 0, 1.2);
     if (ctx.free(q[0], q[2])) mini.hay(g, new Frame(q[0], ctx.h(q[0], q[2]), q[2]), R(31));
   }

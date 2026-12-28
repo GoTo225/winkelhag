@@ -182,6 +182,17 @@ export function input(c) {
           const d = hyp(s.x - p.x, s.z - p.z);
           if (d < far && (!b || d < b.d)) b = { d, x: s.x, z: s.z };
         }
+    // Wege führen bis vor einen Durchgang im Haus, drinnen liegt eigenes Pflaster
+    if (t === 'path')
+      for (const n of W.M.values())
+        for (const l of n.out?.loch || [])
+          if (l.durch)
+            for (const w of [0.55, -l.D - 0.55]) {
+              const x = l.x + l.n[0] * w,
+                z = l.z + l.n[2] * w,
+                d = hyp(x - p.x, z - p.z);
+              if (d < 1.8 && (!b || d < b.d)) b = { d, x, z };
+            }
     return b || (t === 'wall' && wallEnd(W, p)) || p;
   };
   // ---------- Häuserzeile ----------
