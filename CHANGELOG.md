@@ -4,6 +4,8 @@ What is new for the player. Versions follow `MAJOR.MINOR.PATCH`: PATCH repairs o
 
 ## Unreleased
 
+## 1.2.4 (2026-12-28)
+
 - **Quays follow the mouse:** drawing a quay or moving one of its points no longer stutters next to other quays. Crates, nets and rowing boats step aside while you pull and come back when you let go
 
 ## 1.2.3 (2026-12-28)
