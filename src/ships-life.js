@@ -36,6 +36,7 @@ export class Flotte {
     W.schiffe = this;
     this.M = new Map();
     this.karte = new Karte(W);
+    this.frist = Infinity;
     this.karteB = new Karte(W); // für Ruderboote: dort sind hohe Brücken offen
     this.kv = '';
     this.S = null; // Eingabe: solange gezogen wird, bleibt der Wunsch im Spielstand unberührt
@@ -63,7 +64,8 @@ export class Flotte {
     }
     st.it = it;
     const key = it.pts ? JSON.stringify([it.pts, it.k, it.d]) : [it.x, it.z, it.rot, it.d, it.k].join();
-    if (key !== st.wish) {
+    // wish leer: nach einer Änderung am Ufer sucht jedes Schiff neu, je Bild nur ein paar. Bis dahin liegt es, wo es war
+    if (key !== st.wish && !(st.wish === '' && performance.now() > this.frist)) {
       st.wish = key;
       it.pts ? this.linie(st) : this.liegen(st);
       st.neu = false;
@@ -506,6 +508,7 @@ export class Flotte {
       return;
     }
     let sync = false;
+    this.frist = performance.now() + 2;
     for (const it of L) {
       const st = this.ort(it),
         n = W.M.get(it.id);
@@ -515,7 +518,7 @@ export class Flotte {
       if (st.P && !W.draft.has(it.id)) this.fahr(st, dt, eis);
       this.lege(st, dt);
       // gefundenen Platz merken, sobald niemand mehr zieht
-      if (!this.busy && !st.trocken && !W.draft.has(it.id)) {
+      if (!this.busy && st.wish !== '' && !st.trocken && !W.draft.has(it.id)) {
         if (!it.pts && st.ziel && (it.x !== st.ziel[0] || it.z !== st.ziel[1] || it.rot !== st.ziel[2])) [it.x, it.z, it.rot] = st.ziel;
         if (it.d !== st.L || it.k !== st.k) {
           it.d = st.L;
@@ -528,6 +531,7 @@ export class Flotte {
       this.bau(st, t);
       this.tuecher(st, dt);
     }
+    this.frist = Infinity;
     if (sync) W.sync();
     this.raeumen();
     this.boote(dt);

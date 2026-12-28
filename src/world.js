@@ -365,7 +365,12 @@ export class World {
       },
       J = lazy(kenn),
       B = lazy(bb);
-    this.T.mold(this.items);
+    // Zieht jemand am Kai, formt der Nebenfaden den Boden mit und schickt ihn, siehe boden in faden.js. In tick folgt dann noch einmal alles
+    this.bodenOffen = !!(this.hand && this.faden?.steht0() && (act ? act.t === 'kai' && this.M.get(act.id)?.mesh : this.bodenOffen));
+    if (!this.bodenOffen) {
+      this.T.mold(this.items);
+      this.bodenNr = (this.bodenNr || 0) + 1;
+    }
     pflege(this); // Speicherstädte ebenso
     tend(this); // Häfen stellen Speicher und Anleger auf
     this.byId = new Map(this.items.map((i) => [i.id, i]));
@@ -468,6 +473,14 @@ export class World {
         this.queue = this.queue.filter((q) => q.it.id !== it.id);
       } else if (it === act && !(this.sanft && this.faden?.kann(job))) { // sanft: ein eigener Umbau entsteht im Nebenfaden, das Bild bleibt flüssig
         if (this.glide(m, it)) continue;
+        // ein Kai entsteht auch in der Hand im Nebenfaden. Was dort schon läuft, wird fertig und gezeigt, dann folgt der nächste Stand
+        if (it.t === 'kai' && m?.mesh && !m.roh && this.faden?.kann(job)) {
+          const i = this.queue.findIndex((q) => q.it.id === it.id);
+          if (i < 0) this.queue.unshift(job);
+          else if (this.queue[i].an) this.folgt = it;
+          else this.queue[i] = job;
+          continue;
+        }
         // gleitet weiter, während im Nebenfaden der neue Stand entsteht
         if (this.faden?.kann(job) && this.glide(m, it, true)) {
           if (!this.queue.some((q) => q.it.id === it.id)) this.queue.unshift(job);
@@ -683,7 +696,8 @@ export class World {
       this.s.add(mesh);
     }
     const n = { key, sig, hh, fliesst: f ? job.fl : !fr && it.gm === undefined && this.T.unruhig(bb(it), 4), jk: c.J?.key, vk: job.vb?.key, nb: job.nb, vb: job.vb, fla: job.fla, mesh, out: g.out, anim: [], pj, lo: c.lo, roh: c.roh };
-    if (!f && !fr && !c.lo && g.out.anim.some((a) => a.k === 'teil')) n.ab = abdruck(g);
+    if (f) n.ab = f.ab;
+    else if (!fr && g.out.anim.some((a) => a.k === 'teil')) n.ab = abdruck(g);
     if (mesh) fr?.setz(mesh, it, g, this);
     if (mesh && it.of && !(STUFE && it.t !== 'wall')) mesh.geometry.userData.grob = 2.4; // lange Mauern aus vielen Teilen dürfen fern gröber werden
     else if (STUFE && mesh && HALME.has(it.t)) mesh.geometry.userData.grob = 0.4; // Halme sind schmal, ohne sie wäre das Feld braun
@@ -874,6 +888,8 @@ export class World {
     for (const t of this.lite.values()) if (t === Infinity) budget = Math.min(budget, 4);
     const F = this.faden;
     F?.nehmen(Math.min(budget, 2.5));
+    // In der Hand kommt je Bild nur eins: Fertiges einsetzen, neu abgleichen oder Verbindungen bauen
+    let voll = this.hand && performance.now() - t0 > 2;
     while (this.todo.length && performance.now() - t0 < budget) this.finish(this.todo.shift());
     if (this.queue.length) {
       const hier = [];
@@ -890,6 +906,13 @@ export class World {
         this.queue.splice(this.queue.indexOf(q), 1);
         this.make(q);
       }
+    }
+    if (this.bodenOffen && !this.hand) this.sync();
+    if (this.folgt && !voll && !this.queue.some((q) => q.it.id === this.folgt.id)) {
+      const it = this.folgt;
+      this.folgt = null;
+      voll = this.hand;
+      if (this.get(it.id) === it) this.sync(it, false);
     }
     if (this.late && t0 - (this.M.get(this.late.id)?.t ?? 0) > 120) {
       const it = this.late;
@@ -956,7 +979,7 @@ export class World {
       this.sync();
     }
     if (this.fuge.tick(now)) mv = true;
-    if (this.verbund.tick(now, dt)) mv = true;
+    if (this.verbund.tick(now, dt, voll)) mv = true;
     if (this.zu.tick(now, dt, this.sacht ? 3 : budget)) mv = true;
     this.warm(now);
     this.crew.tick(now, dt);

@@ -7,8 +7,8 @@ onmessage = (e) => warten.push(e);
 try {
   // Eine Datei zuerst: gleichzeitig geladen, liefe die Reihenfolge im Ladekreis jedes Mal anders
   await import('./world.js');
-  const [{ World, pids, fresh, buildAny, freeCtx }, { MENUE }, { Terrain }, { N, SIZE }, { PLATZ }, { pflege }, { tend }, { joins }, { plan, strecke, stages, quick, works }, { alsZahl, abdruck }] = await Promise.all(
-    ['world', 'extra', 'terrain', 'mass', 'square', 'speicher-plan', 'harbor-plan', 'join', 'site', 'geo', 'people'].map((n) => import(`./${n}.js`)),
+  const [{ World, pids, fresh, buildAny, freeCtx }, { MENUE }, { Terrain }, { N, SIZE }, { PLATZ }, { pflege }, { tend }, { joins }, { plan, strecke, stages, quick, works }, { alsZahl, abdruck }, { zettel }] = await Promise.all(
+    ['world', 'extra', 'terrain', 'mass', 'square', 'speicher-plan', 'harbor-plan', 'join', 'site', 'geo', 'harbor-parts', 'people'].map((n) => import(`./${n}.js`)),
   );
   // people steht nur dabei, weil es an Bänke und Fässer hängt, wo man sitzt und was im Weg steht
   // Gelände ohne Bild: Höhen kommen von drüben, das Ziel rechnet mold genauso selbst
@@ -47,6 +47,14 @@ try {
       for (let j = j0; j <= j1; j++) T.H.set(m.h.h.subarray((j - j0) * n, (j - j0 + 1) * n), j * N + i0);
     }
     T.mold(W.items);
+    if (m.boden && T.mv) {
+      const z = T.zone(T.mv),
+        [i0, j0, i1, j1] = z,
+        n = i1 - i0 + 1,
+        h = new Float32Array(n * (j1 - j0 + 1));
+      for (let j = j0; j <= j1; j++) h.set(T.Z.subarray(j * N + i0, j * N + i1 + 1), (j - j0) * n);
+      postMessage({ boden: { nr: m.boden, z, h, mv: T.mv } }, [h.buffer]);
+    }
     T.mv = null;
     pflege(W);
     tend(W);
@@ -55,14 +63,17 @@ try {
     W.netze(J, null);
     W.J = joins(W.items, (i) => W.base(i), W.virt);
   };
-  const bau = ({ nr, id, nb, vb, s, alt }) => {
+  const bau = ({ nr, id, nb, vb, s, alt, ab }) => {
     const it = W.byId.get(id),
       q = { it, nb: nb.map((i) => W.byId.get(i)), vb };
     if (!it || q.nb.includes(undefined)) return postMessage({ nr, sig: '?' });
     const r = W.werk(q);
     if (!r) return postMessage({ nr, nein: true });
     const sig = J.get(id) + q.nb.map((o) => J.get(o.id)).join() + W.anhang(it, q.nb) + (W.draft.has(id) ? 'roh' : W.lite.has(it.of) || W.lite.has(id) ? 'leicht' : '') + (vb?.key || '') + (W.J.get(id)?.key ?? '');
-    if (r.g.out.anim.some((a) => a.k === 'teil')) return postMessage({ nr, nein: true, sig, ab: abdruck(r.g) });
+    const bew = r.g.out.anim.some((a) => a.k === 'teil') && abdruck(r.g);
+    if (bew && bew === ab) return postMessage({ nr, gleich: true, sig, ab: bew }); // sähe aus wie das, was dasteht
+    r.g.out.anim = zettel(r.g.out.anim);
+    if (r.g.out.anim.some((a) => a.k === 'teil')) return postMessage({ nr, nein: true, sig, ab: bew });
     for (const f of r.g.out.fen || [])
       if (f[0]?.at && !(f[0] = alsZahl(f[0]))) return postMessage({ nr, nein: true });
     const { g, c, bs } = r,
@@ -70,6 +81,7 @@ try {
       o = {
         nr,
         sig,
+        ab: bew || undefined,
         out: g.out,
         y0: c.y0,
         ymin: c.ymin,

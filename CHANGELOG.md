@@ -4,6 +4,8 @@ What is new for the player. Versions follow `MAJOR.MINOR.PATCH`: PATCH repairs o
 
 ## Unreleased
 
+- **Even smoother quays:** a long quay follows the mouse far better when you move one of its points, and crates, nets and boats stay in place while you pull. After changes at the shore the ships look for their berths one after another, so the picture no longer stops when you let go
+
 ## 1.2.4 (2026-12-28)
 
 - **Quays follow the mouse:** drawing a quay or moving one of its points no longer stutters next to other quays. Crates, nets and rowing boats step aside while you pull and come back when you let go

@@ -124,47 +124,47 @@ export const lot = (F, x, z) => {
 };
 export const moleW = (it) => it.w || 3.4,
   moleY = WL + 0.95;
-// Liegt der Punkt auf dem Platz hinter dieser Kante? Wie lot, nur ohne Objekte und Wurzeln: beim Ziehen wird das je Bild für
-// zehntausende Punkte gefragt. Der Kasten ist weit genug auch für scharfe Ecken
-const liegtAn = ({ F, w }, x, z) => {
-  let K = F.kasten;
-  const P = F.pts;
-  if (!K) {
-    const X = Float64Array.from(P, (p) => p.x),
-      V = Float64Array.from(P, (p) => p.z);
-    K = F.kasten = { X, V, b: [Math.min(...X), Math.min(...V), Math.max(...X), Math.max(...V)], B: [] };
-    // je acht Punkte ein Kreis: liegt er ferner als der beste Punkt, muss keiner davon geprüft werden
-    for (let k = 0; k < P.length; k += 8) {
-      const l = P.slice(k, k + 8),
-        q = l[l.length >> 1];
-      K.B.push(q.x, q.z, Math.max(...l.map((p) => hyp(p.x - q.x, p.z - q.z))) + 1e-6);
-    }
+// Kante als Zahlenfelder, dazu je acht Punkte ein Kreis [x, z, r]. Was ferner liegt als der Kreis, braucht seine Punkte nicht zu prüfen
+const kreise = (F) => {
+  if (F.kreise) return F.kreise;
+  const P = F.pts,
+    X = Float64Array.from(P, (p) => p.x),
+    V = Float64Array.from(P, (p) => p.z),
+    B = [];
+  for (let k = 0; k < P.length; k += 8) {
+    const l = P.slice(k, k + 8),
+      q = l[l.length >> 1];
+    B.push([q.x, q.z, Math.max(...l.map((p) => hyp(p.x - q.x, p.z - q.z))) + 1e-6]);
   }
-  const { X, V, b, B } = K,
+  return (F.kreise = { X, V, B, b: [Math.min(...X), Math.min(...V), Math.max(...X), Math.max(...V)] });
+};
+// Liegt der Punkt auf dem Platz hinter dieser Kante? Wie lot, nur schneller: beim Ziehen wird das je Bild für zehntausende Punkte
+// gefragt. K: Kachel [x, z, r] um den Punkt, je Kachel bleiben nur die Kreise, in denen der nächste Punkt liegen kann
+const liegtAn = (n, x, z, K) => {
+  const { F, w } = n,
+    { X, V, B, b } = kreise(F),
     m = Math.max(4, w) * 1.5 + 2;
   if (x < b[0] - m || x > b[2] + m || z < b[1] - m || z > b[3] + m) return false;
+  if (n.K !== K) {
+    n.K = K;
+    const l = B.map((q) => hyp(q[0] - K[0], q[1] - K[1])),
+      u = Math.min(...l.map((d, k) => d + B[k][2])) + 2 * K[2];
+    n.l = [];
+    l.forEach((d, k) => d - B[k][2] <= u && n.l.push(k * 8));
+  }
   let i = 0,
     d = Infinity;
-  for (let j = 0, k = 0; k < X.length; j += 3) {
-    const u = x - B[j],
-      v = z - B[j + 1],
-      r = Math.sqrt(d) + B[j + 2],
-      e = Math.min(X.length, k + 8);
-    if (u * u + v * v > r * r) {
-      k = e;
-      continue;
-    }
-    for (; k < e; k++) {
+  for (const a of n.l)
+    for (let k = a, e = Math.min(X.length, a + 8); k < e; k++) {
       const p = x - X[k],
         q = z - V[k],
-        n = p * p + q * q;
-      if (n < d) {
-        d = n;
+        e2 = p * p + q * q;
+      if (e2 < d) {
+        d = e2;
         i = k;
       }
     }
-  }
-  const p = P[i],
+  const p = F.pts[i],
     dx = x - p.x,
     dz = z - p.z,
     s = p.s + dx * p.tx + dz * p.tz,
@@ -229,13 +229,27 @@ export function press(T, items, d) {
   const each = (b, f) => {
     for (let j = Math.max(j0, c(b[1])); j <= Math.min(j1, c(b[3])); j++) for (let i = Math.max(i0, c(b[0])); i <= Math.min(i1, c(b[2])); i++) f(j * N + i, X(i), X(j));
   };
+  // dasselbe in Kacheln: nah(x, z, r) sagt vorab, ob f(…, was nah lieferte) dort überhaupt etwas zu tun hat
+  each.kacheln = (b, nah, f) => {
+    const a0 = Math.max(i0, c(b[0])),
+      b0 = Math.max(j0, c(b[1])),
+      a1 = Math.min(i1, c(b[2])),
+      b1 = Math.min(j1, c(b[3])),
+      n = 12,
+      r = (n / 2) * S * Math.SQRT2 + 1e-6;
+    for (let v = b0; v <= b1; v += n)
+      for (let u = a0; u <= a1; u += n) {
+        const q = nah(X(u) + ((n - 1) / 2) * S, X(v) + ((n - 1) / 2) * S, r);
+        if (q) for (let j = v; j <= Math.min(b1, v + n - 1); j++) for (let i = u; i <= Math.min(a1, u + n - 1); i++) f(j * N + i, X(i), X(j), q);
+      }
+  };
   // feste Kais zuletzt, sie schließen an das an, was daneben steht
   const rang = ({ it }) => (it.t !== 'kai' ? 1 : it.fest ? 2 : 0);
   for (const { it, b } of [...T.press.values()].sort((a, b) => rang(a) - rang(b))) {
     if (!hit(b, d)) continue;
     if (it.t === 'kai' && it.fest) {
       const neben = [...T.press.values()].filter((o) => o.it !== it && (o.it.t === 'kai' || (o.it.t === 'fleet' && o.it.ufer)) && hit(o.b, b)).map((o) => ({ F: kante(o.it), w: o.it.t === 'kai' ? flach(o.it) : 14 }));
-      deck(it, Z, Z, each, (x, z) => neben.some((n) => liegtAn(n, x, z)));
+      deck(it, Z, Z, each, (x, z, K) => neben.some((n) => liegtAn(n, x, z, K)));
       continue;
     }
     if (PRESS[it.t].box) PRESS[it.t](it, Y, Z, each); // eigene Form, siehe speicher-plan.js
@@ -255,14 +269,20 @@ function deck(it, Y, Z, each, neben) {
     R = w + REACH,
     P = F.pts,
     n4 = P.length - 1,
-    X = P.map((p) => p.x),
-    V = P.map((p) => p.z),
-    A = (l, f) => l.reduce((a, v) => f(a, v));
-  each([A(X, Math.min) - R, A(V, Math.min) - R, A(X, Math.max) + R, A(V, Math.max) + R], (a, x, z) => {
+    { X, V, B, b } = kreise(F),
+    // je Kachel die Punkte der Kante, die nah genug sein können, jeder vierte genügt fürs Erste
+    nah = (x, z, r) => {
+      const l = [];
+      B.forEach((q, k) => {
+        if (hyp(q[0] - x, q[1] - z) <= R + 1 + r + q[2]) for (let a = k * 8, e = Math.min(n4, a + 7); a <= e; a += 4) l.push(a);
+      });
+      return l.length ? { l, K: [x, z, r] } : null;
+    };
+  each.kacheln([b[0] - R, b[1] - R, b[2] + R, b[3] + R], nah, (a, x, z, { l, K }) => {
     // nächster Punkt der Kante, erst grob, dann genau
     let m = 1e9,
       i = 0;
-    for (let k = 0; k <= n4; k += 4) {
+    for (const k of l) {
       const e = (x - X[k]) ** 2 + (z - V[k]) ** 2;
       if (e < m) [m, i] = [e, k];
     }
@@ -279,7 +299,8 @@ function deck(it, Y, Z, each, neben) {
       o = (-dx * p.tz + dz * p.tx) * F.k,
       e = Math.max(0, -u, u - F.L), // über das Ende hinaus
       n = Y[a];
-    if (e > 0 && neben?.(x, z)) return;
+    if (neben && e >= 3.4) return; // so weit hinter dem Ende bleibt der Boden ohnehin, wie er ist
+    if (e > 0 && neben?.(x, z, K)) return;
     if (o > 0.42) {
       const back = 2.2 + 1.7 * Math.abs(n - y),
         t = smooth(w + 0.5, w + 0.5 + Math.min(back, REACH - 1), o);

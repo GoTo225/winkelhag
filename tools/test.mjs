@@ -1019,36 +1019,61 @@ const TESTS = {
       await ok('the graphics card gets its memory back', b.gpu < a.gpu + 4 && b.geometries <= a.geometries + 3, n);
     },
   ],
-  // A quay is built without its goods while a hand moves it. They must be back afterwards, the same as before
+  // A quay in the hand is built by the worker, and so is the ground below it. The result must be the same as built directly
   quayGoods: [
     {},
     async (p, ok) => {
       await p.meadow(120);
       const id = await p.run(() => {
-        const k = { t: 'kai', fest: 1, k: 1, w: 4.6, mat: 'stein', leb: 3, seed: 7, pts: [[-14, 0], [-5, 1], [5, 0], [14, 2]] };
+        const q = (x, z, seed) => ({ t: 'kai', fest: 1, k: 1, w: 4.6, mat: 'stein', leb: 3, sp: 0, seed, pts: [[x - 14, z], [x - 5, z + 1], [x + 5, z], [x + 14, z + 2]] }),
+          k = q(0, 0, 7);
         __g.W.add(k);
+        __g.W.add(q(29, 3, 8));
         __g.W.sync();
         return k.id;
       });
-      const done = () => p.until((id) => __g.ready() && !__g.W.lite.size && !__g.W.queue.length && __g.W.M.get(id)?.lo === false, 'the quay stands', 60, id),
-        look = () => p.run((id) => { const m = __g.W.M.get(id); return { corners: m.mesh.geometry.attributes.position.count, parts: m.anim.length }; }, id),
-        move = (dx) => p.run(([id, dx]) => {
-          const { W } = __g, it = W.get(id);
-          it.pts[1][0] += dx;
-          W.lite.set(id, performance.now());
-          W.sync(it, false);
-          const m = W.M.get(id);
-          return { corners: m.mesh.geometry.attributes.position.count, light: !!m.lo };
-        }, [id, dx]);
+      const done = () => p.until((id) => __g.ready() && !__g.W.queue.length && !__g.W.bodenOffen && !__g.W.T.mv && __g.W.M.has(id), 'the quay stands', 60, id),
+        look = () => p.run((id) => { const m = __g.W.M.get(id); return { corners: m.mesh.geometry.attributes.position.count, parts: m.anim.length, built: __g.W.faden.zahl.gebaut }; }, id);
       await done();
-      const a = await look(),
-        b = await move(1);
+      const a = await look();
+      await p.look({ x: 0, z: 0, d: 45, a: 0, e: 0.9 });
+      await p.run((id) => { __g.setTool(__g.TOOLS[0]); __g.select(__g.W.get(id)); }, id);
+      await p.wait(600);
+      const at = await p.run((id) => {
+        const q = __g.W.get(id).pts[1], b = document.querySelectorAll('.dot'), v = __g.cam.position.clone().set(q[0], 0.4, q[1]).project(__g.cam), x = ((v.x + 1) / 2) * innerWidth, y = ((1 - v.y) / 2) * innerHeight;
+        const l = [...b].map((e) => e.getBoundingClientRect()).map((r) => [r.x + r.width / 2, r.y + r.height / 2]).sort((a, b) => Math.hypot(a[0] - x, a[1] - y) - Math.hypot(b[0] - x, b[1] - y));
+        return l[0] || [x, y];
+      }, id);
+      await p.move(...at);
+      await p.down();
+      let least = 1e9, parts = 1e9;
+      for (let i = 1; i <= 40; i++) {
+        await p.move(at[0] + i, at[1] + i * 1.2);
+        await p.wait(20);
+        const l = await look();
+        least = Math.min(least, l.corners);
+        parts = Math.min(parts, l.parts);
+      }
+      const b = await look();
+      await p.shot('in the hand');
+      await p.up();
       await done();
-      await move(-1);
+      await p.wait(600);
       await done();
-      const c = await look();
-      await ok('the quay is lighter in the hand', b.light && b.corners < a.corners * 0.9, JSON.stringify([a, b]));
-      await ok('its goods are back afterwards', a.corners === c.corners && a.parts === c.parts, JSON.stringify([a, c]));
+      const moved = await p.run((id) => __g.W.get(id).pts[1], id),
+        r = await p.run(async (id) => {
+          const { abdruck } = await import('./src/geo.js'),
+            { W } = __g, { T } = W, m = W.M.get(id), z = T.Z.slice();
+          const g = W.werk({ it: W.get(id), nb: m.nb, vb: m.vb }).g;
+          T.all = true;
+          T.mold(W.items);
+          let off = 0;
+          for (let i = 0; i < z.length; i++) if (z[i] !== T.Z[i]) off++;
+          return { model: abdruck(g) === m.ab, parts: m.anim.length, off };
+        }, id);
+      await ok('the quay followed the mouse', Math.hypot(moved[0] + 5, moved[1] - 1) > 0.5 && b.built > a.built, JSON.stringify([moved, a, b]));
+      await ok('goods and cranes stay in the hand', least > a.corners * 0.7 && parts > 0 && a.parts > 0, JSON.stringify([a, least, parts]));
+      await ok('model and ground are the same as built directly', r.model && !r.off, JSON.stringify(r));
     },
   ],
   // Stalls between a market hall and its neighbours, on the left half of the map as well
@@ -1072,7 +1097,8 @@ const TESTS = {
       await ok('rows of stalls stand without errors', n > 20 && r.rows > 0 && !r.errors.length, JSON.stringify(r));
     },
   ],
-  // Quays and warehouses have moving parts and are built on the main thread: next to a dragged house they wait for the hand to rest
+  // Warehouses have moving parts and are built on the main thread: next to a dragged house they wait for the hand to rest.
+  // Quays come from the worker (f), only a build on the main thread would stop the picture
   harborDrag: [
     {},
     async (p, ok) => {
@@ -1103,7 +1129,7 @@ const TESTS = {
         window.__again = [];
         const make = W.make;
         W.make = function (j, f) {
-          if (j.it.id === __quay) __held.push(!!W.hand && !(performance.now() - W.ruckT >= 200));
+          if (j.it.id === __quay) __held.push(!f && !!W.hand && !(performance.now() - W.ruckT >= 200));
           const before = !f && !j.act && this.M.get(j.it.id)?.mesh?.geometry.attributes.position.array,
             r = make.call(this, j, f),
             after = this.M.get(j.it.id)?.mesh?.geometry.attributes.position.array;
@@ -1125,7 +1151,7 @@ const TESTS = {
       });
       await ok('the quay knows its new neighbour', r.near && r.equal, r);
       await ok('nothing is built again only to look the same', !r.again.some((a) => a[1]), JSON.stringify(r));
-      await ok('it is not rebuilt while the hand moves', !r.held.includes(true), r.held);
+      await ok('it is not rebuilt on the main thread while the hand moves', !r.held.includes(true), r.held);
     },
   ],
   // Whoever stands on a bridge that is removed goes to the bank at once, also while the player keeps building

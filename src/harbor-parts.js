@@ -380,7 +380,9 @@ export function kran(g, f, seed, { pic = false, big = 1, tc = null, dach = null,
     Kr.a = now.a;
     Kr.u = tip();
   };
-  const teil = (h, tun, sc = k) => g.out.anim.push({ k: 'teil', g: h, p: [f.x, f.y + y0, f.z], r: f.r, s: sc, f: tun });
+  // von: damit entsteht der Kran noch einmal, wenn der Kai im Nebenfaden gebaut wurde, siehe krane
+  const von = [f.x, f.y, f.z, f.r, seed, { big, tc, dach, last: block }],
+    teil = (h, tun, sc = k) => g.out.anim.push({ von, k: 'teil', g: h, p: [f.x, f.y + y0, f.z], r: f.r, s: sc, f: tun });
   teil(top, (me, t, dt) => {
     step(t, dt);
     me.rotation.y = f.r + now.a;
@@ -421,6 +423,20 @@ export function kran(g, f, seed, { pic = false, big = 1, tc = null, dach = null,
   );
   (g.out.obst ??= []).push([f.x, f.z, (k > 0.8 ? 1.5 : 1.15) * k, f.y]); // die Bühne dreht sich über den Sockel hinaus
   g.out.top = Math.max(g.out.top || 0, f.y + (hb + TY + 0.6) * k);
+}
+// Bewegte Teile lassen sich nicht aus dem Nebenfaden herüberreichen. Krane kommen als Zettel und entstehen hier neu
+export const zettel = (anim) => anim.filter((a, i) => !a.von || anim[i - 1]?.von !== a.von).map((a) => (a.von ? { k: 'kran', von: a.von } : a));
+export function krane(out) {
+  if (!out.anim.some((a) => a.k === 'kran')) return;
+  const h = new G(1);
+  out.anim = out.anim.flatMap((a) => {
+    if (a.k !== 'kran') return a;
+    const [x, y, z, r, seed, o] = a.von;
+    h.out.anim = [];
+    kran(h, new Frame(x, y, z, r), seed, o);
+    return h.out.anim;
+  });
+  if (out.krane) out.krane = h.out.krane;
 }
 // ---------- Schiffsrumpf ----------
 // Klinkerrumpf mit Bug in +z. auf: wie weit die Planken schon hinaufreichen (links, rechts), spant: Spanten zeigen

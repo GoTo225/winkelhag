@@ -456,11 +456,12 @@ export class Verbund {
     m.mesh.geometry.userData.gone = true;
   }
   // je Bild: ausstehende bauen, wachsen lassen, bewegen
-  tick(now, dt) {
+  // spaeter: dieses Bild ist schon voll, gebaut wird im nächsten
+  tick(now, dt, spaeter) {
     const W = this.W,
       t0 = performance.now();
     let mv = false;
-    if (this.offen) {
+    if (this.offen && !spaeter) {
       let rest = false;
       for (const c of this.L) {
         const o = this.M.get(c.k);

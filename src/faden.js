@@ -6,7 +6,9 @@ import { STUFE } from './mass.js';
 import { PLATZ, aufPlatz } from './square.js';
 import { netz, alsKarte } from './geo.js';
 import { kenn } from './util.js';
+import { join } from './land.js';
 import { seite } from './site.js';
+import { krane } from './harbor-parts.js';
 const HIER = { jetty: 1 }; // fragt nach Schiffen
 const MAX = 3; // so viele Aufträge sind unterwegs
 export class Faden {
@@ -32,6 +34,7 @@ export class Faden {
         this.bilder.get(d.bild)?.(g);
         this.bilder.delete(d.bild);
       }
+      else if (d.boden) this.boden(d.boden);
       else this.da.push(d);
     };
     this.w.onerror = (e) => this.aus(e.message);
@@ -57,6 +60,18 @@ export class Faden {
   // Bewegte Teile lassen sich nicht herüberreichen. Steht so ein Bau schon, prüft der Nebenfaden trotzdem, ob ein Neubau etwas ändert
   kann({ it, versuche = 0 }) {
     return this.bereit && !FREI[it.t] && !HIER[it.t] && (this.nein.get(it.id) !== it.seed || (versuche < 3 && !!this.W.M.get(it.id)?.ab)) && performance.now() > this.tt;
+  }
+  // Kann drüben auch der Boden entstehen? Nicht, solange die Wiese selbst sich ändert
+  steht0() {
+    return this.bereit && this.gv === this.W.T.gv && performance.now() > this.tt;
+  }
+  // Ziel des Bodens von drüben. Hat hier inzwischen mold gerechnet, gilt das
+  boden({ nr, z: [i0, j0, i1, j1], h, mv }) {
+    const { T } = this.W,
+      n = i1 - i0 + 1;
+    if (nr !== this.W.bodenNr) return;
+    for (let j = j0; j <= j1; j++) T.Z.set(h.subarray((j - j0) * n, (j - j0 + 1) * n), j * T.grid.N + i0);
+    T.mv = join(T.mv, mv);
   }
   get voll() {
     return this.auf.size >= MAX;
@@ -95,7 +110,7 @@ export class Faden {
       if (it.t === 'platz') aufPlatz(it.x, it.z, 0, W); // Umriss festhalten, beide sehen denselben
     }
     this.j = j;
-    const m = { dinge, ids, tv: W.tv, pv: W.pv, lite: [...W.lite.keys()], draft: [...W.draft], platz: [] },
+    const m = { dinge, ids, tv: W.tv, pv: W.pv, lite: [...W.lite.keys()], draft: [...W.draft], platz: [], boden: W.bodenOffen && W.bodenNr },
       weg = [];
     for (const [id, c] of PLATZ.cache)
       if (this.pl.get(id) !== c) {
@@ -127,7 +142,7 @@ export class Faden {
     q.alt = v.alt && this.W.M.get(q.it.id);
     q.an = ++this.nr;
     this.auf.set(q.an, { q });
-    this.w.postMessage({ bau: { nr: q.an, id: q.it.id, nb: q.nb.map((o) => o.id), vb: q.vb, ...v } });
+    this.w.postMessage({ bau: { nr: q.an, id: q.it.id, nb: q.nb.map((o) => o.id), vb: q.vb, ab: this.W.M.get(q.it.id)?.ab, ...v } });
     return true;
   }
   geruest(nr, n, s, S, m, umgebung, nachbarn) {
@@ -165,6 +180,17 @@ export class Faden {
         k--;
         continue;
       }
+      if (d.gleich) {
+        if (d.sig === q.sig + (q.J?.key ?? '') && W.gleich(q, d.ab)) {
+          W.queue.splice(i, 1);
+          this.zahl.gleich++;
+        } else {
+          q.an = 0;
+          q.versuche = (q.versuche || 0) + 1;
+          q.hier = q.versuche > 2 && !W.hand;
+        }
+        continue;
+      }
       if (d.nein) {
         this.nein.set(q.it.id, q.it.seed);
         this.zahl.nein++;
@@ -183,7 +209,8 @@ export class Faden {
         this.letzt = [q.sig + (q.J?.key ?? ''), d.sig];
         if (!W.hand) {
           q.an = 0;
-          q.hier = true;
+          q.versuche = (q.versuche || 0) + 1;
+          q.hier = q.versuche > 2; // erst noch einmal fragen, selbst bauen hält das Bild an
           continue;
         }
         q.key = '?';
@@ -191,6 +218,7 @@ export class Faden {
       W.queue.splice(i, 1);
       this.zahl.gebaut++;
       for (const f of d.out.fen || []) if (f[0]?.e) f[0] = alsKarte(f[0]); // Fenster, siehe house.js
+      krane(d.out);
       q.neu = d.neu;
       q.aS = d.aS;
       W.make(q, d);

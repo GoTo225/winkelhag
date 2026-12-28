@@ -237,7 +237,6 @@ export function kai(it, ctx) {
     g.qk = qk;
   }
   // ---------- Was darauf steht ----------
-  // ctx.lo, solange jemand am Kai zieht: Laternen, Kräne und Fahne bleiben, Kleinkram und Boote kommen, sobald die Hand ruht
   const obst = (g.out.obst ??= []),
     platz = (g.out.platz = []),
     kahn = [];
@@ -253,10 +252,10 @@ export function kai(it, ctx) {
       if (kran) H.kran(g, fr(s, 1.35), it.seed + i * 7, { pic: ctx.pic, tc: st.tc });
       else if (tr) {
         // Ruderboot an der Treppe, dort legt kein Schiff an
-        if (!ctx.lo && leb > 0 && R2(6).is(0.75)) kahn.push([s, i]);
+        if (leb > 0 && R2(6).is(0.75)) kahn.push([s, i]);
       } else if (!z.steg) {
         const q = R2(4);
-        if (!ctx.lo && leb > 0 && q.is(0.18 + leb * 0.16)) {
+        if (leb > 0 && q.is(0.18 + leb * 0.16)) {
           // Kleines an der Kante: Körbe, Kisten zum Verladen, Taue
           const f = fr(s + q.r(-0.7, 0.7), 1.05, 0.02, q.r(-0.5, 0.5)),
             k = q.i(5);
@@ -272,7 +271,7 @@ export function kai(it, ctx) {
         }
       }
       // Rückseite
-      if (w < 3.3 || ctx.lo) continue;
+      if (w < 3.3) continue;
       const o = w - 1.05,
         q = R2(5),
         p = auf(F, s, o);
