@@ -43,21 +43,30 @@ export function fuehler(v, it) {
           s2 = (X[q + 8] + pz) * d[0] - (X[q + 6] + px) * d[1],
           s3 = (X[q + 11] + pz) * d[0] - (X[q + 9] + px) * d[1];
         if ((s0 < -breit && s1 < -breit && s2 < -breit && s3 < -breit) || (s0 > breit && s1 > breit && s2 > breit && s3 > breit)) continue;
-        const S = [s0, s1, s2, s3],
-          e = (q / 12) * 6;
-        for (let k = e; k < e + 6; k += 3) D.push([0, 1, 2].flatMap((j) => ((i) => [S[i - q / 3], X[i * 3 + 1] + o.y, (X[i * 3] + px) * d[0] + (X[i * 3 + 2] + pz) * d[1]])(I[k + j])));
+        for (let k = q / 2; k < q / 2 + 6; k++) {
+          const i = I[k] * 3,
+            x = X[i] + px,
+            z = X[i + 2] + pz;
+          D.push(z * d[0] - x * d[1], X[i + 1] + o.y, x * d[0] + z * d[1]);
+        }
       }
     }
     // Abstand bis zum ersten Treffer, s quer, y Höhe
     return (s, y) => {
       let m = 1e9;
-      for (const t of D) {
-        const e = (t[3] - t[0]) * (t[7] - t[1]) - (t[6] - t[0]) * (t[4] - t[1]);
-        if (Math.abs(e) < 1e-6) continue;
-        const b = ((s - t[0]) * (t[7] - t[1]) - (t[6] - t[0]) * (y - t[1])) / e,
-          c = ((t[3] - t[0]) * (y - t[1]) - (s - t[0]) * (t[4] - t[1])) / e;
+      for (let i = 0, n = D.length; i < n; i += 9) {
+        const s0 = D[i],
+          y0 = D[i + 1],
+          s1 = D[i + 3] - s0,
+          y1 = D[i + 4] - y0,
+          s2 = D[i + 6] - s0,
+          y2 = D[i + 7] - y0,
+          e = s1 * y2 - s2 * y1;
+        if (e < 1e-6 && e > -1e-6) continue;
+        const b = ((s - s0) * y2 - s2 * (y - y0)) / e,
+          c = (s1 * (y - y0) - (s - s0) * y1) / e;
         if (b < 0 || c < 0 || b + c > 1) continue;
-        const u = t[2] + b * (t[5] - t[2]) + c * (t[8] - t[2]);
+        const u = D[i + 2] + b * (D[i + 5] - D[i + 2]) + c * (D[i + 8] - D[i + 2]);
         if (u > -0.5 && u < m) m = u;
       }
       return m;

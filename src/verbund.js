@@ -27,7 +27,9 @@ const NIX = new T.Vector3(),
 const PARTNER = new Set(Object.entries(VERBUND).flatMap(([t, r]) => (r ? [t, ...[r].flat().flatMap((e) => e.mit || [])] : [])));
 const liste = (t) => ((r) => (r ? [].concat(r) : []))(VERBUND[t]);
 // Bauten aus Teilen (Höfe, Ställe) und einzelne zählen gleich
-export const regel = (a, b) => liste(a.t).find((r) => (r.mit || [a.t]).includes(b.t));
+const PAAR = new Map();
+export const regel = (a, b) => ((k) => (PAAR.has(k) || PAAR.set(k, finde(a, b)), PAAR.get(k)))(a.t + '>' + b.t);
+const finde = (a, b) => liste(a.t).find((r) => (r.mit || [a.t]).includes(b.t));
 // Umriss als Punkte, rund oder eckig
 const rand = (b) => {
   const f = new Frame(b.x, 0, b.z, b.rot || 0),
@@ -77,6 +79,14 @@ const kreuzt = (a, b, c, d) => {
   const o = (p, q, r) => (q[0] - p[0]) * (r[2] - p[2]) - (q[2] - p[2]) * (r[0] - p[0]);
   return o(a, b, c) * o(a, b, d) < 0 && o(c, d, a) * o(c, d, b) < 0;
 };
+// Kreuzen sich zwei Verbindungen? Meist liegen sie weit auseinander, das zeigen schon die Rahmen
+const kasten = (l) =>
+  (l.kasten ??= l.weg.reduce((b, p) => [Math.min(b[0], p[0]), Math.min(b[1], p[2]), Math.max(b[2], p[0]), Math.max(b[3], p[2])], [1e9, 1e9, -1e9, -1e9]));
+const schneidet = (l, m) => {
+  const a = kasten(l),
+    b = kasten(m);
+  return !(a[0] > b[2] || b[0] > a[2] || a[1] > b[3] || b[1] > a[3]) && l.weg.some((p, i) => i && m.weg.some((q, j) => j && kreuzt(l.weg[i - 1], p, m.weg[j - 1], q)));
+};
 const vor = (a, b) => (a.t < b.t || (a.t === b.t && (a.seed < b.seed || (a.seed === b.seed && a.id < b.id))) ? [a, b] : [b, a]);
 export class Verbund {
   constructor(W) {
@@ -87,32 +97,46 @@ export class Verbund {
     this.C = new Map(); // geprüfte Paare
     this.nr = 0; // zählt mit, wenn sich etwas Gebautes ändert
   }
-  // Wer verbindet sich mit wem? zone: geänderte Bereiche, null heißt alles neu prüfen
-  sync(zone) {
+  // Wer verbindet sich mit wem? zone: geänderte Bereiche, null heißt alles neu prüfen. act: nur dieses eine wird gerade gezogen,
+  // dann bleibt alles gültig, was von den anderen Dingen gemerkt ist
+  sync(zone, act = null) {
     const W = this.W,
       I = W.items.filter((i) => PARTNER.has(i.t) && i.x !== undefined && !W.draft.has(i.id)),
       F = new Map(),
       alt = zone && this.C,
       C = (this.C = new Map()),
       fach = (x, z) => Math.floor(x / 48) * 4096 + Math.floor(z / 48);
-    this.or = new Map();
-    this.hd = null;
+    const weg = act && !!act.pts,
+      rand = act && !weg ? 3 : 16; // ein Weg wirkt weiter, zu ihm drehen sich Türen und Treppen
+    if (!act || weg) this.or = new Map();
+    else this.or?.delete(act.id);
+    if (!act || this.hdOhne !== act.id) this.hd = null;
+    this.hdOhne = act?.id;
+    this.hdAct = act;
+    this.dort = act && [...[act], ...[...W.virt.values()].filter((o) => o.of === act.id)].flatMap((o) => this.hindern(o) || []);
+    if (!act || !this.lin) this.lin = new Map();
+    this.or ??= new Map();
     if (I.length) for (const i of I) ((k) => F.get(k)?.push(i) ?? F.set(k, [i]))(fach(i.x, i.z));
-    const fern = (a, b) =>
+    const fern = (a, b, m = rand) =>
         zone.every((z) => {
-          const m = 16,
-            r = (i) => i.r || hyp(i.w, i.d) / 2;
+          const r = (i) => i.r || hyp(i.w, i.d) / 2;
           return z[0] - m > Math.max(a.x + r(a), b.x + r(b)) || z[2] + m < Math.min(a.x - r(a), b.x - r(b)) || z[1] - m > Math.max(a.z + r(a), b.z + r(b)) || z[3] + m < Math.min(a.z - r(a), b.z - r(b));
         }),
       K = [];
-    for (const a of I)
+    // Häuser gibt es viele, eigene Regeln haben sie nicht: nur von den Bauten mit Regel aus suchen
+    const hat = I.filter((i) => liste(i.t).length),
+      H = new Set(hat),
+      um = (i) => i.r || hyp(i.w, i.d) / 2;
+    for (const a of hat)
       for (let u = -1; u < 2; u++)
         for (let w = -1; w < 2; w++)
           for (const b of F.get(fach(a.x + u * 48, a.z + w * 48)) || []) {
-            if (b.id <= a.id) continue;
+            if (a === b || (b.id < a.id && H.has(b)) || (a.x - b.x) ** 2 + (a.z - b.z) ** 2 > (um(a) + um(b) + WEIT) ** 2) continue;
+            const R = regel(a, b) || regel(b, a);
+            if (!R || (a.x - b.x) ** 2 + (a.z - b.z) ** 2 > (um(a) + um(b) + R.weite) ** 2) continue;
             const k = a.id + ':' + b.id;
             let c = alt && alt.get(k);
-            if (c && fern(a, b)) [c.a, c.b] = c.a.id === a.id ? [a, b] : [b, a];
+            if (c && a !== act && b !== act && fern(a, b)) [c.a, c.b] = c.a.id === a.id ? [a, b] : [b, a];
             else c = this.paar(k, a, b);
             C.set(k, c);
             if (c.R) K.push(c);
@@ -131,13 +155,13 @@ export class Verbund {
         ueber = A.some((o) => B.some((p) => um(o) === um(p) && hyp(um(o).x - a.x, um(o).z - a.z) + hyp(um(o).x - b.x, um(o).z - b.z) < 1.3 * hyp(a.x - b.x, a.z - b.z)));
       if (zu || ueber) continue;
       const l = this.lage(c);
-      if (!l || L.some((o) => l.weg.some((p, i) => i && o.L.weg.some((q, j) => j && kreuzt(l.weg[i - 1], p, o.L.weg[j - 1], q))))) continue;
+      if (!l || L.some((o) => schneidet(l, o.L))) continue;
       A.push(c);
       B.push(c);
       L.push(c);
     }
     // Was kein Bau ist, etwa ein großer Baum als Ausguck, nur wo noch Platz ist
-    for (const a of I)
+    for (const a of hat)
       for (const R of liste(a.t)) {
         if (!R.linie || (S.get(a.id)?.length || 0) >= R.hin) continue;
         const c = this.krone(a, R, L, alt, fern);
@@ -194,11 +218,13 @@ export class Verbund {
   krone(a, R, L, alt, fern) {
     const k = 'b' + a.id,
       o = alt && alt.get(k);
-    let c = o && fern(a, a) ? o : null;
+    let c = o && a !== this.hdAct && fern(a, a, 16) ? o : null;
     if (!c) {
       c = { k, a, L: null };
-      const t = this.W.items
-        .filter((t) => R.linie.includes(t.t))
+      let l = this.lin.get(R);
+      if (!l) this.lin.set(R, (l = this.W.items.filter((t) => R.linie.includes(t.t))));
+      const t = l
+        .filter((t) => t.pts || (Math.abs(t.x - a.x) < 24 && Math.abs(t.z - a.z) < 24))
         .map((t) => [t.pts ? Math.min(...t.pts.map((p, i) => (i ? segD(t.pts[i - 1], p, a.x, a.z) : 1e9))) : hyp(t.x - a.x, t.z - a.z) - 2 * t.s, t])
         .filter((e) => e[0] < 13)
         .sort((p, q) => p[0] - q[0] || p[1].seed - q[1].seed)
@@ -214,7 +240,7 @@ export class Verbund {
     }
     this.C.set(k, c);
     c.a = a;
-    if (!c.L || L.some((o) => c.L.weg.some((p, i) => i && o.L.weg.some((q, j) => j && kreuzt(c.L.weg[i - 1], p, o.L.weg[j - 1], q))))) return null;
+    if (!c.L || L.some((o) => schneidet(c.L, o.L))) return null;
     const an = (v) => ((d) => (d > 3.14159 ? 6.28319 - d : d))(Math.abs(v) % 6.28319);
     return L.some((o) => (o.a === a || o.b === a) && ((n) => n && n.w !== undefined && an(n.w - c.L.an[0].w) < 0.8)(o.L.an?.[o.a === a ? 0 : 1])) ? null : c;
   }
@@ -223,14 +249,18 @@ export class Verbund {
     if (!this.hd) {
       this.hd = new Map();
       for (const o of [...this.W.items, ...this.W.virt.values()]) {
-        const art = o.of && !FOOT[o.t] ? (o.t === 'path' || o.t === 'tree' ? 0 : 1) : FOOT[o.t] && !TEILE[o.t] ? 2 : FOOT[o.t] ? 2 : KLEIN[o.t] ? 3 : { deco: 3, field: 4, wall: 5, tree: 6 }[o.t];
-        if (!art || (o.pts && o.pts.length < 2)) continue;
-        const e = { o, art },
-          b = o.pts ? [Math.min(...o.pts.map((p) => p[0])), Math.min(...o.pts.map((p) => p[1])), Math.max(...o.pts.map((p) => p[0])), Math.max(...o.pts.map((p) => p[1]))] : ((r) => [o.x - r, o.z - r, o.x + r, o.z + r])(o.r || (o.w ? hyp(o.w, o.d) / 2 : 1));
+        const e = this.hdAct && (o === this.hdAct || o.of === this.hdAct.id) ? null : this.hindern(o);
+        if (!e) continue;
+        const b = o.pts ? [Math.min(...o.pts.map((p) => p[0])), Math.min(...o.pts.map((p) => p[1])), Math.max(...o.pts.map((p) => p[0])), Math.max(...o.pts.map((p) => p[1]))] : ((r) => [o.x - r, o.z - r, o.x + r, o.z + r])(o.r || (o.w ? hyp(o.w, o.d) / 2 : 1));
         for (let i = Math.floor((b[0] - 2) / 12); i <= Math.floor((b[2] + 2) / 12); i++) for (let j = Math.floor((b[1] - 2) / 12); j <= Math.floor((b[3] + 2) / 12); j++) ((k) => this.hd.get(k)?.push(e) ?? this.hd.set(k, [e]))(i * 4096 + j);
       }
     }
-    return this.hd.get(Math.floor(x / 12) * 4096 + Math.floor(z / 12)) || [];
+    const l = this.hd.get(Math.floor(x / 12) * 4096 + Math.floor(z / 12)) || [];
+    return this.dort?.length ? [...l, ...this.dort] : l;
+  }
+  hindern(o) {
+    const art = o.of && !FOOT[o.t] ? (o.t === 'path' || o.t === 'tree' ? 0 : 1) : FOOT[o.t] ? 2 : KLEIN[o.t] ? 3 : { deco: 3, field: 4, wall: 5, tree: 6 }[o.t];
+    return art && !(o.pts && o.pts.length < 2) ? { o, art } : null;
   }
   trifft({ o, art }, x, z, m) {
     if (art === 1) return o.pts ? o.pts.some((p, i) => i && segD(o.pts[i - 1], p, x, z) < (o.th || o.w || 1) + m) : hyp(o.x - x, o.z - z) < (o.r || (o.w || 1) / 2) + m;
@@ -315,7 +345,7 @@ export class Verbund {
         const key = JSON.stringify([c.a, c.b, c.L.weg.map((p) => p.map((v) => +v.toFixed(2)))]) + (c.L.key || '') + (c.R.tasten ? [c.a, c.b].flatMap((i) => this.netze(i).map((n) => n.key)).join() : '');
         if (o?.key === key) continue;
         // beim Ziehen folgt das Stück so oft, wie es flüssig bleibt
-        if (performance.now() - t0 > 4 || (o && t0 - o.t < Math.max(40, o.cost * 7))) {
+        if (performance.now() - t0 > 4 || (o && t0 - o.t < Math.max(40, o.cost * 10))) {
           rest = true;
           continue;
         }
@@ -351,7 +381,6 @@ export class Verbund {
       t0 = performance.now(),
       v = this.werte(c),
       g = new G((c.a.seed * 31 + (c.b.seed ?? 1)) % 1e6);
-    this.or = new Map();
     try {
       c.R.bau(g, v, c.L);
     } catch (e) {

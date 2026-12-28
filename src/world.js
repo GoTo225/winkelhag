@@ -377,7 +377,7 @@ export class World {
     const vz = full ? zone && [...zone] : act && [B.get(act.id)];
     if (vz && this.zugB) vz.push(this.zugB);
     this.zugB = act && B.get(act.id);
-    this.verbund.sync(vz);
+    this.verbund.sync(vz, full ? null : act);
     // beim Ziehen sofort: das Ding selbst und Häuser, deren Anschluss sich gerade ändert
     const jn = (i) => (i.of && this.M.get(i.id)?.pj !== J.get(i.id)) || this.M.get(i.id)?.key === '' || (this.M.get(i.id)?.jk ?? '') !== (this.J.get(i.id)?.key ?? '') || (full && (this.M.get(i.id)?.vk ?? '') !== this.verbund.key(i.id)),
       list = !full
