@@ -317,6 +317,11 @@ export class World {
       if (p) s += [p.sig, p.it.w, p.it.d, p.it.h].join();
     };
     if (it.hid !== undefined) k(it.hid);
+    // die Hofmauer liest den ganzen Bauplan des Hauses
+    if (it.t === 'forth') {
+      const b = this.byId.get(it.hid);
+      s += kenn(b) + this.base(b).toFixed(2);
+    }
     if (it.t === 'fortw') for (const a of it.an || []) if (a) k(a.id);
     // Höhen der Mauern daneben: sie können sich ändern, ohne dass sich am Haus der Boden rührt
     if (this.geo && (FOOT[it.t] || it.hid !== undefined || it.t === 'wall'))
@@ -431,7 +436,7 @@ export class World {
         continue;
       }
       const b = B.get(it.id),
-        nb = ext.filter((o) => o !== it && o.t !== 'forta' && !FREI[o.t] && !(o.of && o.of === it.of) && near(b, B.get(o.id), o.t === 'path' ? 8 : 2.5));
+        nb = ext.filter((o) => o !== it && o.t !== 'forta' && o.t !== 'forth' && !FREI[o.t] && !(o.of && o.of === it.of) && near(b, B.get(o.id), o.t === 'path' ? 8 : 2.5));
       let hh = '';
       if (it.gm !== undefined);
       else if (it.pts) for (const p of sample(it.pts, 2)) hh += this.T.h(p.x, p.z).toFixed(1);
@@ -577,6 +582,30 @@ export class World {
     g.u.uLit.value = 1;
     this.wear(n.mesh, g);
   }
+  // Bauplan eines Bauwerks für sich allein, ohne Nachbarn: { g, y0 }. Danach richtet sich, was an seine Wände anschließt
+  bauplan(id) {
+    const it = this.byId.get(id),
+      L = (this.plaene ??= new Map());
+    if (!it || FREI[it.t]) return null;
+    const c = this.ctx(it, [], [], []),
+      k = kenn(it) + c.y0.toFixed(2) + c.ymin.toFixed(2);
+    let p = L.get(id);
+    if (p?.k !== k) {
+      c.lo = false;
+      c.verbund = [];
+      c.K = [];
+      try {
+        const g = buildAny(it, c);
+        p = { k, g: { D: [g.D[0].slice(0, g.n * 12), g.D[1].slice(0, g.n * 16), g.D[2].slice(0, g.n * 6)], n: g.n }, y0: c.y0 };
+      } catch (e) {
+        p = { k, g: null };
+      }
+      L.delete(id);
+      L.set(id, p);
+      if (L.size > 6) L.delete(L.keys().next().value);
+    }
+    return p.g ? p : null;
+  }
   // Bauplan ausführen: Bauteile, Umgebung und Häuser nebenan
   werk({ it, nb, vb }) {
     const bs = nb.filter((o) => FOOT[o.t]),
@@ -591,6 +620,7 @@ export class World {
     }
     c.lo = this.lite.has(it.of) || this.lite.has(it.id);
     c.verbund = vb?.l || [];
+    c.bauplan = (id) => this.bauplan(id);
     if (it.t === 'path') {
       c.self = this.paths.find((p) => p.id === it.id)?.pts;
       if (!c.self) return;

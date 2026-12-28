@@ -72,7 +72,7 @@ Reuse a rule from `src/verbund-boden.js` or `src/verbund-baum.js` where one fits
 
 A town wall works with the outline in `FOOT` (`w` and `d`, or `r`) and the height:
 
-- Bring the walls to within about 0.5 m of the footprint on every side, otherwise a gap stays between town wall and building
+- Bring the walls to within about 0.5 m of the footprint where you can. A yard may be larger: `src/fort-hof.js` then builds a low wall from the end tower to the first house wall it finds in the plan. It counts as a wall from about 1.4 m width and 2.3 m height, so tents and posts do not
 - Ask `ctx.hit(x, y, z)` before every window, door and bay. It knows houses, town walls and the wall walk
 - Build from small parts: only parts below about 1.1 m radius are removed where they would stick into the wall
 - By default the wall ends in a tower in front of the building. For a door from the wall walk into the building, add its wall height to `wandhoehe` in `src/fort-verbund.js` and allow it in `schnitte`

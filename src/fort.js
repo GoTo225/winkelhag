@@ -11,8 +11,9 @@ import { PAL } from './parts.js';
 import { ARTEN, layout, corners, side, segD, isRing } from './fort-plan.js';
 import { fortw, fortt, fortg } from './fort-bau.js';
 import { forta, fortb } from './fort-anbau.js';
+import { forth } from './fort-hof.js';
 import { leben } from './fort-leben.js';
-const BAU = { fortw, fortt, fortg, forta, fortb };
+const BAU = { fortw, fortt, fortg, forta, fortb, forth };
 // Mauerart fürs nächste Mal, der Mauerring nimmt die zuletzt benutzte
 const KEYS = Object.keys(ARTEN);
 let zuletzt = 'bunt';

@@ -1,12 +1,12 @@
 // Detailmodus, die Verzierungen an den Gebäuden: Fässer, Gauben, Türen und so fort, vom Spieler einzeln gesetzt.
-// Gespeichert am Ding: it.zu = [{ k: Teil, s: Zufallszahl, p: [x, y, z], n: [x, y, z], v?: Spielart, g?: Größe, a?: Drehung }],
+// Gespeichert am Ding: it.zu = [{ k: Teil, s: Zufallszahl, p: [x, y, z], n: [x, y, z], v?: Spielart, g?: Größe, a?: Drehung, rd?: Halbmesser der runden Wand }],
 // p und n gemessen vom Gebäude aus (siehe ursprung in zutat-ort.js). Der Bauplan des Gebäudes weiß davon nichts, die Teile
 // sind ein eigenes Modell daneben: ein neues Fass baut kein Haus um. Ändert sich das Haus, suchen sie sich dort neu ihren Platz.
 //
 // Kataloge: zutat-wand.js, zutat-dach.js, zutat-boden.js, je eine Liste aus
 //   { k, name, gruppe, ort: 'wand' | 'dach' | 'first' | 'boden', arten: [Name, ...], gr: [kleinste, größte], b, h, bau(g, f, r, o) }
 //   f: Ursprung an der Stelle, +y oben, +z von der Fläche weg (Dach: Fallrichtung). r = rng(Zufallszahl, 1)
-//   o = { v, g, neig, st, y0u, h(x, z), frei: [links, rechts, oben, unten], lo }, st = { sc, tc, wc, pc, pt, rk, rc }
+//   o = { v, g, neig, st, y0u, h(x, z), frei: [links, rechts, oben, unten], rund, lo }, st = { sc, tc, wc, pc, pt, rk, rc }
 import * as T from '../vendor/three.webgpu.js';
 import { G, Frame, M } from './geo.js';
 import { kenn, rng, clamp } from './util.js';
@@ -123,6 +123,7 @@ export function lage(S, t, m, s, still) {
   return {
     st: farben(S),
     neig: s.neig,
+    rund: s.rund, // Halbmesser einer runden Wand
     y0u: f.y - (t.ort === 'boden' ? f.y : boden(S, vorn[0], f.y, vorn[2]).y),
     h: (x, z) => {
       const p = f.p(x, 0, z);

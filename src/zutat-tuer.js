@@ -5,6 +5,7 @@ import * as CH from './church.js';
 import { brote, brezel, markise } from './gilde-teile.js';
 import { gefaess } from './werk-teile.js';
 import { heu } from './hof-teile.js';
+import { HOCH, hochtreppe, hochrampe } from './zutat-lauf.js';
 const { zutat, P, B2, Z, HO, K, M, PAL, IRON, GOLD, DARK, LEAF, LEINEN, LICHT, NACHT, WEISS, KUPFER, TUCH, stoneC, hex, vary, lerp, clamp, TAU, mixc, hyp, mal, boxMap, Frame, wallMap, H, ST, holz, steinig, vor, ab, quer, grund, fenster, scheibe, eckig, pult, giebeldach, buege, laub, lampe, hlaterne, tuerort, stufen, ast, dreh, gross, mini } = T;
 const GT = 'Türen und Tore',
   GF = 'Fenster',
@@ -1002,6 +1003,12 @@ const VORBAU = [
       hs = H1 / n,
       art = a === 'gerade' || a === 'wange' || a === 'podest';
     if (z.tief === null) z.h = () => -H1;
+    if (z.tief > HOCH && a !== 'holz') {
+      // hoch über dem Boden: schmaler Lauf auf Bögen
+      const e = hochtreppe(z, { podest: a === 'podest' ? 1.35 : a === 'rund' ? 0.9 : 0, gel: a === 'podest' || a === 'wange' ? 0 : 1, fuss: a === 'rund' });
+      if (a === 'wange') for (const k of [-1, 1]) mini.pot(g, gross(z.f.sub(k * (e.w / 2 - 0.06), e.y, e.o1), 0.7), r);
+      return;
+    }
     if (a === 'rund') return void stufen(z, w, 0.35, { art: 1 });
     const o0 = a === 'podest' ? 1.15 : 0.35;
     if (a === 'holz') {
@@ -1125,6 +1132,7 @@ const VORBAU = [
       un = z.h(0, L),
       y1 = z.tief === null ? -H1 : un;
     const Q = quer(m, 0);
+    if (a === 'stein' && z.tief > HOCH && un < -HOCH) return void hochrampe(z, 1.5, L, un);
     if (a === 'stein') {
       const n = Math.max(3, Math.round(L / 0.42));
       steinig(g, () => {

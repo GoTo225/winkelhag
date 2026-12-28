@@ -31,7 +31,7 @@ Done when you can name the place, the model and three to six kinds that differ i
 zutat('kuebel', 'Pflanzkübel', GP, 'boden', [0.9, 1.4], [['Blumen', 'blume'], ['Buchskugel', 'kugel']], (z) => { … }, [0.6, 1.6])
 ```
 
-Key, name, group, place, `[width, height, lower edge]`, kinds as `[name, value]`, drawing function, smallest and largest size. The lower edge counts from the point the player aims at: `-0.6` for a window held at its middle. The drawing function gets `z`, described above `zutat` in `src/zutat-teile.js`.
+Key, name, group, place, `[width, height, lower edge]`, kinds as `[name, value]`, drawing function, smallest and largest size. The lower edge counts from the point the player aims at: `-0.6` for a window held at its middle. The drawing function gets `z`, described above `zutat` in `src/zutat-teile.js`. Always draw for a flat wall: on round towers `zutat` bends the finished part. `z.rund` is the radius there and 0 on straight walls.
 
 Use shared pieces from there first, then `src/zierde-teile.js`, `src/parts.js` and `src/rathaus-teile.js`, so the part matches the village.
 

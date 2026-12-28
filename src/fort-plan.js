@@ -419,6 +419,21 @@ export function layout(it, paths, items, pre = '', geo = null) {
     if (j !== 0) put(j);
     if (from) seg(from.u, from.t, e.L, trim[j] ?? 0, from.k, [auf]);
   });
+  // ---------- Hofmauern: vom Endturm am Umriss bis zum Haus, siehe fort-hof.js ----------
+  if (geo)
+    for (const e of E)
+      for (const c of C[e.i])
+        for (const k of c.id2 === undefined ? [0] : [0, 1]) {
+          // zwei Bauwerke hintereinander: jedes schließt auf seiner Seite an
+          const b = bau.find((q) => q.id === (k ? c.id2 : c.id)).b,
+            hier = c.hier && !k,
+            dort = c.dort && (k || c.id2 === undefined),
+            art = k ? c.art2 : c.art;
+          if (art !== 'turm' || b.t === 'burg' || b.t === 'house' || b.t === 'barn' || !(hier || dort)) continue;
+          const p = (u) => at(e, u).map((v) => +v.toFixed(2)),
+            hh = clamp(Math.round(it.h * (low ? 4 : 2)) / 4, 1.5, 2.5);
+          add({ ...S, id: pre + it.id + ':h' + b.id + '.' + e.i, t: 'forth', hid: b.id, seed: (R(b.seed || 0, e.i, 47)() * 1e6) | 0, x: b.x, z: b.z, w: b.w, d: b.d, r: b.r, rot: b.rot || 0, a: p(c.a), b: p(c.b), t_: [e.tx, e.tz].map((v) => +v.toFixed(4)), n: [e.nx, e.nz].map((v) => +v.toFixed(4)), hier: hier ? 1 : undefined, dort: dort ? 1 : undefined, hh }, e.s0 + (c.a + c.b) / 2 + 1e6);
+        }
   // ---------- Gebäude, die Teil der Mauer sind oder an ihr lehnen ----------
   if (geo && !low) {
     for (const e of E)
