@@ -26,8 +26,19 @@ if (git('status', '--porcelain')) bad.push('there are changes that are not commi
 if (!commits.length) bad.push('nothing new compared with origin/main');
 if (quiet('merge-base', 'origin/main', 'HEAD') !== git('rev-parse', 'origin/main')) bad.push('origin/main has commits that are missing here: merge it first and test again');
 if (!git('remote', 'get-url', 'origin').includes(`github.com/${OWNER}/`)) bad.push('origin is not the repository of ' + OWNER);
+// Commits of others keep their name, but only from a pull request approved on GitHub and with the anonymous address of GitHub
+const approved = () => {
+  try {
+    const l = execFileSync('gh', ['pr', 'list', '-R', `${OWNER}/winkelhag`, '--json', 'reviewDecision,commits'], { encoding: 'utf8', env: { ...process.env, GH_HOST: 'github.com' } });
+    return JSON.parse(l).filter((p) => p.reviewDecision === 'APPROVED').flatMap((p) => p.commits.map((c) => c.oid));
+  } catch {
+    return [];
+  }
+};
+let guests;
 for (const c of commits) {
   const [h, an, ae, cn, ce] = c.split('\t');
+  if (an !== OWNER && [ae, ce].every((m) => m.endsWith('@users.noreply.github.com')) && (guests ??= approved()).some((o) => o.startsWith(h))) continue;
   if (an !== OWNER || cn !== OWNER || ae !== MAIL || ce !== MAIL) bad.push(`${h}: author or committer is not ${OWNER}`);
 }
 if (/co-authored-by|generated with|noreply@anthropic/i.test(git('log', '--format=%B', range))) bad.push('a commit message has an attribution line');
