@@ -571,7 +571,7 @@ async function thumbs() {
   const offen = new Set(TOOLS.flatMap((t) => (t.icon ? t.list || [] : t.list.slice(1))).filter((e) => !e.icon).concat([...det.bilder.values()]));
   return async () => {
     while (offen.size) {
-      await new Promise((r) => setTimeout(r, 60));
+      await new Promise((r) => setTimeout(r, det.on ? 16 : 60));
       if (inp.act || inp.hd || W.queue.length || document.hidden) continue;
       // was gerade zu sehen ist sofort, der Rest nur in einer Pause
       const da = (det.on ? det.liste().map((t) => det.bilder.get(t)) : tool.list)?.find((e) => offen.has(e));
@@ -580,7 +580,7 @@ async function thumbs() {
       offen.delete(e);
       lauf.length = 0;
       // Große Baupläne rechnet der Nebenfaden, hier wird dann nur gezeichnet
-      const ge = e.teil ? null : e.bild || ((e.kind === 'box' || e.kind === 'round') && !e.ell) ? await W.faden?.bild(e.bild ? { name: e.name } : { it: ding(e) }) : null;
+      const ge = e.teil ? await W.faden?.bild({ teil: e.teil.k }) : e.bild || ((e.kind === 'box' || e.kind === 'round') && !e.ell) ? await W.faden?.bild(e.bild ? { name: e.name } : { it: ding(e) }) : null;
       if (ge) {
         while (inp.act || inp.hd) await new Promise((r) => setTimeout(r, 60));
         shot(e, { geometry: () => ge });

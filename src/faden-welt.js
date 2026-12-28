@@ -119,22 +119,22 @@ try {
     }
     postMessage(o, weg);
   };
-  const bild = ({ nr, it, name }) => {
-    const e = name && MENUE.find((e) => e.name === name),
-      g = e ? e.bild({ ...freeCtx }) : it && buildAny(it, { ...freeCtx });
+  const bild = async ({ nr, it, name, teil }) => {
+    const Z = teil && (await import('./zutat.js')), // Teile zum Verschönern: erst laden, wenn das erste gebraucht wird
+      e = name && MENUE.find((e) => e.name === name),
+      g = teil ? Z.abbild(Z.TEIL.get(teil)) : e ? e.bild({ ...freeCtx }) : it && buildAny(it, { ...freeCtx });
     if (!g?.daten || g.empty) return postMessage({ bild: nr });
     const o = g.daten();
     postMessage({ bild: nr, netz: o }, [o.P, o.N, o.C, o.A, o.I].map((a) => a.buffer));
   };
   const auf = ({ data: d }) => {
     try {
-      if (d.bild) return bild(d.bild);
+      if (d.bild) return void bild(d.bild).catch(() => postMessage({ bild: d.bild.nr }));
       if (d.lage) lage(d.lage);
       else if (d.bau) bau(d.bau);
       else if (d.geruest) geruest(d.geruest);
     } catch (e) {
       if (d.lage) return postMessage({ fehler: e.stack });
-      if (d.bild) return postMessage({ bild: d.bild.nr });
       console.error('Nebenfaden', e);
       postMessage({ nr: d.bau ? d.bau.nr : 'g' + d.geruest.nr, nein: true });
     }

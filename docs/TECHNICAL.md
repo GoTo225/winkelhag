@@ -94,14 +94,19 @@ Double click, V or "Verschönern" opens the detail mode, in which the player put
 - Parts never rebuild the building. Everything that compares buildings uses `kenn(it)` from `src/util.js`, the JSON of an item without `zu`. Use it for every new key too
 - Parts sit on the finished model, found by rays, so a new building needs no preparation. Where a part sits is a function of the entry, the model and the ground. It is never written back, so the result does not depend on speed or build order
 - When a building changes, its parts are seated again: along `n`, else at the nearest place that fits. A part without a place stays saved, is hidden and comes back when it fits
+- While placing, a part that is too big for a low house shrinks by itself, and the size it was shown in is saved
 - For an item built from several pieces, such as a castle, the parts belong to the whole item
 
 **Files**
 
-- `src/zutat-wand.js`, `src/zutat-dach.js`, `src/zutat-boden.js`: the catalogs. Each entry is `{ k, name, gruppe, ort, arten, gr, b, h, bau(g, f, r, o) }` with `ort` one of `wand`, `dach`, `first`, `boden`. A new part is one entry here plus its texts in `src/en.js`; bar, picture, panel and test pick it up. Never rename or remove a `k`
+- `src/zutat-wand.js` (`WAND`): parts for walls. The entries are in `src/zutat-tuer.js` (doors, windows, stairs, porches) and `src/zutat-schmuck.js` (decoration)
+- `src/zutat-dach.js` (`DACH`): on the slope (`dach`) and on the ridge (`first`). `src/zutat-boden.js` (`BODEN`): props, garden and animals
+- `src/zutat-teile.js`: `zutat(…)`, which makes an entry, and shared pieces such as steps, fruit baskets, lanterns, cats and swinging parts
 - `src/zutat-ort.js`: rays through a grid of the model's faces, seating, search for the nearest place
 - `src/zutat.js`: `W.zu` builds the parts, one merged mesh per building, time-sliced. Only the building being decorated has one mesh per part. Lamps, smoke and moving parts go the same way as those of buildings
 - `src/detail.js`: the mode itself: camera, bar, preview, snapping, panel, keys and touch
+
+To add a part, write one `zutat(…)` entry, add its texts to `src/en.js` and run `node tools/details.mjs <key>`. Bar, pictures, panel and tests read the catalogs. Never rename or remove a key or change the order of the kinds, saved maps point to them; new kinds go to the end. How, with rules and checks: [`.claude/skills/add-detail/SKILL.md`](../.claude/skills/add-detail/SKILL.md).
 
 ## Saving
 

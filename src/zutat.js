@@ -39,6 +39,12 @@ export function masse(t, v = 0, g = 1) {
     const w = ((t.b || 9) * g) / 2 + 0.15;
     m.x0 = Math.max(m.x0, -w);
     m.x1 = Math.min(m.x1, w);
+    // Ranken und Rohre richten sich nach der Wand, sie brauchen nur ihre Höhe aus dem Katalog
+    if (t.ort === 'wand' && t.h) {
+      const u = (t.u ?? m.y0 / g) * g;
+      if (t.u !== undefined) m.y0 = Math.max(m.y0, u - 0.4);
+      m.y1 = Math.min(m.y1, Math.max(u + t.h * g + 0.15, m.y0 + 0.2));
+    }
     if (t.ort === 'boden') m.y0 = 0;
     MASS.set(k, m);
   }

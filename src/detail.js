@@ -387,8 +387,8 @@ export function detail(c) {
   };
   // Vorschau an die Stelle unter dem Zeiger setzen
   function suche(e) {
-    const z = zug ? { ...zug.z, dreh: zug.dreh, a0: zug.a0 } : muster,
-      t = z && TEIL.get(z.k);
+    let z = zug ? { ...zug.z, dreh: zug.dreh, a0: zug.a0 } : muster;
+    const t = z && TEIL.get(z.k);
     if (!t) return;
     const S = szen(),
       j = [e.clientX, e.clientY, JSON.stringify(z), S.key, c.inp.snapping(), cam.position.x.toFixed(2), cam.position.y.toFixed(2), cam.position.z.toFixed(2)].join('|');
@@ -396,8 +396,22 @@ export function detail(c) {
       alt = j;
       const g = c.inp.ground(e),
         [o, d] = strahlVon(e),
-        M = masse(t, z.v, z.g);
-      let s = unterZeiger(S, t.ort, M, o, d, g && [g.x, Math.max(ter.h(g.x, g.z), WL), g.z], z.a);
+        an = (k) => unterZeiger(S, t.ort, masse(t, z.v, k), o, d, g && [g.x, Math.max(ter.h(g.x, g.z), WL), g.z], z.a);
+      let s = an(z.g),
+        klein = null;
+      // an einem niedrigen Haus wird das Teil von selbst etwas kleiner
+      if (s?.nein && t.ort !== 'boden' && t.ort !== 'first')
+        for (const f of [0.8, 0.62]) {
+          const k = Math.round((z.g || 1) * f * 100) / 100;
+          if (k < t.gr[0]) break;
+          const q = an(k);
+          if (!q || q.nein) continue;
+          s = q;
+          klein = k;
+          break;
+        }
+      if (klein) z = { ...z, g: klein };
+      const M = masse(t, z.v, z.g);
       linien = [];
       if (s && !s.nein) {
         if (c.inp.snapping()) s = rasten(S, t, z, s);
@@ -409,8 +423,10 @@ export function detail(c) {
       vor ??= { mesh: null, key: '', s: null };
       vor.nein = !!s?.nein;
       vor.s = s?.nein ? null : s;
+      vor.g = klein;
     }
     if (!vor) return;
+    if (vor.g) z = { ...z, g: vor.g };
     if (vor.s) {
       const s = vor.s,
         now = performance.now(),
@@ -458,6 +474,7 @@ export function detail(c) {
     const S = szen(),
       { dreh, a0, ...z } = zug ? { ...zug.z } : muster;
     void dreh, a0;
+    if (vor.g) z.g = vor.g;
     if (s.a) z.a = Math.round((((s.a % TAU) + TAU) % TAU) * 1000) / 1000;
     else if (TEIL.get(z.k).ort === 'boden') delete z.a;
     if (z.g === 1) delete z.g;

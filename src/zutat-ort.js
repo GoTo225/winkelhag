@@ -536,13 +536,15 @@ export function weite(S, ort, M, s, max = 6) {
     x = (M.x0 + M.x1) / 2,
     hang = ort === 'wand' ? [0, 1, 0] : [-s.f.s * Math.cos(s.neig), Math.sin(s.neig), -s.f.c * Math.cos(s.neig)],
     c = s.f.p(x, y, 0),
-    lauf = (d) => {
+    // zur Seite ab der Mitte des Teils, nach oben und unten ab seinem Ursprung
+    lauf = (d, c0 = c) => {
       let t = 0.3;
-      while (t < max && da(S, s, plus(c, d, t))) t += 0.3;
+      while (t < max && da(S, s, plus(c0, d, t))) t += 0.3;
       return Math.min(max, t - 0.15);
     },
     q = [s.f.c, 0, -s.f.s];
-  return [lauf(q.map((v) => -v)), lauf(q), lauf(hang), lauf(hang.map((v) => -v))];
+  const u = s.f.p(x, ort === 'wand' ? clamp(0.15, M.y0, M.y1) : 0, 0);
+  return [lauf(q.map((v) => -v)), lauf(q), lauf(hang, u), lauf(hang.map((v) => -v), u)];
 }
 // Wand hinter einer Stelle am Boden: {a: Richtung von ihr weg, t: Abstand, n}
 export function wandNah(S, p, R = 2.2) {
