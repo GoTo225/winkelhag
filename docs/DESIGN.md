@@ -27,6 +27,7 @@ Take the first home that fits and offer the idea in that one place only.
 - **Silhouette first.** Shape tells what it is, detail rewards a closer look. *Is it recognizable from far away, in grey?*
 - **Never the same twice.** Variants differ in shape and construction; color alone makes no variant. *Do eight of them in a row look like eight builders?*
 - **Built by hand, for a reason.** Beams carry something, arches rest on something, stairs lead somewhere, goods belong to the trade. Edges are slightly uneven. *Could a medieval carpenter or mason have made it, and does it stand up?*
+- **Patterns belong to the building.** They run on around corners and across parts, and grow calm with distance. A dice throw only gives combinations that suit each other and keeps what is typical, such as timber framing. *Does it still look good in the whole village?*
 - **Whole again.** What is removed leaves a closed wall, what is cut open is lined. Reveals stay light or keep the material of the wall, since a dark or bright blue patch looks like a hole. *Is everything around the new thing closed too?*
 - **Every side counts.** The camera goes everywhere: back, underside, inside of an opening, night, snow. *Is there something worth seeing from behind, and never a view into an empty shell?*
 - **Lived in.** Light in the windows, smoke, laundry, a cat, someone at work. *Does it look as if the owner has just stepped out?*

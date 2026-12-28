@@ -8,7 +8,7 @@
 //   f: Ursprung an der Stelle, +y oben, +z von der Fläche weg (Dach: Fallrichtung). r = rng(Zufallszahl, 1)
 //   o = { v, g, neig, st, y0u, h(x, z), frei: [links, rechts, oben, unten], rund, lo }, st = { sc, tc, wc, pc, pt, rk, rc }
 import * as T from '../vendor/three.webgpu.js';
-import { G, Frame, M } from './geo.js';
+import { G, Frame, M, FL } from './geo.js';
 import { kenn, rng, clamp } from './util.js';
 import { PAL } from './parts.js';
 import { look } from './join.js';
@@ -61,7 +61,9 @@ function roh(t, z, f, o) {
 }
 // ---------- Farben des Gebäudes ----------
 const DECKE = { [M.tile]: 'ziegel', [M.biber]: 'ziegel', [M.spitz]: 'ziegel', [M.pfanne]: 'ziegel', [M.schiefer]: 'schiefer', [M.schuppe]: 'schiefer' },
-  FARBE = new WeakMap();
+  FARBE = new WeakMap(),
+  // Oberflächen aus umbau-flaeche.js
+  NEU = (k) => ((k = k >= 200 ? k - FL.RUND : k), k < FL.feldstein ? 'bc' : k < FL.kamm || k === FL.moos || k === FL.schach ? 'sc' : k === FL.kamm || k === FL.lehm || (k >= FL.kalk && k < FL.band) ? 'pc' : k === FL.stroh ? 'stroh' : k === FL.kupfer || k === FL.platten ? 'schiefer' : k === FL.glasur ? 'ziegel' : null);
 // Aus dem fertigen Modell gelesen: für jeden Werkstoff die Farbe, die am meisten Fläche hat
 export function farben(S) {
   const g0 = S.K[0];
@@ -76,7 +78,7 @@ export function farben(S) {
       s = Math.max(1, Math.floor((n * S.K.length) / 6000));
     for (let q = 0; q < n; q += s) {
       const k = Math.abs(C[q * 16 + 3]) - 1,
-        w = k === M.wood ? 'tc' : k === M.putz ? 'pc' : k === M.stone || (k >= M.bruch && k < M.fries) || (k >= M.quader && k < M.laden) ? 'sc' : k >= M.verband && k < M.bruch ? 'bc' : DECKE[k];
+        w = k > 99 && k < 300 ? NEU(k) : k === M.wood ? 'tc' : k === M.putz ? 'pc' : k === M.stone || (k >= M.bruch && k < M.fries) || (k >= M.quader && k < M.laden) ? 'sc' : k >= M.verband && k < M.bruch ? 'bc' : DECKE[k];
       if (!w) continue;
       const o = q * 12,
         a = [0, 1, 2].map((i) => P[o + 3 + i] - P[o + i]),
@@ -102,10 +104,10 @@ export function farben(S) {
     if (b) st[w] = b.c;
   }
   st.wc = r.p(PAL.wood);
-  const d = ['ziegel', 'schiefer'].map((k) => [k, best(k)]).filter((e) => e[1]).sort((a, b) => b[1].f - a[1].f)[0];
+  const d = ['ziegel', 'schiefer', 'stroh'].map((k) => [k, best(k)]).filter((e) => e[1]).sort((a, b) => b[1].f - a[1].f)[0];
   if (d) (st.rk = d[0]), (st.rc = d[1].c);
   // Häuser wissen es genau
-  if (S.it.t === 'house' || S.it.t === 'barn') {
+  if ((S.it.t === 'house' || S.it.t === 'barn') && !S.it.um?.fl) {
     const l = look(S.it);
     for (const k of ['rk', 'rc', 'tc', 'wc', 'sc', 'pc', 'pt']) if (l[k]) st[k] = l[k];
   }

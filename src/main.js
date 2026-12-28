@@ -1227,7 +1227,7 @@ const reroll = () => {
     l ??= make([m, 0]);
     for (const c of l) {
       delete c.id;
-      c.seed = (Math.random() * 1e6) | 0;
+      if (!c.zu && !c.um) c.seed = (Math.random() * 1e6) | 0; // selbst Gestaltetes bleibt, wie es ist
       W.add(c);
     }
     W.sync();

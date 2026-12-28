@@ -1,7 +1,7 @@
 // Tiefe und Schmuck der Hauswände: Gesimse, Sockel, Stürze, Erker, Nischen, Knaggen, Anker, Portale, Rinnen, Ranken, Eiszapfen.
 // Jedes Haus bekommt aus Zufallszahl, Größe und Werkstoff einen Stand (0 schlicht, 1 bürgerlich, 2 reich), der alle Teile bestimmt.
 // Alles sitzt auf der fertigen Wand aus house.js und hat eigenen Zufall, die Wand selbst bleibt, wie sie ist.
-import { Frame, K, M, REG, phase } from './geo.js';
+import { Frame, K, M, REG, TEILWERK, phase } from './geo.js';
 import { hex, vary, rng, lerp, clamp, TAU, mixc, hyp } from './util.js';
 import * as P from './parts.js';
 import { cloth } from './build2.js';
@@ -532,7 +532,10 @@ export function wand(g, F, c) {
         u = q.r(0.4, L - 0.4),
         v = q.r(k ? 0.15 : 0.8, h - 0.5);
       if (!leer(Z, L, u, w + 0.5, v - 0.3, v + z + 0.3)) continue;
+      const wt = g.wt;
+      g.wt = TEILWERK.haut;
       g.brick(m, u - w / 2, u + w / 2, v, v + z, -0.02, ziegel ? q.r(0.035, 0.07) : stein ? q.r(0.12, 0.17) : q.r(0.03, 0.05), ziegel ? vary(q, X.bc, 0.24) : stoneC(q, X.sc, 1));
+      g.wt = wt;
     }
   }
   // Maueranker: eine ruhige Reihe in Höhe der Balkenlage

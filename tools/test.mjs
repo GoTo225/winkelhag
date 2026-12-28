@@ -347,6 +347,121 @@ const TESTS = {
       await p.shot('details');
     },
   ],
+  // Surfaces: preview at the pointer, one side, whole building, color alone, dice, and castles made of many pieces
+  surfaces: [
+    {},
+    async (p, ok) => {
+      // Plans alone: every material on very different buildings
+      const plans = await p.run(async () => {
+        const [{ buildAny, freeCtx }, F, { TEILWERK }] = await Promise.all(['world', 'umbau-flaeche', 'geo'].map((f) => import(`./src/${f}.js`))),
+          c = { ...freeCtx, bs: [], ws: [] },
+          bad = [];
+        for (const o of [{ t: 'house', w: 7, d: 6, h: 2, mat: 'fach' }, { t: 'house', w: 7, d: 6, h: 2, mat: 'stein' }, { t: 'barn', w: 9, d: 7, h: 1 }, { t: 'tower', r: 2, h: 3, top: 'kegel' }, { t: 'church', w: 7, d: 13, h: 2 }, { t: 'mill', r: 2.4, h: 3 }, { t: 'rathaus', w: 11, d: 9, h: 3 }, { t: 'baumhaus', r: 2.4, h: 3 }]) {
+          const it = { x: 3, z: 5, rot: 0.3, id: 1, seed: 2, ...o };
+          for (const k in F.STOFFE) {
+            const make = () => buildAny({ ...it, um: { fl: { l: F.gruppen[F.STOFFE[k].o].map((o) => ({ o, m: k })) } } }, c),
+              [a, b] = [make(), make()];
+            if ([a, b].some((g) => g.D.slice(0, 3).some((D, i) => D.subarray(0, g.n * [12, 16, 6][i]).some((v) => !Number.isFinite(v))))) bad.push(`${o.t} ${k}: NaN`);
+            if (a.n !== b.n || a.D[0].subarray(0, a.n * 12).some((v, i) => v !== b.D[0][i])) bad.push(`${o.t} ${k}: same input, different result`);
+          }
+          const g = buildAny(it, c);
+          if (!g.D[3].subarray(0, g.n).some((v) => ((v >> 8) & 15) === TEILWERK.dach)) bad.push(o.t + ': no roof found');
+        }
+        return bad;
+      });
+      await ok('every material builds, always the same', !plans.length, plans);
+      await p.meadow(60);
+      await p.run(() => {
+        const { W } = __g;
+        W.add({ t: 'house', x: 0, z: 0, w: 7, d: 7, h: 2, rot: 0, seed: 61, mat: 'fach', roof: 'ziegel' });
+        W.add({ t: 'fest', x: 0, z: -40, r: 12, lv: 1, rot: 0, seed: 9 });
+        W.sync();
+      });
+      await p.until(() => __g.ready(), 'the buildings stand', 60);
+      await p.wait(1500);
+      const um = () => p.run(() => __g.W.items[0].um?.fl?.l || []),
+        open = async (i, view) => {
+          await p.run((i) => __g.det.open(__g.W.items[i]), i);
+          await p.until(() => __g.det.on, 'detail mode opens', 8);
+          await p.look(view);
+          await p.wait(1500);
+          await p.press('#teile [data-g]', 'Oberflächen');
+        },
+        // a place on the picture whose preview meets the condition
+        find = async (test) => {
+          for (let y = 160; y < 700; y += 45)
+            for (let x = 500; x < 1100; x += 60) {
+              await p.move(x, y);
+              await p.wait(40);
+              if (await p.run((t) => ((z) => !!z && new Function('s', 'return ' + t)(z.s))(__g.det.flaeche.ziel), test)) return [x, y];
+            }
+          throw new Error('no place for ' + test);
+        };
+      await open(0, { x: 0, z: 0, d: 18, a: 0.1, e: 0.3 });
+      await p.press('#teile [data-fl=quader]');
+      const front = await find('s.n[2] > 0.9');
+      await p.wait(400);
+      await ok('preview before the click, nothing stored', async () => !(await um()).length && (await p.run(() => __g.det.flaeche.vorschau)) === 1);
+      const count = () => p.run(() => __g.W.M.get(__g.W.items[0].id).mesh.geometry.userData.n),
+        n0 = await count();
+      await p.shot('surfaces-preview');
+      await p.click(...front);
+      await p.until(() => __g.ready() && !__g.det.flaeche.vorschau, 'the new wall stands', 20);
+      await ok('nothing pops up again after the preview', await p.run(() => __g.W.M.get(__g.W.items[0].id).grow === null));
+      await ok('a click changes one side', async () => ((l) => l.length === 1 && l[0].m === 'quader' && l[0].p)(await um()) && n0 !== (await count()));
+      await undoRedo(p, ok, 'one side');
+      await p.press('#sel [data-c=ocker]');
+      await p.press('#teile [data-fl=farbe]');
+      await p.click(...front);
+      await p.wait(800);
+      await ok('color alone keeps the material', async () => ((l) => l.length === 1 && l[0].m === 'quader' && l[0].c === 'ocker')(await um()));
+      await p.press('#teile [data-fl=ranken]');
+      await p.press('#sel [data-z="1"]');
+      await p.click(...front);
+      await p.wait(800);
+      await ok('the switch takes the whole building', async () => ((l) => l.length === 1 && l[0].o === 'wand' && !l[0].p)(await um()));
+      await p.press('#teile [data-fl=weg]');
+      await p.press('#sel [data-z="0"]');
+      await p.click(...front);
+      await p.wait(800);
+      await ok('one side goes back alone', async () => ((l) => l.length === 2 && l[1].x === 1)(await um()));
+      await p.press('#teile [data-rt=dach]');
+      await p.press('#teile [data-fl=stroh]');
+      await p.click(...(await find('s.o === "dach"')));
+      await p.wait(800);
+      await p.press('#teile [data-rt=holz]');
+      await p.press('#teile [data-fl=bemalt]');
+      await p.click(...(await find('s.o === "balken"')));
+      await p.wait(800);
+      await ok('roof and beams', async () => ((l) => l.some((e) => e.m === 'stroh') && l.some((e) => e.o === 'balken'))(await um()));
+      await p.press('#sel button', 'Überrasch mich');
+      await p.wait(1500);
+      await ok('the dice dress the whole building', async () => ((l) => l.length > 3 && l.every((e) => !e.p))(await um()));
+      await p.shot('surfaces');
+      await undoRedo(p, ok, 'dice');
+      await p.key('Escape');
+      await p.key('Escape');
+      await p.until(() => !__g.det.on, 'detail mode closes', 5);
+      // a castle: one side of one tower, all other pieces stay
+      await open(1, { x: 0, z: -40, d: 34, a: 0.4, e: 0.5 });
+      await p.press('#teile [data-rt=wand]');
+      await p.press('#teile [data-fl=rauten]');
+      const pieces = () => p.run(() => Object.fromEntries([...__g.W.virt.values()].filter((v) => v.of === __g.W.items[1].id).map((v) => [v.id, __g.W.M.get(v.id)?.mesh?.geometry.id ?? 0]))),
+        castle = await find('s.p[1] > 1');
+      await p.wait(600);
+      const a = await pieces();
+      await p.click(...castle);
+      await p.until(() => __g.ready() && !__g.det.flaeche.vorschau, 'the castle stands again', 40);
+      const b = await pieces(),
+        changed = Object.keys(a).filter((k) => a[k] !== b[k]).length;
+      await ok('a castle rebuilds only the pieces nearby', changed > 0 && changed < Object.keys(a).length * 0.6, [changed, Object.keys(a).length]);
+      await p.shot('surfaces-castle');
+      await p.key('Escape');
+      await p.key('Escape');
+      await ok('no errors', !(await p.run(() => __g.W.errors))?.length);
+      await same(p, ok, 'surfaces');
+    },
+  ],
   // Every tool of every menu, read from the game, so new ones are covered without a change here
   tools: [
     {},
@@ -590,6 +705,88 @@ const TESTS = {
       await ok('Delete walls it up', async () => await p.run(() => __g.det.on && !__g.det.it.um));
       await there(0);
       await p.shot('openings');
+    },
+  ],
+  // Openings, surfaces and own conversions on the same building: they get along, copy, save and survive damage
+  together: [
+    {},
+    async (p, ok) => {
+      const plans = await p.run(async () => {
+        const [{ buildAny, freeCtx }, L, { Frame }, { STOFFE }, { LISTE }, { checkItems }] = await Promise.all(['world', 'umbau-loch', 'geo', 'umbau-flaeche', 'umbau-art-liste', 'saves'].map((f) => import(`./src/${f}.js`))),
+          bad = [],
+          F = new Frame(0, freeCtx.y0, 0, 0),
+          walls = Object.keys(STOFFE).filter((k) => STOFFE[k].o === 'wand'),
+          sum = (g) => g.D[0].subarray(0, g.n * 12).reduce((h, v) => (Math.imul(h, 31) + Math.round(v * 1000)) | 0, g.n);
+        let i = 0,
+          cut = 0,
+          all = 0;
+        for (const it of [{ t: 'house', w: 10, d: 6, h: 3, seed: 14 }, { t: 'barn', w: 9, d: 7, h: 1, seed: 7 }, { t: 'church', w: 7, d: 13, h: 3, seed: 12 }, { t: 'speicher', w: 8, d: 9, h: 3, seed: 7 }, { t: 'rathaus', w: 9, d: 9, h: 3, seed: 5 }])
+          for (const e of LISTE[it.t]) {
+            const o = { x: 0, z: 0, rot: 0, id: 1, ...it, um: { ei: { [e.k]: 1 }, fl: { l: [{ o: 'wand', m: walls[i++ % walls.length] }, { o: 'dach', m: 'biber', c: 'smal' }] } } },
+              g = buildAny(o, { ...freeCtx }),
+              S = L.szeneVon([L.flaechen(g)], freeCtx.h, F, g.out),
+              t = L.LOECHER[i % L.LOECHER.length],
+              q = L.suche(S, { k: t.k, v: 0 }, [S.b[3], 0.3, 0], [1, 0, 0], 5, 30) || L.suche(S, { k: t.k, v: 0 }, [0, 0.3, S.b[5]], [0, 0, 1], 5, 30);
+            all++;
+            if (q) o.um.off = [L.merken(F, { k: t.k, v: 0, s: 5 }, q)];
+            const [a, b] = [0, 1].map(() => buildAny(JSON.parse(JSON.stringify(o)), { ...freeCtx }));
+            if (sum(a) !== sum(b) || a.D[0].subarray(0, a.n * 12).some((v) => !Number.isFinite(v))) bad.push(`${it.t} ${e.k} ${t.k}`);
+            if (q && a.out.loch?.length) cut++;
+            await new Promise((r) => setTimeout(r));
+          }
+        const broken = [{ fl: {} }, { fl: { l: 5 } }, { fl: { l: [null, { o: 3 }, { o: 'wand', p: [1] }] } }, { ei: [] }, { off: 'x' }, 7, null];
+        return { bad, cut, all, left: checkItems(broken.map((um) => ({ t: 'house', x: 0, z: 0, w: 6, d: 7, h: 2, rot: 0, seed: 3, um }))).filter((o) => o.um).length };
+      });
+      await ok('all three build together, always the same', !plans.bad.length, plans.bad);
+      await ok('openings still find their place', plans.cut > plans.all * 0.4, `${plans.cut} of ${plans.all}`);
+      await ok('damaged changes are dropped, the house stays', plans.left === 0, plans.left);
+      await p.meadow(60);
+      await p.run(() => {
+        __g.W.add({ t: 'house', x: 0, z: 0, w: 10, d: 6, h: 3, rot: 0, seed: 14 });
+        __g.W.sync();
+      });
+      const stand = () => p.until(() => __g.ready(), 'the building stands', 60),
+        um = () => p.run(() => __g.W.items[0].um || {}),
+        front = () => spot(p, 0.4, 1.2, 3);
+      await stand();
+      await twice(p, ...(await spot(p, 0, 2.5, 0)));
+      // one tab at a time: each click opens its own bar and closes the others
+      const bar = () => p.run(() => [document.querySelectorAll('#teile [role="tab"][data-g][aria-selected="true"], #teile [data-loch][aria-selected="true"]').length, !!document.querySelector('#teile [data-u]'), !!document.querySelector('#teile [data-fl]'), !!document.querySelector('#teile [data-o]')].join());
+      for (const [sel, text, want] of [['[data-g="eigen"]', '', '1,true,false,false'], ['[data-loch]', '', '1,false,false,true'], ['[data-g]', 'Oberflächen', '1,false,true,false'], ['[data-loch]', '', '1,false,false,true'], ['[data-g="eigen"]', '', '1,true,false,false'], ['[data-g]', 'Oberflächen', '1,false,true,false']]) {
+        await p.press('#teile ' + sel, ...(text ? [text] : []));
+        await ok('tab ' + (text || sel), async () => (await bar()) === want, await bar());
+      }
+      await p.press('#teile [data-fl="feldstein"]');
+      await p.move(...(await front()));
+      await p.wait(400);
+      await p.click(...(await front()));
+      await ok('surface', async () => (await um()).fl?.l.length > 0);
+      await stand();
+      await p.press('#teile [data-loch]');
+      await p.press('#teile [data-o="durchgang"]');
+      await p.move(...(await front()));
+      await p.until(() => __g.det.passt() === 'durchgang', 'a place for the passage', 12);
+      await p.click(...(await front()));
+      await ok('opening', async () => (await um()).off?.length === 1);
+      await stand();
+      await p.press('#teile [data-g="eigen"]');
+      const k = await p.run(() => [...document.querySelectorAll('#teile [data-u]')].at(-1).dataset.u);
+      await p.press(`#teile [data-u="${k}"]`);
+      await ok('conversion', async () => !!(await um()).ei?.[k]);
+      await stand();
+      await ok('none of them pushed another out', async () => p.run((k) => ((o) => o.loch?.length === 1 && o.um.ok.includes(k))(__g.W.M.get(__g.W.items[0].id).out), k));
+      await p.shot('together');
+      await p.press('#sel [data-d="fertig"], #teile [data-a="fertig"]');
+      await p.run(() => __g.select(__g.W.items[0]));
+      await p.wait(400);
+      await p.press('#sel button', 'Kopie');
+      await p.until(() => __g.W.items.length === 2 && __g.ready(), 'the copy stands', 60);
+      await ok('a copy keeps everything', await p.run(() => ((a, b) => JSON.stringify(a.um) === JSON.stringify(b.um) && a.seed === b.seed && a.um !== b.um && __g.W.M.get(b.id).out.loch?.length === 1)(...__g.W.items)));
+      await same(p, ok, 'all three');
+      await stand();
+      await p.look({ x: 5, z: 0, d: 34, a: 0.4, e: 0.45 });
+      await p.wait(900);
+      await p.shot('copies');
     },
   ],
   edit: [

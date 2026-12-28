@@ -42,7 +42,7 @@ export function hand(D, c, el) {
     da = (z) => loecher().find((l) => l.i === liste().indexOf(z)),
     aktiv = () => !!(wahl || sel || zug);
   for (const t of LOECHER) D.bilder.set(t, { name: t.name, teil: t });
-  D.loch = { get wahl() { return wahl; }, get sel() { return sel; }, get vor() { return vor; } }; // für Prüfungen
+  D.loch = { get offen() { return mein; }, get wahl() { return wahl; }, get sel() { return sel; }, get vor() { return vor; } }; // für Prüfungen
   // ---------- Leiste ----------
   D.liste = () => (D.on && mein ? LOECHER : alt.liste());
   D.nachLeiste = () => {
@@ -71,6 +71,8 @@ export function hand(D, c, el) {
       e.stopImmediatePropagation();
       if (b.dataset.loch) {
         alt.nimm(null);
+        D.art.offen = false;
+        D.art.waehle(null);
         mein = true;
         el.querySelector('.tl').scrollLeft = 0;
         D.leiste();

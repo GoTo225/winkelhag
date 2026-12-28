@@ -241,7 +241,7 @@ export function checkItems(l, soft) {
       else delete o.zu;
     }
   }
-  // Umbauten: je Schlüssel eine Zahl oder Zahl und Seite
+  // Eigene Umbauten: je Schlüssel eine Zahl oder Zahl und Seite. Oberflächen: Liste von Einträgen
   for (const o of g)
     if (o.um !== undefined) {
       const u = o.um && typeof o.um === 'object' && !Array.isArray(o.um) ? o.um : {};
@@ -249,6 +249,11 @@ export function checkItems(l, soft) {
         const l = u.ei && typeof u.ei === 'object' && !Array.isArray(u.ei) ? Object.entries(u.ei).filter(([, v]) => num(v) || (Array.isArray(v) && v.length === 2 && v.every(num))) : [];
         if (l.length) u.ei = Object.fromEntries(l);
         else delete u.ei;
+      }
+      if (u.fl !== undefined) {
+        const l = Array.isArray(u.fl?.l) ? u.fl.l.filter((e) => e && typeof e.o === 'string' && ['m', 'c'].every((k) => e[k] == null || typeof e[k] === 'string') && (e.p == null) === (e.n == null) && (e.p == null || (punkt(e.p) && punkt(e.n))) && ['a', 'r'].every((k) => e[k] == null || num(e[k]))) : [];
+        if (l.length) u.fl = { ...u.fl, l };
+        else delete u.fl;
       }
       if (Object.keys(u).length) o.um = u;
       else delete o.um;

@@ -9,8 +9,10 @@ import { KATALOG, TEIL, verzierbar, masse, baue } from './zutat.js';
 import { umbauLeiste } from './umbau-art-leiste.js';
 import { szene, unterZeiger, platz, merken, weite, wandNah, boden, strahl, vorrat, plus, dot } from './zutat-ort.js';
 import { hand as oeffnen } from './umbau-loch-hand.js';
+import { MUSTER } from './umbau-flaeche.js';
+import * as FL from './umbau-flaeche-wahl.js';
 const $ = (s) => document.querySelector(s),
-  GR = [...new Set(KATALOG.map((t) => t.gruppe))],
+  GR = [...new Set(KATALOG.map((t) => t.gruppe)), FL.NAME],
   NAH = 3.5, // so nah darf die Ansicht heran
   WOHIN = { wand: 'Das passt nur an eine Wand.', dach: 'Das gehört aufs Dach.', first: 'Das gehört oben auf den First.', boden: 'Hier ist kein Platz dafür.' };
 export function detail(c) {
@@ -91,6 +93,7 @@ export function detail(c) {
     wahl = muster = D.sel = D.it = S0 = ueber = null;
     linien = [];
     weg();
+    fl.aus();
     D.hoch = 0;
     goal.d = Math.max(goal.d, von.d);
     goal.e = Math.max(goal.e, von.e);
@@ -101,6 +104,7 @@ export function detail(c) {
     if (c.sel === it) c.selUI();
     c.layout();
   };
+  const fl = (D.flaeche = FL.wahl(c, D, { gruppe: () => (art0.offen || D.loch?.offen ? null : gr), szene: () => szen(), leiste: (oben) => leiste(oben), bild: (k) => bild(MUSTER.get('fl-' + k)) }));
   D.umschalten = () => {
     if (D.on) return D.close();
     if (c.sel && c.group.length === 1 && verzierbar(c.sel)) return D.open(c.sel);
@@ -115,24 +119,25 @@ export function detail(c) {
     ueber = null;
     zug = null;
     weg();
+    fl.weg();
     W.zu.sofort(D.it);
     c.selUI();
     art0.neu();
   };
   // ---------- Leiste ----------
-  D.liste = () => (D.on && !art0.offen ? KATALOG.filter((t) => t.gruppe === gr) : []);
+  D.liste = () => (D.on && !art0.offen ? [...D.bilder.keys()].filter((t) => t.gruppe === gr) : []);
   const bild = (t) => (D.bilder.get(t)?.img ? `<img src="${D.bilder.get(t).img}" alt="">` : '<span class="ic"></span>');
-  D.bilder = new Map(KATALOG.map((t) => [t, { name: t.name, teil: t }]));
+  D.bilder = new Map([...KATALOG, ...MUSTER.values()].map((t) => [t, { name: t.name, teil: t }]));
   D.bild = (e) => {
-    const b = D.on && el.querySelector(`[data-k="${e.teil.k}"] .ic`);
+    const b = D.on && el.querySelector(`[data-k="${e.teil.k}"] .ic, [data-fl="${e.teil.k.slice(3)}"] .ic`);
     if (b && e.img) b.outerHTML = bild(e.teil);
   };
-  function leiste() {
+  function leiste(oben) {
     const l = D.liste(),
-      n = [el.querySelector('.tl')?.scrollLeft || 0, el.querySelector('.gr')?.scrollLeft || 0];
+      n = [oben ? 0 : el.querySelector('.tl')?.scrollLeft || 0, el.querySelector('.gr')?.scrollLeft || 0];
     const eig = art0.offen && art0.karte();
     el.innerHTML = `<div class="kopf"><div class="gr" role="tablist">${art0.da() ? `<button role="tab" data-g="eigen" aria-selected="${!!eig}">${txt(c.titel(D.it))}</button>` : ''}${GR.map((g, i) => `<button role="tab" data-g="${i}" aria-selected="${!eig && g === gr}">${txt(g, null, 'Teile')}</button>`).join('')}</div><button data-a="fertig" title="${txt('Zurück ins Dorf (Escape)')}">${txt('Fertig')}</button></div>
-<div class="tl${l.length > 14 ? ' viel' : ''}" style="--n:${Math.ceil(l.length / 2)}">${eig ? eig.join('') : l.map((t) => `<button data-k="${t.k}" aria-pressed="${t === wahl}">${bild(t)}<span>${txt(t.name, null, 'Teil')}</span></button>`).join('')}</div>`;
+${fl.an ? fl.leiste() : `<div class="tl${l.length > 14 ? ' viel' : ''}" style="--n:${Math.ceil(l.length / 2)}">${eig ? eig.join('') : l.map((t) => `<button data-k="${t.k}" aria-pressed="${t === wahl}">${bild(t)}<span>${txt(t.name, null, 'Teil')}</span></button>`).join('')}</div>`}`;
     el.querySelector('.tl').scrollLeft = n[0];
     el.querySelector('.gr').scrollLeft = n[1];
     D.nachLeiste?.();
@@ -141,7 +146,13 @@ export function detail(c) {
   D.leiste = leiste;
   const druecke = () => el.querySelectorAll('.tl button').forEach((b) => b.setAttribute('aria-pressed', b.dataset.k === wahl?.k));
   const nimm = (t, z) => {
+    if (t && MUSTER.has(t.k)) {
+      nimm(null);
+      gr = FL.NAME;
+      return fl.nimm(t.k.slice(3));
+    }
     wahl = t;
+    if (t) fl.nimm(null);
     D.sel = null;
     muster = t && { k: t.k, s: zahl(), ...(z?.v ? { v: z.v } : {}), ...(z?.g ? { g: z.g } : {}), dreh: 0 };
     weg();
@@ -157,11 +168,13 @@ export function detail(c) {
     const b = e.target.closest('button');
     if (!b) return;
     if (b.dataset.a === 'fertig') return D.close();
+    if (fl.an && fl.klick(b)) return;
     if (b.dataset.g) {
       art0.offen = b.dataset.g === 'eigen';
       art0.waehle(null);
-      if (art0.offen) nimm(null);
-      else gr = GR[b.dataset.g];
+      if (!art0.offen) gr = GR[b.dataset.g];
+      fl.nimm(null);
+      if (art0.offen || fl.an) nimm(null);
       const t = el.querySelector('.tl');
       if (t) t.scrollLeft = 0;
       leiste();
@@ -191,6 +204,7 @@ export function detail(c) {
       btn = (a, k, n, h) => `<button data-d="${a}" title="${txt(h)}" aria-label="${txt(h)}">${c.ic(k)}<span>${txt(n, null, 'Auswahl')}</span></button>`;
     const um = !t && art0.gewaehlt() && art0.panel(btn);
     if (um) return void (tafel.innerHTML = kopf(um.name, 'Auswahl aufheben (Escape)', 'x') + um.html);
+    if (!t && fl.an) return fl.panel(tafel, kopf, btn);
     if (!t) {
       const n = (D.it.zu || []).filter((q) => TEIL.has(q.k) && eintrag(q) && !eintrag(q).s).length;
       tafel.innerHTML =
@@ -208,6 +222,7 @@ export function detail(c) {
   };
   D.klick = (b) => {
     const a = b.dataset.d;
+    if (fl.an && !D.sel && fl.knopf(b)) return;
     if (a === 'fertig') return D.close();
     if (!D.sel && !wahl && art0.gewaehlt()) {
       if (a === 'x') return art0.waehle(null), c.selUI();
@@ -531,7 +546,7 @@ export function detail(c) {
   D.teilBei = teilBei;
   D.druck = (e, touch) => {
     if (wahl && touch) return { kind: 'zutat', finger: 1 };
-    const z = teilBei(e);
+    const z = !fl.wahl && teilBei(e);
     if (z) return { kind: 'zutat', z, x: e.clientX, y: e.clientY, dead: touch ? 10 : 5 };
     return { cam: 'orb', x: e.clientX, y: e.clientY, m: 0, click: 'teil', dead: touch ? 12 : 5 };
   };
@@ -568,6 +583,7 @@ export function detail(c) {
     }
   };
   D.tipp = (e) => {
+    if (fl.wahl) return fl.setze(e);
     if (wahl) return setze(e);
     const z = teilBei(e);
     if (!z && D.sel) waehle(null);
@@ -578,6 +594,7 @@ export function detail(c) {
     }
   };
   D.rechts = () => {
+    if (fl.wahl) return fl.rechts();
     const z = D.sel || muster || (zug && zug.z);
     if (!z) return;
     const n = TEIL.get(z.k).arten.length;
@@ -646,6 +663,7 @@ export function detail(c) {
     }
     if (k === ',' || k === '.') return drehe(((k === ',' ? 1 : -1) * Math.PI) / 12), true;
     if (e.repeat) return true;
+    if (fl.an && !D.sel && fl.taste(k)) return true;
     if (k === 'escape') {
       if (c.inp.act?.kind) c.inp.cancel();
       else if (wahl) nimm(null);
@@ -700,6 +718,7 @@ export function detail(c) {
     if (!D.on) return;
     vorrat(szen());
     art0.tick();
+    fl.tick();
     const [x, z, R, H] = D.mitte,
       l = hyp(goal.x - x, goal.z - z);
     if (l > R + 5) {
@@ -725,6 +744,7 @@ export function detail(c) {
   };
   // Vorschau, Umrisse und Hilfslinien
   D.male = (ov) => {
+    if (fl.wahl) return fl.male();
     const e = c.inp.ptr,
       a = c.inp.act;
     const zieht = a?.kind === 'zutat' && (a.finger || a.on);

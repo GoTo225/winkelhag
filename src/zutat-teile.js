@@ -247,7 +247,7 @@ export const schwing = (g, n, p, len, s = 1) => {
   for (let i = n; i < g.n; i++) if (A[i * 16 + 3] >= 1 && A[i * 16 + 3] < 2) return;
   for (let i = n * 4; i < g.n * 4; i++) {
     A.set([p[0], p[1], p[2], 6 + 0.97 * clamp(((p[1] - D[i * 3 + 1]) / len) * s)], i * 4);
-    g.D[3][i >> 2] &= 254;
+    g.D[3][i >> 2] &= ~1;
   }
 };
 // Rahmen am Boden unter (x, y): auf schiefem Grund etwas eingesunken. R: halbe Breite

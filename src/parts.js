@@ -1,5 +1,5 @@
 // Bauteile: Mauerwerk, Fachwerk, Dächer, Fenster, Türen.
-import { Frame, wallMap, roundMap, K, M, phase, REG } from './geo.js';
+import { Frame, wallMap, roundMap, K, M, phase, REG, TEILWERK as TW } from './geo.js';
 import { hex, vary, mixc, rng, lerp, clamp, smooth, noise, TAU, hyp } from './util.js';
 import { dachform } from './dach.js';
 export const PAL = {
@@ -96,6 +96,9 @@ export function masonry(g, m, L, v0, v1, c, r, { t = 0.28, row = 0.36, len = 0.6
     }
   }
   // Mörtel dahinter
+  const wt = g.wt,
+    ru = m.round ? TW.RUND : 0;
+  g.wt = TW.mortel | ru;
   g.mk = 0;
   const bk = (p, q, a, b) => {
     for (let k = 0, z = Math.max(1, Math.ceil((q - p) / seg)); k < z; k++) g.hx(m, lerp(p, q, k / z), lerp(p, q, (k + 1) / z), a, b, -t, both ? 0 : -0.02, mo);
@@ -110,6 +113,7 @@ export function masonry(g, m, L, v0, v1, c, r, { t = 0.28, row = 0.36, len = 0.6
         }
     }
   else for (const [a, b] of bands(v0, v1, op, g.cut ? 0.4 : 9)) for (const [p, q] of spans(0, L, (a + b) / 2, op)) bk(p, q, a, b);
+  g.wt = TW.haut | ru;
   g.mk = M.stone;
   const ph = (sd % 97) / 16,
     wob = (u, v) => (0.03 * Math.sin(u * 1.9 + v * 2.3 + ph) + 0.018 * Math.sin(u * 4.3 - v * 3.1 + ph * 2)) * clamp(Math.min(v - v0, v1 - v) * 5),
@@ -155,6 +159,7 @@ export function masonry(g, m, L, v0, v1, c, r, { t = 0.28, row = 0.36, len = 0.6
     busy = up;
   });
   g.mk = mk;
+  g.wt = wt;
 }
 export function stone(g, m, L, v0, v1, op, c, r, o = {}) {
   masonry(g, m, L, v0, v1, c, r, { ...o, op, row: (o.row ?? 0.27) * 1.28, len: (o.len ?? 0.5) * 1.2 });
@@ -163,11 +168,14 @@ export function stone(g, m, L, v0, v1, op, c, r, o = {}) {
 export function mauer(g, m, L, v0, v1, op, c, r, { st = 0, bc = PAL.brick[0], lim = null, ...o } = {}) {
   if (st < 3 || m.round || !g.fm) return stone(g, m, L, v0, v1, op, c, r, { lim, ...o, ...[{}, { row: 0.4, len: 0.8, rough: 0.3, tint: 0.45 }, { row: 0.235, len: 0.36, bev: 0.055, rough: 1.2, tint: 0.85 }][st] });
   g.same = 1;
-  const mk = g.mk;
+  const mk = g.mk,
+    wt = g.wt;
+  g.wt = TW.wand;
   g.mk = M.verband;
   if (lim) flat(g, m, v1, op, lim, bc, 0.25, v0);
   else for (const [a, b] of bands(v0, v1, op)) for (const [p, q] of spans(0, L, (a + b) / 2, op)) g.hx(m, p, q, a, b, -0.25, 0.01, bc);
   g.mk = mk;
+  g.wt = wt;
   g.same = 0;
   if (st === 4)
     for (let v = v0 + 0.55, i = 0; v < v1 - 0.4; v += 0.86, i++) masonry(g, m, L, v, v + 0.24, c, rng(r.i(1e6), i), { t: 0.1, row: 0.3, len: 0.8, rough: 0.25, tint: 0.5, op, lim });
@@ -267,13 +275,16 @@ function scar(g, m, u, v, w, h, r, c, s = 0) {
 }
 export function plaster(g, m, L, v0, v1, op, c, r, seg = 9, t = 0.25, sc = PAL.stone[2], wear = 1, mark = M.putz) {
   r = rng((r() * 1e6) | 0); // wer danach kommt, würfelt immer gleich
-  const mk = g.mk;
+  const mk = g.mk,
+    wt = g.wt;
+  g.wt = TW.wand | (m.round ? TW.RUND : 0);
   g.mk = mark;
   g.same = 1;
   for (const [a, b] of bands(v0, v1, op))
     for (const [p, q] of spans(0, L, (a + b) / 2, op))
       for (let k = 0, z = Math.max(1, Math.ceil((q - p) / seg)); k < z; k++) g.hx(m, lerp(p, q, k / z), lerp(p, q, (k + 1) / z), a, b, -t, 0, c);
   g.same = 0;
+  g.wt = TW.narbe;
   // abgeplatzter Putz zeigt Stein: Ecken, Sockel, mitten in der Wand
   if (v1 - v0 > 1.5 && L > 1.3 && !m.round && t < 0.4 && wear > 0.01) {
     const free = (u, w, a, b) => op.every((o) => Math.abs(o.u - u) > (o.w ?? 1) / 2 + w / 2 + 0.12 || a > (o.v ?? 0) + (o.h ?? 9) || b < (o.v ?? 0)),
@@ -292,23 +303,38 @@ export function plaster(g, m, L, v0, v1, op, c, r, seg = 9, t = 0.25, sc = PAL.s
       if (free(u, w, v, v + h)) scar(g, N, u, v, w, h, r, sc);
     }
   }
+  g.wt = wt;
   g.mk = mk;
 }
-export function boards(g, m, L, v0, v1, op, c, r, { lim = null, w = 0.25 } = {}) {
+export function boards(g, m, L, v0, v1, op, c, r, { lim = null, w = 0.25, tuer = false } = {}) {
   const sd = (r() * 1e6) | 0,
     n = Math.max(2, Math.round(L / w)),
     bw = L / n,
     mk = g.mk,
     dk = [c[0] * 0.34, c[1] * 0.32, c[2] * 0.3];
   // Rückwand: zwischen den Brettern bleibt es dunkel
+  const wt = g.wt;
+  g.wt = tuer ? 0 : TW.brett;
   g.mk = 0;
   if (lim) {
     for (let i = 0; i < n; i++) {
       const [u0, u1] = [i * bw, (i + 1) * bw],
         [a, b] = [Math.max(v0, lim(u0)), Math.max(v0, lim(u1))];
-      if (Math.max(a, b) > v0 + 0.05 && !op.some((o) => Math.abs(o.u - (u0 + u1) / 2) < o.w / 2)) g.hex8([m.at(u0, v0, -0.2), m.at(u1, v0, -0.2), m.at(u1, b, -0.2), m.at(u0, a, -0.2), m.at(u0, v0, -0.05), m.at(u1, v0, -0.05), m.at(u1, b, -0.05), m.at(u0, a, -0.05)], dk);
+      if (Math.max(a, b) <= v0 + 0.05) continue;
+      const o = op.find((o) => Math.abs(o.u - (u0 + u1) / 2) < o.w / 2),
+        wand = (y0, a, b) => g.hex8([m.at(u0, y0, -0.2), m.at(u1, y0, -0.2), m.at(u1, b, -0.2), m.at(u0, a, -0.2), m.at(u0, y0, -0.05), m.at(u1, y0, -0.05), m.at(u1, b, -0.05), m.at(u0, a, -0.05)], dk);
+      if (!o) wand(v0, a, b);
+      else {
+        // über und unter dem Fenster: zu sehen erst, wenn eine neue Oberfläche die Bretter ersetzt. Der Zufall bleibt unberührt
+        const zu = g.r;
+        g.r = () => 0.5;
+        if (o.v > v0 + 0.05) wand(v0, Math.min(a, o.v), Math.min(b, o.v));
+        if (Math.min(a, b) > o.v + o.h + 0.05) wand(o.v + o.h, a, b);
+        g.r = zu;
+      }
     }
   } else for (const [a, b] of bands(v0, v1, op, g.cut ? 0.4 : 9)) for (const [p, q] of spans(0, L, (a + b) / 2, op)) g.hx(m, p, q, a, b, -0.2, -0.05, dk);
+  g.wt = tuer ? TW.tuer : TW.haut;
   g.mk = M.wood;
   for (let i = 0; i < n; i++) {
     r = rng(sd, i);
@@ -342,6 +368,7 @@ export function boards(g, m, L, v0, v1, op, c, r, { lim = null, w = 0.25 } = {})
       g.hex8([m.at(p, a, -0.06), m.at(q, a, -0.06), m.at(q, t1, -0.06), m.at(p, t0, -0.06), m.at(p, a, d), m.at(q, a, d), m.at(q, t1, d), m.at(p, t0, d)], k, 0, 1);
     }
   }
+  g.wt = wt;
   g.mk = mk;
 }
 // Fachwerk: Balken leicht krumm, jeder mit eigenem Holzton. door = {u, w, h}: dort bleiben Streben weg.
@@ -361,9 +388,11 @@ export function timber(g, m, L, h, bays, c, r, style, door = null, X = null) {
       if (!X || z - a < 0.2 || v1 - v0 < 0.2) return;
       const t = rng(g.wid | 0, bi, (v0 * 9) | 0, X.js | 0);
       if (X.inf > 5) return;
+      g.wt = TW.haut;
       if (X.inf) {
         if (t.is(X.inf > 1 ? 0.72 : 0.12)) g.bild(m, a, z, v0, v1, 0.012, M.verband + (X.inf > 1 ? X.inf - 1 : t.p([1, 2, 4])), vary(t, X.bc, 0.12));
       } else g.bild(m, a, z, v0, v1, 0.012, art && orn && (art > 1 || (g.wid >> 3 === 1 + (X.js & 1) && (orn === 1 || (bi + X.js) % 2))) ? M.zier + orn - 1 : t.is(0.05) ? M.feld + 1 : M.feld, X.pc);
+      g.wt = TW.balken;
     },
     H = (u0, u1, v0, v1, o1) => {
       const a = j(0.015),
@@ -376,6 +405,8 @@ export function timber(g, m, L, h, bays, c, r, style, door = null, X = null) {
         k = (w / 2) * r.r(0.88, 1.16) * n;
       g.hq(m, u - k + a, u + k + a, u - k * 0.92 + b, u + k * 0.92 + b, v0, v1, -0.03, o, q());
     };
+  const wt = g.wt;
+  g.wt = TW.balken;
   g.mk = M.wood;
   H(-0.06, L + 0.06, 0, w, o + 0.02);
   H(-0.06, L + 0.06, h - w, h, o + 0.03);
@@ -509,6 +540,7 @@ export function timber(g, m, L, h, bays, c, r, style, door = null, X = null) {
     u = e;
   });
   g.mk = mk;
+  g.wt = wt;
 }
 // Bogenform: e > 0 macht ihn spitz, c > 0 flach
 export function mkArch(w, e = 0, c = 0) {
@@ -708,6 +740,7 @@ export function win(g, m0, u, v, w, h, r, { kind = 'rect', cols = 2, frame, pain
         K8 = (x, X, y, Y, z, Z, c) => g.hex8([q.at(x, y, z), q.at(X, y, z), q.at(X, Y, z), q.at(x, Y, z), q.at(x, y, Z), q.at(X, y, Z), q.at(X, Y, Z), q.at(x, Y, Z)], c, 0, 0, rd * 0.98);
       g.piv = m.at(x0, v + h / 2, zo);
       g.mk = M.wood + reg;
+      g.wt = TW.laden;
       if (sf < 7) {
         // ein Blatt, das Muster malt der Shader, innen und außen
         K8(0.004, l - 0.004, v - 0.03, v + h + 0.02, 0, 0.045, c);
@@ -722,6 +755,7 @@ export function win(g, m0, u, v, w, h, r, { kind = 'rect', cols = 2, frame, pain
         for (const y of [0.2, 0.8]) K8(0.01, l - 0.03, v + h * y - 0.04, v + h * y + 0.04, 0.04, 0.07, c.map((k) => k * 0.68));
       }
       g.piv = null;
+      g.wt = 0;
     }
     g.mk = mk;
   }
@@ -746,12 +780,14 @@ export function door(g, m0, u, r, { w = 1.05, h = 2.05, paint = PAL.wood[1], fra
     g.hx(m, u - w / 2 - 0.05, u + w / 2 + 0.05, v - 0.1, v + h + 0.03, o - 0.06, o - 0.01, DARK);
   }
   g.mk = M.wood;
+  g.wt = TW.tuer;
   for (let i = 0; i < n; i++) {
     const p = u - w / 2 + (w * i) / n + 0.006,
       q = p + w / n - 0.012,
       z = o + 0.035 + r() * 0.015;
     g.hex8([m.at(p, v, o - 0.02), m.at(q, v, o - 0.02), m.at(q, top(q), o - 0.02), m.at(p, top(p), o - 0.02), m.at(p, v, z), m.at(q, v, z), m.at(q, top(q), z), m.at(p, top(p), z)], vary(r, paint, 0.14), 0, 1);
   }
+  g.wt = 0;
   if (arch) {
     A.ring(g, m, u, s, 0.25, oi, 0.13, () => stoneC(r, sc, 0.6));
     for (const k of [-1, 1]) quoins(g, m, u + (k * w) / 2, k, v, s, sc, r, { o0: oi, o1: 0.12, w: [0.21, 0.35], over: 0, h: 0.36 });
@@ -761,7 +797,9 @@ export function door(g, m0, u, r, { w = 1.05, h = 2.05, paint = PAL.wood[1], fra
     if (year) [...String(year)].forEach((z, i) => g.bild(m, u - 0.31 + i * 0.17, u - 0.2 + i * 0.17, v + h + 0.035, v + h + 0.165, 0.155, M.ziffer + +z, frame));
   }
   // Füllung mit Muster statt nackter Bretter
+  g.wt = TW.tuer;
   if (leaf && w < 1.3) for (const [y0, y1] of [[0.1, 0.52], [0.66, (s - v) / h - 0.04]]) if (y1 - y0 > 0.1) g.bild(m, u - w / 2 + 0.07, u + w / 2 - 0.07, v + h * y0, v + h * y1, o + 0.056, leaf, vary(r, paint, 0.1));
+  g.wt = 0;
   g.mk = mk;
   const z = o + 0.05,
     ring = (x) => g.arc(m, x, v + h * 0.44, 0.04, 0.07, 0, TAU, 6, z, z + 0.035, IRON);
@@ -892,6 +930,8 @@ export function tiles(g, m, S, lim, kind, c, r, round = false) {
     weit = !round && S > 1.7 && n > 4,
     // geflickte Stellen: andere Ziegel, aus einem fremden Dach oder frisch gebrannt
     fl = weit && !st && zu.is(0.55) ? Array.from({ length: 1 + zu.i(2) }, () => [zu(), zu.r(0.12, 0.85) * n, zu.r(0.5, 1.15), zu.r(1.1, 2.6), mixc(c, zu.p(FLICK[kind]), zu.r(0.5, 0.85))]) : [];
+  const wt = g.wt,
+    ru = round ? TW.RUND : 0;
   let frei = 0,
     nn = null; // Richtung nach außen, auf einer Dachfläche überall gleich
   const hoch = (p, o) => [p[0] + nn[0] * o, p[1] + nn[1] * o, p[2] + nn[2] * o];
@@ -903,6 +943,7 @@ export function tiles(g, m, S, lim, kind, c, r, round = false) {
       L = b0 - a0,
       z = round ? 14 : Math.max(1, Math.ceil(L / (g.krumm ? 1.8 : 4)));
     g.mk = 0;
+    g.wt = TW.dach | ru;
     // Unterlage: über dem Knick reicht ein Streifen für zwei Reihen, wenn die Ränder gerade weiterlaufen
     if (i >= frei) {
       let [vo, ao, bo] = [v1, a1, b1];
@@ -919,6 +960,7 @@ export function tiles(g, m, S, lim, kind, c, r, round = false) {
       for (let k = 0; k < z; k++) g.hq(m, lerp(a0, b0, k / z), lerp(a0, b0, (k + 1) / z), lerp(ao, bo, k / z), lerp(ao, bo, (k + 1) / z), v0, vo, st ? -0.2 : -0.13, st ? -0.06 : -0.03, deck);
     }
     g.mk = st ? M.wood : form;
+    g.wt = TW.ziegel | ru;
     const cnt = Math.max(round ? 5 : 1, Math.round(L / (T[1] * gr))),
       off = i % 2 ? 0.5 : 0,
       row = 1 + (r() - 0.5) * 0.07,
@@ -964,6 +1006,7 @@ export function tiles(g, m, S, lim, kind, c, r, round = false) {
       }
     }
   }
+  g.wt = wt;
   g.mk = mk;
 }
 const RIDGE = hex(0xb09a7c),
@@ -1152,12 +1195,14 @@ export function gableRoof(
     const q = rng(seed, 37, (len * 512) | 0),
       N = Math.max(2, Math.round(len / 0.55)),
       R = [[-0.12, 0.09], [0.08, 0.07], [0.2, -0.05], [0.19, -0.2], [0.05, -0.33], [-0.2, -0.38]];
+    g.wt = TW.kante;
     for (let i = 0; i < N; i++) {
       const [a, b] = [(len * i) / N, (len * (i + 1)) / N],
         c = vary(q, mixc(col, edge, 0.25), 0.05),
         cen = at((a + b) / 2, -0.12, -0.08);
       for (let j = 0; j < 5; j++) g.quad(at(a, ...R[j]), at(b, ...R[j]), at(b, ...R[j + 1]), at(a, ...R[j + 1]), c.map((x) => x * (1 - j * 0.09)), 0, cen, q() * 0.98);
     }
+    g.wt = 0;
   }
   if (kind === 'stroh')
     for (const s of [1, -1])
@@ -1178,7 +1223,9 @@ export function gableRoof(
       at = (p, o, y) => f.p(p[0] + nx * o, p[1] + y, p[2] + nz * o),
       B = [lerp(a[0], b[0], 1 + e), lerp(a[1], b[1], 1 + e), lerp(a[2], b[2], 1 + e)];
     g.mk = st ? M.wood : M.tile;
+    g.wt = TW.first;
     g.hex8([at(a, -w + sch, -dr), at(B, -w - sch, -dr), at(B, w - sch, -dr), at(a, w + sch, -dr), at(a, -w * 0.4 + sch, d), at(B, -w * 0.4 - sch, d * 1.2), at(B, w * 0.4 - sch, d * 1.2), at(a, w * 0.4 + sch, d)], c);
+    g.wt = 0;
     g.mk = mk;
   }
   function ridge(x0, x1, r) {
@@ -1225,8 +1272,10 @@ export function gableRoof(
         const inf = LK?.inf || 0;
         g.mk = clad ? [M.stuelp, M.schuppe, M.schiefer][clad - 1] : inf ? (inf > 5 ? M.bruch : M.verband) : M.putz;
         g.same = 1;
+        g.wt = TW.wand;
         flat(g, m, top, wn, lim, clad ? [PAL.wood[(LK.jk + 1) % 4], PAL.schindel[LK.jk], PAL.schiefer[[0, 2, 4, 2][LK.jk]]][clad - 1] : inf ? (inf > 5 ? LK.sc : LK.bc) : pc);
         g.same = 0;
+        g.wt = TW.balken;
         g.mk = mk0;
         if (clad) g.hx(m, -0.02, 2 * D + 0.02, -0.02, 0.14, -0.05, 0.1, vary(r, tc, 0.1));
         else if (mat === 'fach') {
@@ -1255,6 +1304,7 @@ export function gableRoof(
           }
           g.mk = mk0;
         }
+        g.wt = 0;
       }
       if (step && !hp[i]) {
         // Treppengiebel: Mauer steigt in Stufen über das Dach
@@ -1281,9 +1331,10 @@ export function gableRoof(
                 lo = (x) => Math.max(-0.25, p * D * clamp(x / D) - 0.3),
                 bx = (a, b, l0, l1, h0, h1, o0, o1, col) => g.hex8([m.at(a, l0, o0), m.at(b, l1, o0), m.at(b, h1, o0), m.at(a, h0, o0), m.at(a, l0, o1), m.at(b, l1, o1), m.at(b, h1, o1), m.at(a, h0, o1)], col);
               g.same = 1;
+              g.wt = TW.wand;
               g.mk = mat === 'stein' ? (LK?.st > 2 ? M.verband : M.stone) : M.putz;
               bx(a, b, lo(k < 0 ? x0 : x1), lo(k < 0 ? x1 : x0), ha, hb, -0.34, vor, mat === 'stein' && LK?.st > 2 ? LK.bc : wc);
-              g.same = 0;
+              g.same = g.wt = 0;
               g.mk = M.stone;
               bx(a - 0.005, b + 0.005, ha, hb, ha + 0.1, hb + 0.1, -0.39, vor + 0.08, vary(q, lt, 0.08));
               g.mk = mk0;
@@ -1366,6 +1417,8 @@ export const polyMap = (f, r0, r1, H, y = 0, n = 0) => {
 // Haube aus gedrehtem Profil [Radius, Höhe] (Zwiebel, Glocke), mit Schindelreihen
 export function dome(g, f, y, prof, col, r, n = 12) {
   g.qk = M.tile;
+  g.wt = TW.dach | TW.RUND;
+  g.vo = TW.VORN;
   for (let i = 0; i < prof.length - 1; i++) {
     const [r0, y0] = prof[i],
       [r1, y1] = prof[i + 1],
@@ -1375,7 +1428,7 @@ export function dome(g, f, y, prof, col, r, n = 12) {
       c = f.p(0, y + (y0 + y1) / 2 - (r1 > r0 ? -0.3 : 0.3), 0);
     for (let j = 0; j < n; j++) g.quad(q(j + off, r0 + 0.03, y0), q(j + 1 + off, r0 + 0.03, y0), q(j + 1 + off, r1, y1), q(j + off, r1, y1), vary(r, row, 0.2), 0, c);
   }
-  g.qk = 0;
+  g.qk = g.wt = g.vo = 0;
   const [, t] = prof.at(-1);
   g.cyl(f, 0, y + t - 0.1, 0, 0.09, 0.04, 0.5, 6, IRON);
   g.sphere(f.p(0, y + t + 0.45, 0), 0.11, 0.11, 0.11, GOLD, 0, 6, 4);
@@ -1414,6 +1467,7 @@ export function coneRoof(g, f, y, R, H, kind, col, r, { fl = 0.12, flag = null, 
     dk = Array.from({ length: 23 }, () => (e.is(0.12) ? e.r(0.72, 0.85) : e.r(0.96, 1.04)));
   for (let i = 0; i < n; i++) {
     g.mk = 0;
+    g.wt = TW.dach | TW.RUND;
     const t = i / n,
       v0 = vs[i],
       v1 = vs[i + 1],
@@ -1423,6 +1477,7 @@ export function coneRoof(g, f, y, R, H, kind, col, r, { fl = 0.12, flag = null, 
     const dn = poly ? poly * 2 : 14;
     for (let j = 0; j < dn; j++) g.hq(m, j / dn, (j + 1) / dn, j / dn, (j + 1) / dn, v0, v1, -0.1, 0, deck, 0, 0, 0, 1);
     g.mk = kind === 'stroh' ? M.wood : M.tile;
+    g.wt = TW.ziegel | TW.RUND;
     for (let j = 0; j < k; j++) {
       const a = (j + (i % 2) * 0.5) / k,
         b = a + 1 / k;
@@ -1444,6 +1499,7 @@ export function coneRoof(g, f, y, R, H, kind, col, r, { fl = 0.12, flag = null, 
       );
     }
     g.mk = M.box;
+    g.wt = 0;
   }
   g.cyl(f, sx, y + H - 0.12, sz, 0.11, 0.05, 0.45, 6, IRON);
   if (flag) banner(g, f, sx, y + H + 0.2, sz, flag);

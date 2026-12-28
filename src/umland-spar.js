@@ -36,7 +36,9 @@ export class Spar extends G {
     }
     w ??= this.same ? this.house() : this.r() * 0.98;
     this.h8 = 1;
+    this.vo = 0x2000;
     this.quad(p[4], p[5], p[6], p[7], col, k, c, w);
+    this.vo = 0;
     if (ziegel) {
       // Die obere Kante liegt unter der nächsten Reihe, die linke am Nachbarn
       this.quad(p[0], p[1], p[5], p[4], col, k, c, w);
@@ -60,7 +62,9 @@ export class Spar extends G {
     if (!this.mk && !from && ((o0 === -0.13 && o1 === -0.03) || (o0 === -0.2 && o1 === -0.06)) && this.fern(m.at(a0, v0, o1), m.at(b1, v1, o1))) {
       const i = this.in;
       this.in = 1;
+      this.vo = 0x2000;
       this.quad(m.at(a0, v0, o1), m.at(b0, v0, o1), m.at(b1, v1, o1), m.at(a1, v1, o1), col, k);
+      this.vo = 0;
       this.quad(m.at(b0, v0, o0), m.at(a0, v0, o0), m.at(a1, v1, o0), m.at(b1, v1, o0), col, k);
       if (v0 < 0.01) this.quad(m.at(a0, v0, o0), m.at(b0, v0, o0), m.at(b0, v0, o1), m.at(a0, v0, o1), col, k);
       this.in = i;
@@ -79,7 +83,9 @@ export class Spar extends G {
     if (a && this.fern(a, c)) {
       const i = this.in;
       this.in = 1;
+      this.vo = rund ? 0x6000 : 0x2000;
       this.quad(a, m.at(u1, v0, o1), c, m.at(u0, v1, o1), col, k);
+      this.vo = 0;
       this.in = i;
     } else this.hq(m, u0, u1, u0, u1, v0, v1, o0, o1, col, k);
   }
