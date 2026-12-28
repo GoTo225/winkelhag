@@ -4,6 +4,8 @@ What is new for the player. Versions follow `MAJOR.MINOR.PATCH`: PATCH repairs o
 
 ## Unreleased
 
+## 1.2.1 (2026-12-28)
+
 - **Fixed:** memory no longer climbs while you build. Everything you had moved, rebuilt, tried out or removed stayed in memory until the game was closed, and so did the models behind the pictures in the menus
 - **Fixed:** nobody walks on air any more. When a bridge was removed or moved and you went on building, people, animals and carts stayed up where it had been. Now they jump to the bank at once
 
