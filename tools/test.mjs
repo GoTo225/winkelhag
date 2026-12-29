@@ -1735,6 +1735,69 @@ const TESTS = {
       await same(p, ok, 'quay');
     },
   ],
+  // Gulls: the wings of a sitting gull lie against its body, it stands on a post, and it flies off when the post is gone
+  gulls: [
+    {},
+    async (p, ok) => {
+      await p.meadow(60);
+      const id = await p.run(() => {
+        const k = { t: 'kai', fest: 1, k: 1, w: 4.6, mat: 'stein', leb: 0, sp: 0, seed: 7, pts: [[-14, 0], [-5, 1], [5, 0], [14, 2]] };
+        __g.W.add(k);
+        __g.W.sync();
+        return k.id;
+      });
+      // the gulls are the instanced meshes with 14 places: body, two wings
+      await p.until(() => {
+        const l = [];
+        __g.scene.traverse((o) => o.isInstancedMesh && o.instanceMatrix.count === 14 && o.count > 0 && l.push(o));
+        window.__gulls = l;
+        return l.length >= 3;
+      }, 'gulls at the quay', 60);
+      await p.run(() => {
+        // per gull: where it is, how long it has been still, and how far its wings reach sideways and below the body
+        const P = __g.cam.position.clone(),
+          M = __gulls[0].matrix.clone(),
+          B = M.clone(),
+          was = [];
+        window.__look = () =>
+          Array.from({ length: __gulls[0].count }, (_, i) => {
+            __gulls[0].getMatrixAt(i, B);
+            const at = B.elements.slice(12, 15),
+              o = (was[i] ??= { at, t: 0 });
+            if (Math.hypot(...at.map((v, j) => v - o.at[j])) > 0.005) was[i] = { at, t: performance.now() };
+            B.invert();
+            let side = 0,
+              below = 0;
+            for (const w of __gulls.slice(1, 3)) {
+              w.getMatrixAt(i, M);
+              M.premultiply(B);
+              const a = w.geometry.attributes.position;
+              for (let j = 0; j < a.count; j++) P.fromBufferAttribute(a, j).applyMatrix4(M), (side = Math.max(side, Math.abs(P.x))), (below = Math.max(below, -P.y));
+            }
+            return { at, still: performance.now() - was[i].t, side, below };
+          });
+        window.__sits = () => __look().filter((g) => g.still > 1500 && g.at[1] < 3);
+      });
+      await p.until(() => __sits().length > 0, 'a gull sits down', 120);
+      const [g] = await p.run(() => __sits());
+      await ok('a sitting gull has its wings against the body', g.side < 0.2 && g.below < 0.14, `they reach ${g.side.toFixed(2)} m to the side and ${g.below.toFixed(2)} m down`);
+      await ok('a flying gull has its wings open', () => p.run(() => __look().some((g) => g.still < 200 && g.at[1] > 3 && g.side > 0.5)));
+      const post = await p.run((id, at) => (__g.W.M.get(id).out.sitz || []).map((s) => [Math.hypot(s[0] - at[0], s[2] - at[2]), at[1] - s[1]]).sort((a, b) => a[0] - b[0])[0], id, g.at);
+      await ok('it stands on top of a post', post && post[0] < 0.05 && Math.abs(post[1] - 0.14) < 0.03, JSON.stringify(post));
+      await p.look({ x: g.at[0], z: g.at[2], d: 6, a: 0.8, e: 0.4 });
+      await p.wait(500);
+      await p.shot('gull');
+      await p.run((id) => {
+        __g.W.del({ id });
+        __g.W.add({ t: 'kai', fest: 1, k: 1, w: 4.6, mat: 'stein', leb: 0, sp: 0, seed: 7, pts: [[-14, 20], [-5, 21], [5, 20], [14, 22]] });
+        __g.W.sync();
+      }, id);
+      await ok('it flies off when its post is gone', async () => {
+        await p.wait(3000);
+        return p.run((at) => !__look().some((g) => Math.hypot(g.at[0] - at[0], g.at[2] - at[2]) < 0.1), g.at);
+      });
+    },
+  ],
   // Shadows or surfaces that jump back and forth from frame to frame while something is dragged
   flicker: [
     {},

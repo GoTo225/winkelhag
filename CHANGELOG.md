@@ -5,6 +5,7 @@ What is new for the player. Versions follow `MAJOR.MINOR.PATCH`: PATCH repairs o
 ## Unreleased
 
 - **Hardly a hitch at the harbor:** letting go of a quay no longer stops the picture for a moment, and warehouses with a winch are now built in the background as well
+- **Fixed:** gulls in the harbor fold their wings when they sit on a post. They stand on their feet, open the wings before they take off, and only land where a post really stands
 
 ## 1.2.5 (2026-12-29)
 
