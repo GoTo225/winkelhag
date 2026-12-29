@@ -4,6 +4,8 @@ What is new for the player. Versions follow `MAJOR.MINOR.PATCH`: PATCH repairs o
 
 ## Unreleased
 
+## 1.2.6 (2026-12-29)
+
 - **Shorter stalls at the harbor:** the longest stalls while you pull a quay are shorter, the ground is no longer computed twice when you let go, and warehouses with a winch are built in the background as well
 - **Fixed:** gulls in the harbor fold their wings when they sit on a post. They stand on their feet, open the wings before they take off, and only land where a post really stands
 
