@@ -389,7 +389,7 @@ const TESTS = {
       });
       await p.until(() => __g.ready() && __g.W.hand === false, 'the larger house stands', 30);
       await p.wait(400);
-      const gap = await p.run((id) => {
+      const gaps = () => p.run((id) => {
         const { W, inp } = __g,
           E = W.zu.M.get(id),
           V = inp.V;
@@ -406,7 +406,12 @@ const TESTS = {
           return h ? +(h.distance - 1).toFixed(2) : e.z.k + ' in the air';
         });
       }, wide);
-      await ok('parts follow a larger house', gap.every((v) => Math.abs(v) < 0.45), gap);
+      const gap = await gaps(),
+        fits = gap.every((v) => Math.abs(v) < 0.45);
+      // on failure also tell what is built there and whether the parts find their place later
+      const more = fits ? '' : await p.run((id) => { const { W } = __g, m = W.M.get(id); return JSON.stringify([W.queue.length, W.zu.offen, !!W.zu.job, m.grow, !!m.roh, W.get(id).w, W.get(id).zu.map((z) => z.k), W.faden?.zahl]); }, wide);
+      if (!fits) await p.wait(2500);
+      await ok('parts follow a larger house', fits, fits ? '' : [gap, 'later', await gaps(), more].join(' | '));
       // moving takes them along
       const b = await seated(p);
       await p.run((id) => {

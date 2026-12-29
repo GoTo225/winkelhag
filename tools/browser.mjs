@@ -164,13 +164,18 @@ export async function open({ root = ROOT, path = '', lang = 'de', out = null, vi
       const end = Date.now() + seconds * 1000;
       while (
         !(q = await run(
-          (s, t) => {
+          async (s, t) => {
             const re = t && (t[0] === '/' ? new RegExp(t.slice(1, -1), 'i') : null),
               e = [...document.querySelectorAll(s)].find((e) => e.offsetParent !== null && (!t || (re ? re.test(e.textContent) : e.textContent.trim() === t)));
             if (!e) return null;
             e.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+            // a menu may still be sliding in: only click what stands still, otherwise the neighbor gets the click
             const r = e.getBoundingClientRect();
-            return [r.x + r.width / 2, r.y + r.height / 2];
+            await new Promise((f) => setTimeout(f, 60));
+            await new Promise((f) => requestAnimationFrame(f));
+            const q = e.getBoundingClientRect();
+            if (!e.isConnected || Math.hypot(q.x - r.x, q.y - r.y) > 0.5 || Math.abs(q.width - r.width) > 0.5) return null;
+            return [q.x + q.width / 2, q.y + q.height / 2];
           },
           selector,
           text,
