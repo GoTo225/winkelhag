@@ -208,13 +208,13 @@ export class Terrain {
     if (!soft) this.mv = null;
   }
   // Flüsse, Seen und Hügel haben sich geändert: neues Ziel bestimmen. now: sofort dort sein
-  mold(items, now) {
+  mold(items, now, fertig) {
     let [d, f] = changed(items, this.feats);
     this.feats = f;
     if (this.all) d = [-99 - MEHR, -99 - MEHR, 99 + MEHR, 99 + MEHR];
     this.all = false;
     if (d) shape(this.G, this.Y, f, this.zone(d), { N, S, SIZE });
-    d = press(this, items, d);
+    d = press(this, items, d, fertig && !d);
     if (d) this.mv = join(this.mv, d);
     if (now && this.mv) {
       this.H.set(this.Z);
@@ -223,6 +223,7 @@ export class Terrain {
       this.mv = null;
       this.update(a, b, c, e);
     }
+    return d;
   }
   // Fernsicht ans Meer anpassen und hingleiten
   distant(dt) {

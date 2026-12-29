@@ -47,13 +47,14 @@ try {
       for (let j = j0; j <= j1; j++) T.H.set(m.h.h.subarray((j - j0) * n, (j - j0 + 1) * n), j * N + i0);
     }
     T.mold(W.items);
-    if (m.boden && T.mv) {
+    if (m.boden && !T.mv) postMessage({ boden: m.boden });
+    else if (m.boden) {
       const z = T.zone(T.mv),
         [i0, j0, i1, j1] = z,
         n = i1 - i0 + 1,
         h = new Float32Array(n * (j1 - j0 + 1));
       for (let j = j0; j <= j1; j++) h.set(T.Z.subarray(j * N + i0, j * N + i1 + 1), (j - j0) * n);
-      postMessage({ boden: { nr: m.boden, z, h, mv: T.mv } }, [h.buffer]);
+      postMessage({ boden: { ...m.boden, z, h, mv: T.mv } }, [h.buffer]);
     }
     T.mv = null;
     pflege(W);

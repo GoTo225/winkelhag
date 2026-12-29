@@ -1045,7 +1045,7 @@ const TESTS = {
         return k.id;
       });
       const done = () => p.until((id) => __g.ready() && !__g.W.queue.length && !__g.W.bodenOffen && !__g.W.T.mv && __g.W.M.has(id), 'the quay stands', 60, id),
-        look = () => p.run((id) => { const m = __g.W.M.get(id); return { corners: m.mesh.geometry.attributes.position.count, parts: m.anim.length, built: __g.W.faden.zahl.gebaut }; }, id);
+        look = () => p.run((id) => { const m = __g.W.M.get(id); return { corners: m.mesh.geometry.attributes.position.count, parts: m.anim.length, built: __g.W.faden.zahl.gebaut, ground: __g.W.faden.zahl.boden || 0 }; }, id);
       await done();
       const a = await look();
       await p.look({ x: 0, z: 0, d: 45, a: 0, e: 0.9 });
@@ -1073,6 +1073,7 @@ const TESTS = {
       await p.wait(600);
       await done();
       const moved = await p.run((id) => __g.W.get(id).pts[1], id),
+        c = await look(),
         r = await p.run(async (id) => {
           const { abdruck } = await import('./src/geo.js'),
             { W } = __g, { T } = W, m = W.M.get(id), z = T.Z.slice();
@@ -1085,7 +1086,40 @@ const TESTS = {
         }, id);
       await ok('the quay followed the mouse', Math.hypot(moved[0] + 5, moved[1] - 1) > 0.5 && b.built > a.built, JSON.stringify([moved, a, b]));
       await ok('goods and cranes stay in the hand', least > a.corners * 0.7 && parts > 0 && a.parts > 0, JSON.stringify([a, least, parts]));
+      await ok('the finished ground is taken over, not computed twice', c.ground > a.ground, JSON.stringify([a, c]));
       await ok('model and ground are the same as built directly', r.model && !r.off, JSON.stringify(r));
+    },
+  ],
+  // Warehouses have winches that move. The worker sends them back as a note, the result must be the same as built directly
+  winches: [
+    {},
+    async (p, ok) => {
+      await p.meadow(120);
+      await p.run(() => {
+        const { W } = __g;
+        for (let i = 0; i < 14; i++) W.add({ t: 'speicher', x: -42 + (i % 7) * 13, z: i < 7 ? -12 : 14, w: 6, d: 9, h: 2 + (i % 3), mat: i % 2 ? 'ziegel' : 'fach', rot: 0.2, seed: 21 + i * 5 });
+        W.sync();
+      });
+      await p.until(() => __g.ready() && [...__g.W.sites.values()].every((s) => s.done), 'the warehouses stand', 60);
+      // once more, now that they stand: this is what happens next to a moved building
+      await p.run(() => { const { W } = __g; W.faden.zahl.nein = 0; for (const i of W.items) if (i.t === 'speicher') i.seed++; W.sync(); });
+      await p.until(() => __g.ready(), 'the warehouses are rebuilt', 60);
+      await p.wait(500);
+      const r = await p.run(async () => {
+        const { abdruck } = await import('./src/geo.js'), { W } = __g, bad = [];
+        let parts = 0;
+        for (const it of W.items.filter((i) => i.t === 'speicher')) {
+          const m = W.M.get(it.id), g = W.werk({ it, nb: m.nb, vb: m.vb }).g;
+          parts += m.anim.length;
+          const at = (l) => l.map((q) => q.map((v) => v.toFixed(3)).join()).join(';');
+          if (g.out.anim.length !== m.anim.length || (m.anim.length && abdruck(g) !== m.ab)) bad.push([it.id, g.out.anim.length, m.anim.length, m.ab]);
+          else if (at(g.out.anim.map((q) => [q.p[0], q.p[2], (q.g.n * 4)])) !== at(m.anim.map(([q]) => [q.userData.p.x, q.userData.p.z, q.geometry.attributes.position.count]))) bad.push([it.id, 'parts differ']);
+        }
+        return { bad, parts, refused: W.faden.zahl.nein, errors: W.errors || [] };
+      });
+      await p.shot('warehouses');
+      await ok('warehouses come from the worker', r.parts > 0 && !r.refused && !r.errors.length, JSON.stringify(r));
+      await ok('they are the same as built directly, winches included', !r.bad.length, JSON.stringify(r));
     },
   ],
   // Stalls between a market hall and its neighbours, on the left half of the map as well

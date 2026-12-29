@@ -190,7 +190,8 @@ const boxOf = (it) => {
 const hit = (a, b) => a[0] < b[2] && a[2] > b[0] && a[1] < b[3] && a[3] > b[1],
   join = (a, b) => (!a ? b : !b ? a : [Math.min(a[0], b[0]), Math.min(a[1], b[1]), Math.max(a[2], b[2]), Math.max(a[3], b[3])]);
 // Wird nach jeder Änderung des Geländes gerufen. d: Bereich, in dem Y neu ist. Liefert den Bereich, in dem sich Z ändert
-export function press(T, items, d) {
+// fertig: Z stimmt schon, der Nebenfaden hat gerechnet. Dann nur merken, was wo steht
+export function press(T, items, d, fertig) {
   TT = T;
   T.press ??= new Map();
   if (d) T.yv = (T.yv || 0) + 1;
@@ -210,6 +211,7 @@ export function press(T, items, d) {
     for (const [id, o] of T.press) if (!now.has(id)) d = join(d, o.b);
     T.press = now;
   }
+  if (fertig) return null;
   if (!d) return null;
   // ein Kai, dessen Ufer sich bewegt hat, zieht ganz um. Feste Kais bleiben liegen, von ihnen wird nur der geänderte Bereich neu
   for (let more = true; more;) {

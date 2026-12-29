@@ -8,7 +8,7 @@ import { netz, alsKarte } from './geo.js';
 import { kenn } from './util.js';
 import { join } from './land.js';
 import { seite } from './site.js';
-import { krane } from './harbor-parts.js';
+import { auspacken } from './harbor-parts.js';
 const HIER = { jetty: 1 }; // fragt nach Schiffen
 const MAX = 3; // so viele Aufträge sind unterwegs
 export class Faden {
@@ -41,7 +41,9 @@ export class Faden {
   }
   neu() {
     this.j = new Map(); // Dinge, wie sie drüben stehen
-    this.gv = this.gs = this.tt = 0;
+    this.gv = this.gs = this.tt = this.bodenZ = this.bodenT = 0;
+    this.lageNr = this.bodenF = -1;
+    this.bodenS ??= 0;
     this.steht = false;
     this.pl = new Map();
   }
@@ -66,12 +68,35 @@ export class Faden {
     return this.bereit && this.gv === this.W.T.gv && performance.now() > this.tt;
   }
   // Ziel des Bodens von drüben. Hat hier inzwischen mold gerechnet, gilt das
-  boden({ nr, z: [i0, j0, i1, j1], h, mv }) {
+  boden({ nr, st, z, h, mv }) {
     const { T } = this.W,
+      [i0, j0, i1, j1] = z || [],
       n = i1 - i0 + 1;
-    if (nr !== this.W.bodenNr) return;
-    for (let j = j0; j <= j1; j++) T.Z.set(h.subarray((j - j0) * n, (j - j0 + 1) * n), j * T.grid.N + i0);
+    this.bodenZ = st;
+    if (nr !== this.W.bodenNr) return void (this.bodenZ = 0);
+    if (z) for (let j = j0; j <= j1; j++) T.Z.set(h.subarray((j - j0) * n, (j - j0 + 1) * n), j * T.grid.N + i0);
     T.mv = join(T.mv, mv);
+  }
+  // Ist der Boden von drüben genau der zu dem, was jetzt dasteht?
+  bodenDa() {
+    const { W } = this;
+    if (!W.bodenOffenSeit || !this.bodenGut || !this.bodenZ || this.bodenZ !== this.bodenS || this.bodenF !== W.bodenNr) return false;
+    let n = 0;
+    for (const it of W.items) {
+      if (it.t === 'tree' || it.t === 'flower') continue;
+      if (this.j.get(it.id) !== kenn(it)) return false;
+      n++;
+    }
+    return n === this.j.size;
+  }
+  // Wie lange fehlt er schon? Fragt einmal nach, falls der letzte Stand noch gar nicht drüben ist
+  bodenFehlt() {
+    const t = performance.now();
+    if (!this.bodenT) {
+      this.bodenT = t;
+      this.lage();
+    }
+    return t - this.bodenT;
   }
   get voll() {
     return this.auf.size >= MAX;
@@ -110,7 +135,7 @@ export class Faden {
       if (it.t === 'platz') aufPlatz(it.x, it.z, 0, W); // Umriss festhalten, beide sehen denselben
     }
     this.j = j;
-    const m = { dinge, ids, tv: W.tv, pv: W.pv, lite: [...W.lite.keys()], draft: [...W.draft], platz: [], boden: W.bodenOffen && W.bodenNr },
+    const m = { dinge, ids, tv: W.tv, pv: W.pv, lite: [...W.lite.keys()], draft: [...W.draft], platz: [], boden: W.bodenOffen && { nr: W.bodenNr, st: ++this.bodenS } },
       weg = [];
     for (const [id, c] of PLATZ.cache)
       if (this.pl.get(id) !== c) {
@@ -132,6 +157,12 @@ export class Faden {
       weg.push(h.buffer);
     }
     T.hx = null;
+    // Der Boden von drüben gilt nur, wenn beide beim ersten ausgelassenen mold gleich standen
+    if (m.boden && this.bodenF !== W.bodenNr) {
+      this.bodenF = W.bodenNr;
+      this.bodenGut = this.lageNr === W.bodenNr;
+    }
+    this.lageNr = W.bodenNr;
     this.w.postMessage({ lage: m }, weg);
     this.steht = true;
   }
@@ -142,7 +173,7 @@ export class Faden {
     q.alt = v.alt && this.W.M.get(q.it.id);
     q.an = ++this.nr;
     this.auf.set(q.an, { q });
-    this.w.postMessage({ bau: { nr: q.an, id: q.it.id, nb: q.nb.map((o) => o.id), vb: q.vb, ab: this.W.M.get(q.it.id)?.ab, ...v } });
+    this.w.postMessage({ bau: { nr: q.an, id: q.it.id, nb: q.nb.map((o) => o.id), vb: q.vb, ab: this.W.abVon(q.it), ...v } });
     return true;
   }
   geruest(nr, n, s, S, m, umgebung, nachbarn) {
@@ -218,7 +249,7 @@ export class Faden {
       W.queue.splice(i, 1);
       this.zahl.gebaut++;
       for (const f of d.out.fen || []) if (f[0]?.e) f[0] = alsKarte(f[0]); // Fenster, siehe house.js
-      krane(d.out);
+      auspacken(d.out);
       q.neu = d.neu;
       q.aS = d.aS;
       W.make(q, d);

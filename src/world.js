@@ -366,10 +366,19 @@ export class World {
       J = lazy(kenn),
       B = lazy(bb);
     // Zieht jemand am Kai, formt der Nebenfaden den Boden mit und schickt ihn, siehe boden in faden.js. In tick folgt dann noch einmal alles
-    this.bodenOffen = !!(this.hand && this.faden?.steht0() && (act ? act.t === 'kai' && this.M.get(act.id)?.mesh : this.bodenOffen));
-    if (!this.bodenOffen) {
-      this.T.mold(this.items);
+    this.bodenOffen = !!(this.hand && this.faden?.steht0() && (this.bodenOffen || (act?.t === 'kai' && this.M.get(act.id)?.mesh)));
+    if (this.bodenOffen) {
+      this.bodenOffenSeit = true;
+      this.faden.bodenT = 0;
+    } else {
+      const F = this.faden,
+        fertig = !!F?.bodenDa(),
+        d = this.T.mold(this.items, false, fertig);
+      if (fertig) F.zahl.boden = (F.zahl.boden || 0) + 1;
       this.bodenNr = (this.bodenNr || 0) + 1;
+      // hat sich nichts geändert, steht der Boden drüben noch wie hier
+      if (F && !d && F.lageNr === this.bodenNr - 1) F.lageNr++;
+      this.bodenOffenSeit = false;
     }
     pflege(this); // Speicherstädte ebenso
     tend(this); // Häfen stellen Speicher und Anleger auf
@@ -468,22 +477,22 @@ export class World {
       }
       const job = { it, key, sig, hh, nb, act: it === act, pj: it.of && J.get(it.id), J: this.J.get(it.id), vb: this.verbund.V.get(it.id), fla: it.um?.fl?.l, fl: it.gm === undefined && this.T.unruhig(bb(it), 4) };
       if (this.draft.has(it.id) && OFFEN[it.t] !== 2) this.shell(job);
-      else if (act && it.of === act.id && performance.now() - t0 < 6) {
+      else if (act && it.of === act.id && performance.now() - t0 < 6 && !(it.t === 'speicher' && m?.mesh && this.faden?.kann(job))) {
         this.make(job);
         this.queue = this.queue.filter((q) => q.it.id !== it.id);
       } else if (it === act && !(this.sanft && this.faden?.kann(job))) { // sanft: ein eigener Umbau entsteht im Nebenfaden, das Bild bleibt flüssig
         if (this.glide(m, it)) continue;
-        // ein Kai entsteht auch in der Hand im Nebenfaden. Was dort schon läuft, wird fertig und gezeigt, dann folgt der nächste Stand
-        if (it.t === 'kai' && m?.mesh && !m.roh && this.faden?.kann(job)) {
+        // gleitet weiter, während im Nebenfaden der neue Stand entsteht
+        if (this.faden?.kann(job) && this.glide(m, it, true)) {
+          if (!this.queue.some((q) => q.it.id === it.id)) this.queue.unshift(job);
+          continue;
+        }
+        // Kai und Speicher entstehen auch in der Hand im Nebenfaden. Was dort schon läuft, wird fertig und gezeigt, dann folgt der nächste Stand
+        if ((it.t === 'kai' || it.t === 'speicher') && m?.mesh && !m.roh && this.faden?.kann(job)) {
           const i = this.queue.findIndex((q) => q.it.id === it.id);
           if (i < 0) this.queue.unshift(job);
           else if (this.queue[i].an) this.folgt = it;
           else this.queue[i] = job;
-          continue;
-        }
-        // gleitet weiter, während im Nebenfaden der neue Stand entsteht
-        if (this.faden?.kann(job) && this.glide(m, it, true)) {
-          if (!this.queue.some((q) => q.it.id === it.id)) this.queue.unshift(job);
           continue;
         }
         this.queue = this.queue.filter((q) => q.it.id !== it.id);
@@ -669,11 +678,16 @@ export class World {
     if (!o?.mesh || o.roh || o.lo || this.lite.has(it.of) || this.lite.has(it.id) || (o.grow !== null && !o.new) || (o.sig === sig && (o.hh !== hh || o.fliesst) && o.grow === null)) return {};
     return { alt: { pid: pid(o.mesh.geometry), new: o.new, all: !act || o.h !== it.h } };
   }
-  // Der Neubau sähe aus wie das, was dasteht: stehen lassen und nur den neuen Stand merken
-  gleich({ it, key, sig, hh, nb, vb, pj, J, fla, fl }, ab) {
+  // Fingerabdruck dessen, was dasteht. Nichts, solange dort noch gebaut wird oder nur eine leichte Fassung steht
+  abVon(it) {
     const m = this.M.get(it.id),
       s = this.sites.get(it.id);
-    if (!m?.mesh || m.ab !== ab || m.roh || m.lo || (s && !s.done) || this.lite.has(it.of) || this.lite.has(it.id)) return false;
+    if (m?.mesh && !m.roh && !m.lo && !(s && !s.done) && !this.lite.has(it.of) && !this.lite.has(it.id)) return m.ab;
+  }
+  // Der Neubau sähe aus wie das, was dasteht: stehen lassen und nur den neuen Stand merken
+  gleich({ it, key, sig, hh, nb, vb, pj, J, fla, fl }, ab) {
+    const m = this.M.get(it.id);
+    if (!ab || this.abVon(it) !== ab) return false;
     Object.assign(m, { key, sig, hh, nb, vb, pj, fla, fliesst: fl, jk: J?.key, vk: vb?.key, shape: n0(it) });
     return true;
   }
@@ -907,7 +921,10 @@ export class World {
         this.make(q);
       }
     }
-    if (this.bodenOffen && !this.hand) this.sync();
+    // Ruht alles, bekommt der Nebenfaden auch Änderungen, nach denen nichts zu bauen war: der nächste Zug am Kai baut darauf auf
+    if (F?.bereit && !this.hand && !this.queue.length && F.lageNr !== this.bodenNr) F.lage();
+    // losgelassen: warten, bis der letzte Boden von drüben da ist. Kommt er nicht, rechnet mold selbst
+    if (this.bodenOffen && !this.hand && (!F || F.bodenDa() || F.bodenFehlt() > 400)) this.sync();
     if (this.folgt && !voll && !this.queue.some((q) => q.it.id === this.folgt.id)) {
       const it = this.folgt;
       this.folgt = null;

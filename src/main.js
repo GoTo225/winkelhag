@@ -1994,7 +1994,7 @@ window.__g = {
     return sel;
   },
   subI,
-  ready: () => !booting && !W.queue.length && !W.zu.offen,
+  ready: () => !booting && !W.queue.length && !W.bodenOffen && !W.zu.offen,
 };
 if (!muted) snd.vor();
 const bilder = thumbs();

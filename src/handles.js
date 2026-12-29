@@ -71,7 +71,7 @@ export function makeHandles(c, S) {
         b.onpointermove = (m) => {
           if (!on && hyp(m.clientX - x0, m.clientY - y0) < dead) return;
           if (!on) o.start?.();
-          on = true;
+          on = W.hand = true;
           S.docks = [];
           drag(m, { s, p0, p: S.ground(m), dy: y0 - m.clientY, dx: m.clientX - x0 });
           halten(it, s);

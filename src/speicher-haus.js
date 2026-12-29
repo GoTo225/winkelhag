@@ -22,6 +22,7 @@ export function gesicht(it) {
     n = Math.max(1, it.h);
   return {
     R,
+    saat: [it.seed, 58],
     mat,
     n,
     bc,
@@ -293,28 +294,41 @@ function winde(g, f, X, zo, v, it, ctx, unten, stopp, dachC) {
   const kup = r.is(0.35);
   P.gableRoof(g, f.sub(0, 0, zo + ov / 2 - 0.02, -Math.PI / 2), { L: ov + 0.3, D: 0.56, y: v + 0.36, p: 1.05, ov: 0.22, ox: 0.1, kind: kup ? 'schiefer' : X.rk, col: kup ? KUPFER : dachC, mat: 'holz', pc: PAL.wood[1], tc, seed: it.seed + 1, winr: 0 });
   g.arc({ at: (a, b, d) => p(d, v - 0.24 + b, ov - 0.16 + a) }, 0, 0, 0.03, 0.17, 0, TAU, 10, -0.05, 0.05, IRON);
-  let haken = 0;
   const top = p(0, v - 0.38, ov - 0.02),
-    art = [mini.crate, mini.sack, mini.barrel][r.i(3)],
-    last = (g, F) => {
-      const n = g.out.obst?.length;
-      g.box(F, 0, 0.98, 0, 0.09, 0.14, 0.09, IRON); // zuerst der Haken, siehe setDrawRange
-      haken = g.n * 6;
-      art(g, F, r);
-      if (art === mini.sack) art(g, F.sub(0.22, 0.02, 0.1, 1), r);
-      if (n !== undefined) g.out.obst.length = n;
-      for (const x of [-0.24, 0.24]) g.tube(F.p(x, 0.05, x * 0.6), F.p(0, 1, 0), 0.014, ROPE, 3);
-    },
+    art = WAREN[r.i(3)],
     y0 = f.y + unten,
     hoch = stopp.map((s) => f.y + s);
   if (ctx.pic || it.kb === 2 || r.is(0.35)) {
     // steht still, hängt irgendwo dazwischen
     const F = new Frame(top[0], lerp(y0, hoch[0], ctx.pic ? 0.55 : r.r(0.15, 0.9)), top[2], f.r);
-    last(g, F);
+    haengt(g, F, art, r);
     g.tube(top, F.p(0, 1, 0), 0.02, ROPE, 4);
     return;
   }
-  const L = new G(it.seed + 2),
+  faehrt(g, r, art, top, y0, hoch, f.r, it.seed, X.saat && ['winde', X.saat, top, y0, hoch, f.r, it.seed]);
+}
+const WAREN = [mini.crate, mini.sack, mini.barrel];
+// Last am Haken, liefert die Zahl der Ecken des Hakens allein
+function haengt(g, F, art, r) {
+  const n = g.out.obst?.length;
+  g.box(F, 0, 0.98, 0, 0.09, 0.14, 0.09, IRON); // zuerst der Haken, siehe setDrawRange
+  const haken = g.n * 6;
+  art(g, F, r);
+  if (art === mini.sack) art(g, F.sub(0.22, 0.02, 0.1, 1), r);
+  if (n !== undefined) g.out.obst.length = n;
+  for (const x of [-0.24, 0.24]) g.tube(F.p(x, 0.05, x * 0.6), F.p(0, 1, 0), 0.014, ROPE, 3);
+  return haken;
+}
+// Wurde das Haus im Nebenfaden gebaut, entstehen Last und Seil hier noch einmal. Gewürfelt wird genauso oft wie in winde
+H.NEU.winde = (g, saat, top, y0, hoch, dreh, seed) => {
+  const r = rng(...saat, 40);
+  r.is(0.35);
+  const art = WAREN[r.i(3)];
+  r.is(0.35);
+  faehrt(g, r, art, top, y0, hoch, dreh, seed);
+};
+function faehrt(g, r, art, top, y0, hoch, dreh, seed, von) {
+  const L = new G(seed + 2),
     S = new G(3),
     ph = r() * 40,
     T = r.r(20, 34),
@@ -333,19 +347,21 @@ function winde(g, f, X, zo, v, it, ctx, unten, stopp, dachC) {
         ab = Math.floor(w) % 3 === 2;
       return ab ? (u > 0.52 && u < 0.97 ? 1 - e(clamp((u - 0.54) / 0.08)) : -1) : u > 0.09 && u < 0.56 ? e(clamp((u - 0.46) / 0.09)) : -1;
     };
-  last(L, new Frame());
+  const haken = haengt(L, new Frame(), art, r),
+    [fs, fc] = [Math.sin(dreh), Math.cos(dreh)];
   S.tube([0, -1, 0], [0, 0, 0], 0.02, ROPE, 4);
   g.out.anim.push(
     {
       k: 'teil',
       g: L,
       p: [top[0], lage(0), top[2]],
-      r: f.r,
+      r: dreh,
+      von,
       f: (me, t, dt, v) => {
         const s = ware(t),
           z = Math.max(0, s) * 1.15; // zur Hauswand hin
-        me.position.set(top[0] + v.x + 0.03 * Math.sin(t * 1.3 + ph) - f.s * z, lage(t) + v.y, top[2] + v.z - f.c * z);
-        me.rotation.y = f.r + 0.35 * Math.sin(t * 0.5 + ph) * (1 - Math.max(0, s));
+        me.position.set(top[0] + v.x + 0.03 * Math.sin(t * 1.3 + ph) - fs * z, lage(t) + v.y, top[2] + v.z - fc * z);
+        me.rotation.y = dreh + 0.35 * Math.sin(t * 0.5 + ph) * (1 - Math.max(0, s));
         me.geometry.setDrawRange(0, s < 0 ? haken : Infinity);
       },
     },
@@ -354,12 +370,13 @@ function winde(g, f, X, zo, v, it, ctx, unten, stopp, dachC) {
       g: S,
       p: top,
       r: 0,
+      von,
       f: (me, t, dt, v) => {
         me.castShadow = false;
         const z = Math.max(0, ware(t)) * 1.15,
           h = top[1] - lage(t) - 1;
         me.position.set(top[0] + v.x, top[1] + v.y, top[2] + v.z);
-        me.rotation.set(Math.atan2(z, Math.max(0.05, h)), f.r, 0);
+        me.rotation.set(Math.atan2(z, Math.max(0.05, h)), dreh, 0);
         me.scale.y = Math.max(0.05, hyp(h, z));
       },
     },
