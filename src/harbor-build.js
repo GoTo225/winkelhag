@@ -44,6 +44,8 @@ export function kaimauer(g, F, { y, st, seed = 1, w = 3.2, grund = WL - y - 1.35
       const p = auf(F, s, o);
       return [p.x, y + h, p.z];
     },
+    // freie Pfahlköpfe, darauf sitzen die Möwen
+    sitz = (g.out.sitz ??= []),
     // Wand: u entlang, v hoch, o zum Wasser. Nach unten leicht vorstehend
     m = { L, at: (u, v, o) => at(u, -o + v * 0.07, v) };
   if (hw) {
@@ -64,7 +66,10 @@ export function kaimauer(g, F, { y, st, seed = 1, w = 3.2, grund = WL - y - 1.35
           up = i % 2 ? 0.02 : 0.12 + r() * 0.1;
         g.cyl(new Frame(p[0], y + grund, p[2]), 0, 0, 0, 0.17, 0.15, up - grund, 8, c);
         g.cyl(new Frame(p[0], WL - 0.25, p[2]), 0, 0, 0, 0.185, 0.185, 0.5, 8, mixc(c, NASS[0], 0.7), 0, false);
-        if (i % 2 === 0) g.cyl(new Frame(p[0], y + up - 0.02, p[2]), 0, 0, 0, 0.18, 0.12, 0.08, 8, IRON);
+        if (i % 2 === 0) {
+          g.cyl(new Frame(p[0], y + up - 0.02, p[2]), 0, 0, 0, 0.18, 0.12, 0.08, 8, IRON);
+          sitz.push([p[0], y + up + 0.06, p[2]]);
+        }
       }
       for (let a = 0, i = 0; a < L - 0.05; a += 1.2, i++) g.hx(m, a, Math.min(L, a + 1.2), -0.17, 0.05, -0.34, 0.05, vary(R(12, i >> 1), st.tc, 0.08));
     });
@@ -96,6 +101,7 @@ export function kaimauer(g, F, { y, st, seed = 1, w = 3.2, grund = WL - y - 1.35
       const r = R(16, i),
         p = at(s, -0.3),
         c = vary(r, st.tc, 0.14);
+      sitz.push([p[0], y + 0.16, p[2]]);
       holz(g, () => {
         g.cyl(new Frame(p[0], y + grund, p[2]), 0, 0, 0, 0.17, 0.15, 0.16 - grund, 7, c);
         g.cyl(new Frame(p[0], WL - 0.3, p[2]), 0, 0, 0, 0.185, 0.183, 0.52, 7, mixc(c, NASS[0], 0.7), 0, false);

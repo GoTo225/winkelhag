@@ -5,7 +5,15 @@ import { G, Frame } from './geo.js';
 import { rng, clamp, lerp, hyp, sample, hex, vary } from './util.js';
 import { boden, kante, auf } from './harbor-ground.js';
 import { bar, holz, PAL, IRON, ROPE } from './harbor-parts.js';
-const N = 14;
+const N = 14,
+  STAND = 0.14; // Rumpfmitte über den Füßen
+// Angelegter Flügel, rechts und links: Spitze nach hinten, Vorderkante unten. Lage am Rumpf, Drehung, Größe
+const FALTE = [1, -1].map((w) => {
+    const x = new T.Vector3(-0.1 * w, w > 0 ? -0.15 : -0.05, -1).normalize(),
+      z = x.clone().cross(new T.Vector3(0.8 * w, 0.6, 0)).normalize();
+    return [new T.Vector3(0.077 * w, 0.034, 0.1), new T.Quaternion().setFromRotationMatrix(new T.Matrix4().makeBasis(x, z.clone().cross(x), z))];
+  }),
+  KLEIN = new T.Vector3(0.6, 0.5, 0.58);
 // Möwe: Rumpf und zwei Flügel, die der Shader-freie Weg über die Größe schlägt
 function moewe() {
   const g = new G(5),
@@ -23,7 +31,14 @@ function moewe() {
     a.hex8([[0.32, 0.05, -0.1], [0.68, 0, -0.13], [0.62, 0, 0], [0.32, 0.05, 0.1], [0.32, 0.065, -0.1], [0.68, 0.01, -0.13], [0.62, 0.01, 0], [0.32, 0.065, 0.1]], gr);
   }
   void f;
-  return [g.geometry(), a.geometry()];
+  // Beine hängen vom Rumpf bis zur Sohle
+  const c = new G(7),
+    o = hex(0xe0a02c);
+  for (const x of [-0.035, 0.035]) {
+    bar(c, [x, 0, 0], [x, -STAND, 0.01], 0.016, 0.016, o);
+    bar(c, [x, 0.008 - STAND, -0.015], [x, 0.008 - STAND, 0.06], 0.045, 0.016, o);
+  }
+  return [g.geometry(), a.geometry(), c.geometry()];
 }
 // Floß mit Rammgerüst, Bär extra
 function ramme() {
@@ -59,12 +74,16 @@ export function leben(W, scene, life) {
   const V = [],
     m4 = new T.Matrix4(),
     e = new T.Euler(0, 0, 0, 'YXZ'),
+    e2 = new T.Euler(),
     q = new T.Quaternion(),
     p = new T.Vector3(),
-    s = new T.Vector3(1, 1, 1);
+    s = new T.Vector3(1, 1, 1),
+    p2 = new T.Vector3(),
+    q2 = new T.Quaternion(),
+    s2 = new T.Vector3();
   const make = () => {
-    const [a, b] = moewe();
-    M = [a, b, b].map((g) => {
+    const [a, b, c] = moewe();
+    M = [a, b, b, c].map((g) => {
       const m = new T.InstancedMesh(g, W.mat, N);
       m.count = 0;
       m.frustumCulled = false;
@@ -73,17 +92,18 @@ export function leben(W, scene, life) {
       return m;
     });
   };
-  const put = (i, x, y, z, a, roll, fl, k) => {
+  // zu: 0 Flügel offen, 1 angelegt. bein: 0 eingezogen, 1 ausgestreckt
+  const put = (i, x, y, z, a, roll, fl, zu, bein) => {
     p.set(x, y, z);
-    s.setScalar(k);
-    e.set(0, a, roll);
-    q.setFromEuler(e);
+    q.setFromEuler(e.set(0, a, 0));
+    M[3].setMatrixAt(i, m4.compose(p, q, s2.set(1, Math.max(0.01, bein), 1)));
+    q.setFromEuler(e.set(-0.12 * zu, a, roll));
     M[0].setMatrixAt(i, m4.compose(p, q, s));
-    for (const w of [1, -1]) {
+    FALTE.forEach(([o, d], j) => {
       // Flügel am Körper drehen, der linke ist gespiegelt um die Hochachse gedreht
-      const W2 = new T.Quaternion().setFromEuler(new T.Euler(0, w > 0 ? 0 : Math.PI, fl));
-      M[w > 0 ? 1 : 2].setMatrixAt(i, m4.compose(p, q.clone().multiply(W2), s));
-    }
+      q2.setFromEuler(e2.set(0, j ? Math.PI : 0, fl)).slerp(d, zu).premultiply(q);
+      M[1 + j].setMatrixAt(i, m4.compose(p2.copy(o).multiplyScalar(zu).applyQuaternion(q).add(p), q2, s2.copy(s).lerp(KLEIN, zu)));
+    });
   };
   return {
     build() {
@@ -93,16 +113,17 @@ export function leben(W, scene, life) {
       for (const it of H) {
         const l = it.pts?.length > 1 ? sample(it.pts, 6) : it.pts ? [] : [it];
         l.forEach((o, i) => i % 2 === 0 && orte.push([o.x, o.z]));
-        if (it.t === 'kai' && it.pts.length > 1) {
-          const F = kante(it);
-          for (let u = 0.8 + 3.2; u < F.L; u += 6.4) {
-            const a = auf(F, u, -0.3);
-            sitz.push([a.x, (it.hoch ?? 1.15) + WL + 0.16, a.z]);
-          }
-        }
+        // nur wo wirklich ein Pfahl steht, siehe kaimauer
+        if (it.t === 'kai') sitz.push(...(W.M.get(it.id)?.out.sitz ?? []));
+      }
+      // Wer auf einem Pfahl sitzt, der weg ist, fliegt auf
+      for (const v of V) {
+        if (!v.c) continue;
+        v.c = sitz.find((c) => hyp(c[0] - v.c[0], c[2] - v.c[2]) < 0.3);
+        if (!v.c) Object.assign(v, { m: 'los', t: -1 });
       }
       const n = Math.min(N, Math.ceil(orte.length * 1.6));
-      while (V.length < n) V.push({ r: rng(V.length, 91), t: Math.random() * 40, x: 0, z: 0, y: 9, a: 0, ph: Math.random() * 6, m: 'neu' });
+      while (V.length < n) V.push({ r: rng(V.length, 91), t: Math.random() * 40, x: 0, z: 0, y: 9, a: 0, ph: Math.random() * 6, m: 'neu', zu: 0, bein: 0 });
       V.length = n;
       if (n && !M) make();
       if (M) for (const m of M) m.count = n;
@@ -124,6 +145,7 @@ export function leben(W, scene, life) {
               } else v.t = 2;
             } else if (ruhe && v.m === 'sitz') v.t = 8;
             else {
+              if (v.m === 'sitz' || v.m === 'los') v.start = 1.6;
               if (v.m === 'neu') Object.assign(v, { x: o[0], z: o[1], y: 6 + v.r() * 5 });
               v.m = 'flug';
               v.c = null;
@@ -136,34 +158,48 @@ export function leben(W, scene, life) {
           }
           let fl = 0,
             roll = 0;
-          if (v.m === 'sitz') {
-            put(i, v.c[0], v.c[1] + 0.09, v.c[2], v.a + 0.4 * Math.sin(t * 0.3 + v.ph), 0, -1.25, 1);
+          // Flügel anlegen dauert etwas länger als öffnen
+          const ruht = v.m === 'sitz';
+          v.zu = clamp(v.zu + (ruht ? dt / 0.7 : -dt / 0.35));
+          const zu = v.zu * v.zu * (3 - 2 * v.zu),
+            blick = v.a + zu * 0.4 * Math.sin(t * 0.3 + v.ph);
+          if (ruht) {
+            const k = 1 - Math.exp(-dt * 9);
+            v.x = lerp(v.x, v.c[0], k);
+            v.y = lerp(v.y, v.c[1] + STAND, k);
+            v.z = lerp(v.z, v.c[2], k);
+            v.f = lerp(v.f || 0, 0, k);
+            v.bein = lerp(v.bein, 1, k);
+            put(i, v.x, v.y, v.z, blick, 0, 0.12 + Math.sin(t * 9 + v.ph) * 0.55 * v.f, zu, v.bein);
             return;
           }
           // Ziel: Kreisbahn um einen Ort oder der Sitzplatz
           const a0 = Math.atan2(v.x - (v.o?.[0] ?? 0), v.z - (v.o?.[1] ?? 0)) + v.d * 0.7,
             zx = v.m === 'an' ? v.c[0] : v.o[0] + Math.sin(a0) * v.R,
             zz = v.m === 'an' ? v.c[2] : v.o[1] + Math.cos(a0) * v.R,
-            zy = v.m === 'an' ? v.c[1] + 0.09 : v.h + Math.sin(t * 0.4 + v.ph) * 0.8,
+            zy = v.m === 'an' ? v.c[1] + STAND : v.h + Math.sin(t * 0.4 + v.ph) * 0.8,
             D = hyp(zx - v.x, zz - v.z),
             w = Math.atan2(zx - v.x, zz - v.z);
           let da = ((w - v.a + 9.4248) % 6.2832) - 3.1416;
-          const kurz = v.m === 'an' && D < 5;
-          v.a += clamp(da, -1, 1) * dt * (kurz ? 5 : 1.6);
+          const kurz = v.m === 'an' && D < 5,
+            los = (v.start = Math.max(0, (v.start || 0) - dt)) > 0,
+            ds = dt * (1 - zu); // erst die Flügel auf, dann ab
+          v.bein = clamp(v.bein + (v.m === 'an' && D < 1.5 ? dt : -dt) / 0.4);
+          v.a += clamp(da, -1, 1) * ds * (kurz ? 5 : 1.6);
           const sp = kurz ? 0.8 + D * 0.9 : 4.6;
-          v.x += Math.sin(v.a) * sp * dt;
-          v.z += Math.cos(v.a) * sp * dt;
-          v.y += clamp((zy - v.y) * (kurz ? 2 : 0.6), -3, 2) * dt;
+          v.x += Math.sin(v.a) * sp * ds;
+          v.z += Math.cos(v.a) * sp * ds;
+          v.y += clamp((zy - v.y) * (kurz ? 2 : 0.6), -3, 2) * ds;
           if (v.m === 'an' && D < 0.3 && Math.abs(zy - v.y) < 0.3) {
             v.m = 'sitz';
             v.t = v.r.r(8, 30);
           }
           // gleiten und schlagen wechseln sich ab
-          const auf_ = kurz || Math.sin(t * 0.5 + v.ph * 3) > 0.1;
-          v.f = lerp(v.f || 0, auf_ ? 1 : 0, Math.min(1, dt * 3));
+          const auf_ = kurz || los || Math.sin(t * 0.5 + v.ph * 3) > 0.1;
+          v.f = lerp(v.f || 0, auf_ ? 1 : 0, Math.min(1, dt * (los ? 8 : 3)));
           fl = 0.12 + Math.sin(t * 9 + v.ph) * 0.55 * v.f;
-          roll = clamp(-da, -0.6, 0.6) * 0.7;
-          put(i, v.x, v.y, v.z, v.a, roll, fl, 1);
+          roll = clamp(-da, -0.6, 0.6) * 0.7 * (1 - zu);
+          put(i, v.x, v.y, v.z, blick, roll, fl, zu, v.bein);
         });
         for (const m of M) m.instanceMatrix.needsUpdate = true;
       }

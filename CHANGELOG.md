@@ -4,6 +4,8 @@ What is new for the player. Versions follow `MAJOR.MINOR.PATCH`: PATCH repairs o
 
 ## Unreleased
 
+- **Fixed:** gulls in the harbor fold their wings when they sit on a post. They stand on their feet, open the wings before they take off, and only land where a post really stands
+
 ## 1.2.5 (2026-12-29)
 
 - **Even smoother quays:** a long quay follows the mouse far better when you move one of its points, and crates, nets and boats stay in place while you pull. After changes at the shore the ships look for their berths one after another, so the picture no longer stops when you let go
