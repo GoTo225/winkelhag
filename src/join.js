@@ -649,8 +649,10 @@ export function joins(items, y0of, virt) {
     p.kl = [z, (z + 1) % 3, (z + 2) % 3].find((k) => !p.naht.some((O) => O.kl === k && (O.eck || (!O.box && O.it.id < p.it.id)))) ?? z;
   }
   for (const p of P) p.sig = [p.kl, p.y0, p.p, p.ruhig, p.swap, p.hips, p.gx, p.gz, p.ext, p.tight, p.s.fh, p.s.js, Object.values(p.s).filter((v) => typeof v !== 'function')].join();
+  const KN = new Map(), // jedes Haus nur einmal beschreiben, viele haben mehrere Nachbarn
+    kn = (i) => KN.get(i) ?? (KN.set(i, kenn(i)), KN.get(i));
   for (const p of P) {
-    p.key = p.sig + p.rel.concat(p.close, p.naht.slice(new Set(p.rel.concat(p.close).map((r) => r.O)).size).map((O) => ({ O }))).map((r) => kenn(r.O.it) + (r.O.sig || '')).join();
+    p.key = p.sig + p.rel.concat(p.close, p.naht.slice(new Set(p.rel.concat(p.close).map((r) => r.O)).size).map((O) => ({ O }))).map((r) => kn(r.O.it) + (r.O.sig || '')).join();
     out.set(p.it.id, p);
   }
   // ein Haus mit Flügeln wird neu gebaut, wenn sich an einem davon etwas ändert

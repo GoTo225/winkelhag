@@ -446,6 +446,10 @@ export class World {
           : solid;
     const t0 = performance.now();
     if (act && this.hand) this.ruckT = t0;
+    // Nachbarn kommen nur aus der Gegend dessen, was geprüft wird
+    let um = null;
+    for (const it of list) um = join(um, B.get(it.id));
+    const nah = um ? ext.filter((o) => near(um, B.get(o.id), 8)) : [];
     for (const it of list) {
       if (it.pts && it.pts.length < 2) continue;
       // Anbauten der Stadtmauer kommen erst, wenn das Haus steht
@@ -464,7 +468,7 @@ export class World {
         continue;
       }
       const b = B.get(it.id),
-        nb = ext.filter((o) => o !== it && o.t !== 'forta' && o.t !== 'forth' && !FREI[o.t] && !(o.of && o.of === it.of) && near(b, B.get(o.id), o.t === 'path' ? 8 : 2.5));
+        nb = nah.filter((o) => o !== it && o.t !== 'forta' && o.t !== 'forth' && !FREI[o.t] && !(o.of && o.of === it.of) && near(b, B.get(o.id), o.t === 'path' ? 8 : 2.5));
       let hh = '';
       if (it.gm !== undefined);
       else if (it.pts) for (const p of sample(it.pts, 2)) hh += this.T.h(p.x, p.z).toFixed(1);

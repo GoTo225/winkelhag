@@ -193,8 +193,8 @@ export class Verbund {
           return z[0] - m > Math.max(a.x + r(a), b.x + r(b)) || z[2] + m < Math.min(a.x - r(a), b.x - r(b)) || z[1] - m > Math.max(a.z + r(a), b.z + r(b)) || z[3] + m < Math.min(a.z - r(a), b.z - r(b));
         }),
       K = [];
-    // Zieht jemand etwas, das selbst kein Partner ist (Kai, Weg, Mauer), sind die Paare dieselben wie eben
-    const still = (this.still = this.steht(I, act));
+    // Zieht jemand etwas, das selbst kein Partner ist (Kai, Weg, Mauer), stehen alle Partner noch wie eben und die Paare bleiben
+    const still = (this.still = this.steht(I));
     if (!still) this.paare(I, F, fach);
     const { hat } = this;
     for (const e of this.kand) {
@@ -270,15 +270,14 @@ export class Verbund {
     this.offen = true;
   }
   // Stehen alle Partner noch genau wie beim letzten Mal?
-  steht(I, act) {
+  steht(I) {
     const o = this.stand,
       n = (this.stand = []);
-    let ja = !!act && !!o && !!this.kand && o.length === I.length * 7;
+    let ja = !!o && !!this.kand && o.length === I.length * 8;
     for (const i of I) {
       const q = n.length;
-      n.push(i, i.x, i.z, i.rot, i.w, i.d, i.r);
-      if (i === act) ja = false;
-      for (let k = q; ja && k < q + 7; k++) if (o[k] !== n[k]) ja = false;
+      n.push(i, i.t, i.x, i.z, i.rot, i.w, i.d, i.r);
+      for (let k = q; ja && k < q + 8; k++) if (o[k] !== n[k]) ja = false;
     }
     return ja;
   }
