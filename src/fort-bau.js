@@ -7,6 +7,8 @@ import { WL } from './shade.js';
 import { lean, rough } from './build2.js';
 import { laeufe } from './fort-verbund.js';
 import { pforte } from './fort-anbau.js';
+import { gliedern, felder, extra, weg, turmtuer, turmtuerY, schale, gangwand } from './fort-innen.js';
+import { einrichten } from './fort-kram.js';
 const { PAL, IRON, GOLD } = P;
 const PI = Math.PI,
   HELL = hex(0xf1e6c8);
@@ -385,6 +387,19 @@ export function fortw(it, ctx) {
         }
       });
   });
+  // Stadtseite: Sockel, Pfeiler, Bögen, Stützen, siehe fort-innen.js
+  const innen = (u, o) => gr(u, -D - o);
+  // Burgmauern haben ihren eigenen Hof
+  if (it.gm === undefined) extra(g, it.seed, () =>
+    runs.forEach((R, k) =>
+      gliedern(Q, { at: (u, v, o) => inn.at(R.a + u, v, o) }, R.b - R.a, R, k, inner, {
+        gr: (u, o) => innen(R.a + u, o),
+        nass: arches.some((a) => a.u > R.a && a.u < R.b),
+        // nicht in ein Haus hinein, das sich anlehnt
+        frei: (u) => ((p) => ctx.free(p[0], p[2], 0.05))(inn.at(R.a + u, 0, 0.45)),
+      }),
+    ),
+  );
   g.out.top = runs[0].y + 1.5;
   it.an?.forEach((a, i) => a && pforte(Q, it, a, (i ? runs.at(-1) : runs[0]).y));
   if (lo) return g;
@@ -420,12 +435,16 @@ export function fortw(it, ctx) {
   if (it.hs) anbauten(Q, inn, L, runs, arches, P0, gr, ctx, Math.atan2(-nx, -nz));
   if (it.tr) treppe(Q, it, inn, L, runs, arches, P0, gr, ctx);
   const frei = (u, p = 0.5) => !g.out.stiege?.some((s) => u > s[0] - p && u < s[1] + p);
+  const steht = []; // belegt am Fuß der Stadtseite: [von, bis, stört nur, was an die Wand kommt]
   for (const e of [1, -1])
     for (let k = 0; k < (it.art === 'alt' ? Math.ceil(L / 5) : 1); k++) if (q.is(it.art === 'alt' ? 0.8 : e > 0 ? 0.3 : 0.2) && L > 4) {
       const u = q.r(0.4, L - 3.2),
         c = u + 1.4,
         y = gr(c, e > 0 ? 0.3 : -D - 0.3);
-      if (!wet(c, 1.8) && (e > 0 || (inner !== 'bogen' && frei(c, 1.6)))) P.ivy(g, { at: (a, v, o) => (e > 0 ? m : inn).at(u + a, y + v, o) }, 2.8, (top(c).y - y) * 0.95, q, q.is(0.35));
+      if (!wet(c, 1.8) && (e > 0 || (inner !== 'bogen' && frei(c, 1.6)))) {
+        P.ivy(g, { at: (a, v, o) => (e > 0 ? m : inn).at(u + a, y + v, o) }, 2.8, (top(c).y - y) * 0.95, q, q.is(0.35));
+        if (e < 0) steht.push([u + 0.3, u + 2.5, 1]);
+      }
     }
   // Leben am Fuß der Mauer
   if (!it.low && L > 6 && q.is(0.4)) {
@@ -433,10 +452,22 @@ export function fortw(it, ctx) {
       p = m.at(u, 0, -D - P0 - 0.75),
       y = ctx.h(p[0], p[2]);
     if (y > WL + 0.3 && ctx.free(p[0], p[2], 0.4) && frei(u, 1)) {
-      const f = new Frame(p[0], y, p[2], Math.atan2(-nx, -nz));
-      q.p([['barrel', 'barrel', 'crate'], ['crate', 'sack'], ['logs'], ['barrel', 'sack', 'sack']]).forEach((k, i) => mini[k](g, f.sub((i - 0.8) * 0.75, 0, q.r(-0.1, 0.15), q.r(-0.4, 0.4)), q));
+      const f = new Frame(p[0], y, p[2], Math.atan2(-nx, -nz)),
+        // neben einem angelehnten Haus richtet sich dessen Hof ein
+        hof = it.bl?.some(([a, b]) => u > a && u < b);
+      (hof ? weg : (g, f) => (f(), steht.push([u - 0.85, u + 0.95])))(g, () => q.p([['barrel', 'barrel', 'crate'], ['crate', 'sack'], ['logs'], ['barrel', 'sack', 'sack']]).forEach((k, i) => mini[k](g, f.sub((i - 0.8) * 0.75, 0, q.r(-0.1, 0.15), q.r(-0.4, 0.4)), q)));
     }
   }
+  let voll = [];
+  if (!it.low && it.gm === undefined)
+    extra(g, it.seed + 1, () => {
+      voll = einrichten(Q, it, ctx, felder(it, inner, runs), inn, innen, {
+        L,
+        nass: wet,
+        offen: !P0 && it.dk === 'offen',
+        belegt: (u, h, wand) => !frei(u, h + 0.1) || steht.some(([a, b, k]) => (wand || !k) && u + h * 0.85 > a && u - h * 0.85 < b),
+      });
+    });
   for (let u = 2.5; u < L - 1; u += 7.5)
     if (!wet(u) && frei(u, 0.4)) {
       const y = gr(u, -D - 0.4),
@@ -448,7 +479,7 @@ export function fortw(it, ctx) {
           s = (R.b - R.a) / Math.max(1, Math.round((R.b - R.a) / 2.9));
         x = clamp(R.a + Math.round((u - R.a) / s) * s, R.a + 0.31, R.b - 0.31);
       }
-      fackel(g, { at: (a, v, e) => inn.at(a, y + v, e + o) }, x, 2.0);
+      (voll.some(([a, b]) => x > a && x < b) ? weg : (g, f) => f())(g, () => fackel(g, { at: (a, v, e) => inn.at(a, y + v, e + o) }, x, 2.0));
     }
   return g;
 }
@@ -787,6 +818,7 @@ function gedeckt(Q, m, l, y, w0, md, r) {
         }
       });
   }
+  if (!lo && (hurde || fw)) gangwand(Q, m, l, y, oa, H, n, hurde);
   // Ständer und Kopfbänder zur Stadt
   als(g, M.wood, () => {
     for (let i = 0; i <= n; i++) {
@@ -925,6 +957,8 @@ export function fortt(it, ctx) {
       });
     },
     slit = (m, u, v, q = r, k = 'slit') => lo || P.win(g, m, u, v, k === 'slit' ? 0.36 : 0.5, 0.88, q, { kind: k, frame: Q.lt });
+  // Tür zur Stadt im Erdgeschoss
+  const tuer = lo ? null : turmtuerY(it, ctx, f, eck ? R * 0.94 : R, y);
   if (it.ty === 'knick') {
     const S = rectSides(f, R, R, 0);
     S.forEach((s, i) => mw(Q, s, s.L, v0, y, [], Q.R(i, 2), { row: 0.36, len: 0.8 }));
@@ -952,8 +986,12 @@ export function fortt(it, ctx) {
       const n = nb.find((q) => Math.cos(q[0] - it.rot - d) > 0.76);
       if (n) return tor(s, s.L / 2, n[1]);
       if (it.na.some((a) => Math.cos(a - it.rot - d) > 0.76)) return tor(s, s.L / 2);
-      slit(s, s.L / 2, gm + Math.min(1.9, it.h * 0.4), q);
-      if (it.h > 4.4) slit(s, s.L / 2, gm + it.h * 0.68, q);
+      const da = i === 2 && tuer !== null,
+        // Scharten, die hinter der Tür lägen
+        S = (v) => (da && v < tuer + 2.9 ? weg(g, () => slit(s, s.L / 2, v, q)) : slit(s, s.L / 2, v, q));
+      if (da) turmtuer(Q, s, s.L / 2, tuer, y);
+      S(gm + Math.min(1.9, it.h * 0.4));
+      if (it.h > 4.4) S(gm + it.h * 0.68);
       if (it.up > 1.2) slit(s, s.L / 2, H - 1.35, q, 'arch');
       if (it.up > 3.4) slit(s, s.L / 2, H - 3.2, q);
     });
@@ -964,8 +1002,10 @@ export function fortt(it, ctx) {
       m = dMap(f, R, b),
       B = boxMap(f),
       fl = [y, ...(it.h > 3.8 ? [gm + it.h * 0.5] : [])];
-    mw(Q, m, m.L, v0, U[0], [], Q.R(1, 2), U[1]);
-    mw(Q, m, m.L, U[0], H, [], Q.R(2, 2));
+    // Steine durch die ganze Dicke: von innen genauso gemauert
+    mw(Q, m, m.L, v0, U[0], [], Q.R(1, 2), { ...U[1], thru: 0.42 });
+    mw(Q, m, m.L, U[0], H, [], Q.R(2, 2), { thru: 0.42 });
+    if (!lo && it.gm === undefined) schale(Q, f, R, b, gm, fl.at(-1), 0.42);
     // Schmalseiten hinten
     als(g, M.stone, () => {
       for (const s of [-1, 1])
@@ -1019,10 +1059,12 @@ export function fortt(it, ctx) {
           v = k ? H - 1.55 : gm + Math.min(1.9, it.h * 0.42),
           d = Math.min(9, ...it.na.map((a) => Math.abs((((u - u0(a)) % m.L) + m.L * 1.5) % m.L - m.L / 2)));
         if (d < (k ? (it.up > 2.2 ? 0 : 1) : it.th + 0.4) || (k && !bas && v < y - 0.4)) continue;
-        slit(m, u, v, r, k && it.up > 2 && r.is(0.5) ? 'arch' : 'slit');
+        const S = () => slit(m, u, v, r, k && it.up > 2 && r.is(0.5) ? 'arch' : 'slit');
+        !k && tuer !== null && Math.abs(u - m.L / 2) < 1 ? weg(g, S) : S();
       }
+    if (tuer !== null) turmtuer(Q, m, m.L / 2, tuer, y);
     krone(Q, it, f, H, R, poly, false, r);
-    if (!lo && !bas && r.is(0.25)) P.ivy(g, { at: (u, v, o) => m.at(u, gm + v, o) }, m.L, it.h * 0.8, r);
+    if (!lo && !bas && r.is(0.25)) P.ivy(g, { at: (u, v, o) => m.at(u, gm + v, o) }, m.L, it.h * 0.8, r, false, tuer === null ? [] : [{ u: m.L / 2, w: 1.7, v: tuer - gm - 0.3, h: 2.9 }]);
   }
   return g;
 }
@@ -1465,6 +1507,17 @@ function palisade(Q, it, m, L, gr) {
     const u = (i * L) / n + 0.1,
       y = gr(u, -1.5);
     fackel(g, { at: (a, v, o) => m.at(a, y + v, -1.47 - o) }, u, 1.9);
+  }
+  // Unter dem Wehrgang ist es trocken: zwischen den Pfosten liegt, was die Wache braucht
+  if (!it.low && it.gm === undefined) {
+    const F = [...Array(n)].map((_, i) => ({ u: ((i + 0.5) * L) / n + 0.1, w: L / n - 0.3, y: Math.max(gy((i * L) / n), gy(((i + 1) * L) / n)) + up, k: 0, i }));
+    extra(g, it.seed + 1, () =>
+      einrichten(Q, it, Q.ctx, F, { at: (u, v, o) => m.at(u, v, -0.4 - o) }, (u, o) => gr(u, -0.4 - o), {
+        L,
+        nass: () => false,
+        belegt: (u, h) => it.tr && Math.abs(u - L / 2) < h + 0.4,
+      }),
+    );
   }
   return g;
 }

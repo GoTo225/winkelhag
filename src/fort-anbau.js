@@ -5,8 +5,10 @@ import { hyp, clamp, vary, hex } from './util.js';
 import * as P from './parts.js';
 import { mini } from './props.js';
 import { solid } from './join.js';
-import { laeufe, podest } from './fort-verbund.js';
+import { laeufe, podest, PODEST } from './fort-verbund.js';
 import { kit, mw, zinnen, als, wappen, anbauten } from './fort-bau.js';
+import { extra, felder } from './fort-innen.js';
+import { einrichten } from './fort-kram.js';
 const { PAL } = P;
 // Wie weit steht die Wand eines Hauses vor einer Stelle? at(o) läuft nach außen, gibt das erste o ohne Haus
 const wandvor = (plan, at, a, b) => {
@@ -245,7 +247,27 @@ export function forta(it, ctx) {
         l = Math.min(u + w, L) - s;
       if (l < 2.9) continue;
       const x = Q.R(u < a ? 2 : 3).i(1e6);
+      const vorher = g.out.stiege?.length || 0;
       anbauten({ ...Q, R: () => Q.R(x) }, { L: l, at: (q, v, o) => F.at(s + q, v, o) }, l, runs.map((q) => ({ ...q, a: q.a - s, b: q.b - s })), arches.map((q) => ({ ...q, u: q.u - s })), 0, null, ctx, Math.atan2(nx * sg, nz * sg));
+      // Stellen zählen ab dem Anfang des Mauerstücks
+      g.out.stiege?.slice(vorher).forEach((q) => ((q[0] += s), (q[1] += s)));
     }
+  // Die Mauer daneben gehört zum Hof des Hauses: Beet, Holz, Wäsche, Bank
+  if (sg < 0 && !lo && Q.st !== 'palisade') {
+    const inner = it.h < 3 ? 'glatt' : it.inn,
+      V = PODEST[inner] || 0,
+      m = { at: (u, v, o) => F.at(u, v, o - V) },
+      kram = eck[0] + eck[1] * 0.35;
+    extra(g, it.seed, () => {
+      for (const nur of [[a - 4.6, a - 0.3], [b + 0.3, b + 4.6]])
+        einrichten(Q, it, ctx, felder(it, inner, runs), m, (u, o) => ((p) => ctx.h(p[0], p[2]))(m.at(u, 0, o)), {
+          L,
+          nur,
+          zu: it.hb,
+          nass: (u, h) => arches.some((q) => Math.abs(q.u - u) < q.w / 2 + h),
+          belegt: (u, h) => g.out.stiege?.some((q) => u + h > q[0] && u - h < q[1]) || Math.abs(u - kram) < h + 0.35,
+        });
+    });
+  }
   return g;
 }
