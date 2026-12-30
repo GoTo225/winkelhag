@@ -68,7 +68,7 @@ The game renders with WebGPU (three.js 0.188, `WebGPURenderer`). All shaders are
 
 How to add one, with rules and checks: [`.claude/skills/add-building/SKILL.md`](../.claude/skills/add-building/SKILL.md).
 
-- `src/house.js`: houses. `src/between.js`: connections between houses. `src/join.js`: houses that have grown together
+- `src/house.js`: houses. `src/eckturm.js`: their corner turrets. `src/between.js`: connections between houses. `src/join.js`: houses that have grown together
 - `src/verbund.js`: connections between other near buildings of a kind, see [below](#connections-between-buildings)
 - `src/lines.js`: paths, bridges, walls, gates. `src/props.js`: decorations and fields
 - `src/build2.js`: abbey, inn, smithy, market hall, ruin, jetty
@@ -180,6 +180,7 @@ The first tab of the detail mode carries the name of the building and holds conv
 - `buildAny` calls `nach(g, it, ctx)` from `src/umbau-art.js` on the finished model, in the page and in the worker. A conversion finds walls, eaves, ridge and door by rays (`Tast` in `src/umbau-art-teile.js`), so it fits every size and variant. No DOM, randomness only from the seed of the item
 - `g.out.um` reports `ok` and `nein` (keys with and without a place), `boden` (areas on the meadow where grass and trees give way) and `wo` (the box of each, for the picture and the camera). A conversion without a place stays saved and appears as soon as it fits
 - Each conversion is tried exactly first and then leniently, across buttresses and ledges. `sonst` in the list names a different one for buildings where neither works
+- Corner turrets of a house are the exception to feeling with rays: `house.js` sees `ei.tuermchen`, picks the corners with `lage` from `src/eckturm.js`, keeps windows, dormers, gutters and ivy away from them and leaves the places in `g.out.eck`. `ecktuermchen` builds there. The turrets that rich houses have by themselves come from the same file
 - `kopf` conversions replace the top of a tower. They come first, everything else is placed on the new model
 - For an item built from several pieces, such as a castle, `an(part)` picks the pieces and `teile` in `src/umbau-art.js` hands `um` on to them. The key of the whole decides about the look, `von` on the piece names the type of the whole
 - Resting on a picture changes the item for a moment without an undo step. Everything that ends the hover puts the old value back. With `W.sanft` set during `W.sync(it)` the changed building is built in the worker, so hovering drops no frames

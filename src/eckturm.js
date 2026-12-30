@@ -51,7 +51,7 @@ function ring(g, m, v, h, o, c, q, N = 14) {
   for (let i = 0; i < N; i++) g.hq(m, (U * i) / N + 0.003, (U * (i + 1)) / N - 0.003, (U * i) / N + 0.003, (U * (i + 1)) / N - 0.003, v, v + h, -0.06, o, stoneC(q, c, 0.45), 0, o * 0.85, 0.01, 1);
   g.mk = mk;
 }
-// t: aus lage(), X: Aussehen des Hauses, r: Würfel. helm: kegel oder zwiebel, ku: Farbe der Zwiebel
+// t: aus lage(), X: Aussehen des Hauses, r: Würfel. helm: kegel, zwiebel oder zinnen, ku: Farbe der Zwiebel
 export function eckturm(g, t, X, r, { rk, rc, lead, helm = 'kegel', ku = null, flag = null } = {}) {
   const { R, H, tief, zt } = t,
     holz = X.mat === 'fach' || X.mat === 'holz',
@@ -79,8 +79,8 @@ export function eckturm(g, t, X, r, { rk, rc, lead, helm = 'kegel', ku = null, f
   g.r = r;
   // Fenster schauen nach vorn und an beiden Hauswänden entlang
   const fen = holz ? [-1, 0, 1].map((i) => i * (TAU / 8) + e) : [-1.02, 0, 1.02],
-    sims = 0.96,
-    fh = Math.min(1.02, H - sims - 0.6);
+    sims = H > 2.6 ? 0.96 : 0.58,
+    fh = Math.min(1.02, H - sims - (H > 2.6 ? 0.6 : 0.36));
   if (holz) {
     const tc = () => vary(r, X.tc, 0.1),
       to = X.to || 0.1,
@@ -161,7 +161,10 @@ export function eckturm(g, t, X, r, { rk, rc, lead, helm = 'kegel', ku = null, f
       vor: holz ? 0.05 : 0,
     });
   const d = new Frame(f.x, f.y, f.z, f.r);
-  if (helm === 'zwiebel') P.dome(g, d, H + 0.02, [[1.32, 0], [1.1, 0.16], [0.86, 0.34], [0.95, 0.65], [1.06, 0.95], [0.86, 1.3], [0.4, 1.7], [0.08, 2.2]].map(([a, b]) => [a * R, b * R]), ku || PAL.schiefer[0], r, holz ? 8 : 12);
+  if (helm === 'zinnen') {
+    P.battle(g, roundMap(d, R + 0.06, R + 0.06, 1, H), TAU * (R + 0.06), 0.35, r, X.sc, { w: 0.34, gap: 0.24, h: 0.4, t: 0.25 });
+    g.cyl(d, 0, H, 0, R, R, 0.12, 12, fr);
+  } else if (helm === 'zwiebel') P.dome(g, d, H + 0.02, [[1.32, 0], [1.1, 0.16], [0.86, 0.34], [0.95, 0.65], [1.06, 0.95], [0.86, 1.3], [0.4, 1.7], [0.08, 2.2]].map(([a, b]) => [a * R * 0.94, b * R * 0.94]), ku || PAL.schiefer[0], r, holz ? 8 : 12);
   else {
     const stroh = rk === 'stroh';
     P.coneRoof(g, d, H, (R + 0.3) * (n ? 1.02 : 1), R * r.r(2.3, 2.9) + 0.3, stroh ? 'schindel' : rk, stroh ? PAL.schindel[1] : rc, r, { flag, poly: n });

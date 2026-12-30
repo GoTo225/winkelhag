@@ -522,16 +522,9 @@ export function ecktuermchen(z, { R = 0.72, n = 2, hoch = 3, helm = 'kegel' }) {
     const f = f0.sub(0, gy + v, -d - 0.12);
     if (z.c.hit(...f.p(0, 0.4, R + 0.1))) continue;
     T.B.push({ f: f.sub(0, 0, -R), b: R * 2, t: R * 2, y0: f.y - 1, y1: f.y + 3 });
-    const h = 1.9,
-      N = 12,
-      m = roundMap(f, R, R, h, 0);
-    ZI.dreh(g, f, [[0.06, -1.05], [0.2, -0.98], [0.24, -0.86], [0.5, -0.42], [0.86, -0.12], [1.12, -0.06], [1.12, 0.06], [1, 0.08]].map(([q, w]) => [q * R, w]), N, () => stoneC(r, S.lt, 0.25), { mark: M.stone });
-    mauer(z, m, m.L, 0.05, h, [], S.mat === 'fach' ? 'putz' : undefined, { t: 0.18, seg: 0.5 });
-    for (const k of [-0.95, 0, 0.95]) P.win(g, m, ((k + TAU) % TAU) * R, 0.55, 0.36, 0.9, r, { kind: 'arch', frame: S.lt, lead: M.klar, mull: 0 });
-    for (let k = 0; k < 10; k++) RT.sims(g, m, h, (k / 10) * m.L, ((k + 1) / 10) * m.L, 0.13, S.lt, r, 0.14);
-    if (helm === 'zinnen') P.battle(g, roundMap(f, R + 0.06, R + 0.06, 1, h), TAU * (R + 0.06), 0.35, r, S.sc, { w: 0.34, gap: 0.24, h: 0.4, t: 0.25 }), g.cyl(f, 0, h, 0, R, R, 0.12, N, S.lt);
-    else if (helm === 'zwiebel') P.dome(g, f, h + 0.08, [[1.25, 0], [1.05, 0.15], [0.8, 0.32], [0.95, 0.65], [1.05, 0.95], [0.85, 1.3], [0.4, 1.7], [0.08, 2.2]].map(([q, w]) => [q * R, w * R]), S.ku, r, 12);
-    else kegel(z, f, h + 0.05, R + 0.26, R * 2.6);
+    // Mauerwerk des Hauses, Konsole wie bei den Wohnhäusern. Ihre Spitze trifft die Ecke
+    const X = { mat: S.mat === 'ziegel' ? 'stein' : S.mat, st: S.mat === 'ziegel' ? S.zs : S.q0, pc: S.pc, sc: S.sc, bc: S.bc, tc: S.tc, wc: S.wc };
+    eckturm(g, { f: [f.x, f.y, f.z, f.r], R, H: 1.95, tief: 1.15, zt: 0.04 }, X, r, { rk: S.k2, rc: S.c2, lead: M.klar, helm, ku: S.ku });
     licht(z, f.p(0, 1, R + 0.5), 2.6);
     da++;
   }
