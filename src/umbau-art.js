@@ -55,6 +55,8 @@ export function nach(g, it, c) {
   if (c.h0 && it.t === 'fortg') c = { ...c, h: c.h0 };
   const S = T.stoff(g, it, it.t),
     info = (g.out.um = { ok: [], nein: [], boden: [], wo: {} }); // wo: Hülle jedes Umbaus, für Bild und Blick
+  const eck = g.out.eck; // Ecken, die house.js für Türmchen freihält
+  delete g.out.eck;
   let tast = null,
     deckel = 1e9; // Unterkante eines neuen Turmhelms: Gänge rundum bleiben darunter
   // Neue Köpfe zuerst: sie räumen das Dach ab, alles andere findet dann das neue vor
@@ -68,7 +70,7 @@ export function nach(g, it, c) {
     n.uhren = [];
     tast ??= new T.Tast(g, it, c);
     const oben = e.oben?.(it, tast),
-      z = { g: n, it, c, tor: g.out.tor, sails: g.out.anim.find((q) => q.k === 'sails'), T: tast, F: tast.F, r: R(1), R, S, st: S, sd, lo: !!c.lo, deckel, wo: e.seite ? wo : 0, oben, pic: !!c.pic, weg: (f) => ((z.fort = f)) };
+      z = { g: n, it, c, tor: g.out.tor, eck, sails: g.out.anim.find((q) => q.k === 'sails'), T: tast, F: tast.F, r: R(1), R, S, st: S, sd, lo: !!c.lo, deckel, wo: e.seite ? wo : 0, oben, pic: !!c.pic, weg: (f) => ((z.fort = f)) };
     z.O = { g: n, st: S, ctx: c, R, F: tast.F, L: 4, D: 4 };
     let ok = false;
     const B = tast.B.length;

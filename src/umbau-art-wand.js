@@ -8,6 +8,7 @@ import * as ZI from './zierde-teile.js';
 import * as GL from './gelehrt-teile.js';
 import * as B2 from './build2.js';
 import { glasfenster, loch } from './church.js';
+import { eckturm } from './eckturm.js';
 const { M, P, PAL, RT, TAU, WL, boxMap, wallMap, rectSides, roundMap, hex, vary, lerp, clamp, hyp, mixc, stoneC, Frame, TUCH, LAST, stueck, boden, leuchte, licht, pult, sattel, kegel, staender, kopfband, hang } = U,
   { IRON, GOLD, DARK } = P,
   { polyMap } = P,
@@ -488,6 +489,22 @@ export function ecktuermchen(z, { R = 0.72, n = 2, hoch = 3, helm = 'kegel' }) {
   const { g, S, r, T } = z,
     { F, e } = T;
   let da = 0;
+  if (z.eck) {
+    // Wohnhaus: der Bauplan hat die Ecken schon freigehalten, siehe house.js
+    for (const [i, t] of z.eck.l.entries()) {
+      const f = new Frame(...t.f);
+      // ein früher gewählter Umbau behält seinen Platz
+      if (T.B.some((q) => q.y1 > f.y - 0.6 && q.y0 < f.y + t.H && [0, t.R * 0.8].some((o) => [-1, 0, 1].some((a) => ((p) => {
+        const [u, v] = [(p[0] - q.f.x) * q.f.c - (p[2] - q.f.z) * q.f.s, (p[0] - q.f.x) * q.f.s + (p[2] - q.f.z) * q.f.c];
+        return Math.abs(u) < q.b / 2 && v > -0.2 && v < q.t;
+      })(f.p(a * o, 0, o)))))) continue;
+      T.B.push({ f: f.sub(0, 0, -t.R), b: t.R * 2, t: t.R * 2, y0: f.y - 1, y1: f.y + t.H + 0.5 });
+      eckturm(g, t, z.eck.X, z.R(2, i), { ...z.eck, helm, ku: S.ku });
+      licht(z, f.p(0, 1, t.R + 0.5), 2.6);
+      da++;
+    }
+    return da > 0;
+  }
   for (const [i, [x, y]] of [[1, 1], [-1, 1], [1, -1], [-1, -1]].entries()) {
     if (da >= n || (z.wo && ![[0, 1], [0, 2], [2, 3], [1, 3]][z.wo - 1].includes(i))) continue;
     // Ecke suchen: von außen über die Schräge

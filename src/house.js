@@ -5,6 +5,7 @@ import * as P from './parts.js';
 import { mini } from './props.js';
 import * as J from './join.js';
 import * as FA from './fassade.js';
+import * as ET from './eckturm.js';
 import { nahte, stufen, kehle } from './naht.js';
 const { PAL, IRON, GOLD } = P;
 const pick = (it, k, l, r) => (it[k] ? l[(it[k] - 1) % l.length] : r.p(l));
@@ -231,10 +232,11 @@ export function house(it, ctx) {
     F.weg[s] = w ? Math.round(w.d * 2) : 99;
     F.sch[s] = !barn && !gs[s] && (door?.s === s || (w && w.d < w.p.w / 2 + 5.5));
   });
+  let ecken = []; // Ecktürmchen, siehe eckturm.js
   const umfeld = (m, s) => {
     const p = (u, o) => m.at(u, 0, o);
     return {
-      frei: (u, w, v0, v1, o = 0.4) => !gs[s] && J.clearAt(PL, m, u, v0, w, v1 - v0, o) && !ctx.hit(...m.at(u, (v0 + v1) / 2, o)),
+      frei: (u, w, v0, v1, o = 0.4) => !gs[s] && !ET.imWeg(ecken, PL, m, u, w, v0, v1) && J.clearAt(PL, m, u, v0, w, v1 - v0, o) && !ctx.hit(...m.at(u, (v0 + v1) / 2, o)),
       belegt: (u, w) => avoid.some((a) => a.s === s && Math.abs(a.u - u) < (a.w + w) / 2) || !ctx.free(p(u, 0.75)[0], p(u, 0.75)[2]),
       h: (u, o) => ctx.h(p(u, o)[0], p(u, o)[2]) - ctx.y0,
       boden: (u, o, t) => {
@@ -246,6 +248,11 @@ export function house(it, ctx) {
   };
   if (!barn) FA.motiv(F, { X, n, R, S0, PL, ctx, um: S0.map(umfeld), door, avoid, dach: PL.hips.every((h) => h !== 1) });
   const mot = F.mot || {},
+    // Punkt frei von Nachbarn?
+    roofFree = (x, z, y0, m = 0.1) => {
+      const p = f.p(x, 0, z);
+      return ![...PL.rel, ...PL.close].some(({ O }) => J.solid(O, p[0], ctx.y0 + y0, p[2], m, 0));
+    },
     auf = (s, u, w) => mot.s === s && mot.u !== undefined && Math.abs(mot.u - u) < (mot.w + w) / 2;
   const LD = [M.raute, M.raute, M.raute, M.blei, 0, M.klar][X.ld],
     gc = gcol(X),
@@ -253,6 +260,47 @@ export function house(it, ctx) {
     lt = mixc(sc, PAL.plaster[3], 0.35),
     sw = mat === 'putz' && R(54).is(0.55), // Steingewände im Putz
     wear = R(56).p([0.3, 0.8, 1, 1.6]);
+  // Ecktürmchen: reiche Häuser haben von selbst eins, andere durch den Umbau. Erst der Platz, damit Fenster, Gauben und Rohre ihm ausweichen
+  const tc4 = R(43),
+    ecke = [tc4.is(0.5) ? 1 : -1, tc4.is(0.5) ? 1 : -1],
+    eckfrei = (cx, cz) => {
+      if (gs[cx > 0 ? 1 : 3] || gs[cz > 0 ? 0 : 2] || !roofFree(cx * PL.hw, cz * PL.hd, fh * (n - 1) - 1, 1.1)) return null;
+      const t = ET.lage(PL, cx, cz),
+        hits = (y, o) => [-1, 0, 1].some((a) => ctx.hit(...f.p(t.x + cx * o * (a < 0 ? 1.3 : a ? 0 : 1), y, t.z + cz * o * (a > 0 ? 1.3 : a ? 0 : 1))));
+      if (!roofFree(t.x, t.z, t.y - t.tief * 0.7, t.R * 0.6) || hits(t.y + 0.4, t.R * 0.85) || hits(t.y + t.H, t.R * 0.85) || hits(t.y - t.tief * 0.6, 0.6)) return null;
+      // was am Haus schon feststeht: Kamin, großer Erker oder Treppenturm, auf niedrigen Häusern auch Tür und Durchfahrt
+      for (let s = 0; s < 4; s++) {
+        const l = S0[s].L,
+          u = ET.anSeite(t, s, l),
+          nah = (v, w) => Math.abs(v - u) < t.R + w;
+        if (u === null) continue;
+        if ((ks?.s === s && nah(ks.u, 1)) || (mot.s === s && (mot.art === 'turm' ? nah(mot.u, 1.45) : mot.art === 'erker' && nah(mot.u, 1.15)))) return null;
+        if (mot.s === s && mot.art === 'laube' && n < 4) return null;
+        if (n < 3 && ((door?.s === s && nah(door.u, n > 1 ? 0.5 : 0.35)) || acc.pass.some((a) => a.s === s && nah(a.u, a.w / 2 - 0.1)))) return null;
+      }
+      return t;
+    };
+  if (n >= 3 && mot.art !== 'turm' && !mot.hoch && R(42).is(0.45) && !gs[ecke[0] > 0 ? 1 : 3] && !gs[ecke[1] > 0 ? 0 : 2] && roofFree(ecke[0] * PL.hw, ecke[1] * PL.hd, fh * (n - 1) - 1, 1.1)) {
+    // Passt es an seiner Ecke nicht, nimmt es die nächste
+    const t = [[1, 1], [-1, 1], [1, -1], [-1, -1]].reduce((t, [a, b]) => t || eckfrei(ecke[0] * a, ecke[1] * b), null);
+    if (t) ecken.push(t);
+  }
+  const eigen = ecken.length;
+  if (it.t === 'house' && it.um?.ei?.tuermchen) {
+    const w = it.um.ei.tuermchen,
+      wo = Array.isArray(w) && w[1] >= 1 && w[1] <= 4 ? w[1] - 1 : -1,
+      e = [[1, 1], [-1, 1], [1, -1], [-1, -1]];
+    // Ecken von vorn gesehen, die Form des Hauses kann quer dazu liegen
+    for (const i of wo < 0 ? [0, 1, 2, 3] : [[0, 1], [0, 2], [2, 3], [1, 3]][wo]) {
+      const [a, b] = PL.swap ? [-e[i][1], e[i][0]] : e[i];
+      if (ecken.length - eigen > 1 || ecken.some((t) => t.cx === a && t.cz === b)) continue;
+      const t = eckfrei(a, b);
+      if (t) ecken.push(t);
+    }
+    g.out.eck = { l: ecken.slice(eigen), X, lead: LD, rk, rc };
+  }
+  // Abstand einer Stelle im Haus zum nächsten Türmchen
+  const zumTurm = (x, z) => Math.min(99, ...ecken.map((t) => hyp(x - t.x, z - t.z) - t.R));
   const occ = S0.map(() => []),
     wt0 = X.wt;
   for (let k = 0; k < n; k++) {
@@ -315,6 +363,7 @@ export function house(it, ctx) {
           c = m.at(u, 1.2, 0.7);
         let blank =
           !b.is(k ? 0.72 : 0.55) || ctx.hit(c[0], c[1], c[2]) || !J.clearAt(PL, m, u, 0.8, 0.95, 1.2) || (!k && avoid.some((a) => a.s === s && Math.abs(a.u - u) < a.w / 2 + 0.75)) || (k && ks?.s === s && Math.abs(ks.u - u) < 1.15) || barn;
+        if (ecken.length && ET.imWeg(ecken, PL, m, u, 0.8, 0.8, 2.15, 0.2)) blank = true;
         if (k === 0 && s === wheel) blank = true;
         if (ca + cb && Math.min(u, m.L - u) < 0.52) blank = true;
         // Laibung und Scheibe dürfen nirgends im Nachbarn stecken, sonst bliebe ein Loch
@@ -335,6 +384,11 @@ export function house(it, ctx) {
         deep = m0 === 'stein' ? 0.2 : m0 === 'holz' ? 0.11 : 0.18,
         ops = dr ? [...op, dr] : [...op],
         late = [];
+      // Efeu und Wandschmuck lassen dem Türmchen Platz
+      for (const t of ecken) {
+        const u = ET.anSeite(t, s, m.L);
+        if (u !== null && y + h > t.y - t.tief) occ[s].push({ u, v: Math.max(y, t.y - t.tief), w: 2 * t.R + 0.5, h: 9 });
+      }
       const um = umfeld(m, s),
         ei = mot.art === 'erker' && mot.s === s && k >= mot.k0 && bays[mot.i] ? mot.i : -9;
       if (ei >= 0) bays[ei].blank = false;
@@ -359,19 +413,19 @@ export function house(it, ctx) {
           continue;
         }
         // Erker, Balkon
-        if (k && k === n - 1 && n > 1 && t.is(0.12) && !mot.art && !occ[s].some((o) => o.w === 1.8) && b.w > 1.3 && m.L > 3) {
+        if (k && k === n - 1 && n > 1 && t.is(0.12) && !mot.art && !occ[s].some((o) => o.w === 1.8) && b.w > 1.3 && m.L > 3 && !(ecken.length && ET.imWeg(ecken, PL, m, b.u, 1.6, 0, h, 0.2))) {
           late.push(() => oriel(g, m, b.u, 1.3, h - 0.42, sl, t, { pc: matC(mat) === sc ? mixc(sc, PAL.plaster[3], 0.4) : matC(mat), tc, rk, rc, sc, lead: LD }));
           occ[s].push({ u: b.u, v: y, w: 1.8, h });
           continue;
         }
-        if (k && t.is(0.07) && !mot.art && b.w > 1.4 && m0 !== 'stein') {
+        if (k && t.is(0.07) && !mot.art && b.w > 1.4 && m0 !== 'stein' && !(ecken.length && ET.imWeg(ecken, PL, m, b.u, 1.9, 0, h, 0.2))) {
           late.push(() => balcony(g, m, b.u, t, tc, pt));
           occ[s].push({ u: b.u, v: y, w: 2, h });
           continue;
         }
         for (const e of duo ? [-0.36, 0.36] : [0]) {
           const w = duo ? 0.48 : band ? 1.2 : ww;
-          const la = shut && !dbl && !duo && !band && !(ca + cb && Math.min(b.u, m.L - b.u) < w * 1.05) && !(Math.abs(bi - ei) === 1 && b.w < 2.1),
+          const la = shut && !dbl && !duo && !band && !(ca + cb && Math.min(b.u, m.L - b.u) < w * 1.05) && !(Math.abs(bi - ei) === 1 && b.w < 2.1) && !(ecken.length && ET.imWeg(ecken, PL, m, b.u, w * 2.1, 0.9, 2, 0.05)),
             op = { u: b.u + e, v: sl, w, h: hw0, arch: kd === 'arch', fe: 1, la };
           ops.push(op);
           if (um.frei(b.u + e, w, sl, sl + hw0)) (g.out.fen ??= []).push([m, b.u + e, sl, w, hw0, deep, la, k, op]);
@@ -548,11 +602,6 @@ export function house(it, ctx) {
       }
     }
   g.cut = null;
-  // Punkt auf dem Dach frei von Nachbarn?
-  const roofFree = (x, z, y0, m = 0.1) => {
-    const p = f.p(x, 0, z);
-    return ![...PL.rel, ...PL.close].some(({ O }) => J.solid(O, p[0], ctx.y0 + y0, p[2], m, 0));
-  };
   const onRoof = (x, z) => y && f.p(x, RF.at(x, z), z);
   if (!barn) {
     if (ks) {
@@ -561,9 +610,10 @@ export function house(it, ctx) {
     }
     const nc = (L > 7 && q.is(0.5) ? 2 : 1) - (ks && R(58).is(0.8) ? 1 : 0);
     for (let i = 0; i < nc; i++) {
-      const x = (i ? -1 : 1) * hw * q.r(0.35, 0.72),
-        z = q.r(-0.3, 0.3) * hd,
-        yb = RF.at(x, z) - 0.5,
+      let x = (i ? -1 : 1) * hw * q.r(0.35, 0.72);
+      const z = q.r(-0.3, 0.3) * hd;
+      for (let j = 0; j < 8 && zumTurm(x, z) < 0.85; j++) x -= Math.sign(x) * 0.2;
+      const yb = RF.at(x, z) - 0.5,
         cs = [q.r(0.35, 0.85), q.is(0.2) ? PAL.ziegel[q.i(3)] : sc];
       if (roofFree(x, z, yb, 0.4) && !PL.side.some((o) => Math.abs((o.e ? -hw : hw) - x) < 2.8)) P.chimney(g, f, x, yb, z, RF.ridge - yb + cs[0], R(48, i), cs[1]);
     }
@@ -574,6 +624,8 @@ export function house(it, ctx) {
     dt = R(47).i(6),
     dm = mat === 'stein' ? pc : matC(mat),
     dkind = { kind: rk, col: rc, mat: 'putz', pc: dm, tc, seed: S };
+  // Neben einem Ecktürmchen rückt das Zwerchhaus zur Seite
+  const zwfrei = (x, w, sg) => ecken.every((t) => t.cz !== sg || Math.abs(x * sg - t.x) > w + t.R + 0.45);
   if ((dt === 5 || mot.art === 'zwerch') && !barn && RF.H > (mot.art === 'zwerch' ? 2.9 : 3.1) && hw > (mot.art === 'zwerch' ? 2.1 : 2.2) && hip !== 1) {
     // Zwerchhaus: Giebel über der Fassade, bricht durch die Traufe
     const zw = mot.art === 'zwerch',
@@ -583,10 +635,10 @@ export function house(it, ctx) {
       // bei einem niedrigen Haus neben die Tür, deren Vordach ragte sonst hinein
       tx = n === 1 && door && door.s === (sg > 0 ? 0 : 2) ? door.u - L / 2 : 99,
       rx = hw - w - 0.25,
-      x = [R(47, 2).r(-0.35, 0.35) * hw, tx - w - 0.85, tx + w + 0.85].find((v, i) => (!i || Math.abs(v) < rx) && Math.abs(v - tx) > w + 0.8) ?? (tx > 0 ? -rx : rx),
+      x = [R(47, 2).r(-0.35, 0.35) * hw, tx - w - 0.85, tx + w + 0.85].find((v, i) => (!i || Math.abs(v) < rx) && Math.abs(v - tx) > w + 0.8 && (!ecken.length || zwfrei(v, w, sg))) ?? (ecken.length ? [-0.3, 0.3, -0.6, 0.6, -1, 1].map((v) => v * rx).find((v) => zwfrei(v, w, sg)) : undefined) ?? (tx > 0 ? -rx : rx),
       ff = f.sub(0, 0, 0, sg > 0 ? 0 : Math.PI),
       hh = Math.min(1.55, RF.H - w * 1.15 - 0.75);
-    if ([-1, 0, 1].every((a) => [0.2, 0.9, 1.15].every((b) => roofFree((x + a * w) * sg, b * hd * sg, y + 0.3))) && !gs[sg > 0 ? 0 : 2]) {
+    if ((!ecken.length || zwfrei(x, w, sg)) && [-1, 0, 1].every((a) => [0.2, 0.9, 1.15].every((b) => roofFree((x + a * w) * sg, b * hd * sg, y + 0.3))) && !gs[sg > 0 ? 0 : 2]) {
       const m = wallMap(ff, x - w, hd + vo, x + w, hd + vo, y - 0.12 - vo);
       const hz = hh + 0.12 + vo; // von den Kragbalken bis unter den Giebel
       for (let i = 0; i < 5; i++) g.hx(m, lerp(0.08, 2 * w - 0.08, i / 4) - 0.07, lerp(0.08, 2 * w - 0.08, i / 4) + 0.07, -0.22, -0.02, -vo - 0.2, 0.06, tc);
@@ -614,6 +666,7 @@ export function house(it, ctx) {
           hh = (shed ? 0.86 : 1.0) * (gr > 1 ? 1.08 : 1),
           w = (dt === 2 ? 0.95 : 0.62) * gr;
         if ((mot.art === 'turm' || mot.hoch) && mot.s === (sg > 0 ? 0 : 2) && Math.abs(x + hw - (hw - L / 2) - mot.u) < 1.3 + w) continue;
+        if (zumTurm(x * sg, z * sg) < w + 0.4) continue;
         if (ctx.hit(...ff.p(x, yb + 1, z + 0.4)) || [-1, 0, 1].some((a) => [z - 0.6, z + 0.5].some((b) => !roofFree((x + a * 0.85) * sg, b * sg, yb - 0.1)))) continue;
         const m = wallMap(ff, x - w, z, x + w, z, yb);
         P.plaster(g, m, 2 * w, -0.3, hh, [], dm, t, 9, 0.9);
@@ -656,35 +709,13 @@ export function house(it, ctx) {
   const rt = R(46);
   if (!barn && n > 1 && rt.is(0.22) && !gs[1] && !PL.ext[0] && !PL.hips[0] && gab !== 1 && gab !== 6 && gab !== 5) P.vane(g, f, hw * 0.92, RF.top(hw * 0.92) + 0.1, RF.F.dz, rt);
   else if (!barn && n > 2 && rt.is(0.3) && !gs[3] && !PL.ext[1]) P.banner(g, f, -hw * (PL.hips[1] ? 0.3 : 0.85), RF.top(-hw * (PL.hips[1] ? 0.3 : 0.85)) - 0.1, RF.F.dz, pt, 1.9, 1.1);
-  // Eckturm an reichen Häusern
-  const tc4 = R(43),
-    cx = tc4.is(0.5) ? 1 : -1,
-    cz = tc4.is(0.5) ? 1 : -1;
-  if (n >= 3 && mot.art !== 'turm' && !mot.hoch && R(42).is(0.45) && !gs[cx > 0 ? 1 : 3] && !gs[cz > 0 ? 0 : 2] && roofFree(cx * hw, cz * hd, fh * (n - 1) - 1, 1.1)) {
-    const t = tc4,
-      ff = f.sub(cx * hw, 0, cz * hd),
-      h0 = fh * (n - 1) - 0.3,
-      H = fh * 1.75,
-      m = roundMap(ff, 0.95, 0.95, 1),
-      tm = { ...m, at: (u, v, o) => m.at(u, v + h0, o) };
-    P.plaster(g, tm, m.L, 0, H, [], pc, t, 0.75);
-    for (let i = 0; i < 8; i++) {
-      const u = (i / 8) * m.L;
-      g.hx(tm, u - 0.06, u + 0.06, 0, H, -0.02, 0.05, tc);
-      if (i % 2 === 0) {
-        const c = tm.at(u + m.L / 16, 1, 0.8);
-        for (const v of [0.8, 2.7]) if (!ctx.hit(...c)) P.win(g, tm, u + m.L / 16, v, 0.46, 0.9, t, { frame: tc });
-      }
-    }
-    for (const v of [0, 1.95, H - 0.12]) for (let i = 0; i < 12; i++) g.hx(tm, (m.L * i) / 12, (m.L * (i + 1)) / 12, v, v + 0.13, -0.02, 0.07, tc);
-    g.cyl(ff, 0, h0 - 1.1, 0, 0.1, 0.97, 1.1, 14, vary(t, sc, 0.1));
-    P.coneRoof(g, ff, h0 + H, 1.3, 2.7, rk === 'stroh' ? 'schindel' : rk, rk === 'stroh' ? PAL.schindel[1] : rc, t, { flag: t.is(0.5) ? pt : null });
-  }
+  // Ecktürmchen an reichen Häusern. Die des Umbaus baut umbau-art-wand.js an die Stellen aus g.out.eck
+  for (const t of ecken.slice(0, eigen)) ET.eckturm(g, t, X, R(138), { rk, rc, lead: LD, flag: R(139).is(0.5) ? pt : null });
   // Anbau
   let anbau = null;
   if (!barn && R(44).is(n === 1 ? 0.55 : 0.38) && L > 4) {
     const t = R(45),
-      s = [2, 0, 1, 3].find((s) => s !== door?.s && !(reihe && s === fs) && s !== wheel && [0.15, 0.5, 0.85].every((t) => frei(s, S0[s].L * t, 1, 0, 2)) && [0.15, 0.85].every((t) => {
+      s = [2, 0, 1, 3].find((s) => s !== door?.s && !(reihe && s === fs) && s !== wheel && !(n < 3 && ecken.some((t) => ET.anSeite(t, s, 1) !== null)) && [0.15, 0.5, 0.85].every((t) => frei(s, S0[s].L * t, 1, 0, 2)) && [0.15, 0.85].every((t) => {
         const p = S0[s].at(S0[s].L * t, 0, 1.5);
         return Math.abs(ctx.y0 - ctx.h(p[0], p[2])) < 1.05;
       }) && !acc.pass.some((a) => a.s === s) && !ctx.near(S0[s].at(S0[s].L / 2, 0, 1.4)));
@@ -738,7 +769,7 @@ export function house(it, ctx) {
     const m = rectSides(f, hw, hd, 0)[s],
       um = umfeld(m, s),
       e = s ? -1 : 1;
-    FA.traufe(g, F, { ...um, m, s, L: 2 * hw, ov: PL.ov, H: y, R, rk, lv: PL.lv, rand: [0, 1].map((e) => FA.nachbar(PL, s, e)), tief: (k) => PL.lv[k].hd, at: (u) => RF.at(e * (u - hw), e * (hd + PL.ov)), frei: (u, ...a) => !((mot.art === 'turm' || mot.art === 'erker') && mot.s === s && Math.abs(u - (hw - L / 2) - mot.u) < 1.35) && !(mot.art === 'laube' && n === 2 && mot.s === s) && !(mot.art === 'zwerch' && mot.s === s && Math.abs(u - hw) < hw * 0.9) && !(anbau && anbau.s === s && Math.abs(anbau.u - u) < anbau.w / 2 + 0.3) && um.frei(u, ...a) });
+    FA.traufe(g, F, { ...um, m, s, L: 2 * hw, ov: PL.ov, H: y, R, rk, lv: PL.lv, rand: [0, 1].map((e) => FA.nachbar(PL, s, e)), tief: (k) => PL.lv[k].hd, at: (u) => RF.at(e * (u - hw), e * (hd + PL.ov)), frei: (u, ...a) => !((mot.art === 'turm' || mot.art === 'erker') && mot.s === s && Math.abs(u - (hw - L / 2) - mot.u) < 1.35) && !(mot.art === 'laube' && n === 2 && mot.s === s) && !(mot.art === 'zwerch' && mot.s === s && Math.abs(u - hw) < hw * 0.9) && !(anbau && anbau.s === s && Math.abs(anbau.u - u) < anbau.w / 2 + 0.3) && !ecken.some((t) => t.cz === e && Math.abs(e * (u - hw) - t.x) < t.R + 0.2) && um.frei(u, ...a) });
   }
   if (wheel >= 0) {
     const m = S0[wheel],
