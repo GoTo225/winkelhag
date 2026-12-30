@@ -19,8 +19,7 @@ try {
   // 1. Numbers: every part, every kind, several seeds, on flat ground and on a slope
   const rows = await run(
     async (only, LIMIT) => {
-      const [A, B, C, { G, Frame }, { rng }, { M }, { txt }] = await Promise.all(['zutat-wand', 'zutat-dach', 'zutat-boden', 'geo', 'util', 'geo', 'sprache'].map((f) => import(`./src/${f}.js`))),
-        all = [A.WAND, B.DACH, C.BODEN].flat(),
+      const [{ KATALOG: all }, { G, Frame }, { rng }, { txt }] = await Promise.all(['zutat', 'geo', 'util', 'sprache'].map((f) => import(`./src/${f}.js`))),
         L = (window.__details = { list: all.filter((t) => !only.length || only.includes(t.k) || only.includes(t.ort)) }),
         st = { sc: [0.55, 0.5, 0.42], tc: [0.16, 0.09, 0.05], wc: [0.3, 0.18, 0.09], pc: [0.86, 0.78, 0.62], pt: [0.1, 0.3, 0.33], rk: 'ziegel', rc: [0.52, 0.17, 0.09] };
       L.make = (t, v, s, x = {}, f = new Frame()) => {
