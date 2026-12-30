@@ -35,7 +35,7 @@ const ALLES = 'whtdfo',
   // Hängt an Räumen, Traufen und Decken, nicht an einer freien Mauer
   RAUM = new Set(['regenrinne', 'markise', 'flaschenzug', 'uhr']),
   // Braucht viel Wand
-  GROSS = new Set(['haustuer', 'doppeltuer', 'ladentuer', 'torbogen', 'scheunentor', 'aussentreppe', 'windfang', 'laube', 'erker', 'balkon']),
+  GROSS = new Set(['haustuer', 'doppeltuer', 'ladentuer', 'torbogen', 'scheunentor', 'aussentreppe', 'treppenzug', 'windfang', 'laube', 'erker', 'balkon']),
   TUER = new Set(['Türen und Tore', 'Fenster', 'Treppen und Vorbauten']);
 export function hat(it, was) {
   const h = HAT[it.t] ?? (it.t[0] === 'z' && it.t[1] === it.t[1]?.toUpperCase() ? '' : it.t === 'deco' ? (['well', 'fountain', 'shrine'].includes(it.k) ? 'o' : '') : ALLES);

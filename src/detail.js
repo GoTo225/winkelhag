@@ -10,6 +10,7 @@ import { umbauLeiste } from './umbau-art-leiste.js';
 import { eigene } from './zutat-eigen.js';
 import { doppelt, szene, unterZeiger, platz, merken, weite, wandNah, boden, strahl, vorrat, plus, dot } from './zutat-ort.js';
 import { hand as oeffnen } from './umbau-loch-hand.js';
+import { hand as ziehen } from './treppenzug-hand.js';
 import { MUSTER } from './umbau-flaeche.js';
 import * as FL from './umbau-flaeche-wahl.js';
 import { hat, passend } from './passend.js';
@@ -744,6 +745,7 @@ ${fl.an ? fl.leiste() : `<div class="tl${l.length > 14 ? ' viel' : ''}" style="-
   };
   // Umriss eines Teils auf dem Bild
   const kante = (e) => {
+    if (e.s.huelle) return e.s.huelle;
     const m = masse(e.t, e.z.v, e.z.g),
       l = [];
     for (const x of [m.x0, m.x1]) for (const y of [m.y0, m.y1]) for (const u of [Math.max(m.z0, e.t.ort === 'wand' ? 0 : -9), m.z1]) l.push(e.s.f.p(x, y, u));
@@ -768,6 +770,7 @@ ${fl.an ? fl.leiste() : `<div class="tl${l.length > 14 ? ' viel' : ''}" style="-
     if (vor?.s) for (const l of linien) ov.line('high', l);
     return wahl ? (vor?.nein ? 'not-allowed' : 'copy') : ueber ? 'grab' : 'default';
   };
+  ziehen(D, c, { teil: () => wahl, muster: () => muster, neu: () => muster && (muster.s = zahl()), szene: () => szen(), eintrag, waehle, puder }); // Treppe an den Wänden entlang
   oeffnen(D, c, el); // eigene Umbauten: Öffnungen
   return D;
 }

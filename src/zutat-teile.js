@@ -87,6 +87,7 @@ export const zutat = (k, name, gruppe, ort, mass, arten, bau, gr = [0.6, 1.6], h
       wind: WINDDIR - f.r,
       still: !!(o.lo || o.pic || o.still),
       lo: !!o.lo,
+      allein: !!o.allein, // Tür oben an einer Treppe: nichts daneben stellen
       rund,
     });
     if (B) biege(L, B);

@@ -679,6 +679,128 @@ const TESTS = {
     },
   ],
   // Openings cut into finished buildings: passages, arcades, niches, windows, doors. Reads the catalog
+  staircase: [
+    {},
+    async (p, ok) => {
+      await p.meadow(60);
+      await p.run(() => {
+        const { W } = __g;
+        for (const o of [
+          { t: 'hill', x: -29, z: 0, r: 9, h: 3, seed: 2 },
+          { t: 'house', x: 0, z: 0, w: 9, d: 6, h: 2, rot: 0.3, seed: 101, mat: 'fach' },
+          { t: 'house', x: 18, z: 0, w: 9, d: 6, h: 3, rot: 0, seed: 116, mat: 'stein' },
+          { t: 'house', x: 36, z: 0, w: 9, d: 6, h: 2, rot: 0, seed: 100, mat: 'stein' },
+          { t: 'house', x: -20, z: 0, w: 9, d: 6, h: 2, rot: 0, seed: 118, mat: 'fach' },
+          { t: 'tower', x: 0, z: 20, r: 2.2, h: 5, top: 'kegel', seed: 4 },
+          { t: 'wall', pts: [[20, 24], [34, 24], [34, 38]], h: 6, d: 2, tt: 'acht', seed: 3 },
+        ])
+          W.add(o);
+        W.sync();
+      });
+      await p.until(() => __g.ready(), 'buildings', 90);
+      await p.wait(1500);
+      // 1. path and steps for many wishes: same twice, no gap between the steps, on the wall, all kinds without NaN
+      const r = await p.run(async () => {
+        const [O, Z, { baue, TEIL }] = await Promise.all(['zutat-ort', 'treppenzug-weg', 'zutat'].map((f) => import(`./src/${f}.js`))),
+          { W } = __g,
+          T = TEIL.get('treppenzug'),
+          bad = [],
+          seen = { plans: 0, corner: 0, bend: 0, arc: 0 },
+          far = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]),
+          foot = (S, x, z, dx, dz) => {
+            const h = O.strahl(S, [x, S.F.y + 1.2, z], [dx, 0, dz], 20);
+            if (!h) return null;
+            const [px, pz] = Z.lokal(S.F, x + dx * h.t, z + dz * h.t),
+              n = Z.lokal({ ...S.F, x: 0, z: 0 }, h.n[0], h.n[2]);
+            return { p: [px, __g.ter.h(x + dx * (h.t - 0.5), z + dz * (h.t - 0.5)) - S.F.y, pz], n: [n[0], 0, n[1]] };
+          };
+        for (const it of W.items) {
+          if (it.t === 'hill') continue;
+          const S = O.szene(W, it),
+            m = it.pts ? [it.pts[1][0], it.pts[1][1]] : [it.x, it.z];
+          let n = 0;
+          for (const a of it.pts ? [-1.57, -1.2] : [0.3, 1.3, 2.6, 3.6, 4.4, 5.6]) {
+            const c = [Math.cos(a), Math.sin(a)],
+              f = foot(S, m[0] + c[0] * 11, m[1] + c[1] * 11, -c[0], -c[1]);
+            if (!f) continue;
+            for (const w of [7, -7]) {
+              const v = seen.plans % T.arten.length,
+                z = { k: 'treppenzug', s: 5, ...f, w, h: f.p[1] + 2.8, v },
+                q = Z.plan(S, z, {});
+              if (!q.T) continue;
+              n++;
+              seen.plans++;
+              if (Math.sign(q.w) !== Math.sign(w)) bad.push(it.t + ' wrong direction');
+              const again = Z.plan(S, z, {});
+              if (JSON.stringify(q.T.map((t) => [t.in, t.aus, t.y])) !== JSON.stringify(again.T.map((t) => [t.in, t.aus, t.y]))) bad.push(it.t + ' differs the second time');
+              q.T.forEach((t, i) => {
+                if (t.eben && t.e?.k === 'k') seen.corner++;
+                else if (t.e?.k === 'k') seen.bend++;
+                const o = q.T[i + 1];
+                if (o && far(t.aus.at(-1), o.aus[0]) > 0.05) bad.push(`${it.t} ${it.seed} gap ${far(t.aus.at(-1), o.aus[0]).toFixed(2)}`);
+                if (o && (o.y - t.y < -0.01 || o.y - t.y > 0.24)) bad.push(`${it.t} ${it.seed} step ${(o.y - t.y).toFixed(2)}`);
+              });
+              if (it.t === 'tower' && q.P.some((e) => e.k === 'b')) seen.arc++;
+              const s = T.sitz(S, z),
+                g = s && baue(S, T, z, s, s.f, true).geometry();
+              if (!g || ![...g.attributes.position.array].every(Number.isFinite)) bad.push(it.t + ' kind ' + v + ' broken');
+            }
+          }
+          if (!n) bad.push(it.t + ' ' + it.seed + ' takes no staircase');
+        }
+        return { bad, seen };
+      });
+      await ok('steps join without gaps on every building', !r.bad.length && r.seen.plans > 25, JSON.stringify(r).slice(0, 900));
+      await ok('corners get landings, towers wind', r.seen.corner > 0 && r.seen.arc > 0, r.seen);
+      // 2. drawn by hand around the corner
+      const id = await p.run(() => ((it) => (__g.det.open(it), it.id))(__g.W.items.find((i) => i.seed === 100))),
+        zu = () => p.run((id) => JSON.stringify(__g.W.byId.get(id).zu || []), id),
+        at = (x, y, z) => p.run((x, y, z) => ((v) => [((v.x + 1) * innerWidth) / 2, ((1 - v.y) * innerHeight) / 2])(__g.cam.position.clone().set(x, __g.ter.h(x, z) + y, z).project(__g.cam)), x, y, z);
+      await p.until(() => __g.det.on, 'detail mode', 8);
+      await p.look({ x: 36, z: 0, d: 27, a: 0.7, e: 0.3 });
+      await p.wait(1200);
+      await p.press('#teile [data-g]', 'Treppen und Vorbauten');
+      await p.press('#teile [data-k=treppenzug]');
+      await p.move(...(await at(38, 0.3, 3)));
+      await p.wait(600);
+      await p.down();
+      for (const [x, y, z] of [[39.3, 0.8, 3], [40.5, 1.3, 2], [40.5, 2, 0], [40.5, 2.5, -1]]) await p.move(...(await at(x, y, z)), 4), await p.wait(350);
+      const shown = await p.run(() => JSON.stringify(__g.det.zugVor.z));
+      await p.shot('staircase-drag');
+      await p.up();
+      await p.wait(700);
+      const list = JSON.parse(await zu());
+      await ok('releasing builds exactly what was shown', list.length === 1 && JSON.stringify(list[0]) === shown && list[0].w > 3, JSON.stringify([shown, list]));
+      await undoRedo(p, ok, 'staircase');
+      await p.key('Escape');
+      await p.press('#teile [data-a="fertig"]');
+      await p.shot('staircase');
+      // 3. moves with the building, is walked on, survives a reload
+      const lauf = () => p.run((id) => ((e) => e && [e.s?.plan?.w.toFixed(2), e.s?.plan?.T.length, e.out?.lauf?.[0].map((v) => +v.toFixed(2))])(__g.W.zu.M.get(id)?.L[0]), id),
+        a = await lauf();
+      await same(p, ok, 'staircase');
+      await p.until(() => __g.ready(), 'loaded', 60);
+      await p.wait(1500);
+      const c = await lauf();
+      await ok('it stands the same after loading', a && JSON.stringify(a) === JSON.stringify(c), JSON.stringify([a, c]));
+      await p.run((id) => ((it) => ((it.x += 3), __g.W.sync()))(__g.W.byId.get(id)), id);
+      await p.until(() => __g.ready(), 'moved', 60);
+      await p.wait(1500);
+      const b = await lauf();
+      await ok('moving the building takes the staircase along', b && c[0] === b[0] && c[1] === b[1] && Math.abs(b[2][0] - c[2][0] - 3) < 0.1, JSON.stringify([c, b]));
+      // 4. somebody is on it: a figure well above the ground right at the steps
+      const met = await p.until(
+        (id) => {
+          const l = __g.W.zu.M.get(id).L[0].out.lauf;
+          return __g.life.extra.some((e) => e.wo?.().some((f) => l.some((q) => q[1] > l[0][1] + 0.6 && Math.hypot(q[0] - f[0], q[1] - f[1], q[2] - f[2]) < 0.6)));
+        },
+        'somebody on the staircase',
+        60,
+        id,
+      ).then(() => 1, () => 0);
+      await ok('villagers use it', met);
+    },
+  ],
   openings: [
     {},
     async (p, ok) => {

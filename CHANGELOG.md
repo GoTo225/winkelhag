@@ -11,6 +11,8 @@ What is new for the player. Versions follow `MAJOR.MINOR.PATCH`: PATCH repairs o
 - People use the space along the wall: firewood, spears, sheds, benches, fountains and fruit trees, depending on whether a gate, a street or houses are near
 - The stones around arched doors no longer look like wood
 - **Corner turrets** on houses rest on stone corbels or curved timbers, are built from the same material as the house and no longer cut through its windows, dormers and gutters. Those from the decorating mode sit at the eaves instead of halfway up the wall, also on houses you already have
+- **93 new decorations:** craftspeople, knights, animals, harbor, garden, feasts and seasons. The new tab "Made for it" shows the ones that suit the building you are decorating. Castles get armor, guards, tents, thrones and banners in their own color
+- **Draw a staircase:** in the decorating mode, press at the foot of a wall and drag. The staircase follows around corners and winds up round towers, in five kinds. Another one can go on from its door, and villagers use them
 
 ## 1.2.6 (2026-12-29)
 
