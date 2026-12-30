@@ -23,6 +23,7 @@ import { brueckenName } from './umland.js';
 import { DECOS } from './props.js';
 import { PAL } from './parts.js';
 import { ell, joins } from './join.js';
+import { spanne } from './fluegel.js';
 import { Frame, entlasse } from './geo.js';
 import { smooth, clamp, lerp, hyp, FOOT, sample, inside } from './util.js';
 import { input } from './input.js';
@@ -240,6 +241,7 @@ const I = {
   cloud: '<path d="M7 18a4 4 0 0 1 0-8 5.500 5.500 0 0 1 10.500 1A3.500 3.500 0 0 1 17 18z"/>',
   rain: '<path d="M7 14a4 4 0 0 1 0-8 5.500 5.500 0 0 1 10.500 1A3.500 3.500 0 0 1 17 14zM8 17l-1 3M12.500 17l-1 3M17 17l-1 3"/>',
   move: '<path d="M12 3v18M3 12h18M9.500 5.500L12 3l2.500 2.500M9.500 18.500L12 21l2.500-2.500M5.500 9.500L3 12l2.500 2.500M18.500 9.500L21 12l-2.500 2.500"/>',
+  zug: '<path d="M5 4v16M9 12h11M15.500 7.500L20 12l-4.500 4.500"/>',
   high: '<path d="M12 3v18M8 7l4-4 4 4M8 17l4 4 4-4"/>',
   rot: '<path d="M19 12a7 7 0 1 1-2.500-5.400M17 2v5h-5"/>',
   copy: '<path d="M8 8h11v12H8zM16 8V4H5v12h3"/>',
@@ -1202,8 +1204,8 @@ const reroll = () => {
     mark();
     const one = group.length === 1 && !sel.pts,
       f = new Frame(0, 0, 0, sel.rot || 0),
-      m = one ? (sel.w || sel.r * 2 || 2) + (FOOT[sel.t] && sel.w ? 0 : 1) : sel.t === 'fleet' ? 42 : 3, // eine Speicherstadt ist breit
-      n = one ? (sel.d || sel.r * 2 || 2) + 1.5 : sel.t === 'fleet' ? 42 : 3,
+      m = one ? (sel.fluegel ? spanne(sel)[0] : sel.w || sel.r * 2 || 2) + (FOOT[sel.t] && sel.w ? 0 : 1) : sel.t === 'fleet' ? 42 : 3, // eine Speicherstadt ist breit
+      n = one ? (sel.fluegel ? spanne(sel)[1] : sel.d || sel.r * 2 || 2) + 1.5 : sel.t === 'fleet' ? 42 : 3,
       make = ([u, v]) => {
         const p = f.p(u, 0, v);
         return group.map((o) => {

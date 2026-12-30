@@ -5,6 +5,7 @@ import { gestaut } from './land.js';
 import { tore, SEICHT } from './durchfahrt.js';
 import { hyp, clamp, half, FOOT, KLEIN, inside, sample } from './util.js';
 import { MEHR, FACH } from './mass.js';
+import { umkreis } from './fluegel.js';
 export const CS = 0.5,
   NN = 268 + MEHR * 4,
   O = (-NN * CS) / 2;
@@ -183,7 +184,7 @@ export class Nav {
       yield;
       const m = W.M.get(it.id);
       if (FOOT[it.t]) {
-        const r = it.r || hyp(it.w, it.d) / 2,
+        const r = umkreis(it),
           pass = it.t === 'house' || it.t === 'barn' || it.t === 'keep';
         box(it.x - r - 1, it.z - r - 1, it.x + r + 1, it.z + r + 1, (k, x, z) => {
           if (inside(it, x, z, 0.34) && !((pass || ways[pi[k]]?.gang) && core(k, 0.25))) solid[k] = 1;

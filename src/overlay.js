@@ -5,6 +5,7 @@ import { WL } from './shade.js';
 import { half, sample, TAU, KLEIN } from './util.js';
 import { Frame } from './geo.js';
 import { FREI } from './extra.js';
+import { eckpunkte } from './fluegel.js';
 const KINDS = ['over', 'gone', 'fill', 'ghost', 'high', 'sel', 'dock', 'band'];
 export class Overlay {
   constructor(svg, cam, ter) {
@@ -103,8 +104,9 @@ export class Overlay {
         [a, b],
         [-a, b],
       ];
+    if (it.fluegel) c.splice(0, 4, ...eckpunkte(it, m));
     c.forEach((p, i) => {
-      const q = c[(i + 1) % 4];
+      const q = c[(i + 1) % c.length];
       for (let t = 0; t < 1; t += 0.25) {
         const w = f.p(p[0] + (q[0] - p[0]) * t, 0, p[1] + (q[1] - p[1]) * t);
         o.push([w[0], w[2]]);
@@ -136,12 +138,12 @@ export class Overlay {
       return;
     }
     const [a, b] = half(it),
-      c = [
+      c = (it.fluegel ? eckpunkte(it) : [
         [-a, -b],
         [a, -b],
         [a, b],
         [-a, b],
-      ].map(([u, v]) => f.p(u, 0, v));
+      ]).map(([u, v]) => f.p(u, 0, v));
     this.line(
       'high',
       c.map((p) => [p[0], y, p[2]]),

@@ -1279,6 +1279,106 @@ const TESTS = {
       await same(p, ok, 'edited map');
     },
   ],
+  // Wings: pull a wall out, shift, widen, lower, push back in. One gesture is one step, the preview is the result
+  wings: [
+    {},
+    async (p, ok) => {
+      await p.meadow(40);
+      await p.run(() => {
+        __g.W.add({ t: 'house', x: 0, z: 0, w: 8, d: 5, h: 2, rot: 0, seed: 5 });
+        __g.W.sync();
+        __g.select(__g.W.items[0]);
+      });
+      await p.look({ x: 0, z: 2, d: 34, a: 0.4, e: 0.8 });
+      await p.until(() => __g.ready() && !__g.W.T.mv, 'the house stands');
+      await p.wait(600);
+      const plain = await p.items(),
+        steps = () => p.run(() => __g.steps[0]),
+        wing = (s = 0) => p.run((s) => __g.W.items[0].fluegel?.find((f) => f.s === s) || null, s),
+        shape = () =>
+          p.run(() => {
+            const g = __g.W.M.get(__g.W.items[0].id).mesh.geometry;
+            let h = 7;
+            for (const v of g.attributes.position.array) h = (Math.imul(h, 31) + Math.round(v * 1000)) | 0;
+            return h;
+          }),
+        old = await shape(),
+        // the lowest handle with this name on the screen belongs to the wall in front
+        grip = (name) =>
+          p.run((name) => {
+            const l = [...document.querySelectorAll(`#handles button[title^="${name}"]`)].map((b) => b.getBoundingClientRect()).filter((r) => r.width);
+            const r = l.sort((a, b) => b.y - a.y)[0];
+            return r && [r.x + r.width / 2, r.y + r.height / 2];
+          }, name),
+        // hold a handle and move it u metres along the wall and t metres away from it
+        pull = async (name, u, t, held) => {
+          const a = await grip(name),
+            o = await spot(p, 0, 0, 2.5),
+            q = await spot(p, u, 0, 2.5 + t);
+          await p.move(...a);
+          await p.down();
+          for (let i = 1; i <= 12; i++) {
+            await p.move(a[0] + ((q[0] - o[0]) * i) / 12, a[1] + ((q[1] - o[1]) * i) / 12);
+            await p.wait(30);
+          }
+          await p.wait(300);
+          await held?.();
+          await p.up();
+          await p.wait(900);
+        };
+      let n = await steps(),
+        seen;
+      await pull('Wand herausziehen', 0.2, 4, async () => {
+        seen = await shape();
+        await ok('the size stands beside the mouse', () => p.run(() => /Flügel .* m/.test(document.body.innerText)));
+      });
+      let f = await wing();
+      await ok('pulling a wall grows a wing', !!f && f.l > 3 && f.l < 5, f);
+      await ok('near the middle it snaps to the middle', !!f && !f.k, f);
+      await ok('the preview is the result', async () => seen === (await shape()));
+      await ok('one gesture is one step', (await steps()) === n + 1, [n, await steps()]);
+      await p.shot('wing');
+      await ok('the wing is part of the house', () => p.run(async () => (await import('/src/util.js')).inside(__g.W.items[0], 0, 5)));
+      await undoRedo(p, ok, 'wing');
+      await p.run(() => __g.select(__g.W.items[0]));
+      await p.wait(500);
+      await pull('Flügel länger ziehen', 1.9, 0);
+      await ok('sideways it snaps flush with the end of the wall', async () => (f = await wing())?.k === 1, f);
+      const b = f.b;
+      await pull('Größe des Flügels ändern', -0.8, 0);
+      await ok('the corner widens it and it stays flush', async () => (f = await wing()).b > b + 0.3 && f.k === 1, f);
+      const h = await grip('Höhe des Flügels ändern');
+      await p.drag([h, [h[0], h[1] + 50]]);
+      await ok('its height goes down to one floor', async () => (await wing()).h === 1, await wing());
+      await p.shot('wing-low');
+      const before = await p.items();
+      await p.key(',');
+      await ok('turning keeps the wing', async () => before !== (await p.items()) && (await wing()).h === 1);
+      await p.key('Control+z');
+      await p.wait(500);
+      const a = await sum(p),
+        look = await shape(),
+        l = await link(p, '#dorf .new [data-a=teil]');
+      await same(p, ok, 'house with a wing');
+      await ok('it looks the same after reload', async () => look === (await shape()));
+      await p.go('?frisch' + l);
+      await ok('a link keeps the wing', async () => a === (await sum(p)));
+      await p.look({ x: 0, z: 2, d: 34, a: 0.4, e: 0.8 });
+      await p.run(() => __g.select(__g.W.items[0]));
+      await p.wait(800);
+      await pull('Flügel länger ziehen', 0, -5);
+      await ok('pushed in, the wing is gone', async () => !(await p.run(() => 'fluegel' in __g.W.items[0])));
+      await ok('and the house is the old one', async () => old === (await shape()));
+      await ok('the item too', async () => JSON.stringify(JSON.parse(plain).map(({ id, ...o }) => o)) === JSON.stringify(JSON.parse(await p.items()).map(({ id, ...o }) => o)));
+      // damaged entries from a foreign map fall away, the house stays
+      const bad = await p.run(async () => {
+        const { checkItems } = await import('/src/saves.js'),
+          H = { t: 'house', x: 0, z: 0, w: 8, d: 5, h: 2, rot: 0, seed: 5 };
+        return checkItems(JSON.parse(JSON.stringify([{ ...H, fluegel: 'x' }, { ...H, fluegel: [null, { s: 0, l: 'a', b: 3 }] }, { ...H, fluegel: [{ s: 1, l: 3, b: 3 }, { s: 2 }] }]))).map((o) => o.fluegel?.length || 0).join();
+      });
+      await ok('damaged wings fall away, the house stays', bad === '0,0,1', bad);
+    },
+  ],
   // The eraser: marks exactly what goes, a click takes it, a drag rubs, one drag is one step
   eraser: [
     {},

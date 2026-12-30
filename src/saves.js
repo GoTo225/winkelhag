@@ -225,6 +225,11 @@ export function checkItems(l, soft) {
   // Verzierungen: Kaputtes fällt weg. Unbekannte Teile bleiben stehen, vielleicht kennt sie eine neuere Fassung
   const punkt = (p) => Array.isArray(p) && p.length === 3 && p.every(num);
   for (const o of g) {
+    if (o.fluegel !== undefined) {
+      const f = Array.isArray(o.fluegel) ? o.fluegel.filter((f) => f && num(f.s) && num(f.l) && num(f.b) && ['k', 'h'].every((k) => f[k] == null || num(f[k]))) : [];
+      if (f.length) o.fluegel = f;
+      else delete o.fluegel;
+    }
     if (o.um !== undefined) {
       // Umbauten: kaputte Öffnungen fallen weg, Unbekanntes aus einer neueren Fassung bleibt
       if (!o.um || typeof o.um !== 'object' || Array.isArray(o.um)) delete o.um;

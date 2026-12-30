@@ -29,6 +29,7 @@ import { quick } from './site.js';
 import { WL } from './shade.js';
 import { VERBUND, NACHBARN, GRUPPEN, TEILE } from './extra.js';
 import { segD } from './fort-plan.js';
+import { imFluegel, umkreis } from './fluegel.js';
 const NIX = new T.Vector3(),
   WEIT = 24; // größer ist keine Weite
 // Erst beim ersten Gebrauch: extra.js lädt diese Datei im Kreis und ist hier vielleicht noch nicht fertig
@@ -379,7 +380,7 @@ export class Verbund {
       for (const o of [...this.W.items, ...this.W.virt.values()]) {
         const e = this.hdAct && (o === this.hdAct || o.of === this.hdAct.id) ? null : this.hindern(o);
         if (!e) continue;
-        const b = o.pts ? [Math.min(...o.pts.map((p) => p[0])), Math.min(...o.pts.map((p) => p[1])), Math.max(...o.pts.map((p) => p[0])), Math.max(...o.pts.map((p) => p[1]))] : ((r) => [o.x - r, o.z - r, o.x + r, o.z + r])(o.r || (o.w ? hyp(o.w, o.d) / 2 : 1));
+        const b = o.pts ? [Math.min(...o.pts.map((p) => p[0])), Math.min(...o.pts.map((p) => p[1])), Math.max(...o.pts.map((p) => p[0])), Math.max(...o.pts.map((p) => p[1]))] : ((r) => [o.x - r, o.z - r, o.x + r, o.z + r])(o.r || (o.w ? umkreis(o) : 1));
         for (let i = Math.floor((b[0] - 2) / 12); i <= Math.floor((b[2] + 2) / 12); i++) for (let j = Math.floor((b[1] - 2) / 12); j <= Math.floor((b[3] + 2) / 12); j++) ((k) => this.hd.get(k)?.push(e) ?? this.hd.set(k, [e]))(i * 4096 + j);
       }
     }
@@ -412,7 +413,7 @@ export class Verbund {
           uH = y - W.T.h(x, z);
         for (const e of this.hindernis(x, z)) {
           const { o, art } = e;
-          if (o === c.a || o === c.b || (o.of && (o.of === c.a.id || o.of === c.b?.id))) continue;
+          if (((o === c.a || o === c.b) && !imFluegel(o, x, z, m)) || (o.of && (o.of === c.a.id || o.of === c.b?.id))) continue;
           if (l.hoch && ((art === 3 && KLEIN[o.t] !== 2) || art === 4 || (art === 5 && uH > 2.4) || (art === 6 && (o.k === 'busch' || o.k === 'fels' || l.baeume)))) continue;
           if (!l.hoch && (art === 3 || art === 4 || art === 6) && l.locker) continue; // baut selbst drum herum
           if (this.trifft(e, x, z, m)) return true;

@@ -6,6 +6,7 @@ import { mini } from './props.js';
 import * as J from './join.js';
 import * as FA from './fassade.js';
 import { nahte, stufen, kehle } from './naht.js';
+import { mitFluegeln } from './fluegel-bau.js';
 const { PAL, IRON, GOLD } = P;
 const pick = (it, k, l, r) => (it[k] ? l[(it[k] - 1) % l.length] : r.p(l));
 const w2 = (m, u, v, o) => m.at(u, v, o);
@@ -119,7 +120,9 @@ function foundation(g, sides, ymin, y0, c, r, skip = [], ops = []) {
     if (!skip[s])
       P.stone(g, { ...m, at: (u, v, o) => m.at(u, v, o + 0.1) }, m.L + 0, -d, 0.22, ops[s] || [], c, r, { t: 0.4, row: 0.34, len: 0.62, seg: m.round ? 0.9 : 9 });
 }
-export function house(it, ctx) {
+export const house = (it, ctx) => (it.fluegel?.length ? mitFluegeln(it, ctx, haus) : haus(it, ctx));
+// ctx.bau sagt bei einem Haus mit Flügeln, was dieser Teil bekommt, siehe fluegel-bau.js
+function haus(it, ctx) {
   const g = new (ctx.G || G)(it.seed),
     S = it.seed,
     R = (...a) => rng(S, ...a),
@@ -153,9 +156,10 @@ export function house(it, ctx) {
   joinWalls(g, PL, ctx, S0, { gm, mat, pc, sc, tc, wc, pt, rk, rc, gc: gcol(X), X }, R);
   const fs = PL.swap ? 3 : 0, // Vorderseite des Hauses
     reihe = PL.tight.some(Boolean) || PL.rel.length > 0;
-  let door = acc.pass.length ? null : acc.door,
+  const ohne = ctx.bau && !ctx.bau.tuer;
+  let door = acc.pass.length || ohne ? null : acc.door,
     dr = R(13);
-  if (!acc.pass.length && !door) door = { s: fs, u: S0[fs].L * dr.r(0.3, 0.7) };
+  if (!acc.pass.length && !door && !ohne) door = { s: fs, u: S0[fs].L * dr.r(0.3, 0.7) };
   if (door) {
     const l = S0[door.s].L;
     door = { ...door, u: clamp(door.u, 0.95, l - 0.95) };
@@ -192,7 +196,7 @@ export function house(it, ctx) {
   const wheel =
     ctx.wet && !barn
       ? S0.findIndex((m, s) => {
-          if (gs[s] || (door && door.s === s)) return false;
+          if (gs[s] || (door && door.s === s) || ctx.bau?.voll[s]) return false;
           const p = m.at(m.L / 2, 0, 1.3);
           return ctx.h(p[0], p[2]) < -0.65;
         })
@@ -559,7 +563,7 @@ export function house(it, ctx) {
       P.wallStack(g, ks.m, ks.u, Math.min(0, ctx.ymin - ctx.y0) - 0.4, y - 0.2, RF.ridge + 0.25, R(57), sc);
       occ[ks.s].push({ u: ks.u, v: -1, w: 1.6, h: 99 });
     }
-    const nc = (L > 7 && q.is(0.5) ? 2 : 1) - (ks && R(58).is(0.8) ? 1 : 0);
+    const nc = ctx.bau?.kamin === false ? 0 : (L > 7 && q.is(0.5) ? 2 : 1) - (ks && R(58).is(0.8) ? 1 : 0);
     for (let i = 0; i < nc; i++) {
       const x = (i ? -1 : 1) * hw * q.r(0.35, 0.72),
         z = q.r(-0.3, 0.3) * hd,

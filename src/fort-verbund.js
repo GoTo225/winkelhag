@@ -5,6 +5,7 @@ import { hyp, FOOT, half, clamp } from './util.js';
 import { Frame } from './geo.js';
 import { WL } from './shade.js';
 import { single, roofY, loc } from './join.js';
+import { eckpunkte, umkreis } from './fluegel.js';
 // ---------- Grundrisse ----------
 // Ecken eines Bauwerks im Umlauf, runde als { r }
 export function umriss(b) {
@@ -12,6 +13,7 @@ export function umriss(b) {
   if (b.r) return { x: b.x, z: b.z, r: b.r };
   const f = new Frame(b.x, 0, b.z, b.rot || 0),
     [u, v] = half(b);
+  if (b.fluegel) return { x: b.x, z: b.z, um: 1, poly: eckpunkte(b).map(([a, c]) => ((p) => [p[0], p[2]])(f.p(a, 0, c))) }; // um: Ecken im Umlauf, darf einspringen
   return { x: b.x, z: b.z, poly: [[-u, v], [u, v], [u, -v], [-u, -v]].map(([a, c]) => ((p) => [p[0], p[2]])(f.p(a, 0, c))) };
 }
 // Eine Gerade durch einen Grundriss: [Eintritt, Austritt] längs t samt Wandrichtung dort, null: daneben
@@ -39,7 +41,7 @@ export function durch(U, x, z, tx, tz) {
       s = ((p[0] - x) * tz - (p[1] - z) * tx) / D;
     if (s < 0 || s > 1) continue;
     const l = hyp(ex, ez),
-      k = (U.x - p[0]) * -ez + (U.z - p[1]) * ex > 0 ? -1 : 1,
+      k = U.um ? 1 : (U.x - p[0]) * -ez + (U.z - p[1]) * ex > 0 ? -1 : 1,
       n = [(-ez / l) * k, (ex / l) * k];
     o ??= { a: u, b: u, na: n, nb: n };
     if (u < o.a) (o.a = u), (o.na = n);
@@ -67,7 +69,7 @@ export function bauwerke(items, virt) {
     B = new Map();
   for (const b of [...items, ...virt]) {
     if (b.of !== undefined && BURG.has(b.t) && !b.terr) (B.get(b.of) || B.set(b.of, []).get(b.of)).push(b);
-    else if (FOOT[b.t] && b.x !== undefined && (b.w || b.r)) o.push({ b, U: null, id: b.id, x: b.x, z: b.z, R: b.r || hyp(b.w, b.d) / 2 });
+    else if (FOOT[b.t] && b.x !== undefined && (b.w || b.r)) o.push({ b, U: null, id: b.id, x: b.x, z: b.z, R: b.fluegel ? umkreis(b) : b.r || hyp(b.w, b.d) / 2, kern: b.fluegel?.length ? umriss({ ...b, fluegel: null }) : null }); // kern: das Haus ohne Flügel
   }
   for (const [id, l] of B) {
     const P = huelle(l.flatMap((p) => p.pts || [[p.x, p.z]])),
@@ -115,7 +117,10 @@ export function schnitte(E, th, H, bau, geo) {
         hier = a > 0.05,
         dort = b < e.L - 0.05;
       let art = q.b.t === 'tower' || q.b.t === 'keep' ? 'tuer' : 'turm';
-      if (HAUS[q.b.t] || art === 'tuer') {
+      // Pforte und Schale kennen nur das Haus selbst: wo die Mauer auf einen Flügel trifft, steht ein Turm davor
+      const k0 = q.kern && durch(q.kern, ...e.a, e.tx, e.tz);
+      if (q.kern && !(k0 && Math.abs(k0.a - m.a) + Math.abs(k0.b - m.b) < 0.1));
+      else if (HAUS[q.b.t] || art === 'tuer') {
         const y0 = geo.base(q.b),
           ok = (v, s) => {
             const p = at(v + s * 0.35);
@@ -303,6 +308,8 @@ export function anlehnen(w, bau) {
     o = [];
   for (const q of bau) {
     if (q.b.t === 'burg') continue;
+    // steht ein Flügel zwischen Haus und Mauer, lehnt dort nichts
+    if (q.kern && ((f) => f(q.U) < f(q.kern) - 0.05)((U) => Math.min(...U.poly.map((p) => Math.abs((p[0] - A[0]) * nx + (p[1] - A[1]) * nz))))) continue;
     const mx = q.x - A[0],
       mz = q.z - A[1],
       u = mx * tx + mz * tz,

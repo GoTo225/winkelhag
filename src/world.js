@@ -3,6 +3,7 @@ import * as T from '../vendor/three.webgpu.js';
 import { takt, G, Frame, netz, entlasse, abdruck } from './geo.js';
 import { pieceMat, bauU, SIZE, WL, U } from './shade.js';
 import { BILD, STUFE } from './mass.js';
+import { umkreis, teile as fluegelTeile } from './fluegel.js';
 import { hyp, inside, half, FOOT, KLEIN, LEICHT, sample, rng, clamp, TAU, hex, local, kenn } from './util.js';
 import { joins, solid, stamp } from './join.js';
 import { house, tower, keep, mill } from './house.js';
@@ -76,7 +77,7 @@ const bb = (it) => {
     const m = (it.w || 1) / 2 + 0.5;
     return [a[0] - m, a[1] - m, a[2] + m, a[3] + m];
   }
-  const r = it.r && it.t !== 'flower' ? it.r : it.w ? hyp(it.w, it.d) / 2 : 1.5;
+  const r = it.fluegel ? umkreis(it) : it.r && it.t !== 'flower' ? it.r : it.w ? hyp(it.w, it.d) / 2 : 1.5;
   return [it.x - r, it.z - r, it.x + r, it.z + r];
 };
 // Form ohne Ort
@@ -238,6 +239,7 @@ export class World {
       c = { G, h, wind: WIND, paths: ps, wet: false, y0: 0, ymin: 0 };
     if (it.x !== undefined && it.t !== 'field') {
       const l = [h(it.x, it.z)];
+      for (const q of it.fluegel ? fluegelTeile(it) : []) for (const u of [-1, 1]) for (const v of [0, 1]) l.push(h(...((p) => [p[0], p[2]])(new Frame(q.x, 0, q.z, q.rot).p((u * q.w) / 2, 0, (v * q.d) / 2))));
       if (FOOT[it.t]) {
         const [a, b] = half(it),
           f = new Frame(it.x, 0, it.z, it.rot || 0);
@@ -270,7 +272,7 @@ export class World {
       c.K?.some((k) => k.in(x, y, z, 0.35, 0.1)) ||
       bs.some((b) => {
         const p = w.J?.get(b.id);
-        return p ? solid(p, x, y, z, 0.05) : inside(b, x, z, 0.05) && y < T.h(b.x, b.z) + topOf(b);
+        return p ? solid(p, x, y, z, 0.05) || !!p.fluegel?.some((q) => solid(q, x, y, z, 0.05)) : inside(b, x, z, 0.05) && y < T.h(b.x, b.z) + topOf(b);
       });
     c.belegt = (x, z) => this.schiffe?.belegt(x, z);
     c.free = (x, z, m = 0.15, self) =>
@@ -575,6 +577,7 @@ export class World {
       free: (x, z, m = 0) => !bs.some((b) => inside(b, x, z, m)),
       path: (x, z, m = 0) => this.pathNear(x, z, m),
       state: (id) => {
+        id = this.J?.get(id)?.it.haus ?? id; // ein Flügel ist so weit wie sein Haus
         const o = this.sites.get(id);
         return this.draft.has(id) || (!o && !this.M.has(id)) ? 'roh' : o?.S && !o.done ? o : o && !o.S ? 'roh' : 'da';
       },
@@ -725,11 +728,12 @@ export class World {
     }
     n.grow = null;
     n.h = it.h;
+    n.fluegel = JSON.stringify(it.fluegel);
     if (c.roh) n.grow = o ? o.grow : this.now;
     else if (s && mesh) this.raise(n, s, it, c, g, bs, o, f && job);
     else if (!o || o.roh) n.grow = this.now;
     else if (c.lo || o.lo) n.grow = c.lo ? o.grow : null;
-    else if (o.mesh && mesh && this.stumm.has(it.id)) n.grow = null;
+    else if (o.mesh && mesh && (this.stumm.has(it.id) || (act && this.hand && JSON.stringify(it.fluegel) !== o.fluegel))) n.grow = null; // ein Flügel folgt der Hand, statt aufzuploppen
     else if (o.grow !== null && !o.new) n.grow = o.grow;
     // nur das Gelände hat sich bewegt: still austauschen
     else if (o.sig === sig && (o.hh !== hh || o.fliesst) && o.grow === null) n.grow = null;
@@ -1117,9 +1121,11 @@ export class World {
       if (FOOT[b.t] === 2); // malt seinen Boden selbst, siehe umland-berg.js
       else if (b.t === 'ruin') box(c1, b, 0.3, 'rgb(0,48,0)');
       else if (FOOT[b.t] && !OFFEN[b.t]) {
-        box(c1, b, 0.9, 'rgb(0,50,0)');
-        box(c1, b, 0.5, 'rgb(0,60,0)');
-        box(c1, b, 0.1, 'rgb(0,150,0)');
+        for (const q of b.fluegel ? [b, ...fluegelTeile(b)] : [b]) {
+          box(c1, q, 0.9, 'rgb(0,50,0)');
+          box(c1, q, 0.5, 'rgb(0,60,0)');
+          box(c1, q, 0.1, 'rgb(0,150,0)');
+        }
       } else if (b.t === 'field') box(c2, b, 0.25, 'rgb(0,255,0)');
       else if (b.t === 'wall' && b.pts.length > 1) line(c1, sample(b.pts, 1), b.kind === 'mauer' || !b.kind ? 1.1 : 0.5, 'rgb(0,110,0)');
       else if (HAFEN[b.t]) HAFEN[b.t](b, { line, c1, c2 });

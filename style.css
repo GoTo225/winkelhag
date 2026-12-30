@@ -468,6 +468,11 @@ body.touch #sel .sw button {
 #handles button:hover {
   background: #fff;
 }
+#handles .zug {
+  width: 30px;
+  height: 30px;
+  margin: -15px;
+}
 #handles .wide {
   background: #7fb4c9;
 }

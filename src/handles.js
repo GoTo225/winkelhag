@@ -11,6 +11,8 @@ import { GRIFFE, FREI, FLACH } from './extra.js';
 import { stretch } from './snap.js';
 import { halten } from './zutat-ort.js';
 import { greifbar, festigen, punktZiehen } from './harbor-rast.js';
+import { fluegelGriffe } from './fluegel-hand.js';
+import { fluegel } from './fluegel.js';
 // Ding um dx, dz verschieben, s = Zustand vor dem Ziehen
 export const shift = (it, s, dx, dz) => {
   if (it.pts) it.pts = s.pts.map((q) => [q[0] + dx, q[1] + dz, ...q.slice(2)]);
@@ -331,7 +333,7 @@ export function makeHandles(c, S) {
         'Drehen',
         () => {
           const h = it.w ? half(it) : [1.4, 1.4];
-          return gp(F().p(0, 0, h[1] + 2.4));
+          return gp(F().p(0, 0, h[1] + 2.4 + (fluegel(it).find((f) => !f.s)?.l || 0)));
         },
         (e, { p }) => {
           if (p) {
@@ -352,6 +354,7 @@ export function makeHandles(c, S) {
           if (p) it.r = clamp(hyp(p.x - it.x, p.z - it.z), ...({ flower: [1, 9], lake: [2.5, 24], platz: [2.5, 22], hill: [3, 30], fest: [6, 32], schloss: [7, 29] }[it.t] || [1.2, 4.5]));
         },
       );
+    if (it.t === 'house') fluegelGriffe(add, it, { W, S, cam });
     if (it.w && !FREI[it.t])
       for (const [a, b] of [
         [1, 1],

@@ -8,6 +8,7 @@ import * as P from './parts.js';
 import { mini, DECO } from './props.js';
 import { WL } from './shade.js';
 import { look } from './join.js';
+import { imFluegel } from './fluegel.js';
 import {
   courses,
   mkArch,
@@ -95,7 +96,7 @@ export class Between {
         o.pts
           ? o.t !== 'path' && o.pts.some((p, i) => i && segD(o.pts[i - 1], p, x, z) < 0.6 + m)
           : FOOT[o.t] || KLEIN[o.t] === 2 || o.t === 'field'
-            ? o !== skip && inside(o, x, z, m)
+            ? (o === skip ? imFluegel(o, x, z, m) : inside(o, x, z, m))
             : hyp(o.x - x, o.z - z) < (o.t === 'tree' ? 0.75 : 1.1) + m && o.t !== 'flower',
       )
     );
@@ -754,7 +755,7 @@ export class Between {
             x = lerp(door[0], s.x, t) + (s.z - door[2]) * 0.12 * k,
             z = lerp(door[2], s.z, t) - (s.x - door[0]) * 0.12 * k;
           pts.push({ x, z });
-          if (W.T.h(x, z) < WL + 0.15 || (t < 0.99 && this.near.some((o) => o !== b && FOOT[o.t] && o.t !== 'market' && inside(o, x, z, 0)))) ok = false;
+          if (W.T.h(x, z) < WL + 0.15 || (t < 0.99 && this.near.some((o) => (o === b ? imFluegel(o, x, z, 0) : FOOT[o.t] && o.t !== 'market' && inside(o, x, z, 0))))) ok = false;
         }
         if (ok) way = { pts, w: b.t === 'church' || b.t === 'keep' ? 1.9 : 1.15, cob: s.p.it.cob !== 0 };
       }

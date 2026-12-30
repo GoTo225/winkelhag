@@ -5,6 +5,7 @@ import { rng, hyp, hex, mixc, sample, clamp, kenn } from './util.js';
 import { PAL } from './parts.js';
 import { dachform } from './dach.js';
 import { podest } from './fort-verbund.js';
+import { teile } from './fluegel.js';
 const pick = (it, k, l, r) => (it[k] ? l[(it[k] - 1) % l.length] : r.p(l));
 const WEDGE = 4.8,
   REACH = 1.25,
@@ -478,7 +479,7 @@ export const grund = (P, x, z, m = 0) => {
 };
 const need = (X, O) => (O.y0 + O.ridge - 0.04 - X.y0 - X.eave - 0.05) / X.hd;
 export function joins(items, y0of, virt) {
-  const H = items.filter((i) => (i.t === 'house' || i.t === 'barn') && i.w).sort((a, b) => a.id - b.id),
+  const H = items.filter((i) => (i.t === 'house' || i.t === 'barn') && i.w).sort((a, b) => a.id - b.id).flatMap((i) => (i.fluegel ? [i, ...teile(i)] : [i])), // Flügel gleich hinter ihrem Haus
     Q = items.filter((i) => ['tower', 'keep', 'church', 'mill'].includes(i.t)).map((b) => other(b, 0)),
     // nur für die Naht: an ihnen wächst und verschwindet nichts
     Q2 = items.filter((i) => ['inn', 'abbey', 'smithy'].includes(i.t)).map((b) => other(b, 0)),
@@ -497,17 +498,20 @@ export function joins(items, y0of, virt) {
     pairs = [],
     out = new Map();
   H.forEach((it, i) => {
-    const nb = [];
-    let p = plan(it, look(it), 0);
+    const nb = [],
+      zu = it.haus === undefined ? null : P.find((q) => q.it.id === it.haus), // Haus dieses Flügels
+      quer = !!zu && it.d <= it.w; // sein First läuft immer vom Haus weg
+    let p = plan(it, look(it), 0, quer);
     for (let j = 0; j < i; j++) {
       const O = P[j];
       if (Math.abs(it.x - O.it.x) > 40) continue; // weiter reicht kein Haus
+      if (zu && O.it.haus === it.haus) continue; // Flügel treffen sich im Haus
       if (hyp(it.x - O.it.x, it.z - O.it.z) > rad(it) + rad(O.it) + REACH) continue;
       const d = depth(p, O);
       if (d > -REACH) nb.push({ O, d });
     }
-    let y = y0of(it);
-    const po = nb.find((n) => n.d > 0.08) || nb[0];
+    let y = zu ? zu.y0 : y0of(it);
+    const po = (zu && nb.find((n) => n.O === zu)) || nb.find((n) => n.d > 0.08) || nb[0];
     if (po) {
       const s = p.s,
         part = po.d > 0.08,
@@ -515,8 +519,8 @@ export function joins(items, y0of, virt) {
         dy = y - o.y0;
       if (wing(p, o, po.d)) inherit(it, s, o.s, o.it);
       if (part ? dy < 0.6 && dy > -1.7 : Math.abs(dy) < 0.3) y = o.y0;
-      let flip = false;
-      if (part && Math.max(it.w, it.d) / Math.min(it.w, it.d) < 1.9) {
+      let flip = quer;
+      if (!zu && part && Math.max(it.w, it.d) / Math.min(it.w, it.d) < 1.9) {
         // kurzer Anbau quer zum Haus: Giebel nach außen
         const b = plan(it, s, 0, true);
         if (ends(p, o).length !== 1 && ends(b, o).length === 1 && Math.abs(Math.cos(p.f.r - o.f.r)) > 0.75) flip = true;
@@ -584,7 +588,7 @@ export function joins(items, y0of, virt) {
       O.line ??= sample(w.pts, 0.35);
       if (!O.line.some((q) => Math.abs(q.x - x) < r && Math.abs(q.z - z) < r)) continue;
       const l = hyp(b[0] - a[0], b[1] - a[1]);
-      if (w.an?.some((q) => q?.id === A.it.id)) continue; // die Mauer endet in diesem Haus
+      if (w.an?.some((q) => q?.id === (A.it.haus ?? A.it.id))) continue; // die Mauer endet in diesem Haus
       const v = ((A.it.x - a[0]) * -(b[1] - a[1]) + (A.it.z - a[1]) * (b[0] - a[0])) / l;
       const L = { ...O, T: w.th + (v * w.si < 0 ? O.p : 0) };
       if (grow(A, L)) (A.stadt ??= []).push(L);
@@ -649,6 +653,13 @@ export function joins(items, y0of, virt) {
     p.key = p.sig + p.rel.concat(p.close, p.naht.slice(new Set(p.rel.concat(p.close).map((r) => r.O)).size).map((O) => ({ O }))).map((r) => kenn(r.O.it) + (r.O.sig || '')).join();
     out.set(p.it.id, p);
   }
+  // ein Haus mit Flügeln wird neu gebaut, wenn sich an einem davon etwas ändert
+  for (const p of P)
+    if (p.it.haus !== undefined) {
+      const H0 = out.get(p.it.haus);
+      (H0.fluegel ??= []).push(p);
+      H0.key += p.key;
+    }
   out.fugen = fugen(P);
   return out;
 }
