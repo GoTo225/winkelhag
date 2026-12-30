@@ -154,6 +154,12 @@ Double click, V or "Verschönern" opens the detail mode, in which the player put
 - `src/zutat.js`: `W.zu` builds the parts, one merged mesh per building, time-sliced. Only the building being decorated has one mesh per part. Lamps, smoke and moving parts go the same way as those of buildings
 - `src/detail.js`: the mode itself: camera, bar, preview, snapping, panel, keys and touch
 
+### What is offered where
+
+`src/passend.js` decides what the bar and the side panel offer for a thing, so a maypole gets no front door and a fence no dormer. `HAT` lists what a type is missing (walls, rooms, room for gates, roof, ridge, surfaces); a type without an entry gets everything, an ornament (`z…`) only what stands on the ground. A part finds its need from its place and group, so new parts need no entry. The plaster color appears where the finished model really carries plaster.
+
+This only concerns the offer. Whatever is saved keeps being built and can be changed. A conversion that no longer suits its type gets `alt: 1` in `src/umbau-art-liste.js` instead of being removed, `wenn(it)` offers it for some variants only. A conversion that found no room on its picture is shown pale. `node tools/test.mjs offers` checks this.
+
 ### Openings
 
 `it.um.off = [{ k, s, p, n, v?, g?, rd? }]` are openings cut into a building: passages, arcades, alcoves, loggias, large windows and doors. `umbau.js` applies them to the finished model, so they work for every building that is one model with walls. The castle and the town wall are made from parts and do not offer them, nor do the hermitage, the mushroom house and the hay barn, see `geht` in `umbau-loch.js`.

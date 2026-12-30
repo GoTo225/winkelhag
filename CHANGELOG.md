@@ -4,6 +4,10 @@ What is new for the player. Versions follow `MAJOR.MINOR.PATCH`: PATCH repairs o
 
 ## Unreleased
 
+- **Only what suits it:** the decorating mode now offers each building only what makes sense there. A maypole no longer gets front doors, a stone circle no dormers, and conversions such as a second roof over a roofed well are gone from the choice. What you have already built stays
+- A conversion that finds no room on this building is shown pale
+- Plaster color and roof can only be chosen where there is plaster or a roof
+
 ## 1.2.6 (2026-12-29)
 
 - **Shorter stalls at the harbor:** the longest stalls while you pull a quay are shorter, the ground is no longer computed twice when you let go, and warehouses with a winch are built in the background as well

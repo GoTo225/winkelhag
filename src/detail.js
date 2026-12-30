@@ -127,7 +127,7 @@ export function detail(c) {
   };
   // ---------- Leiste ----------
   // Gruppen, in denen es für dieses Ding etwas gibt
-  const gruppen = () => GR.filter((g) => (g === FL.NAME ? hat(D.it, 'o') : KATALOG.some((t) => t.gruppe === g && passend(D.it, t))));
+  const gruppen = () => GR.filter((g) => !D.it || (g === FL.NAME ? hat(D.it, 'o') : KATALOG.some((t) => t.gruppe === g && passend(D.it, t))));
   D.liste = () => (D.on && !art0.offen ? [...D.bilder.keys()].filter((t) => t.gruppe === gr && (!t.ort || passend(D.it, t))) : []);
   const bild = (t) => (D.bilder.get(t)?.img ? `<img src="${D.bilder.get(t).img}" alt="">` : '<span class="ic"></span>');
   D.bilder = new Map([...KATALOG, ...MUSTER.values()].map((t) => [t, { name: t.name, teil: t }]));

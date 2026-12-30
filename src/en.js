@@ -1989,6 +1989,7 @@ export const WORTE = {
   Stapelplatz: 'Stacking yard',
   Fischgestell: 'Fish rack',
   Hafengarten: 'Harbor garden',
+  Wachfeuer: 'Watch fire',
   Feuerwache: 'Fire watch',
   'Boot an Land': 'Beached boat',
   Kranwärterdach: "Crane keeper's shelter",

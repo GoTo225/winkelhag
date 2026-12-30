@@ -282,7 +282,7 @@ export const LISTE = {
     u('esse', 'Offene Esse', W.anbau, { was: 'esse', b: 4.6, rauch: 1, schild: 'hammer' }),
     u('platz', 'Großer Ambossplatz', hof, { was: 'amboss', b: 4.8, t: 3.6 }),
     u('schlot', 'Feuerschlot', W.schlot, { b: 1.5, mehr: 2, feuer: 1 }),
-    u('waffen', 'Waffenprobe', hof, { was: 'ritter', art: 'erde', b: 4.2, t: 3.2 }),
+    u('waffen', 'Waffenprobe', hof, { was: 'ritter', art: 'erde', b: 4.2, t: 3.2 }, { alt: 1 }),
   ],
   mill: [
     { k: 'fluegel', name: 'Flügel', seite: 0, bild: 'fluegel', arten: [['Gitter', fluegel, 'gitter'], ['Dreieckssegel', fluegel, 'dreieck'], ['Lamellen', fluegel, 'lamellen'], ['Sechs Flügel', fluegel, 'sechs']] },
@@ -515,16 +515,16 @@ export const LISTE = {
     u('tanz', 'Tanzboden', hof, { was: 'tanz', art: 'bohlen', b: 4.6, t: 4 }),
   ],
   zBrunnen: [d('stufen', 'Stufenring', ring, { was: 'stufen' }), d('baenke', 'Bänke ringsum', ring, { was: 'baenke' }), d('dach', 'Brunnenpavillon', ring, [['Aus Holz', { was: 'dach', min: 1.2 }], ['Mit Kuppel', { was: 'kuppel', min: 1.2 }]])],
-  zZieh: [d('dach', 'Brunnenhaus', ring, { was: 'dach', min: 1.1 }), d('beet', 'Blumenring', ring, { was: 'beet' }), d('stufen', 'Steinstufen', ring, { was: 'stufen' })],
+  zZieh: [d('dach', 'Brunnenhaus', ring, { was: 'dach', min: 1.1 }, { alt: 1 }), d('beet', 'Blumenring', ring, { was: 'beet' }), d('stufen', 'Steinstufen', ring, { was: 'stufen' })],
   zDenkmal: [d('stufen', 'Ehrenstufen', ring, { was: 'stufen' }), d('kuppel', 'Ehrentempel', ring, { was: 'kuppel', min: 1.2 }), d('hecke', 'Rosenkranz', ring, { was: 'rosen' })],
   zWasch: [u('leinen', 'Trockenplatz', hof, { was: 'tuch', art: 'erde', b: 3.8, t: 2.4 }), d('dach', 'Waschdach', ring, { was: 'dach', min: 1.4 })],
   zLinde: [d('baenke', 'Lindenbänke', ring, { was: 'baenke', min: 1.3, mehr: 0.6 }), d('lichter', 'Lampions', ring, { was: 'laternen', min: 1.6 }), d('tanz', 'Wimpelkranz', ring, { was: 'wimpel', min: 1.8 })],
   zMai: [d('wimpel', 'Wimpelkranz', ring, { was: 'wimpel', min: 1.4 }), d('beet', 'Blumenkranz', ring, { was: 'beet' }), u('tanz', 'Tanzboden', hof, { was: 'tanz', art: 'bohlen', b: 4.2, t: 3.8 })],
   zBuehne: [u('gaukler', 'Gaukler davor', hof, { was: 'gaukler', art: 'erde', b: 3.6, t: 2.6 }), d('lichter', 'Lampenkranz', ring, { was: 'laternen', mehr: 0.8 })],
-  zLager: [d('steine', 'Steinkranz', ring, { was: 'steine', min: 1.2 }), d('wimpel', 'Wimpel', ring, { was: 'wimpel', min: 1.4 })],
+  zLager: [d('steine', 'Steinkranz', ring, { was: 'steine', min: 1.2 }, { alt: 1 }), d('wimpel', 'Wimpel', ring, { was: 'wimpel', min: 1.4 }), u('wache', 'Wachfeuer', hof, { was: 'wache', art: 'erde', b: 2.8, t: 2 })],
   zBanner: [d('beet', 'Blumenbeet', ring, { was: 'beet', min: 0.6 }), u('wache', 'Ehrenwache', hof, { was: 'wache', b: 2.8, t: 2 })],
   zStand: [u('waren', 'Warenlager', hof, { was: 'waren', art: 'bohlen', b: 3, t: 2 }), u('stand', 'Nachbarstand', hof, { was: 'markt', art: 'erde', b: 3, t: 2.4 })],
-  zOfen: [d('dach', 'Ofendach', ring, { was: 'dach', min: 1.3 }), u('brote', 'Brottische', hof, { was: 'brote', b: 3, t: 2.2 }), u('holz', 'Holzvorrat', hof, { was: 'holz', art: 'erde', b: 3, t: 2.2 })],
+  zOfen: [d('dach', 'Ofendach', ring, { was: 'dach', min: 1.3 }, { alt: 1 }), u('brote', 'Brottische', hof, { was: 'brote', b: 3, t: 2.2 }), u('holz', 'Holzvorrat', hof, { was: 'holz', art: 'erde', b: 3, t: 2.2 })],
   zPavillon: [d('stufen', 'Freitreppe ringsum', ring, { was: 'stufen' }), d('spitze', 'Dachschmuck', D.spitze, [['Krone', {}], ['Engel', { was: 'engel' }], ['Eule', { was: 'vogel' }], ['Laterne', { was: 'laterne' }]]), d('hecke', 'Rosenhecke', ring, { was: 'rosen' })],
   zLaube: [d('beet', 'Blumenring', ring, { was: 'beet' }), d('spitze', 'Dachschmuck', D.spitze, [['Krone', { s: 0.8 }], ['Eule', { was: 'vogel', s: 0.8 }]]), d('hecke', 'Kleine Hecke', ring, { was: 'hecke' })],
   zSitz: [d('dach', 'Sonnendach', ring, { was: 'dach', min: 1.2 }), d('hecke', 'Rosennische', ring, { was: 'rosen', min: 0.7 })],
@@ -536,7 +536,7 @@ export const LISTE = {
   deco: [
     d('beet', 'Blumenring', ring, { was: 'beet', min: 0.7, mehr: 0.8 }, { wenn: K1('well', 'fountain', 'lamp', 'sign', 'shrine', 'scare') }),
     d('baenke', 'Bänke ringsum', ring, { was: 'baenke', min: 0.7 }, { wenn: K1('well', 'fountain', 'lamp', 'fire', 'shrine') }),
-    d('dach', 'Schutzdach', ring, { was: 'dach', min: 1.2 }, { wenn: K1('well', 'cart', 'hay', 'bees', 'boat', 'shrine') }),
+    d('dach', 'Schutzdach', ring, { was: 'dach', min: 1.2 }, { wenn: K1('cart', 'hay', 'bees', 'boat', 'shrine') }),
   ],
 };
 // Turmhelme an Burgen gehen an die runden Türme
