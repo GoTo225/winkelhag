@@ -1070,7 +1070,7 @@ export class World {
     this.maskT = performance.now();
     const k = BILD / SIZE,
       q = (v) => (v / SIZE + 0.5) * BILD,
-      { c1, c2, c3, c4 } = this.T,
+      { c1, c2, c3, c4, t1, t2, t3, t4 } = this.T,
       // Beim Ziehen nur das Stück um das Gezogene, das Ganze folgt, wenn die Hand ruht oder loslässt
       b = !ganz && this.handB && join(this.malB, this.handB),
       eck = (v) => clamp(Math.round(q(v)), 0, BILD),
@@ -1093,7 +1093,22 @@ export class World {
       c.globalCompositeOperation = 'lighter';
       c.lineCap = c.lineJoin = 'round';
     }
+    // liegt außerhalb des Stücks, m: Rand in Metern
+    const [X0, Y0, X1, Y1] = teil ? teil.map((v) => (v / BILD - 0.5) * SIZE) : [],
+      fern = (x0, z0, x1, z1, m) => teil && (x1 + m < X0 || x0 - m > X1 || z1 + m < Y0 || z0 - m > Y1),
+      fernab = (p, m) => {
+        if (!teil) return false;
+        let [a, b, c, d] = [1e9, 1e9, -1e9, -1e9];
+        for (const v of p) {
+          if (v.x < a) a = v.x;
+          if (v.x > c) c = v.x;
+          if (v.z < b) b = v.z;
+          if (v.z > d) d = v.z;
+        }
+        return fern(a, b, c, d, m);
+      };
     const line = (c, p, w, col) => {
+      if (fernab(p, w)) return;
       c.strokeStyle = col;
       c.lineWidth = w * k;
       c.beginPath();
@@ -1120,6 +1135,7 @@ export class World {
       }
     }
     const box = (c, b, m, col) => {
+      if (fern(b.x, b.z, b.x, b.z, (b.r || b.w + b.d) + m)) return;
       c.save();
       c.translate(q(b.x), q(b.z));
       c.rotate(-(b.rot || 0));
@@ -1131,6 +1147,7 @@ export class World {
       c.restore();
     };
     const dot = (c, x, z, r, col) => {
+      if (fern(x, z, x, z, r)) return;
       const g = c.createRadialGradient(q(x), q(z), 0, q(x), q(z), r * k);
       g.addColorStop(0, `rgba(${col},1)`);
       g.addColorStop(0.35, `rgba(${col},.5)`);
@@ -1163,6 +1180,7 @@ export class World {
     // Vor Türen, Bänken und Vorräten an der Stadtmauer ist die Wiese abgetreten
     for (const n of this.M.values()) if (!n.bau || n.bau.done) for (const [x0, z0, x1, z1, w] of n.out.tritt || []) for (const [d, a] of [[0.6, 50], [0, 90]]) line(c1, [{ x: x0, z: z0 }, { x: x1, z: z1 }], w + d, `rgb(0,${a},0)`);
     const poly = (c, p, col) => {
+      if (fernab(p, 1)) return;
       c.fillStyle = col;
       c.beginPath();
       p.forEach((a, i) => c[i ? 'lineTo' : 'moveTo'](q(a.x), q(a.z)));
@@ -1188,7 +1206,7 @@ export class World {
     c4.lineCap = c4.lineJoin = 'round';
     for (const [m, v] of [[1.5, 85], [0.7, 170], [0, 255]]) for (const g of nasseGraeben()) line(c4, g.l, g.w + m, `rgb(${v},0,0)`);
     if (teil) for (const c of [c1, c2, c3, c4]) c.restore();
-    this.T.laden(teil);
+    t1.needsUpdate = t2.needsUpdate = t3.needsUpdate = t4.needsUpdate = true;
   }
   mkWheel() {
     const g = new G(4),

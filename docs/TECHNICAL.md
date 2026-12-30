@@ -35,7 +35,7 @@ The game renders with WebGPU (three.js 0.188, `WebGPURenderer`). All shaders are
 - Workers have no import map. Files in `src/` therefore import three.js by path: `../vendor/three.webgpu.js` and `../vendor/three.tsl.js`, never `three` or `three/tsl`
 - A building plan may only use the item, `ctx` and what the worker knows. New global state that plans read has to be sent along in `lage`. What a plan leaves in `out` must be plain data
 - While someone drags, ground masks, trees and the gaps between houses are updated in a different frame than `sync`
-- While someone drags, `paint` in `src/world.js` only paints the masks around the dragged thing and `laden` in `src/terrain.js` only uploads that part. The whole map follows when the hand rests or lets go. `node tools/test.mjs groundMask` compares both
+- While someone drags, `paint` in `src/world.js` only paints the masks around the dragged thing. Uploading them whole is cheap, uploading parts of them was measured to be much slower. The whole map follows when the hand rests or lets go. `node tools/test.mjs groundMask` compares both
 
 ## Memory
 

@@ -93,21 +93,8 @@ function tiles(g, V, n, levels, skip = () => false) {
   };
   return { list: T_, fit };
 }
-const KACHEL = 256;
-// Leinwand und Textur für eine Bodenmaske
-function maske(n) {
-  const c = document.createElement('canvas');
-  c.width = c.height = n;
-  const t = new T.CanvasTexture(c);
-  t.flipY = false;
-  t.generateMipmaps = false;
-  t.minFilter = T.LinearFilter;
-  t.colorSpace = T.NoColorSpace;
-  return [c.getContext('2d'), t];
-}
 export class Terrain {
   constructor(scene, R) {
-    this.R = R;
     this.H = new Float32Array(N * N); // was man sieht
     this.G = new Float32Array(N * N); // Wiese ohne Flüsse, Seen und Hügel, das wird gespeichert
     this.Z = new Float32Array(N * N); // Ziel, dahin gleitet H
@@ -132,10 +119,20 @@ export class Terrain {
     this.tex.minFilter = this.tex.magFilter = T.LinearFilter;
     U.uHt.value = this.tex;
     // Masken: M1 = Weg, Hausgrund, Lampenlicht. M2 = Pflaster, Acker, Blumen
-    [this.c1, this.t1] = maske(BILD);
-    [this.c2, this.t2] = maske(BILD);
-    [this.c3, this.t3] = maske(BILD);
-    [this.c4, this.t4] = maske(BILD);
+    const cv = () => {
+      const c = document.createElement('canvas');
+      c.width = c.height = BILD;
+      const t = new T.CanvasTexture(c);
+      t.flipY = false;
+      t.generateMipmaps = false;
+      t.minFilter = T.LinearFilter;
+      t.colorSpace = T.NoColorSpace;
+      return [c.getContext('2d'), t];
+    };
+    [this.c1, this.t1] = cv();
+    [this.c2, this.t2] = cv();
+    [this.c3, this.t3] = cv();
+    [this.c4, this.t4] = cv();
     U.uGr.value = this.t4;
     this.t3.minFilter = this.t3.magFilter = T.NearestFilter;
     U.uM3.value = this.t3;
@@ -227,22 +224,6 @@ export class Terrain {
       this.update(a, b, c, e);
     }
     return d;
-  }
-  // Bodenmasken auf die Grafikkarte bringen. b: nur dieses Stück [x0, y0, x1, y1] in Bildpunkten, in Kacheln über ein kleines Bild
-  laden(b) {
-    const L = [[this.c1, this.t1], [this.c2, this.t2], [this.c3, this.t3], [this.c4, this.t4]];
-    if (!b) return L.forEach((q) => (q[1].needsUpdate = true));
-    for (const [c, t] of L)
-      for (let y = b[1]; y < b[3]; y += KACHEL)
-        for (let x = b[0]; x < b[2]; x += KACHEL) {
-          const w = Math.min(KACHEL, b[2] - x),
-            h = Math.min(KACHEL, b[3] - y),
-            [k, u] = (this.kachel ??= maske(KACHEL));
-          k.globalCompositeOperation = 'copy';
-          k.drawImage(c.canvas, x, y, w, h, 0, 0, w, h);
-          u.needsUpdate = true;
-          this.R.copyTextureToTexture(u, t, new T.Box2(new T.Vector2(0, 0), new T.Vector2(w, h)), new T.Vector2(x, y));
-        }
   }
   // Fernsicht ans Meer anpassen und hingleiten
   distant(dt) {
