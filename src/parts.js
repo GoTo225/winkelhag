@@ -789,7 +789,9 @@ export function door(g, m0, u, r, { w = 1.05, h = 2.05, paint = PAL.wood[1], fra
   }
   g.wt = 0;
   if (arch) {
+    g.mk = M.stone;
     A.ring(g, m, u, s, 0.25, oi, 0.13, () => stoneC(r, sc, 0.6));
+    g.mk = M.wood;
     for (const k of [-1, 1]) quoins(g, m, u + (k * w) / 2, k, v, s, sc, r, { o0: oi, o1: 0.12, w: [0.21, 0.35], over: 0, h: 0.36 });
   } else {
     for (const k of [-1, 1]) g.hx(m, u + k * (w / 2 + 0.06) - 0.08, u + k * (w / 2 + 0.06) + 0.08, v, v + h + 0.05, oi, 0.13, vary(r, frame, 0.1));

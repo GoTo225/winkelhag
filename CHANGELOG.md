@@ -7,6 +7,9 @@ What is new for the player. Versions follow `MAJOR.MINOR.PATCH`: PATCH repairs o
 - **Only what suits it:** the decorating mode now offers each building only what makes sense there. A maypole no longer gets front doors, a stone circle no dormers, and conversions such as a second roof over a roofed well are gone from the choice. What you have already built stays
 - A conversion that finds no room on this building is shown pale
 - Plaster color and roof can only be chosen where there is plaster or a roof
+- **Town walls from the inside:** the side facing the town now looks as good as the outside, with piers, arches, wooden supports and small windows. Towers have doors to the town, and open towers are furnished on the ground floor
+- People use the space along the wall: firewood, spears, sheds, benches, fountains and fruit trees, depending on whether a gate, a street or houses are near
+- The stones around arched doors no longer look like wood
 
 ## 1.2.6 (2026-12-29)
 
