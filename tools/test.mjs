@@ -1287,21 +1287,27 @@ const TESTS = {
       await p.run(() => {
         __g.W.add({ t: 'house', x: 0, z: 0, w: 8, d: 5, h: 2, rot: 0, seed: 5 });
         __g.W.sync();
-        __g.select(__g.W.items[0]);
+        __g.vil.dirt();
       });
+      // saving rounds the ground to 2.5 mm, so shapes are compared on ground that has been saved once
+      await p.wait(1500);
+      await p.reload();
+      await p.run(() => __g.select(__g.W.items[0]));
       await p.look({ x: 0, z: 2, d: 34, a: 0.4, e: 0.8 });
-      await p.until(() => __g.ready() && !__g.W.T.mv, 'the house stands');
+      await p.until(() => __g.ready() && !__g.W.T.mv && !!__g.W.M.get(__g.W.items[0].id)?.mesh, 'the house stands');
       await p.wait(600);
       const plain = await p.items(),
         steps = () => p.run(() => __g.steps[0]),
         wing = (s = 0) => p.run((s) => __g.W.items[0].fluegel?.find((f) => f.s === s) || null, s),
-        shape = () =>
-          p.run(() => {
+        shape = async () => {
+          await p.until(() => !__g.W.queue.length && !!__g.W.M.get(__g.W.items[0].id)?.mesh, 'the house stands');
+          return p.run(() => {
             const g = __g.W.M.get(__g.W.items[0].id).mesh.geometry;
             let h = 7;
             for (const v of g.attributes.position.array) h = (Math.imul(h, 31) + Math.round(v * 1000)) | 0;
             return h;
-          }),
+          });
+        },
         old = await shape(),
         // the lowest handle with this name on the screen belongs to the wall in front
         grip = (name) =>
