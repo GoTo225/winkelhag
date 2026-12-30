@@ -1789,7 +1789,7 @@ function frame(ms, once) {
     brushT = ms;
     W.ground(ter.moved);
     if (fl === 2) W.lv++;
-    W.sync();
+    W.sync(null, 'zug');
   }
   if (act?.kind === 'land') {
     ter.brush(act.p.x, act.p.z, size.land, act.m, act.m === 'dig' ? dt * 5 : act.m === 'flat' ? dt * 2.5 : dt * 3.2, act.ref);
@@ -1851,9 +1851,13 @@ function frame(ms, once) {
     if (!booting && !lod.jobs.length && ms > lodWait && fr % 2) weit.ruhe(ms);
     weit.vor(cam);
   }
+  // Bild, Spiegelung und Schatten zeigen denselben Stand: Lage aller Dinge nur einmal rechnen
+  scene.updateMatrixWorld();
+  scene.matrixWorldAutoUpdate = false;
   if (once || (booting ? malt && ++mb % curQ.w === 0 : fr % curQ.w === curQ.w - 1)) mirror(once); // versetzt, damit Schatten und Spiegelung nicht im selben Bild anfallen
   lod.px = tan / post.h;
   if (malt) post.render(scene, cam, { foc: pho.foc(view.d), dof: pho.on ? pho.dof : curQ.dof * (once || view.d < 120 ? 1 : 0.4), night: U.uNight.value, ao: curQ.ao, aoN: curQ.aoN || 14, t: time, sky, rays: curQ.ray || 0, feld: det.feld() });
+  scene.matrixWorldAutoUpdate = true;
   zugleich = false;
   weit?.nach();
   if (booting && malt && !once) unterwegs();

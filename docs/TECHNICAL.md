@@ -36,6 +36,7 @@ The game renders with WebGPU (three.js 0.188, `WebGPURenderer`). All shaders are
 - A building plan may only use the item, `ctx` and what the worker knows. New global state that plans read has to be sent along in `lage`. What a plan leaves in `out` must be plain data
 - While someone drags, ground masks, trees and the gaps between houses are updated in a different frame than `sync`
 - While someone drags, `paint` in `src/world.js` only paints the masks around the dragged thing. Uploading them whole is cheap, uploading parts of them was measured to be much slower. The whole map follows when the hand rests or lets go. `node tools/test.mjs groundMask` compares both
+- While a hand pulls a quay or a path, `W.sync(act, 'zug')` in `src/world.js` leaves roofs (`joins`) and connections (`verbund.sync`) to the next two frames, and the light pass `sync(act, false)` skips both. Areas the connections have not seen yet wait in `vzOffen`. `sync(act)` on release does everything at once, so the result does not depend on the number of frames. The test `pulledQuay` compares it with a map matched anew
 
 ## Memory
 

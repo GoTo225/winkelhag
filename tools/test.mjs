@@ -1354,6 +1354,50 @@ const TESTS = {
       await ok('the same connections as looked up anew', r.links > 5 && !r.wrong, JSON.stringify(r));
     },
   ],
+  // In the hand, roofs and connections are looked up in frames of their own. After letting go everything must be as if looked up anew
+  pulledQuay: [
+    {},
+    async (p, ok) => {
+      await p.newMap('dorf-gross-82');
+      const r = await p.run(async () => {
+        const { W } = __g, V = W.verbund, plain = (L) => JSON.stringify(L.map((c) => [c.k, c.gap, c.a.id, c.b?.id, c.c?.id, c.L.weg, c.L.key])),
+          roofs = () => JSON.stringify([...W.J].map(([id, q]) => [id, q.key])),
+          b = W.items.filter((i) => i.t === 'house').sort((a, b) => Math.hypot(a.x, a.z) - Math.hypot(b.x, b.z))[0],
+          k = { t: 'kai', fest: 1, k: 1, w: 4.6, mat: 'stein', leb: 3, sp: 0, seed: 7, pts: [[b.x - 30, b.z + 9], [b.x - 10, b.z + 10], [b.x + 10, b.z + 9], [b.x + 30, b.z + 10]] },
+          out = { frames: 0, looks: 0, links: 0, changed: 0, wrong: 0, roofs: 0 }, s = V.sync;
+        W.add(k);
+        W.sync();
+        let last = plain(V.L);
+        for (let round = 0; round < 4; round++) {
+          const d = Object.getOwnPropertyDescriptor(W, 'hand');
+          Object.defineProperty(W, 'hand', { configurable: true, get: () => true, set() {} });
+          V.sync = function (...a) { out.looks++; return s.apply(this, a); };
+          for (let i = 0; i < 24; i++) {
+            k.pts[1 + (round % 2)][1] += round % 2 ? -0.35 : 0.35;
+            k.pts[2][0] += Math.sin(i + round) * 0.8;
+            out.frames++;
+            W.sync(k, i % 8 === 7 && 'zug');
+            await new Promise((f) => requestAnimationFrame(f));
+          }
+          delete V.sync;
+          Object.defineProperty(W, 'hand', { ...d, value: false });
+          W.sync(k);
+          for (let i = 0; i < 400 && (W.bodenOffen || W.queue.length); i++) await new Promise((f) => setTimeout(f, 50));
+          const now = plain(V.L), j = roofs();
+          if (now !== last) out.changed++;
+          last = now;
+          W.tv++; // everything anew
+          W.sync();
+          out.links = Math.max(out.links, V.L.length);
+          if (plain(V.L) !== now) out.wrong++;
+          if (roofs() !== j) out.roofs++;
+        }
+        return out;
+      });
+      await ok('looked up now and then while the quay is pulled', r.looks >= 8 && r.looks < r.frames * 0.7, JSON.stringify(r));
+      await ok('after letting go the same connections and roofs as looked up anew', r.links > 5 && !r.wrong && !r.roofs, JSON.stringify(r));
+    },
+  ],
   // While a hand pulls something, only the ground around it is painted. It must show the same as painting everything
   groundMask: [
     {},

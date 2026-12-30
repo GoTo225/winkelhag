@@ -4,7 +4,7 @@ import { WL } from './shade.js';
 import { PLAY } from './terrain.js';
 import { topOf } from './world.js';
 import { Frame } from './geo.js';
-import { clamp, hyp, FOOT, half, local, sample } from './util.js';
+import { clamp, hyp, lerp, FOOT, half, local, sample } from './util.js';
 import { LAND } from './land.js';
 import { txt } from './sprache.js';
 import { GRIFFE, FREI, FLACH } from './extra.js';
@@ -26,7 +26,8 @@ export function makeHandles(c, S) {
   const { cam, W, ter, snd, MIN } = c,
     H = document.querySelector('#handles'),
     pv = new T.Vector3();
-  let hs = [];
+  let hs = [],
+    voll = 0; // so lange dauert ein voller Abgleich hier etwa, in ms
   function build() {
     H.innerHTML = '';
     hs = [];
@@ -79,9 +80,12 @@ export function makeHandles(c, S) {
           halten(it, s);
           S.dim(S.measure(it, o.what), m);
           const n = performance.now(),
-            full = n - last > 140;
-          if (full) last = n;
-          W.sync(it, full);
+            full = n - last > Math.max(140, voll * 8); // auf langsamen Rechnern seltener, damit das Ziehen flüssig bleibt
+          W.sync(it, full && 'zug');
+          if (full) {
+            last = performance.now();
+            voll = lerp(voll, last - n, 0.5);
+          }
           if (!FOOT[it.t] && !it.pts) W.nat.sync(W, W.now);
         };
         b.onpointerup = (u) => {

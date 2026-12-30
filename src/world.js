@@ -358,7 +358,16 @@ export class World {
       this.still = false;
     }
   }
+  // full: true alles, false nur das Gezogene, 'zug' alles, aber in der Hand über mehrere Bilder verteilt
   sync(act = null, full = true) {
+    // Kai und Weg ändern an Dächern und Verbindungen der Häuser wenig. In der Hand kommen beide darum erst in den Bildern nach dem
+    // vollen Abgleich dran, jedes für sich. Beim Loslassen rechnet full = true alles in einem Zug, das Ergebnis ist dasselbe
+    const D = act || (full === 'zug' ? this.zugD : null), // ohne act: das Gelände gleitet, während jemand zieht
+      kurz = full !== true && this.hand && !!this.J && (D?.t === 'kai' || D?.t === 'path'),
+      nach = kurz ? (full ? 0 : this.nach || 0) : 3; // 2: Dächer, 1: Verbindungen, 3: beides
+    this.nach = kurz ? (full ? 2 : Math.max(0, nach - 1)) : 0;
+    this.zugD = kurz ? D : null;
+    full = !!full;
     this.zu.neu = true;
     stamp(this.items);
     // Beim Ziehen (full = false) nur anfassen, was gebraucht wird
@@ -428,15 +437,22 @@ export class World {
       }
     // auch die Baustelle eines Baus, der schon wieder weg ist, bevor sein erstes Modell stand
     for (const id of this.sites.keys()) if (!this.byId.has(id)) this.sites.delete(id);
-    this.J = joins(this.items, (i) => this.base(i), this.virt);
-    this.fuge.sync(this.J.fugen, act);
+    if (nach > 1) {
+      this.J = joins(this.items, (i) => this.base(i), this.virt);
+      this.fuge.sync(this.J.fugen, act);
+    }
     // auch dort neu prüfen, wo das Gezogene zuletzt stand
     const vz = full ? zone && [...zone] : act && [B.get(act.id)];
     if (vz && this.zugB) vz.push(this.zugB);
     this.zugB = act && B.get(act.id);
     if (act && this.hand) for (const z of [this.handB, this.zugB]) this.malB = join(this.malB, z || this.zugB); // hier malt paint den Boden neu
     if (act) this.handB = this.zugB;
-    this.verbund.sync(vz, full ? null : act);
+    // was die Verbindungen noch nicht gesehen haben, null heißt alles
+    this.vzOffen = !vz || this.vzOffen === null ? null : [...(this.vzOffen || []), ...vz];
+    if (nach & 1) {
+      this.verbund.sync(this.vzOffen, full || kurz ? null : act);
+      this.vzOffen = undefined;
+    }
     // beim Ziehen sofort: das Ding selbst und Häuser, deren Anschluss sich gerade ändert
     const jn = (i) => (i.of && this.M.get(i.id)?.pj !== J.get(i.id)) || this.M.get(i.id)?.key === '' || (this.M.get(i.id)?.jk ?? '') !== (this.J.get(i.id)?.key ?? '') || (full && (this.M.get(i.id)?.vk ?? '') !== this.verbund.key(i.id)),
       list = !full
@@ -942,6 +958,9 @@ export class World {
       voll = this.hand;
       if (this.get(it.id) === it) this.sync(it, false);
     }
+    if (!this.hand) this.zugD = null;
+    // die Hand hält kurz still: nachholen, was vom letzten Abgleich noch fehlt
+    if (this.nach && this.hand && !voll && t0 - this.ruckT > 60 && this.get(this.zugD?.id) === this.zugD) this.sync(this.zugD, false);
     if (this.late && t0 - (this.M.get(this.late.id)?.t ?? 0) > 120) {
       const it = this.late;
       this.late = null;
