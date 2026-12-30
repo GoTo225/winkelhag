@@ -253,7 +253,7 @@ const TUER = [
       for (const k of [-1, 1]) buege(g, m, k * 0.56, h - 0.15, h + 0.3, 0.55, S.tc);
       pult(z, -0.78, 0.78, h + 0.28, h + 0.68, 0.75);
     }
-    if (r.is(0.5)) {
+    if (r.is(0.5) && !z.allein) {
       const e = z.f.sub(0.82, z.h(0.82, 0.3), 0.3);
       Z.eimer(g, e, 0, 0, 0, r, PAL.wood[0], 1);
     }

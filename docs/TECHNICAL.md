@@ -154,6 +154,17 @@ Double click, V or "Verschönern" opens the detail mode, in which the player put
 - `src/zutat.js`: `W.zu` builds the parts, one merged mesh per building, time-sliced. Only the building being decorated has one mesh per part. Lamps, smoke and moving parts go the same way as those of buildings
 - `src/detail.js`: the mode itself: camera, bar, preview, snapping, panel, keys and touch
 
+### Drawn staircase
+
+The part `treppenzug` is drawn along the walls. Its entry holds, besides the usual fields, `p` (foot), `w` (metres along the wall from the foot to the middle of the top landing, positive to the right when you look at the wall), `h` (height of the top landing) and optionally `u: 1` (starts on a landing at a door), `o: 1` (ends at a door that is already there) and `x` (bit 1: no railing at the end, bit 2: none at the start, because another staircase joins). The whole path follows from the entry, the model and the ground.
+
+- `src/treppenzug-weg.js`: `koerper` samples the building into 10 cm cells, `plan` traces the outline of the walls, follows it from the foot around corners and curves, divides it into steps and landings and checks headroom, front doors, water and slope. What does not fit first gets lower, then shorter. A corner of about 90 degrees gets a landing, a flatter one wedge steps, a round wall winds without landings
+- `src/zutat-treppenzug.js`: builds the kinds from the plan. New kinds go to the end
+- `src/treppenzug-hand.js`: the gesture. It wraps the methods of `detail.js`. The preview is computed from the rounded entry that will be saved, so nothing moves on release. Neighbouring houses, town walls and trees only count here, not when a map is loaded
+- `src/verbund-leben.js` sends villagers up `g.out.lauf`, they disappear behind the door for a moment and come back
+
+`node tools/test.mjs staircase` plans and draws staircases on straight, round and octagonal walls and on a slope.
+
 ### Openings
 
 `it.um.off = [{ k, s, p, n, v?, g?, rd? }]` are openings cut into a building: passages, arcades, alcoves, loggias, large windows and doors. `umbau.js` applies them to the finished model, so they work for every building that is one model with walls. The castle and the town wall are made from parts and do not offer them, nor do the hermitage, the mushroom house and the hay barn, see `geht` in `umbau-loch.js`.

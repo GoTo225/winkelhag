@@ -431,7 +431,7 @@ export function treppenzug(tuer) {
       if (!pl.o) {
         const b = new G(z.sd + 5);
         b.sd = g.sd;
-        tuer.bau(b, w, rng(z.sd, 5), { v: [0, 0, 2, 1][z.R(6).i(4)], g: 1, neig: 0.8, st: z.S, h: () => -3, y0u: 3, frei: [0.6, 0.6, 2, 2], rund: e.k === 'b' ? e.R - d : 0, still: z.still });
+        tuer.bau(b, w, rng(z.sd, 5), { allein: 1, v: [0, 0, 2, 1][z.R(6).i(4)], g: 1, neig: 0.8, st: z.S, h: () => -3, y0u: 3, frei: [0.6, 0.6, 2, 2], rund: e.k === 'b' ? e.R - d : 0, still: z.still });
         g.add(b);
         for (const k in b.out) if (g.out[k]) g.out[k].push(...b.out[k]);
       }

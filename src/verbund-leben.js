@@ -40,6 +40,7 @@ export function leben(W, scene) {
     f.n = e.e[hin ? 1 : 0].k;
   }
   return {
+    wo: () => F.filter((f) => f.on && !(f.rein && f.w > 0)).map((f) => [f.x, f.y, f.z]), // für Prüfungen
     build() {
       E = new Map();
       N = new Map();

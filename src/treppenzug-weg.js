@@ -777,7 +777,7 @@ function pruefe(K, V, B, y0, o) {
           if (voll(K, p[0], t.y + h, p[1])) {
             const v = ((a, b) => ((d) => [a[0] / d, a[1] / d])(hyp(...a) || 1))([t.n0[0] + t.n1[0], t.n0[1] + t.n1[1]]);
             for (let d = 0.1; d < 0.75; d += 0.1) if (P.every((e) => HOCH.every((k) => !voll(K, e[0] + v[0] * d, t.y + k, e[1] + v[1] * d)))) return { q: t.q0, warum: 'eng', mehr: d, i: t.e.i, ecke: t.ecke };
-            return { q: t.q0, warum: h > 1.3 ? 'traufe' : 'weg', wo: [...p, t.y, h].map((v) => +v.toFixed(1)) };
+            return { q: t.q0, warum: h > 1.3 ? 'traufe' : 'weg' };
           }
     if (o.nachbar)
       for (const p of [A, P[1]]) {
@@ -899,7 +899,6 @@ export function plan(S, z, o = {}) {
       }
       if (!e) break;
       (o.w ??= {})[e.r.warum] = 1;
-      o.log?.push([s.toFixed(1), (h - dh).toFixed(1), e.r.warum, e.r.q.toFixed(1), JSON.stringify(e.r.wo)].join(' '));
       weiter = Math.max(weiter, zuWand(e.P, e.r.q) - ABSATZ / 2);
       if (!['traufe', 'eng', 'wand', 'weg'].includes(e.r.warum) || e.r.q < 0.8) break; // tiefer hilft nicht
     }
