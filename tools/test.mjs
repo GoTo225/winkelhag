@@ -295,6 +295,47 @@ const TESTS = {
       await ok('page and worker build the same', a === b, [a, b]);
     },
   ],
+  // Parts that belong to a kind of building: every kind has at least three, and the bar shows them in a tab of their own
+  'own-parts': [
+    {},
+    async (p, ok) => {
+      await p.meadow(60);
+      const few = await p.run(async () => {
+        const { eigene } = await import('./src/zutat-eigen.js'),
+          { verzierbar, KATALOG } = await import('./src/zutat.js'),
+          { NAMES } = await import('./src/extra.js');
+        window.__eigen = eigene;
+        const own = ['house', 'barn', 'inn', 'church', 'abbey', 'keep', 'tower', 'ruin', 'wall', 'mill', 'smithy', 'market', ...Object.keys(NAMES)],
+          pieces = ['hofbau', 'hofplatz', 'koppel', 'gartenbeet', 'obstgarten']; // of a farm, decorated as a whole
+        return { few: own.filter((t) => !pieces.includes(t) && verzierbar({ t }) && eigene({ t }).length < 3), twice: KATALOG.length - new Set(KATALOG.map((t) => t.k)).size, knights: eigene({ t: 'keep' }).length, all: KATALOG.length };
+      });
+      await ok('every kind of building has at least three parts of its own', !few.few.length, few.few);
+      await ok('a castle has at least twenty', few.knights >= 20, few.knights);
+      await ok('no key appears twice', !few.twice, few.twice);
+      await p.run(() => {
+        __g.W.add({ t: 'baecker', x: 0, z: 0, w: 8, d: 6, h: 2, rot: 0, seed: 5 });
+        __g.W.add({ t: 'keep', x: 30, z: 0, w: 9, d: 9, h: 3, rot: 0, seed: 6 });
+        __g.W.sync();
+      });
+      await p.until(() => __g.ready(), 'the buildings stand', 60);
+      const tab = () => p.run(() => [...document.querySelectorAll('#teile [data-k]')].map((b) => b.dataset.k)),
+        want = (i) => p.run((i) => __eigen(__g.W.items[i]).map((t) => t.k), i),
+        open = async (i) => {
+          await p.run((i) => __g.det.open(__g.W.items[i]), i);
+          await p.until(() => __g.det.on, 'the detail mode', 20);
+        };
+      await open(0);
+      await p.press('#teile [data-g="dazu"]');
+      const a = await tab();
+      await ok('the tab holds what suits the bakery', a.length >= 3 && JSON.stringify(a) === JSON.stringify(await want(0)), a);
+      await p.press(`#teile [data-k="${a[0]}"]`);
+      await ok('choosing a part stays in the tab', await p.run(() => document.querySelector('#teile [data-g="dazu"]').ariaSelected === 'true'));
+      await p.run(() => __g.det.close());
+      await open(1);
+      const b = await tab();
+      await ok('the open tab follows to the next building', JSON.stringify(b) === JSON.stringify(await want(1)) && b[0] !== a[0], b);
+    },
+  ],
   details: [
     {},
     async (p, ok) => {

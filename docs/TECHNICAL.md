@@ -150,6 +150,9 @@ Double click, V or "Verschönern" opens the detail mode, in which the player put
 
 - `src/zutat-wand.js` (`WAND`): parts for walls. The entries are in `src/zutat-tuer.js` (doors, windows, stairs, porches) and `src/zutat-schmuck.js` (decoration)
 - `src/zutat-dach.js` (`DACH`): on the slope (`dach`) and on the ridge (`first`). `src/zutat-boden.js` (`BODEN`): props, garden and animals
+- `src/zutat-zunft.js` (`ZUNFT`: trades), `src/zutat-leben.js` (`LEBEN`: trade, farm, faith, learning, play), `src/zutat-ritter.js` (`RITTER`: knights): loose things that tell what a building is for. `eigen(types, key, …)` is `zutat(…)` plus the building types the part belongs to. `src/zutat-mehr.js` (`MEHR`): seasons, feasts and quiet corners for every building
+- `src/zutat-eigen.js`: gathers these four. `eigene(it)` returns the parts that belong to a building; the bar shows them in the tab "Passend dazu" right after the conversions. Every part also stands in its ordinary group, so each one is there for every building. `AUCH` adds types to a part without touching its entry
+- `src/zutat-leute.js`: people, animals and small helpers (`mann`, `kind`, `vier`, `tisch`, `schlaegt`). These figures are fixed parts of an object, not villagers who walk around. Knightly parts take the coat of arms of their castle from `z.S.wa`, made by `wappenfarben(it)`
 - `src/zutat-teile.js`: `zutat(…)`, which makes an entry, and shared pieces such as steps, fruit baskets, lanterns, cats and swinging parts
 - `src/zutat-ort.js`: rays through a grid of the model's faces, seating, search for the nearest place, and `rundung`, which measures the radius of a round wall
 - `src/zutat-rund.js`: bends a finished wall part around a tower. Flat things follow the curve, what stands far out stays straight in front. Straight walls never get here

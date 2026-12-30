@@ -17,8 +17,10 @@ import { LAND } from './land.js';
 import * as WAND from './zutat-wand.js';
 import * as DACH from './zutat-dach.js';
 import * as BODEN from './zutat-boden.js';
+import * as EIGEN from './zutat-eigen.js';
+import { wappenfarben } from './zutat-ritter.js';
 import { szene, sitz, weite, boden, ursprung, bauten } from './zutat-ort.js';
-export const KATALOG = [WAND, DACH, BODEN].flatMap((m) => Object.values(m).filter((l) => Array.isArray(l) && l[0]?.bau && l[0].ort).flat());
+export const KATALOG = [WAND, DACH, BODEN, EIGEN].flatMap((m) => Object.values(m).filter((l) => Array.isArray(l) && l[0]?.bau && l[0].ort).flat());
 export const TEIL = new Map(KATALOG.map((t) => [t.k, t]));
 const NICHT = { tree: 1, flower: 1, field: 1, platz: 1, path: 1 },
   KEIN = [],
@@ -123,7 +125,7 @@ export function lage(S, t, m, s, still) {
   const { f } = s,
     vorn = f.p(0, 0, 0.45);
   return {
-    st: farben(S),
+    st: { ...farben(S), wa: wappenfarben(S.it) },
     neig: s.neig,
     rund: s.rund, // Halbmesser einer runden Wand
     y0u: f.y - (t.ort === 'boden' ? f.y : boden(S, vorn[0], f.y, vorn[2]).y),

@@ -7,6 +7,7 @@ import { clamp, lerp, hyp, TAU } from './util.js';
 import { txt } from './sprache.js';
 import { KATALOG, TEIL, verzierbar, masse, baue } from './zutat.js';
 import { umbauLeiste } from './umbau-art-leiste.js';
+import { eigene } from './zutat-eigen.js';
 import { doppelt, szene, unterZeiger, platz, merken, weite, wandNah, boden, strahl, vorrat, plus, dot } from './zutat-ort.js';
 import { hand as oeffnen } from './umbau-loch-hand.js';
 import { MUSTER } from './umbau-flaeche.js';
@@ -14,6 +15,7 @@ import * as FL from './umbau-flaeche-wahl.js';
 import { hat, passend } from './passend.js';
 const $ = (s) => document.querySelector(s),
   GR = [...new Set(KATALOG.map((t) => t.gruppe)), FL.NAME],
+  DAZU = 'Passend dazu', // Karte mit den Teilen, die zu diesem Gebäude gehören, siehe zutat-eigen.js
   NAH = 3.5, // so nah darf die Ansicht heran
   WOHIN = { wand: 'Das passt nur an eine Wand.', dach: 'Das gehört aufs Dach.', first: 'Das gehört oben auf den First.', boden: 'Hier ist kein Platz dafür.' };
 export function detail(c) {
@@ -73,6 +75,7 @@ export function detail(c) {
     D.hoch = clamp(H * 0.4 - 2.2, -0.8, 8); // die Leiste verdeckt unten etwas
     W.zu.edit = it.id;
     W.zu.neu = true;
+    if (gr === DAZU && !eigene(it).length) gr = GR[0];
     wahl = muster = zug = ueber = D.sel = null;
     document.body.classList.add('detail');
     el.hidden = false;
@@ -128,7 +131,8 @@ export function detail(c) {
   // ---------- Leiste ----------
   // Gruppen, in denen es für dieses Ding etwas gibt
   const gruppen = () => GR.filter((g) => !D.it || (g === FL.NAME ? hat(D.it, 'o') : KATALOG.some((t) => t.gruppe === g && passend(D.it, t))));
-  D.liste = () => (D.on && !art0.offen ? [...D.bilder.keys()].filter((t) => t.gruppe === gr && (!t.ort || passend(D.it, t))) : []);
+  const dazu = () => (D.it ? eigene(D.it).filter((t) => passend(D.it, t)) : []);
+  D.liste = () => (!D.on || art0.offen ? [] : gr === DAZU ? dazu() : [...D.bilder.keys()].filter((t) => t.gruppe === gr && (!t.ort || passend(D.it, t))));
   const bild = (t) => (D.bilder.get(t)?.img ? `<img src="${D.bilder.get(t).img}" alt="">` : '<span class="ic"></span>');
   D.bilder = new Map([...KATALOG, ...MUSTER.values()].map((t) => [t, { name: t.name, teil: t }]));
   D.bild = (e) => {
@@ -137,11 +141,11 @@ export function detail(c) {
   };
   function leiste(oben) {
     const da = gruppen();
-    if (!da.includes(gr)) gr = da[0];
+    if (gr === DAZU ? !dazu().length : !da.includes(gr)) gr = da[0];
     const l = D.liste(),
       n = [oben ? 0 : el.querySelector('.tl')?.scrollLeft || 0, el.querySelector('.gr')?.scrollLeft || 0];
     const eig = art0.offen && art0.karte();
-    el.innerHTML = `<div class="kopf"><div class="gr" role="tablist">${art0.da() ? `<button role="tab" data-g="eigen" aria-selected="${!!eig}">${txt(c.titel(D.it))}</button>` : ''}${da.map((g) => `<button role="tab" data-g="${GR.indexOf(g)}" aria-selected="${!eig && g === gr}">${txt(g, null, 'Teile')}</button>`).join('')}</div><button data-a="fertig" title="${txt('Zurück ins Dorf (Escape)')}">${txt('Fertig')}</button></div>
+    el.innerHTML = `<div class="kopf"><div class="gr" role="tablist">${art0.da() ? `<button role="tab" data-g="eigen" aria-selected="${!!eig}">${txt(c.titel(D.it))}</button>` : ''}${dazu().length ? `<button role="tab" data-g="dazu" aria-selected="${!eig && gr === DAZU}">${txt(DAZU)}</button>` : ''}${da.map((g) => `<button role="tab" data-g="${GR.indexOf(g)}" aria-selected="${!eig && g === gr}">${txt(g, null, 'Teile')}</button>`).join('')}</div><button data-a="fertig" title="${txt('Zurück ins Dorf (Escape)')}">${txt('Fertig')}</button></div>
 ${fl.an ? fl.leiste() : `<div class="tl${l.length > 14 ? ' viel' : ''}" style="--n:${Math.ceil(l.length / 2)}">${eig ? eig.join('') : l.map((t) => `<button data-k="${t.k}" aria-pressed="${t === wahl}">${bild(t)}<span>${txt(t.name, null, 'Teil')}</span></button>`).join('')}</div>`}`;
     el.querySelector('.tl').scrollLeft = n[0];
     el.querySelector('.gr').scrollLeft = n[1];
@@ -161,7 +165,7 @@ ${fl.an ? fl.leiste() : `<div class="tl${l.length > 14 ? ' viel' : ''}" style="-
     D.sel = null;
     muster = t && { k: t.k, s: zahl(), ...(z?.v ? { v: z.v } : {}), ...(z?.g ? { g: z.g } : {}), dreh: 0 };
     weg();
-    if (t && (t.gruppe !== gr || art0.offen)) {
+    if (t && ((t.gruppe !== gr && !(gr === DAZU && eigene(D.it).includes(t))) || art0.offen)) {
       art0.offen = false;
       gr = t.gruppe;
       leiste();
@@ -177,7 +181,7 @@ ${fl.an ? fl.leiste() : `<div class="tl${l.length > 14 ? ' viel' : ''}" style="-
     if (b.dataset.g) {
       art0.offen = b.dataset.g === 'eigen';
       art0.waehle(null);
-      if (!art0.offen) gr = GR[b.dataset.g];
+      if (!art0.offen) gr = GR[b.dataset.g] || DAZU;
       fl.nimm(null);
       if (art0.offen || fl.an) nimm(null);
       const t = el.querySelector('.tl');

@@ -42,7 +42,7 @@ These four are the same house. Double-click any building to get close, then chan
 - **Openings:** passages, arcades, alcoves, loggias, wall fountains, large windows. People really walk through a passage
 - **Surfaces:** 30 materials and 23 colors for walls, roofs and wood, on one side or all around. A dice finds combinations that suit each other
 - **Conversions that fit the building:** 349 of them for 106 types. The mill can have six sails, the baker a giant pretzel, the town hall a grand staircase
-- **Details:** 91 parts in more than 400 kinds, from dormers and balconies to a stork's nest or a sleeping cat. Each finds its place by itself and moves along with the building
+- **Details:** 184 parts in more than 700 kinds, from dormers and balconies to a stork's nest, a knight's tent or a snowman. The ones that suit a building come first. Each finds its place by itself and moves along with the building
 
 | | |
 |---|---|
