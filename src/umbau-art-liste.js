@@ -1,5 +1,6 @@
 // Eigene Umbauten: welche Bauart welche Karte hat. Eintrag: { k: Schlüssel im Spielstand, bleibt für immer, name, arten: [[Name, Baustein, Werte]],
-// sonst: Baustein für Häuser, an denen der eigentliche keinen Platz findet, seite: Seite wählbar, kopf: ersetzt den oberen Abschluss, oben(it, Tast): Höhe über dem Boden, an(Teil), max: für Ganze aus Teilen }
+// sonst: Baustein für Häuser, an denen der eigentliche keinen Platz findet, seite: Seite wählbar, kopf: ersetzt den oberen Abschluss, oben(it, Tast): Höhe über dem Boden, an(Teil), max: für Ganze aus Teilen,
+// alt: wird nicht mehr angeboten, steht aber in alten Karten weiter, wenn(it): nur dafür wird er angeboten }
 import * as W from './umbau-art-wand.js';
 import * as D from './umbau-art-dach.js';
 import { hof, ring, floss, torwache } from './umbau-art-hof.js';
@@ -29,7 +30,8 @@ const traufe = (it, T) => {
   anteil = (v) => (it, T) => (T.oben - T.F.y) * v,
   kopf = (oben, l, name = 'Turmhelm') => d('helm', name, D.helm, l, { kopf: 1, oben }),
   T = (...a) => (p) => a.includes(p.t),
-  K = (t, ...k) => (p) => p.t === t && k.includes(p.k);
+  K = (t, ...k) => (p) => p.t === t && k.includes(p.k),
+  K1 = (...k) => (it) => k.includes(it.k);
 export const LISTE = {
   // ---------- Wohnen ----------
   house: [
@@ -118,7 +120,7 @@ export const LISTE = {
     u('bau', 'Steinmetzhof', hof, { was: 'steine', art: 'erde' }),
   ],
   wall: [
-    u('kanzel', 'Wachplatz', hof, { was: 'wache', b: 3, t: 2.2 }),
+    u('kanzel', 'Wachplatz', hof, { was: 'wache', b: 3, t: 2.2 }, { wenn: (it) => !['zaun', 'hecke'].includes(it.kind) }),
     u('laube', 'Rosenlaube', W.weinlaube, { art: 'rosen', was: 'buecher', b: 3.2, t: 2 }),
     u('beet', 'Mauergarten', hof, { was: 'gemuese', art: 'erde', b: 4, t: 1.9 }),
   ],
@@ -224,7 +226,7 @@ export const LISTE = {
   ],
   seiler: [
     u('kran', 'Seilwinde', W.kran, { last: 'kiste', hoch: 4.2, haus: 0 }),
-    u('bahn', 'Färbergestell', hof, { was: 'tuch', art: 'erde', b: 4.8, t: 2.6 }),
+    u('bahn', 'Färbergestell', hof, { was: 'tuch', art: 'erde', b: 4.8, t: 2.6 }, { alt: 1 }),
     u('netze', 'Netzwerkstatt', W.anbau, { was: 'netze', b: 4.4 }),
   ],
   giesser: [
@@ -319,7 +321,7 @@ export const LISTE = {
   koehler: [
     u('holz', 'Holzplatz', hof, { was: 'holz', art: 'erde', b: 4.4, t: 3 }),
     u('huette', 'Schlafdach', W.anbau, { was: 'schlafen', b: 3, t: 2.4, h: 2.3, art: 'erde' }),
-    u('feuer', 'Köhlerfeuer', hof, { was: 'hexe', art: 'erde', b: 3.4, t: 3 }),
+    u('feuer', 'Köhlerfeuer', hof, { was: 'hexe', art: 'erde', b: 3.4, t: 3 }, { alt: 1 }),
   ],
   wagner: [
     u('werk', 'Offene Werkstatt', W.anbau, { was: 'werkbank', b: 4.6, art: 'bohlen' }),
@@ -354,7 +356,7 @@ export const LISTE = {
   kai: [
     u('waren', 'Stapelplatz', hof, { was: 'waren', art: 'bohlen', b: 3.6, t: 2.2 }),
     u('fische', 'Fischgestell', hof, { was: 'fische', art: 'bohlen', b: 3, t: 2 }),
-    u('dach', 'Hafenlaube', hof, { was: 'blumen', b: 3.4, t: 1.8 }),
+    u('dach', 'Hafengarten', hof, { was: 'blumen', b: 3.4, t: 1.8 }),
   ],
   anleger: [
     u('netze', 'Netzplatz', hof, { was: 'netze', art: 'bohlen', b: 3, t: 2.2 }),
@@ -406,7 +408,7 @@ export const LISTE = {
     d('beet', 'Blumenring', ring, { was: 'beet', mehr: 0.7 }),
   ],
   backhaus: [
-    u('ofen', 'Steinofen', W.ofen, { R: 1.05 }),
+    u('ofen', 'Steinofen', W.ofen, { R: 1.05 }, { alt: 1 }),
     u('brote', 'Brotregal', W.anbau, { was: 'brote', b: 3, t: 2.1, h: 2.4 }),
     u('holz', 'Holzdach', W.anbau, { was: 'holz', b: 3.2, t: 2.2, h: 2.4 }),
   ],
@@ -427,7 +429,7 @@ export const LISTE = {
     u('steg', 'Hängebrücke', W.haengebruecke, { l: 3.8 }, { oben: (it) => 1.2 + it.h * 0.82 }),
     d('wendel', 'Wendeltreppe', W.wendel, { was: 'treppe', runden: 0.75 }, { oben: (it) => 1.2 + it.h * 0.82 }),
     d('lichter', 'Lichterkranz', ring, { was: 'wimpel', mehr: 0.9 }),
-    u('feuer', 'Lagerplatz', hof, { was: 'hexe', art: 'erde', b: 3.4, t: 2.8 }),
+    u('feuer', 'Lagerplatz', hof, { was: 'hexe', art: 'erde', b: 3.4, t: 2.8 }, { alt: 1 }),
   ],
   hexenhaus: [
     u('kessel', 'Kesselplatz', hof, { was: 'hexe', art: 'erde', b: 3.6, t: 3 }),
@@ -448,7 +450,7 @@ export const LISTE = {
   mine: [
     u('erz', 'Erzhalde', hof, { was: 'erz', art: 'erde', b: 4.2, t: 2.8 }),
     u('esse', 'Bergschmiede', W.anbau, { was: 'esse', b: 4.2, rauch: 1, schild: 'hammer' }),
-    u('muenz', 'Schatzkammer', W.anbau, { was: 'muenzen', b: 3.6, zu: 1 }),
+    u('muenz', 'Schatzkammer', W.anbau, { was: 'muenzen', b: 3.6, zu: 1 }, { alt: 1 }),
   ],
   bruch: [
     u('metz', 'Steinmetzhütte', W.anbau, { was: 'steine', b: 4, art: 'erde' }),
@@ -531,7 +533,11 @@ export const LISTE = {
   zTauben: [d('beet', 'Blumenring', ring, { was: 'beet', min: 0.7 }), d('baenke', 'Bänke ringsum', ring, { was: 'baenke', min: 0.8 })],
   zHolz: [d('dach', 'Holzdach', ring, { was: 'dach', min: 1.3 }), u('hacken', 'Hackplatz', hof, { was: 'holz', art: 'erde', b: 3, t: 2.4 })],
   zLeine: [u('kuepen', 'Waschzuber', hof, { was: 'bottiche', art: 'bohlen', b: 3, t: 2.2 }), d('beet', 'Blumenring', ring, { was: 'beet', min: 0.8 })],
-  deco: [d('beet', 'Blumenring', ring, { was: 'beet', min: 0.7, mehr: 0.8 }), d('baenke', 'Bänke ringsum', ring, { was: 'baenke', min: 0.7 }), d('dach', 'Schutzdach', ring, { was: 'dach', min: 1.2 })],
+  deco: [
+    d('beet', 'Blumenring', ring, { was: 'beet', min: 0.7, mehr: 0.8 }, { wenn: K1('well', 'fountain', 'lamp', 'sign', 'shrine', 'scare') }),
+    d('baenke', 'Bänke ringsum', ring, { was: 'baenke', min: 0.7 }, { wenn: K1('well', 'fountain', 'lamp', 'fire', 'shrine') }),
+    d('dach', 'Schutzdach', ring, { was: 'dach', min: 1.2 }, { wenn: K1('well', 'cart', 'hay', 'bees', 'boat', 'shrine') }),
+  ],
 };
 // Turmhelme an Burgen gehen an die runden Türme
 for (const [t, p, n] of [['fort', 'fortt', 5], ['fest', 'fortt', 5], ['schloss', 'schlosst', 9]]) Object.assign(LISTE[t].find((e) => e.k === 'helm'), { an: T(p), max: n });

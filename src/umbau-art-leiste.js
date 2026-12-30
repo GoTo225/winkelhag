@@ -14,6 +14,8 @@ export function umbauLeiste(D, c, el) {
     blick = ''; // Umbau, zu dem die Kamera noch schwenken soll
   const it = () => D.it,
     da = () => (D.it ? liste(D.it) : []),
+    // was angeboten wird: das Passende und was schon da ist
+    bietet = () => da().filter((e) => e.k in ei() || (!e.alt && (!e.wenn || e.wenn(D.it)))),
     ei = () => D.it?.um?.ei || {},
     eintrag = (q) => da().find((e) => e.k === q);
   const setze = (um) => {
@@ -81,20 +83,23 @@ export function umbauLeiste(D, c, el) {
     }
     return b;
   };
+  // Auf dem Bild hat er keinen Platz gefunden: an diesem Haus ginge er wohl auch nicht
+  const eng = (e) => !!bildVon(e)?.eng && !(e.k in ei()),
+    ENG = 'Dafür ist an diesem Gebäude wohl kein Platz.';
   const kachel = (e) => {
     const b = bildVon(e);
     return b?.img ? `<img src="${b.img}" alt="">` : '<span class="ic"></span>';
   };
   const U = {
     offen: false, // ist die Karte gerade zu sehen?
-    da: () => da().length > 0,
+    da: () => bietet().length > 0,
     gewaehlt: () => (U.offen ? k : null),
     karte: () =>
-      da().map((e) => `<button data-u="${e.k}" aria-pressed="${e.k in ei()}"${e.k === k ? ' class="an"' : ''}>${kachel(e)}<span>${txt(e.name, null, 'Umbau')}</span></button>`),
+      bietet().map((e) => `<button data-u="${e.k}" aria-pressed="${e.k in ei()}"${eng(e) ? ` title="${txt(ENG)}"` : ''} class="${e.k === k ? 'an ' : ''}${eng(e) ? 'eng' : ''}">${kachel(e)}<span>${txt(e.name, null, 'Umbau')}</span></button>`),
     // nächstes Bild, das noch fehlt, für thumbs() in main.js
     fehlt() {
       if (!D.on || !U.offen) return null;
-      for (const e of da()) {
+      for (const e of bietet()) {
         const b = bildVon(e);
         if (b && !b.img && !b.los) return (b.los = true), b;
       }
@@ -102,7 +107,9 @@ export function umbauLeiste(D, c, el) {
     },
     zeig(b) {
       const q = U.offen && b.img && el.querySelector(`[data-u="${b.u}"] .ic`);
-      if (q && bildVon(eintrag(b.u)) === b) q.outerHTML = `<img src="${b.img}" alt="">`;
+      if (!q || bildVon(eintrag(b.u)) !== b) return;
+      if (b.eng && !(b.u in ei())) Object.assign(q.closest('button'), { title: txt(ENG) }).classList.add('eng');
+      q.outerHTML = `<img src="${b.img}" alt="">`;
     },
     neu() {
       el.querySelectorAll('[data-u]').forEach((b) => (b.setAttribute('aria-pressed', b.dataset.u in ei()), b.classList.toggle('an', b.dataset.u === k)));

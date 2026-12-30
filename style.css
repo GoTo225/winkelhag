@@ -1197,6 +1197,10 @@ body.detail :is(#bar, #sub, #guide, #hand) {
   height: 84px;
   border-radius: 8px;
 }
+/* findet an diesem Gebäude keinen Platz */
+#teile [data-u].eng {
+  opacity: 0.45;
+}
 /* Oberflächen: Wand, Dach und Holz als Reiter vor den Stoffen */
 #teile .flaechen .rt {
   position: sticky;

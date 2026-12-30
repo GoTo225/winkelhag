@@ -11,6 +11,7 @@ import { doppelt, szene, unterZeiger, platz, merken, weite, wandNah, boden, stra
 import { hand as oeffnen } from './umbau-loch-hand.js';
 import { MUSTER } from './umbau-flaeche.js';
 import * as FL from './umbau-flaeche-wahl.js';
+import { hat, passend } from './passend.js';
 const $ = (s) => document.querySelector(s),
   GR = [...new Set(KATALOG.map((t) => t.gruppe)), FL.NAME],
   NAH = 3.5, // so nah darf die Ansicht heran
@@ -125,7 +126,9 @@ export function detail(c) {
     art0.neu();
   };
   // ---------- Leiste ----------
-  D.liste = () => (D.on && !art0.offen ? [...D.bilder.keys()].filter((t) => t.gruppe === gr) : []);
+  // Gruppen, in denen es für dieses Ding etwas gibt
+  const gruppen = () => GR.filter((g) => (g === FL.NAME ? hat(D.it, 'o') : KATALOG.some((t) => t.gruppe === g && passend(D.it, t))));
+  D.liste = () => (D.on && !art0.offen ? [...D.bilder.keys()].filter((t) => t.gruppe === gr && (!t.ort || passend(D.it, t))) : []);
   const bild = (t) => (D.bilder.get(t)?.img ? `<img src="${D.bilder.get(t).img}" alt="">` : '<span class="ic"></span>');
   D.bilder = new Map([...KATALOG, ...MUSTER.values()].map((t) => [t, { name: t.name, teil: t }]));
   D.bild = (e) => {
@@ -133,10 +136,12 @@ export function detail(c) {
     if (b && e.img) b.outerHTML = bild(e.teil);
   };
   function leiste(oben) {
+    const da = gruppen();
+    if (!da.includes(gr)) gr = da[0];
     const l = D.liste(),
       n = [oben ? 0 : el.querySelector('.tl')?.scrollLeft || 0, el.querySelector('.gr')?.scrollLeft || 0];
     const eig = art0.offen && art0.karte();
-    el.innerHTML = `<div class="kopf"><div class="gr" role="tablist">${art0.da() ? `<button role="tab" data-g="eigen" aria-selected="${!!eig}">${txt(c.titel(D.it))}</button>` : ''}${GR.map((g, i) => `<button role="tab" data-g="${i}" aria-selected="${!eig && g === gr}">${txt(g, null, 'Teile')}</button>`).join('')}</div><button data-a="fertig" title="${txt('Zurück ins Dorf (Escape)')}">${txt('Fertig')}</button></div>
+    el.innerHTML = `<div class="kopf"><div class="gr" role="tablist">${art0.da() ? `<button role="tab" data-g="eigen" aria-selected="${!!eig}">${txt(c.titel(D.it))}</button>` : ''}${da.map((g) => `<button role="tab" data-g="${GR.indexOf(g)}" aria-selected="${!eig && g === gr}">${txt(g, null, 'Teile')}</button>`).join('')}</div><button data-a="fertig" title="${txt('Zurück ins Dorf (Escape)')}">${txt('Fertig')}</button></div>
 ${fl.an ? fl.leiste() : `<div class="tl${l.length > 14 ? ' viel' : ''}" style="--n:${Math.ceil(l.length / 2)}">${eig ? eig.join('') : l.map((t) => `<button data-k="${t.k}" aria-pressed="${t === wahl}">${bild(t)}<span>${txt(t.name, null, 'Teil')}</span></button>`).join('')}</div>`}`;
     el.querySelector('.tl').scrollLeft = n[0];
     el.querySelector('.gr').scrollLeft = n[1];

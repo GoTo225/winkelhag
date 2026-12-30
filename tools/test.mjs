@@ -75,7 +75,7 @@ const attach = async (p, ort, nr = 0) => {
   const [g, k] = await p.run(
     (ort, nr) => {
       const t = [...__g.det.bilder.keys()].filter((t) => t.ort === ort)[nr];
-      return [[...document.querySelectorAll('#teile .gr button')].findIndex((_, i) => (document.querySelector(`#teile [data-g="${i}"]`).click(), !!document.querySelector(`#teile [data-k="${t.k}"]`))), t.k];
+      return [[...document.querySelectorAll('#teile .gr [data-g]')].map((b) => b.dataset.g).find((i) => i !== 'eigen' && (document.querySelector(`#teile [data-g="${i}"]`).click(), !!document.querySelector(`#teile [data-k="${t.k}"]`))), t.k];
     },
     ort,
     nr,
@@ -161,6 +161,58 @@ const COUNTER = `{
 // passed may be a function: it is asked again for a few seconds, because a busy computer answers late
 const TESTS = {
   // Decorating buildings from close by. Reads the catalogs, so new parts are covered without a change here
+  // What the player is offered suits the thing: no front door for a maypole, no plaster color for bare stone
+  offers: [
+    {},
+    async (p, ok) => {
+      await p.meadow(60);
+      await p.run(() => {
+        const { W } = __g;
+        for (const o of [
+          { t: 'house', x: 0, z: 0, w: 6, d: 7, h: 2, rot: 0, seed: 12, mat: 'putz' },
+          { t: 'keep', x: 16, z: 0, w: 7, d: 7, h: 3, rot: 0, seed: 5 },
+          { t: 'zMai', x: -14, z: 0, r: 1.6, h: 1, rot: 0, seed: 3 },
+          { t: 'steinkreis', x: 0, z: 18, r: 4, h: 1, rot: 0, seed: 3 },
+          { t: 'koehler', x: 18, z: 18, w: 8, d: 7, h: 1, rot: 0, seed: 3 },
+          { t: 'wall', kind: 'zaun', h: 1, pts: [[-20, -14], [-6, -14]], seed: 2 },
+        ])
+          W.add(o);
+        W.sync();
+      });
+      await p.until(() => __g.ready(), 'the buildings stand', 60);
+      const at = (t) =>
+          p.run((t) => {
+            __g.det.close();
+            __g.select(__g.W.items.find((i) => i.t === t));
+            return [...document.querySelectorAll('#sel .opts small')].map((e) => e.textContent).join();
+          }, t),
+        tabs = (t) =>
+          p.run((t) => {
+            __g.det.open(__g.W.items.find((i) => i.t === t));
+            return [...document.querySelectorAll('#teile .gr button')].map((e) => e.textContent).join();
+          }, t);
+      const h = await at('house'),
+        k = await at('keep'),
+        m = await at('koehler');
+      await ok('a plastered house has a plaster color', h.includes('Putzfarbe'), h);
+      await ok('bare stone has none', k.includes('Dach') && !k.includes('Putzfarbe'), k);
+      await ok('a charcoal kiln has neither roof nor plaster to choose', !/Dach|Putzfarbe/.test(m), m);
+      const H = await tabs('house');
+      await ok('a house can have everything', ['Türen und Tore', 'Fenster', 'Dach', 'Öffnungen', 'Oberflächen'].every((n) => H.includes(n)), H);
+      for (const t of ['zMai', 'steinkreis', 'wall']) {
+        await at(t);
+        const l = await tabs(t);
+        await ok(`${t}: no doors, windows, roofs or openings`, /Garten/.test(l) && !/Türen|Fenster|Dach|Öffnungen|Wandschmuck/.test(l), l);
+      }
+      await p.run(() => __g.det.close());
+      // every type still has something to put on it, and hidden conversions stay buildable
+      const bare = await p.run(async () => {
+        const [{ LISTE }, { passend }, { KATALOG }] = await Promise.all(['umbau-art-liste', 'passend', 'zutat'].map((f) => import(`/src/${f}.js`)));
+        return Object.entries(LISTE).filter(([t, l]) => !KATALOG.some((q) => passend({ t }, q)) || l.filter((e) => !e.alt).length < 2).map(([t]) => t);
+      });
+      await ok('every type is offered parts and two conversions', !bare.length, bare.join());
+    },
+  ],
   // conversions of a building type: the card with its name in the detail mode
   conversions: [
     {},

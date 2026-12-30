@@ -9,6 +9,7 @@ import { doppelt, ursprung, strahl, vorrat, plus, dot } from './zutat-ort.js';
 import { LOCH, LOECHER, geht, mass, flaechen, szeneVon, passt, sucht, schnitt, stoff, merken, woran } from './umbau-loch.js';
 import { GRUPPE } from './umbau-loch-teile.js';
 import { koerper } from './umbau-loch-schnitt.js';
+import { hat } from './passend.js';
 const WARUM = {
   platz: 'Dafür braucht es ein Stück gerade Wand.',
   eng: 'Hier ist die Wand zu schmal dafür.',
@@ -48,7 +49,7 @@ export function hand(D, c, el) {
   // ---------- Leiste ----------
   D.liste = () => (D.on && mein ? LOECHER : alt.liste());
   D.nachLeiste = () => {
-    if (!geht(D.it)) return void (mein = false);
+    if (!geht(D.it) || !hat(D.it, 'h')) return void (mein = false);
     const gr = el.querySelector('.gr'),
       b = document.createElement('button');
     b.setAttribute('role', 'tab');

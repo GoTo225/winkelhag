@@ -1988,7 +1988,7 @@ export const WORTE = {
   Plankenlager: 'Plank store',
   Stapelplatz: 'Stacking yard',
   Fischgestell: 'Fish rack',
-  Hafenlaube: 'Harbor garden',
+  Hafengarten: 'Harbor garden',
   Feuerwache: 'Fire watch',
   'Boot an Land': 'Beached boat',
   Kranwärterdach: "Crane keeper's shelter",
@@ -2093,6 +2093,7 @@ export const WORTE = {
   Schutzdach: 'Shelter',
   Seite: 'Side',
   'Umbau zurücknehmen (Entf)': 'Take back this conversion (Del)',
+  'Dafür ist an diesem Gebäude wohl kein Platz.': 'There is probably no room for it on this building.',
   'An dieser Seite ist kein Platz dafür. Probier eine andere.': 'There is no room for it on this side. Try another one.',
   'Dafür ist hier gerade kein Platz. Er kommt von selbst, sobald es passt.': 'There is no room for it here right now. It appears by itself as soon as it fits.',
   // Ende eigene Umbauten

@@ -25,6 +25,7 @@ import { PAL } from './parts.js';
 import { ell, joins } from './join.js';
 import { Frame, entlasse } from './geo.js';
 import { smooth, clamp, lerp, hyp, FOOT, sample, inside } from './util.js';
+import { dachwahl, putz } from './passend.js';
 import { input } from './input.js';
 import { pathHeights } from './lines.js';
 import { shift } from './handles.js';
@@ -599,6 +600,7 @@ async function thumbs() {
       // Große Baupläne rechnet der Nebenfaden, hier wird dann nur gezeichnet
       const ge = um ? await W.faden?.bild({ it: um.it }) : e.teil ? await W.faden?.bild({ teil: e.teil.k }) : e.bild || ((e.kind === 'box' || e.kind === 'round') && !e.ell) ? await W.faden?.bild(e.bild ? { name: e.name } : { it: ding(e) }) : null;
       if (ge) {
+        if (um) um.eng = !!ge.userData.um?.nein.includes(um.u);
         while (inp.act || inp.hd) await new Promise((r) => setTimeout(r, 60));
         shot(e, { geometry: () => ge });
         R.setRenderTarget(null);
@@ -931,6 +933,13 @@ function pickAll(l) {
   inp.handles();
   layout();
 }
+let putzDa = null;
+// Ein Würfeln oder andere Wände: die Putzfarbe kommt und geht mit dem fertigen Haus
+const putzNeu = () => {
+  if (!sel || det.on || group.length > 1 || !FOOT[sel.t] || sel.wc || inp.act || inp.hd) return;
+  const p = putz(W.M.get(sel.id)?.mesh?.geometry);
+  if (p !== null && p !== putzDa) (putzDa = p), selUI();
+};
 function selUI() {
   keep($('#sel'), selHTML);
 }
@@ -1043,7 +1052,7 @@ function selHTML() {
       'Breite',
     );
   }
-  if (FOOT[b] && b !== 'ruin' && b !== 'bauerngarten' && b !== 'pilzhaus') {
+  if (FOOT[b] && dachwahl(it)) {
     const rs = b === 'keep' ? ['ziegel', 'schiefer'] : b === 'speicher' ? ['ziegel', 'schiefer', 'schindel'] : b === 'mill' ? ['schindel', 'stroh', 'ziegel'] : ['ziegel', 'schiefer', 'schindel', 'stroh'];
     chips(
       'roof',
@@ -1062,7 +1071,10 @@ function selHTML() {
         'Dachform',
       );
     if (it.roof) sw('rc', PAL[it.roof], 'Dachfarbe');
-    if (b === 'church' ? it.mat === 'putz' : !['barn', 'keep', 'speicher', 'obstwiese', 'wacht', 'mine', 'bruch'].includes(b)) sw('wc', PAL.plaster, 'Putzfarbe');
+  }
+  if (FOOT[b]) {
+    // nur wo wirklich Putz ist. Steht das Haus noch nicht, kommt die Zeile nach, siehe putzNeu
+    if (b === 'church' ? it.mat === 'putz' : b !== 'speicher' && (it.wc || (putzDa = putz(W.M.get(it.id)?.mesh?.geometry)))) sw('wc', PAL.plaster, 'Putzfarbe');
     if (b === 'church' && it.mat === 'ziegel') sw('wc', PAL.brick, 'Ziegelfarbe');
   }
   if (b === 'wall')
@@ -1731,6 +1743,7 @@ function frame(ms, once) {
   const k = calm.matches ? 1 : 1 - Math.exp(-dt * 9);
   for (const q of ['x', 'z', 'd', 'a', 'e']) view[q] += (goal[q] - view[q]) * k;
   det.tick(dt, once);
+  putzNeu();
   view.y += (Math.max(ter.h(view.x, view.z), WL) + 1.4 + det.hoch - view.y) * (det.on && calm.matches ? 1 : 1 - Math.exp(-dt * (det.on ? 7 : 4)));
   const ce = Math.cos(view.e);
   cam.position.set(view.x + Math.sin(view.a) * ce * view.d, view.y + Math.sin(view.e) * view.d, view.z + Math.cos(view.a) * ce * view.d);
