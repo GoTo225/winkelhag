@@ -4,6 +4,7 @@ What is new for the player. Versions follow `MAJOR.MINOR.PATCH`: PATCH repairs o
 
 ## Unreleased
 
+- **Houses with wings:** a selected house has a small arrow on each wall. Pull it out and the house grows a wing, push it back in and the wing is gone. Wings can be shifted, widened and lower than the house, one on each side. Roofs, neighbors and town walls adapt
 - **Only what suits it:** the decorating mode now offers each building only what makes sense there. A maypole no longer gets front doors, a stone circle no dormers, and conversions such as a second roof over a roofed well are gone from the choice. What you have already built stays
 - A conversion that finds no room on this building is shown pale
 - Plaster color and roof can only be chosen where there is plaster or a roof

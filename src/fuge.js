@@ -106,7 +106,8 @@ export class Fugen {
     this.t = 0;
   }
   fertig(it) {
-    return it.t === 'eck' || (this.W.ready(it.id) && this.W.M.has(it.id));
+    const id = it.haus ?? it.id;
+    return it.t === 'eck' || (this.W.ready(id) && this.W.M.has(id));
   }
   // Bei jedem Abgleich, auch mitten im Ziehen
   sync(L, act) {
@@ -322,6 +323,7 @@ class Naht {
   }
   // Bündige Wände: Lisene, Doppelpfosten, Fallrohr oder Efeu über der Naht
   flach(j, o, q) {
+    if ((this.A.it.haus ?? this.A.it.id) === (this.O.it?.haus ?? this.O.it?.id)) return; // eine Wand, kein Stoß
     const { g, A, O, a: sa, o: so } = this,
       m = this.karte(j),
       y0 = this.h(j.x, j.z),
@@ -593,7 +595,8 @@ class Naht {
       ra = Math.max(...ps.map((p) => p.a)),
       rb = Math.max(...ps.map((p) => p.b)),
       dT = Math.abs(oben(X) - oben(Y)),
-      art = !firstnah(X, Y) ? 'blech' : dT > 0.75 ? q.p(['kappe', 'treppe', 'treppe']) : q.p(['zwerch', 'zwerch', 'zwerch', 'kappe', 'treppe', 'kamin', 'ort']);
+      eigen = (X.it.haus ?? X.it.id) === (Y.it.haus ?? Y.it.id), // zwischen Haus und Flügel steht keine Brandmauer
+      art = eigen || !firstnah(X, Y) ? 'blech' : dT > 0.75 ? q.p(['kappe', 'treppe', 'treppe']) : q.p(['zwerch', 'zwerch', 'zwerch', 'kappe', 'treppe', 'kamin', 'ort']);
     this.art.push('d' + art);
     if (art === 'blech') {
       const [L, H] = ra < rb ? [X, Y] : [Y, X];

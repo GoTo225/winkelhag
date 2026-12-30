@@ -13,6 +13,7 @@ import { Overlay } from './overlay.js';
 import * as R from './row.js';
 import { kinds, MASS } from './extra.js';
 import { masse } from './sprache.js';
+import { flMass } from './fluegel-hand.js';
 import { LAND, landAt } from './land.js';
 import { side } from './sea.js';
 const m1 = (v) => (Math.round(v * 10) / 10).toLocaleString('de-DE');
@@ -98,6 +99,7 @@ export function input(c) {
   S.measure = (it, what) => {
     if (c.group.length > 1) return '';
     if (MASS[it.t]) return MASS[it.t](it, what) || '';
+    if (what?.startsWith('fluegel')) return flMass(it, what);
     if (what === 'rot') return Math.round((((it.rot * 180) / Math.PI) % 360) + 360) % 360 + ' Grad';
     if (it.t === 'hill') return m1(Math.abs(it.h)) + (it.h < 0 ? ' m tief' : ' m hoch') + ', ' + m1(it.r * 2) + ' m breit';
     if (it.t === 'path' && what === 'arch') return 'Brücke ' + m1(Math.max(...W.paths.find((p) => p.id === it.id).pts.map((q) => q.y)) - WL) + ' m über dem Wasser';

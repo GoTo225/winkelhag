@@ -35,6 +35,7 @@ The game renders with WebGPU (three.js 0.188, `WebGPURenderer`). All shaders are
 - Workers have no import map. Files in `src/` therefore import three.js by path: `../vendor/three.webgpu.js` and `../vendor/three.tsl.js`, never `three` or `three/tsl`
 - A building plan may only use the item, `ctx` and what the worker knows. New global state that plans read has to be sent along in `lage`. What a plan leaves in `out` must be plain data
 - While someone drags, ground masks, trees and the gaps between houses are updated in a different frame than `sync`
+- While someone drags, `paint` in `src/world.js` only paints the masks around the dragged thing and `laden` in `src/terrain.js` only uploads that part. The whole map follows when the hand rests or lets go. `node tools/test.mjs groundMask` compares both
 
 ## Memory
 
@@ -69,6 +70,7 @@ The game renders with WebGPU (three.js 0.188, `WebGPURenderer`). All shaders are
 How to add one, with rules and checks: [`.claude/skills/add-building/SKILL.md`](../.claude/skills/add-building/SKILL.md).
 
 - `src/house.js`: houses. `src/eckturm.js`: their corner turrets. `src/between.js`: connections between houses. `src/join.js`: houses that have grown together
+- `src/fluegel.js`: wings of a house, dimensions and outline. `src/fluegel-bau.js`: builds house and wings into one model. `src/fluegel-hand.js`: the handles for them
 - `src/verbund.js`: connections between other near buildings of a kind, see [below](#connections-between-buildings)
 - `src/lines.js`: paths, bridges, walls, gates. `src/props.js`: decorations and fields
 - `src/build2.js`: abbey, inn, smithy, market hall, ruin, jetty
@@ -121,6 +123,12 @@ The back of a wall reacts to what stands behind it. `layout` hands each piece op
 - Where two walls meet, the older one builds the tower (`nb` lists the arriving walls) and the other ends in it. A palisade always leaves the tower to the stone wall. Simple walls get a turret or a post
 - `koerper` describes the space of a wall including the wall walk. `ctx.hit` asks it, so buildings leave out windows and doors there, and `raus` removes the small parts of any building that would stick into it
 - `W.anhang` adds the house plan and the wall heights to the key that decides about rebuilding
+
+### Wings of a house
+
+A player pulls a wall out and the house grows a wing. It is saved on the house as `fluegel: [{ s, l, b, k?, h? }]`, at most one per side: `s` side (0 front, 1 right, 2 back, 3 left), `l` length in front of the wall, `b` width, `k` place along the wall (-1 and 1 flush with its ends, 0 the middle, so it survives resizing the house), `h` floors if fewer than the house. Without wings the field is missing and the house is built as before.
+
+Inside, every wing is a small house of its own (`teile`) with an id between two whole numbers. `join.js` cuts its roof into the house the way it does for two houses standing in each other, so valleys, shared walls and the common look come from there. `fluegel-bau.js` then builds all parts into one model and decides what exists once: the door goes to the part nearest a path, short wings get no chimney. Outside of the building code there is only the one item. Whoever asks for its shape uses `inside`, `umkreis` or `eckpunkte` instead of `w` and `d`; town walls, people, links and outline do so.
 
 ## Quays and the shore
 

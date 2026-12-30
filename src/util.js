@@ -1,3 +1,4 @@
+import { imFluegel } from './fluegel.js';
 export const clamp = (x, a = 0, b = 1) => (x < a ? a : x > b ? b : x),
   lerp = (a, b, t) => a + (b - a) * t,
   smooth = (a, b, x) => {
@@ -127,6 +128,7 @@ export const KLEIN = {};
 export const kenn = (it) => JSON.stringify(it.zu ? { ...it, zu: undefined } : it);
 export const half = (b) => (b.r ? [b.r, b.r] : [b.w / 2, b.d / 2]);
 export function inside(b, x, z, m = 0) {
+  if (b.fluegel && imFluegel(b, x, z, m)) return true;
   // weit weg: gar nicht erst drehen
   const e = b.r ? b.r + m + 0.01 : (b.w + b.d) / 2 + 2 * m + 0.01;
   if (Math.abs(x - b.x) > e || Math.abs(z - b.z) > e) return false;
