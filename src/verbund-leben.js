@@ -50,6 +50,16 @@ export function leben(W, scene) {
             E.set(o.k, o);
             for (const n of o.e) (N.get(n.k) || N.set(n.k, []).get(n.k)).push(o);
           }
+      // gezogene Treppen (zutat-treppenzug.js): vom Hof hinauf und oben zur Tür hinein
+      for (const Z of W.zu.da)
+        Z.L.forEach((t, i) => {
+          const L = t.out?.lauf;
+          if (!t.s || !(L?.length > 1)) return;
+          const k = 'z' + Z.id + '|' + i,
+            o = { k: k + '|' + t.j, l: L, e: [L[0], L.at(-1)].map((p, j) => ({ k: k + (j ? 'o' : 'u'), x: p[0], y: p[1], z: p[2], r: 0, tuer: j || t.z.u ? 1 : 0 })) };
+          E.set(o.k, o);
+          for (const n of o.e) (N.get(n.k) || N.set(n.k, []).get(n.k)).push(o);
+        });
       const l = [...E.values()],
         n = Math.min(MAX, Math.ceil(l.length * 0.9));
       F.forEach((f, i) => {
@@ -86,6 +96,11 @@ export function leben(W, scene) {
         if (f.w > 0) {
           f.w -= dt;
           a = f.wa + Math.sin(t * 0.4 + f.b) * 0.5;
+          // drinnen, bis die Tür wieder aufgeht
+          if (f.rein && f.w > 0) {
+            C.hide(f.b, BONES);
+            continue;
+          }
           if (f.w <= 0) weiter(f);
         } else {
           const v = ART[f.i % 6] === 'kind' ? 1.15 : 0.85;
@@ -104,6 +119,7 @@ export function leben(W, scene) {
           if (f.u >= Z) {
             f.w = 1.5 + zufall() * 7;
             const n = E.get(f.e)?.e.find((e) => e.k === f.n);
+            f.rein = !!n?.tuer;
             f.wa = n?.r ? Math.atan2(f.x - n.x, f.z - n.z) + (zufall() - 0.5) * 2 : a + (zufall() < 0.5 ? 1.3 : -1.3);
           }
         }

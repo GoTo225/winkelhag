@@ -228,8 +228,8 @@ function gelaender(pl, A) {
     e = pl.T.at(-1),
     a = pl.T[0];
   // die Stirnseite des oberen Absatzes, an der Wand bleibt eine Handbreit
-  if (!pl.endeOffen) l.push([...mix(e.aus.at(-1), e.tief.at(-1), 0.97), e.y]);
-  if (pl.u) l.unshift([...mix(a.aus[0], a.tief[0], 0.97), a.y]);
+  if (!(pl.x & 1)) l.push([...mix(e.aus.at(-1), e.tief.at(-1), 0.97), e.y]);
+  if (pl.u && !(pl.x & 2)) l.unshift([...mix(a.aus[0], a.tief[0], 0.97), a.y]);
   return l;
 }
 // ---------- Stein ----------
@@ -292,8 +292,8 @@ function steinbau(z, f, pl, art) {
       return !a || !b || dot(eins([p[0] - a[0], p[1] - a[1]]), eins([b[0] - p[0], b[1] - p[1]])) < 0.75;
     });
     E.forEach((p, i) => {
-      if (i === E.length - 1 && !pl.endeOffen) return;
-      if (i === 0 && pl.u) return;
+      if (i === E.length - 1 && !(pl.x & 1)) return;
+      if (i === 0 && pl.u && !(pl.x & 2)) return;
       const d = eins([N[1][0] - N[0][0], N[1][1] - N[0][1]]);
       pfahl(g, f, p, d, p[2] - 0.3, p[2] + 1.0, 0.16, lt(0.3));
       pfahl(g, f, p, d, p[2] + 1.0, p[2] + 1.08, 0.2, lt(0.3));
@@ -471,6 +471,7 @@ export function treppenzug(tuer) {
         { F } = S;
       Object.assign(pl, {
         o: z.o,
+        x: z.x | 0,
         li: seite(pl),
         boden: (p) => ((q) => S.W.T.h(q[0], q[2]) - F.y)(F.p(p[0], 0, p[1])),
         wand: (p, n, y) => {

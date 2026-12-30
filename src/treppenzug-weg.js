@@ -26,11 +26,34 @@ const lokal = (F, x, z) => [(x - F.x) * F.c - (z - F.z) * F.s, (x - F.x) * F.s +
 // Kleine Würfel, in denen etwas vom Gebäude steckt, in seinen eigenen Achsen. Dazu die Fenster. Laub und Stoff zählen nicht
 const MERK = new WeakMap();
 export function koerper(S, P) {
+  const i = tasten(S, P);
+  let r;
+  do r = i.next();
+  while (!r.done);
+  return r.value;
+}
+// Auf Vorrat, jedes Bild ein Stück, damit der erste Griff nicht stockt. true: fertig
+let lauft = null;
+export function vortasten(S, P, ms = 4) {
+  const k = schluessel(S, P),
+    t0 = performance.now();
+  if (MERK.get(S.K[0])?.some((q) => q.key === k)) return true;
+  if (lauft?.k !== k) lauft = { k, i: tasten(S, P) };
+  let r;
+  do r = lauft.i.next();
+  while (!r.done && performance.now() - t0 < ms);
+  if (r.done) lauft = null;
+  return !!r.done;
+}
+const riesig = (S) => S.b[3] - S.b[0] > 2 * R0 || S.b[5] - S.b[2] > 2 * R0,
+  fenster = (S, P) => (riesig(S) ? [Math.round(P[0] / 3) * 3, Math.round(P[1] / 3) * 3] : null),
+  schluessel = (S, P) => S.K.map((g) => g.id).join() + '|' + [S.F.x, S.F.y, S.F.z, S.F.r, fenster(S, P)].join();
+function* tasten(S, P) {
   const g0 = S.K[0],
     F = S.F,
-    gross = S.b[3] - S.b[0] > 2 * R0 || S.b[5] - S.b[2] > 2 * R0,
-    m = gross ? [Math.round(P[0] / 3) * 3, Math.round(P[1] / 3) * 3] : null,
-    key = S.K.map((g) => g.id).join() + '|' + [F.x, F.y, F.z, F.r, m].join();
+    gross = riesig(S),
+    m = fenster(S, P),
+    key = schluessel(S, P);
   let l = MERK.get(g0);
   if (!l) MERK.set(g0, (l = []));
   const alt = l.find((k) => k.key === key);
@@ -72,6 +95,7 @@ export function koerper(S, P) {
       y = [0, 0, 0, 0],
       z = [0, 0, 0, 0];
     for (let q = 0; q < g.userData.n; q++) {
+      if (q % 1500 === 1499) yield;
       const a = A[q * 16 + 3];
       if (a >= 8191) continue;
       for (let i = 0, o = q * 12; i < 4; i++, o += 3) {
@@ -112,7 +136,7 @@ export function koerper(S, P) {
         }
     }
   }
-  const K = { key, B, x0, z0, nx, nz, l0, nl, fl, auf: new Uint8Array(nl), gross, fen: [], S, tuer: [] };
+  const K = { key, B, x0, z0, nx, nz, l0, nl, fl, auf: new Uint8Array(nl), gross, fen: [], S, tuer: [], weg: new Map(), mk: new Map() };
   for (const n of bauten(S.W, S.it)) if (n.out?.door) K.tuer.push(((d, q) => [q[0], S.W.T.h(d[0], d[2]) - F.y, q[1]])(n.out.door, lokal(F, n.out.door[0], n.out.door[2])));
   // liegen zwei Scheiben übereinander oder nebeneinander, ist es ein Fenster
   for (const w of fen.values()) {
@@ -176,9 +200,9 @@ function dehne(M, nx, nz, r, ziel) {
   return zug(zug(M, nx, nz, 1, nx), nz, nx, nx, 1);
 }
 const RICHT = [[1, 0], [0, -1], [-1, 0], [0, 1]]; // eins weiter heißt: zur Wand hin abbiegen
-// Umriss in der Höhe y bis y + 2.3 um den Körper herum, der p am nächsten liegt. Liefert die Kantenpunkte, das Gebäude links hinten
-function umriss(K, p, n, y) {
-  const { nx, nz, x0, z0 } = K,
+// Wo steht zwischen y und y + 2.3 Meter meistens Wand?
+function maske(K, y) {
+  const { nx, nz } = K,
     M0 = new Uint8Array(nx * nz),
     sch = [];
   for (let h = y + 0.35; h < y + 2.6; h += LH) sch.push(Math.floor(h / LH) - K.l0);
@@ -204,6 +228,14 @@ function umriss(K, p, n, y) {
     st.push(l);
   }
   for (const l of st) for (const k of l) M[k] = l.length > 160 ? 1 : 0;
+  return M;
+}
+// Umriss in der Höhe y bis y + 2.3 um den Körper herum, der p am nächsten liegt. Liefert die Kantenpunkte, das Gebäude links hinten
+function umriss(K, p, n, y) {
+  const { nx, nz, x0, z0 } = K,
+    y1 = Math.round(y / LH) * LH; // dieselbe Schicht für jeden Fuß auf derselben Höhe
+  let M = K.mk.get(y1);
+  if (!M) K.mk.set(y1, (M = maske(K, y1)));
   const V = (i, j) => i >= 0 && j >= 0 && i < nx && j < nz && M[j * nx + i] === 1;
   // nächste Kante, die ungefähr nach n schaut
   let best = null,
@@ -761,7 +793,7 @@ function pruefe(K, V, B, y0, o) {
       if (!da) return { q: t.q0, warum: 'wand' };
     }
     // nicht vor der Haustür durch
-    for (const d of K.tuer) if (t.y < d[1] + 2.35 && hyp(A[0] - d[0], A[1] - d[2]) < 1.05) return { q: t.q0, warum: 'tuer' };
+    for (const d of K.tuer) if (t.y < d[1] + 2.35 && hyp(A[0] - d[0], A[1] - d[2]) < 0.9) return { q: t.q0, warum: 'tuer' };
     for (const w of K.fen) {
       if (t.y < w.y0 || t.y - 0.4 > w.y1) continue;
       const a = t.in[0],
@@ -820,13 +852,15 @@ export function plan(S, z, o = {}) {
   const h = Math.max(z.h, y0 + 0.4),
     K = koerper(S, p),
     kk = [p[0].toFixed(3), p[1].toFixed(3), n[0].toFixed(2), n[1].toFixed(2), y0.toFixed(2)].join();
-  if (K.wk !== kk) {
-    K.wk = kk;
-    K.wa = waende(K, p, n, y0);
-    K.wt = {};
+  if (!K.weg.has(kk)) {
+    if (K.weg.size > 40) K.weg.clear();
+    K.weg.set(kk, { wa: waende(K, p, n, y0), wt: {} });
   }
-  if (!K.wa) return { nein: 'wand' };
-  const T = (K.wt[r] ??= kette(S, K.wa, p, n, r, F.y + y0 + 0.4, F.y + y0 + 2.6) || 1);
+  const W = K.weg.get(kk);
+  if (!W.wa) return { nein: 'wand' };
+  const zieh = (r) => (W.wt[r] ??= kette(S, W.wa, p, n, r, F.y + y0 + 0.4, F.y + y0 + 2.6) || 1);
+  Object.assign(o, { K, y0, kette: (r) => ((T) => (T === 1 ? null : T))(zieh(r)) });
+  const T = zieh(r);
   if (T === 1) return { nein: 'wand' };
   const P = stuecke(T, B),
     halt = P.find((e) => e.k === 'halt'),
@@ -876,3 +910,37 @@ export function plan(S, z, o = {}) {
   return { P: best.P, Q: best.Q, T: V.T, y0, y: V.y, hs: V.hs, B, w: r * s, r, u: !!z.u, F, K, fenster: best.r.fenster, wand: T };
 }
 export { verteile, lokal, zuWand, add, dot as dot2, weit, V2, Frame, boden };
+// Punkte entlang der Wände ab dem Fuß nach links und rechts, für die Bedienung: [{ s, p: [x, z], n }] im Abstand von 20 cm
+export function linie(S, z) {
+  const m = {};
+  plan(S, { ...z, w: 0, h: z.p[1] + 1, g: 1 }, m); // tastet den Grundriss, falls es noch keinen gibt
+  const K = m.K,
+    l = [];
+  if (!K) return l;
+  for (const r of [-1, 1]) {
+    const T = m.kette(r);
+    if (!T) continue;
+    const P = stuecke(T, 1.05);
+    for (const e of P) {
+      if (e.k === 'halt') break;
+      if (e.k === 'k') continue;
+      const n = Math.max(1, Math.round(e.ls / 0.2));
+      for (let i = 0; i <= n; i++) {
+        const q = stelle(e, (i / n) * e.lq, 0);
+        l.push({ s: r * (e.s + (i / n) * e.ls), p: q.p, n: q.n, e, r });
+      }
+    }
+  }
+  return l;
+}
+// Stehen im Bereich der oberen Tür Fenster? Meter Überdeckung
+export function vorFenster(K, q, y) {
+  let m = 0;
+  for (const w of K.fen) {
+    const d = [w.c[0] - q.p[0], w.c[1] - q.p[1]],
+      u = Math.abs(dot(d, [q.n[1], -q.n[0]])),
+      v = Math.min(w.y1, y + 2.15) - Math.max(w.y0, y);
+    if (Math.abs(dot(d, q.n)) < 0.9 && v > 0) m += Math.max(0, w.r + 0.68 - u) * Math.min(1, v);
+  }
+  return m;
+}
