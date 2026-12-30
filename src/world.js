@@ -25,7 +25,7 @@ import { Zutaten } from './zutat.js';
 const WIND = 0.65,
   HALME = new Set(['field', 'gartenbeet', 'obstgarten']),
   NIX = new T.Vector3();
-import { LAND, verbaut, nasseGraeben } from './land.js';
+import { LAND, verbaut, nasseGraeben, join } from './land.js';
 import { segD } from './fort-plan.js';
 import { koerper, schirm, raus, laeufe } from './fort-verbund.js';
 import { BUILD, TEILE, MALEN, FREI, HOCH, OFFEN } from './extra.js';
@@ -81,6 +81,7 @@ const bb = (it) => {
 };
 // Form ohne Ort
 const n0 = (it) => kenn({ ...it, x: 0, z: 0 });
+const RAND = 9; // Meter um das Gezogene, in denen sich der Boden ändern kann
 const near = (a, b, m) => a[0] - m < b[2] && a[2] + m > b[0] && a[1] - m < b[3] && a[3] + m > b[1];
 // Kennung eines Teils: sein Angelpunkt, gerundet
 export const pids = (P, A, n) => {
@@ -431,6 +432,8 @@ export class World {
     const vz = full ? zone && [...zone] : act && [B.get(act.id)];
     if (vz && this.zugB) vz.push(this.zugB);
     this.zugB = act && B.get(act.id);
+    if (act && this.hand) for (const z of [this.handB, this.zugB]) this.malB = join(this.malB, z || this.zugB); // hier malt paint den Boden neu
+    if (act) this.handB = this.zugB;
     this.verbund.sync(vz, full ? null : act);
     // beim Ziehen sofort: das Ding selbst und Häuser, deren Anschluss sich gerade ändert
     const jn = (i) => (i.of && this.M.get(i.id)?.pj !== J.get(i.id)) || this.M.get(i.id)?.key === '' || (this.M.get(i.id)?.jk ?? '') !== (this.J.get(i.id)?.key ?? '') || (full && (this.M.get(i.id)?.vk ?? '') !== this.verbund.key(i.id)),
@@ -946,7 +949,9 @@ export class World {
     const ruhig = !this.eben || t0 - this.nebT > 200;
     this.eben = false;
     if (ruhig) this.nebT = t0;
-    if (ruhig && this.maskDirty && t0 - (this.maskT || 0) > (this.hand ? 90 : 50)) this.paint();
+    const ruht = !this.hand || t0 - this.ruckT > 300;
+    if (this.malRest && ruht) this.masks();
+    if (ruhig && this.maskDirty && t0 - (this.maskT || 0) > (this.hand ? 90 : 50)) this.paint(ruht);
     // auf großen Karten beim Ziehen nicht in jedem Bild
     else if (ruhig && this.dirty && !this.queue.length && !(STUFE && this.hand && t0 - this.zwT < 160)) {
       this.dirty = false;
@@ -1055,12 +1060,28 @@ export class World {
   masks() {
     this.maskDirty = true;
   }
-  paint() {
+  // ganz: alles malen, auch wenn gerade jemand zieht
+  paint(ganz = !this.hand) {
     this.maskDirty = false;
     this.maskT = performance.now();
     const k = BILD / SIZE,
       q = (v) => (v / SIZE + 0.5) * BILD,
-      { c1, c2, t1, t2 } = this.T;
+      { c1, c2, c3, c4 } = this.T,
+      // Beim Ziehen nur das Stück um das Gezogene, das Ganze folgt, wenn die Hand ruht oder loslässt
+      b = !ganz && this.handB && join(this.malB, this.handB),
+      eck = (v) => clamp(Math.round(q(v)), 0, BILD),
+      z = b && [eck(b[0] - RAND), eck(b[1] - RAND), eck(b[2] + RAND), eck(b[3] + RAND)],
+      teil = z && (z[2] - z[0]) * (z[3] - z[1]) < BILD * BILD * 0.3 ? z : null;
+    this.malB = null;
+    if (!this.hand) this.handB = null;
+    this.malRest = !!teil;
+    if (teil)
+      for (const c of [c1, c2, c3, c4]) {
+        c.save();
+        c.beginPath();
+        c.rect(teil[0], teil[1], teil[2] - teil[0], teil[3] - teil[1]);
+        c.clip();
+      }
     for (const c of [c1, c2]) {
       c.globalCompositeOperation = 'source-over';
       c.fillStyle = '#000';
@@ -1141,7 +1162,7 @@ export class World {
       p.forEach((a, i) => c[i ? 'lineTo' : 'moveTo'](q(a.x), q(a.z)));
       c.fill();
     };
-    const pflaster = male(this, c1, c2, this.T.c3, k, q);
+    const pflaster = male(this, c1, c2, c3, k, q);
     for (const it of this.items) MALEN[it.t]?.(it, { c1, c2, line, poly, dot, pflaster });
     this.btw.paint(c1, c2, line, poly, dot);
     this.fuge.paint(dot, c1);
@@ -1154,14 +1175,14 @@ export class World {
         if (l.y - this.T.h(l.x, l.z) < 0.3) line(c1, [0.1, -l.D - (l.durch ? 0.1 : -l.w / 2)].map((t) => ({ x: l.x + l.n[0] * t, z: l.z + l.n[2] * t })), l.w, 'rgb(0,150,0)');
     umbau.male(this.M, poly, c1);
     // Burggräben mit Wasser, zum Rand hin weich
-    const c4 = this.T.c4;
     c4.globalCompositeOperation = 'source-over';
     c4.fillStyle = '#000';
     c4.fillRect(0, 0, BILD, BILD);
     c4.globalCompositeOperation = 'lighten';
     c4.lineCap = c4.lineJoin = 'round';
     for (const [m, v] of [[1.5, 85], [0.7, 170], [0, 255]]) for (const g of nasseGraeben()) line(c4, g.l, g.w + m, `rgb(${v},0,0)`);
-    t1.needsUpdate = t2.needsUpdate = this.T.t3.needsUpdate = this.T.t4.needsUpdate = true;
+    if (teil) for (const c of [c1, c2, c3, c4]) c.restore();
+    this.T.laden(teil);
   }
   mkWheel() {
     const g = new G(4),
