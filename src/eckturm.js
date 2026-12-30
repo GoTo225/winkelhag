@@ -86,12 +86,13 @@ export function eckturm(g, t, X, r, { rk, rc, lead, helm = 'kegel', ku = null, f
       to = X.to || 0.1,
       ecken = [0, 1, 2, 3, 4, 5, 6, 7].map((i) => (i / 8) * U);
     // Konsole: Haut zwischen acht geschwungenen Knaggen, die auf dem Eckpfosten des Hauses stehen
-    const N = 5;
+    const N = 5,
+      brett = X.mat === 'holz' || X.inf; // unter Ziegeln und Bruchstein Bretter
     for (let j = 0; j < N; j++) {
       const [a, b] = [(-tief * (j + 1)) / N, (-tief * j) / N];
       for (const u of ecken) {
-        g.mk = X.mat === 'holz' ? M.wood : M.putz;
-        g.hx(fuss, u, u + U / 8, a, b, -0.1, 0, X.mat === 'holz' ? vary(r, X.wc, 0.08) : X.pc);
+        g.mk = brett ? M.wood : M.putz;
+        g.hx(fuss, u, u + U / 8, a, b, -0.1, 0, brett ? vary(r, X.wc, 0.08) : X.pc);
         g.mk = M.wood;
         const w = 0.075 * (1 - (0.45 * (j + 0.5)) / N) * (R / q((j + 0.5) / N)); // u zählt am oberen Rand
         g.hx(fuss, u - w, u + w, a - 0.01, b + 0.01, -0.05, 0.07, tc());
