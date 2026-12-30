@@ -253,8 +253,9 @@ const TESTS = {
           { verzierbar, KATALOG } = await import('./src/zutat.js'),
           { NAMES } = await import('./src/extra.js');
         window.__eigen = eigene;
-        const own = ['house', 'barn', 'inn', 'church', 'abbey', 'keep', 'tower', 'ruin', 'wall', 'mill', 'smithy', 'market', ...Object.keys(NAMES)];
-        return { few: own.filter((t) => verzierbar({ t }) && eigene({ t }).length < 3), twice: KATALOG.length - new Set(KATALOG.map((t) => t.k)).size, knights: eigene({ t: 'keep' }).length, all: KATALOG.length };
+        const own = ['house', 'barn', 'inn', 'church', 'abbey', 'keep', 'tower', 'ruin', 'wall', 'mill', 'smithy', 'market', ...Object.keys(NAMES)],
+          pieces = ['hofbau', 'hofplatz', 'koppel', 'gartenbeet', 'obstgarten']; // of a farm, decorated as a whole
+        return { few: own.filter((t) => !pieces.includes(t) && verzierbar({ t }) && eigene({ t }).length < 3), twice: KATALOG.length - new Set(KATALOG.map((t) => t.k)).size, knights: eigene({ t: 'keep' }).length, all: KATALOG.length };
       });
       await ok('every kind of building has at least three parts of its own', !few.few.length, few.few);
       await ok('a castle has at least twenty', few.knights >= 20, few.knights);
