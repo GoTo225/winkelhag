@@ -581,7 +581,7 @@ export const LEBEN = [
       };
     if (a === 'blau') {
       const n = 6;
-      for (let i = 0; i < n; i++) p1(auf(z, Math.sin(i * 2.4) * 0.19 * Math.sqrt(i), Math.cos(i * 2.4) * 0.19 * Math.sqrt(i), i, 0.08), [1.5, 0.95, 0.7, 1.1, 0.55, 0.75][i], mal([hex(0x3a9ae0), hex(0x40c8d8), hex(0x6a70e8)][i % 3], 0.6), K.fire);
+      for (let i = 0; i < n; i++) p1(auf(z, Math.sin(i * 2.4) * 0.19 * Math.sqrt(i), Math.cos(i * 2.4) * 0.19 * Math.sqrt(i), i, 0.08), [1.5, 0.95, 0.7, 1.1, 0.55, 0.75][i], mal([hex(0x3a9ae0), hex(0x40c8d8), hex(0x6a70e8)][i % 3], 0.34), K.fire);
       lampe(g, auf(z, 0, 0).p(0, 1, 0.3), 3);
     } else if (a === 'tuer') {
       const q = auf(z, 0, 0, 0, 0.3),

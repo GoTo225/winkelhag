@@ -22,8 +22,12 @@ Player texts and comments in the code are German, documentation is English.
 | `dach` | `src/zutat-dach.js` | `giebelgaube` (cuts into the slope), `kamin` (smoke) |
 | `first` | `src/zutat-dach.js` | `wetterhahn` (moving part) |
 | `boden` | `src/zutat-boden.js` | `kuebel`, `huehner` |
+| `boden`, `wand`: things of a trade, knights | `src/zutat-zunft.js`, `src/zutat-leben.js`, `src/zutat-ritter.js` | `brotbrett`, `steinmetz` (person at work), `burgbanner` (coat of arms) |
+| seasons, feasts, quiet corners | `src/zutat-mehr.js` | `wintertanne`, `girlande` |
 
-Something that suits one type of building only is a conversion, not a part: see "Conversions of a building type" in `docs/TECHNICAL.md`.
+Parts of a trade are written with `eigen('baecker mill', key, …)`: the named types show it in their tab "Passend dazu", all others find it in its group. Every type has at least three. People and animals come from `src/zutat-leute.js`.
+
+Something that changes one type of building itself is a conversion, not a part: see "Conversions of a building type" in `docs/TECHNICAL.md`.
 
 Check that no part covers the idea already: a new kind of an existing part is often the better answer.
 

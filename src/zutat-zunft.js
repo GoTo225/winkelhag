@@ -493,7 +493,7 @@ const HANDWERK = [
           R = 0.09 + (i % 3) * 0.02;
         stab(g, q, [0, -0.15, 0], [0, h, 0], 0.014, IRON, 4);
         g.cyl(q, 0, h - 0.02, 0, 0.02, 0.05, 0.03, 7, GOLD);
-        kug(g, q, 0, h + R, 0, R, R, R, mal(cs[i % 6], 0.55), 9, 7, K.fire);
+        kug(g, q, 0, h + R, 0, R, R, R, mal(cs[i % 6], 0.36), 9, 7, K.fire);
         kug(g, q, -R * 0.35, h + R * 1.45, R * 0.72, R * 0.18, R * 0.16, R * 0.1, WEISS, 5, 3);
       }
       lampe(g, e.p(0, 0.8, 0), 1.8);
@@ -506,7 +506,7 @@ const HANDWERK = [
           p = [Math.sin(b) * R, y + 0.2, Math.cos(b) * R];
         ast(g, e, [[0, y, 0, 0.025], [p[0] * 0.6, y + 0.07, p[2] * 0.6, 0.018], [...p, 0.01]], 4, hex(0x6b5138));
         const q = kipp(e.sub(p[0], p[1] + 0.17, p[2], b), Math.PI - 0.5);
-        dreh(g, q, [[0.05, 0], [0.055, 0.02], [0.052, 0.14], [0.02, 0.19], [0.018, 0.25]], 7, mal(cs[i % 6], 0.5), { k: K.fire });
+        dreh(g, q, [[0.05, 0], [0.055, 0.02], [0.052, 0.14], [0.02, 0.19], [0.018, 0.25]], 7, mal(cs[i % 6], 0.34), { k: K.fire });
       }
       lampe(g, e.p(0, 1, 0), 2);
     } else {
@@ -520,7 +520,7 @@ const HANDWERK = [
       lampe(g, e.p(0, 0.9, 0), 2);
       Z.korb(g, e.sub(0.4, 0, 0.42), 0, 0, 0, 0.18, 0.15, r);
       for (let i = 0; i < 9; i++) HO.heu(g, e.p(0.4 + r.r(-0.12, 0.12), 0.18, 0.42 + r.r(-0.12, 0.12)), [0, 1, 0], r);
-      for (let i = 0; i < 3; i++) kug(g, e, 0.33 + i * 0.07, 0.2, 0.4 + (i % 2) * 0.07, 0.05, 0.05, 0.05, mal(cs[i + 2], 0.6), 7, 5, K.fire);
+      for (let i = 0; i < 3; i++) kug(g, e, 0.33 + i * 0.07, 0.2, 0.4 + (i % 2) * 0.07, 0.05, 0.05, 0.05, mal(cs[i + 2], 0.36), 7, 5, K.fire);
     }
   }, [0.6, 1.6]),
   eigen('saege forsthaus koehler zHolz werft house', 'saegebock', 'Holzarbeit', GH, 'boden', [2.0, 1.6], [['Zu zweit sägen', 'zwei'], ['Holzhacker', 'hacker'], ['Schnitzer', 'schnitz']], (z) => {

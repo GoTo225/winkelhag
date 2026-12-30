@@ -1,5 +1,6 @@
 // Detailmodus, Katalog für jedes Haus: Jahreszeiten, Feste, Kinder, stille Ecken und kleine Wunder. Aufbau wie zutat-zunft.js, ohne feste Bauarten.
 import * as L from './zutat-leute.js';
+import { REG } from './geo.js';
 const { T, LEDER, STROH, PAPIER, kug, stab, brett, klotz, rahm, kipp, neige, pfahl, tisch, becher, kerze, buch, schlaegt, mann, kind, ente } = L,
   { zutat, Z, HO, K, IRON, GOLD, DARK, LEAF, LEINEN, SEIL, LICHT, ROT, WEISS, KUPFER: [, KUPFER], TUCH, hex, vary, lerp, TAU, mal, mixc, boxMap, H, holz, steinig, auf, lampe, ast, dreh, gross, katze, stoneC, schwing } = T;
 const GZ = 'Jahreszeiten',
@@ -636,13 +637,15 @@ export const MEHR = [
       return;
     }
     baum(z, e, h, a === 'bluete' ? (i) => (i % 3 ? hex(0xf6d4dc) : hex(0x9ac070)) : a === 'gold' ? (i) => HERBST[i % 4] : LEAF, 0.85, { n: 170 });
+    if (a === 'apfel') g.qk = REG.saison; // im Winter sind sie gepflückt
     if (a === 'apfel') for (let i = 0; i < 15; i++) {
       const b = i * 2.4,
         y = 0.4 - (i / 15) * 1.1,
         q = Math.sqrt(Math.max(0.1, 1 - y * y));
-      kug(g, e, Math.sin(b) * q * 0.86, h + y * 0.62, Math.cos(b) * q * 0.86, 0.06, 0.058, 0.06, ROT, 6, 4);
+      kug(g, e, Math.sin(b) * q * 0.86, h + y * 0.62, Math.cos(b) * q * 0.86, 0.06, 0.058, 0.06, ROT, 6, 4, K.cloth);
     }
     else for (let i = 0; i < 14; i++) g.leaf(auf(z, r.r(-0.9, 0.9), r.r(-0.9, 0.9), 0, 0.02).p(0, 0.02, 0), 0.12, [0, 1, 0], a === 'gold' ? HERBST[i % 4] : hex(0xf6d4dc), K.solid);
+    g.qk = 0;
     if (a === 'gold') katze(g, e.sub(0.32, 0.45, 0.45, 0.6), r, 'schlaf');
   }, [0.6, 1.5]),
   zutat('wichtel', 'Kleine Wunder', GE, 'boden', [1.1, 1.1], [['Wichtel mit Haus', 'haus'], ['Wunschbaum', 'wunsch'], ['Steintürmchen', 'stein'], ['Flaschenpost', 'post']], (z) => {

@@ -8,7 +8,7 @@ const { T, STAHL, LEDER, STROH, kug, stab, brett, klotz, rahm, kipp, neige, pfah
 const GR = 'Ritter',
   BURG = 'keep tower wall fort fest schloss',
   BEIN = hex(0xe8dcc0);
-// Die Farben und das Zeichen einer Burg, dieselben wie auf ihren Fahnen. Fort, Festung und Schloss würfeln wie ihr Bau, alle anderen für sich
+// Die Farben und das Zeichen einer Burg, dieselben wie auf ihren Fahnen. Burgen würfeln wie ihr Bau, alle anderen für sich
 export function wappenfarben(it) {
   const P = PAL.paint;
   let n = 0,
@@ -25,7 +25,13 @@ export function wappenfarben(it) {
     if (!it.sc) s();
     if (!it.wc) s();
     n = s.i(7);
-  } else n = rng(it.seed || 1, 97).i(7);
+  } else if (it.t === 'keep' || it.t === 'tower') {
+    const s = rng(it.seed, 1);
+    if (it.t === 'tower') s();
+    s.i(5);
+    n = s.i(7);
+  } else if (it.t === 'wall') n = (it.seed || 0) % 7;
+  else n = rng(it.seed || 1, 97).i(7);
   return { a: P[fa >= 0 ? fa : n], b: P[(n + 3) % 7], z: (it.seed || 0) % 6 };
 }
 const wa = (z) => z.S.wa || ((n) => ({ a: PAL.paint[n], b: PAL.paint[(n + 3) % 7], z: n % 6 }))(z.R(77).i(7)),
