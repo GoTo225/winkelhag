@@ -10,6 +10,7 @@ What is new for the player. Versions follow `MAJOR.MINOR.PATCH`: PATCH repairs o
 - **Town walls from the inside:** the side facing the town now looks as good as the outside, with piers, arches, wooden supports and small windows. Towers have doors to the town, and open towers are furnished on the ground floor
 - People use the space along the wall: firewood, spears, sheds, benches, fountains and fruit trees, depending on whether a gate, a street or houses are near
 - The stones around arched doors no longer look like wood
+- **Corner turrets** on houses rest on stone corbels or curved timbers, are built from the same material as the house and no longer cut through its windows, dormers and gutters. Those from the decorating mode sit at the eaves instead of halfway up the wall, also on houses you already have
 
 ## 1.2.6 (2026-12-29)
 
