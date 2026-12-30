@@ -112,6 +112,21 @@ function nachbarn(it, P, items) {
   }
   return o;
 }
+// Gebäude auf der Stadtseite, deren Hof bis an die Mauer reicht: [von, bis, Art], auf ganze Meter
+const hofart = (b) => (b.t === 'barn' || b.t === 'hof' ? 'hof' : 'haus');
+function hoefe(a, b, e, th, bau) {
+  const L = hyp(b[0] - a[0], b[1] - a[1]),
+    o = [];
+  for (const q of bau) {
+    if (q.b.t === 'burg') continue;
+    const x = q.x - a[0],
+      z = q.z - a[1],
+      u = x * e.tx + z * e.tz,
+      d = -(x * e.nx + z * e.nz) - th - (q.b.r || Math.min(q.b.w, q.b.d) / 2);
+    if (d > 0 && d < 8 && u > -q.R && u < L + q.R) o.push([Math.round(u - q.R), Math.round(u + q.R), hofart(q.b)]);
+  }
+  return o.length ? o : undefined;
+}
 // Alle Teile einer Stadtmauer. paths: Wege mit Höhen, items: alles, was herumsteht.
 // geo: { h(x, z) Boden, base(b) Fußboden eines Bauwerks, virt Teile zusammengesetzter Dinge }. Ohne geo steht die Mauer für sich
 export function layout(it, paths, items, pre = '', geo = null) {
@@ -356,6 +371,14 @@ export function layout(it, paths, items, pre = '', geo = null) {
     for (const t of treff[e.i]) if (t.u > u) m = Math.min(m, t.u - 1.5 - u);
     return m;
   };
+  // Wie viel Platz nimmt die Mauer um die Ecke auf der Stadtseite weg? c Ecke, b Stück bis zu ihr
+  const winkel = (c, b) => {
+    const p = shut || c ? E[(c - 1 + E.length) % E.length] : null,
+      q = shut || c < n - 1 ? E[c] : null;
+    if (!p || !q || q.tx * p.nx + q.tz * p.nz > -0.05) return 0.35;
+    const t = Math.acos(clamp(p.tx * q.tx + p.tz * q.tz, -1, 1)); // so weit knickt die Mauer zur Stadt
+    return Math.max(0.35, +((th + 2.1) * Math.tan(t / 2) - b).toFixed(1));
+  };
   E.forEach((e, i) => {
     const j = (i + 1) % n,
       own = G.filter((g) => g.e === i).sort((a, b) => a.u - b.u),
@@ -375,7 +398,10 @@ export function layout(it, paths, items, pre = '', geo = null) {
       const u0 = a + Math.max(0, ta - 0.45), u1 = b - Math.max(0, tb - 0.45);
       if (u1 - u0 < 0.35) return;
       const q = R(i, key, 31),
-        va = at(e, u0), vb = at(e, u1);
+        va = at(e, u0), vb = at(e, u1),
+        // für die Stadtseite: Tor am Anfang (1) oder Ende (2), Platz an den Ecken
+        wa = (String(key)[0] === 'g' ? 1 : 0) + (own.some((g) => g.u > u1 - 0.3 && g.u - g.w / 2 - u1 < 2.6) ? 2 : 0),
+        ek = [winkel(i, u0), winkel(j, e.L - u1)];
       if (!(key >= 900)) wn++;
       add({
         ...S,
@@ -390,6 +416,9 @@ export function layout(it, paths, items, pre = '', geo = null) {
         hs: A.hs && !low && !(!low && u1 - u0 > 9 && wn % 3 === 1) ? 1 : undefined,
         tr: !low && u1 - u0 > 9 && wn % 3 === 1 ? 1 : 0,
         an: an?.some(Boolean) ? an : undefined,
+        wa: (!low && wa) || undefined,
+        ek: low || (ek[0] === 0.35 && ek[1] === 0.35) ? undefined : ek,
+        hf: low ? undefined : hoefe(va, vb, e, th, bau),
       }, e.s0 + (u0 + u1) / 2);
     };
     // erst die Ecke am Ende bestimmen, damit die Reihenfolge entlang der Linie stimmt
@@ -454,7 +483,10 @@ export function layout(it, paths, items, pre = '', geo = null) {
       for (const l of anlehnen(w, bau)) {
         const b = l.q.b;
         if (C.some((k) => k.some((c) => c.id === b.id || c.id2 === b.id))) continue;
-        if (l.sg < 0) w.tr = 0; // die Treppe hätte zwischen Haus und Mauer keinen Platz
+        if (l.sg < 0) {
+          w.tr = 0; // die Treppe hätte zwischen Haus und Mauer keinen Platz
+          (w.bl ??= []).push([+(l.a - 4.6).toFixed(1), +(l.b + 4.6).toFixed(1)]); // hier richtet sich das Haus ein, siehe forta
+        }
         // Tür vom Obergeschoss auf den Wehrgang, wenn das Haus hoch genug ist
         let br;
         if (l.sg < 0 && !holz && it.h >= 3 && w.dk === 'offen' && (b.t === 'house' || b.t === 'barn') && l.b - l.a > 2.4) {
@@ -468,7 +500,7 @@ export function layout(it, paths, items, pre = '', geo = null) {
             (w.br ??= []).push(br);
           }
         }
-        add({ ...S, id: w.id.replace(':w', ':a') + '-' + b.id, t: 'forta', hid: b.id, seed: (R(b.seed || 0, 43)() * 1e6) | 0, pts: w.pts, inn: w.inn, dk: w.dk, w: 2 * th, sg: l.sg, gap: +l.d.toFixed(2), u: [l.a, l.b].map((v) => +v.toFixed(2)), rund: l.q.U.r ? 1 : undefined, br, hs: w.hs }, w.s + 1e6);
+        add({ ...S, id: w.id.replace(':w', ':a') + '-' + b.id, t: 'forta', hid: b.id, seed: (R(b.seed || 0, 43)() * 1e6) | 0, pts: w.pts, inn: w.inn, dk: w.dk, w: 2 * th, sg: l.sg, gap: +l.d.toFixed(2), u: [l.a, l.b].map((v) => +v.toFixed(2)), rund: l.q.U.r ? 1 : undefined, br, hs: w.hs, ws: w.seed, ek: w.ek, hb: hofart(b) }, w.s + 1e6);
       }
   }
   // ---------- Zwinger: niedrige Mauer davor ----------

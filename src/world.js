@@ -1133,6 +1133,8 @@ export class World {
     for (const b of this.virt.values())
       if (b.t === 'fortw') line(c1, sample(b.pts, 1), b.w + 0.9, 'rgb(0,110,0)');
       else if (b.r) box(c1, b, 0.5, 'rgb(0,110,0)');
+    // Vor Türen, Bänken und Vorräten an der Stadtmauer ist die Wiese abgetreten
+    for (const n of this.M.values()) if (!n.bau || n.bau.done) for (const [x0, z0, x1, z1, w] of n.out.tritt || []) for (const [d, a] of [[0.6, 50], [0, 90]]) line(c1, [{ x: x0, z: z0 }, { x: x1, z: z1 }], w + d, `rgb(0,${a},0)`);
     const poly = (c, p, col) => {
       c.fillStyle = col;
       c.beginPath();
