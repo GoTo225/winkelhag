@@ -1310,6 +1310,50 @@ const TESTS = {
       await ok('model and ground are the same as built directly', r.model && !r.off, JSON.stringify(r));
     },
   ],
+  // While a quay is pulled, the pairs of buildings are remembered. The connections must be the same as looked up anew
+  keptPairs: [
+    {},
+    async (p, ok) => {
+      await p.newMap('dorf-gross-82');
+      const r = await p.run(async () => {
+        const { W } = __g, V = W.verbund, twin = new V.constructor(W), s = V.sync, plain = (L) => JSON.stringify(L.map((c) => [c.k, c.gap, c.a.id, c.b?.id, c.c?.id, c.L.weg, c.L.key])),
+          b = W.items.filter((i) => i.t === 'house').sort((a, b) => Math.hypot(a.x, a.z) - Math.hypot(b.x, b.z))[0],
+          k = { t: 'kai', fest: 1, k: 1, w: 4.6, mat: 'stein', leb: 3, sp: 0, seed: 7, pts: [[b.x - 30, b.z + 9], [b.x - 10, b.z + 10], [b.x + 10, b.z + 9], [b.x + 30, b.z + 10]] },
+          out = { steps: 0, kept: 0, wrong: 0, links: 0, most: 0, t: [[], []] };
+        W.add(k);
+        W.sync();
+        twin.sync(null);
+        s.call(V, null);
+        V.sync = function (...a) {
+          let t = performance.now();
+          s.apply(this, a);
+          out.t[0].push(performance.now() - t);
+          if (this.still) out.kept++;
+          twin.kand = null;
+          t = performance.now();
+          twin.sync(...a);
+          out.t[1].push(performance.now() - t);
+          out.steps++;
+          out.links = Math.max(out.links, this.L.length);
+          if (plain(this.L) !== plain(twin.L)) out.wrong++;
+        };
+        for (let i = 0; i < 40; i++) {
+          k.pts[1 + (i % 2)][1] += Math.sin(i) * 2;
+          // every now and then a house moves too
+          if (i % 9 === 8) (b.x += 1.5), W.sync(b, false);
+          W.sync(k, i % 8 === 7);
+          await new Promise((f) => requestAnimationFrame(f));
+        }
+        delete V.sync;
+        const m = (l) => +l.sort((a, b) => a - b)[l.length >> 1].toFixed(1);
+        out.t = out.t.map(m);
+        return out;
+      });
+      console.log('        connections while pulling: ' + r.t.join(' ms instead of ') + ' ms');
+      await ok('pairs are remembered while a quay is pulled', r.kept > r.steps / 2 && r.kept < r.steps, JSON.stringify(r));
+      await ok('the same connections as looked up anew', r.links > 5 && !r.wrong, JSON.stringify(r));
+    },
+  ],
   // While a hand pulls something, only the ground around it is painted. It must show the same as painting everything
   groundMask: [
     {},

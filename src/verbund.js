@@ -187,45 +187,35 @@ export class Verbund {
     this.dort = act && [...[act], ...[...W.virt.values()].filter((o) => o.of === act.id)].flatMap((o) => this.hindern(o) || []);
     if (!act || !this.lin) this.lin = new Map();
     this.or ??= new Map();
-    if (I.length) for (const i of I) ((k) => F.get(k)?.push(i) ?? F.set(k, [i]))(fach(i.x, i.z));
     const fern = (a, b, m = rand) =>
         zone.every((z) => {
           const r = (i) => i.r || hyp(i.w, i.d) / 2;
           return z[0] - m > Math.max(a.x + r(a), b.x + r(b)) || z[2] + m < Math.min(a.x - r(a), b.x - r(b)) || z[1] - m > Math.max(a.z + r(a), b.z + r(b)) || z[3] + m < Math.min(a.z - r(a), b.z - r(b));
         }),
       K = [];
-    // Häuser gibt es viele, eigene Regeln haben sie nicht: nur von den Bauten mit Regel aus suchen
-    const hat = I.filter((i) => liste(i.t).length || NACHB().has(i.t)),
-      H = new Set(hat),
-      um = (i) => i.r || hyp(i.w, i.d) / 2;
-    for (const a of hat)
-      for (let u = -1; u < 2; u++)
-        for (let w = -1; w < 2; w++)
-          for (const b of F.get(fach(a.x + u * 48, a.z + w * 48)) || []) {
-            if (a === b || (b.id < a.id && H.has(b))) continue;
-            const D2 = (a.x - b.x) ** 2 + (a.z - b.z) ** 2,
-              U = um(a) + um(b);
-            if (D2 > (U + WEIT) ** 2) continue;
-            const l = alle(a, b);
-            if (!l || D2 > (U + l.weite) ** 2 || fernab(a, b) > l.weite || fernab(b, a) > l.weite) continue;
-            const alt2 = alt && a !== act && b !== act && fern(a, b);
-            let n = null; // Abstand nur einmal messen
-            for (const [R, nr, art] of l) {
-              if (D2 > (U + R.weite) ** 2) continue;
-              const k = a.id + ':' + b.id + (nr ? '~' + nr : '');
-              let c = alt && alt.get(k);
-              if (c && alt2 && !this.schwebt(c)) [c.a, c.b] = c.a.id === a.id ? [a, b] : [b, a];
-              else if (!nr) c = this.paar(k, a, b);
-              else {
-                const [p, q] = art === 2 ? vor(a, b) : art ? [b, a] : [a, b];
-                n ??= abstand(...vor(a, b));
-                const e = p === vor(a, b)[0] ? n : { ...n, P: n.Q, Q: n.P };
-                c = e.gap > R.weite || e.gap < (R.nah || 0) ? { k, a: p, b: q } : { k, a: p, b: q, R, ...e };
-              }
-              C.set(k, c);
-              if (c.R) K.push(c);
-            }
-          }
+    // Zieht jemand etwas, das selbst kein Partner ist (Kai, Weg, Mauer), sind die Paare dieselben wie eben
+    const still = (this.still = this.steht(I, act));
+    if (!still) this.paare(I, F, fach);
+    const { hat } = this;
+    for (const e of this.kand) {
+      const { a, b, l, D2, U } = e,
+        alt2 = alt && a !== act && b !== act && fern(a, b);
+      for (const [R, nr, art] of l) {
+        if (D2 > (U + R.weite) ** 2) continue;
+        const k = a.id + ':' + b.id + (nr ? '~' + nr : '');
+        let c = alt && alt.get(k);
+        if (c && alt2 && !this.schwebt(c)) [c.a, c.b] = c.a.id === a.id ? [a, b] : [b, a];
+        else if (!nr) c = this.paar(k, a, b, e);
+        else {
+          const [p, q] = art === 2 ? vor(a, b) : art ? [b, a] : [a, b],
+            n = (e.n ??= abstand(...vor(a, b))), // Abstand nur einmal messen
+            m = p === vor(a, b)[0] ? n : { ...n, P: n.Q, Q: n.P };
+          c = m.gap > R.weite || m.gap < (R.nah || 0) ? { k, a: p, b: q } : { k, a: p, b: q, R, ...m };
+        }
+        C.set(k, c);
+        if (c.R) K.push(c);
+      }
+    }
     K.sort((p, q) => p.gap - q.gap || p.a.seed - q.a.seed || p.b.seed - q.b.seed);
     // Die nächsten zuerst, jede Verbindung muss sich ihren Platz verdienen. Die mit rang 1 nehmen, was übrig bleibt
     const S = new Map(),
@@ -279,6 +269,40 @@ export class Verbund {
       }
     this.offen = true;
   }
+  // Stehen alle Partner noch genau wie beim letzten Mal?
+  steht(I, act) {
+    const o = this.stand,
+      n = (this.stand = []);
+    let ja = !!act && !!o && !!this.kand && o.length === I.length * 7;
+    for (const i of I) {
+      const q = n.length;
+      n.push(i, i.x, i.z, i.rot, i.w, i.d, i.r);
+      if (i === act) ja = false;
+      for (let k = q; ja && k < q + 7; k++) if (o[k] !== n[k]) ja = false;
+    }
+    return ja;
+  }
+  // Alle Paare, die nah genug beieinander stehen
+  paare(I, F, fach) {
+    for (const i of I) ((k) => F.get(k)?.push(i) ?? F.set(k, [i]))(fach(i.x, i.z));
+    // Häuser gibt es viele, eigene Regeln haben sie nicht: nur von den Bauten mit Regel aus suchen
+    const hat = (this.hat = I.filter((i) => liste(i.t).length || NACHB().has(i.t))),
+      H = new Set(hat),
+      um = (i) => i.r || hyp(i.w, i.d) / 2;
+    this.kand = [];
+    for (const a of hat)
+      for (let u = -1; u < 2; u++)
+        for (let w = -1; w < 2; w++)
+          for (const b of F.get(fach(a.x + u * 48, a.z + w * 48)) || []) {
+            if (a === b || (b.id < a.id && H.has(b))) continue;
+            const D2 = (a.x - b.x) ** 2 + (a.z - b.z) ** 2,
+              U = um(a) + um(b);
+            if (D2 > (U + WEIT) ** 2) continue;
+            const l = alle(a, b);
+            if (!l || D2 > (U + l.weite) ** 2 || fernab(a, b) > l.weite || fernab(b, a) > l.weite) continue;
+            this.kand.push({ a, b, l, D2, U });
+          }
+  }
   // Was entsteht, wenn it hier steht? Linien für die Vorschau. Gerechnet wird genau wie beim Bauen, nur auf einer Kopie:
   // so verspricht sie nichts, was dann nicht kommt
   ahnung(it) {
@@ -308,7 +332,7 @@ export class Verbund {
   key(id) {
     return this.V.get(id)?.key || '';
   }
-  paar(k, a, b) {
+  paar(k, a, b, e = {}) {
     const d = hyp(a.x - b.x, a.z - b.z),
       r = (i) => i.r || hyp(i.w, i.d) / 2;
     if (d > r(a) + r(b) + WEIT) return { k, a, b };
@@ -316,7 +340,7 @@ export class Verbund {
     let R = regel(a, b);
     if (!R && (R = regel(b, a))) [a, b] = [b, a];
     if (!R || d > r(a) + r(b) + R.weite) return { k, a, b };
-    const n = abstand(a, b);
+    const n = (e.m ??= abstand(a, b));
     return n.gap > R.weite || n.gap < (R.nah || 0) ? { k, a, b } : { k, a, b, R, ...n };
   }
   // Wurde geplant, während das Gelände noch glitt, wird neu geplant, sobald es steht: sonst hinge die Höhe von der Zahl der Bilder ab

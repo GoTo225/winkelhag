@@ -61,13 +61,21 @@ export const brunnenhof = {
     if (S.length < 3) return l;
     for (const i of S) ((k) => F.get(k)?.push(i) ?? F.set(k, [i]))(fach(i.x, i.z));
     for (const a of S) {
+      const v = M0?.get(a.id),
+        gilt = (v) => !v.E.some((e) => vb.schwebt(e)) && fern(a, a, 40),
+        weiter = (v) => {
+          M1.set(a.id, v);
+          for (const e of v.E) vb.C.set(e.k, e), e.f && l.push(e);
+        };
+      if (vb.still && v?.a === a && gilt(v)) {
+        weiter(v);
+        continue;
+      }
       const N = [];
       for (let u = -1; u < 2; u++) for (let w = -1; w < 2; w++) for (const b of F.get(fach(a.x + u * 28, a.z + w * 28)) || []) if (b.id > a.id && hyp(a.x - b.x, a.z - b.z) < um(a) + um(b) + 13) N.push(b);
       if (N.length > 9) N.sort((p, q) => hyp(p.x - a.x, p.z - a.z) - hyp(q.x - a.x, q.z - a.z)), (N.length = 9);
-      const v = M0?.get(a.id);
-      if (v && v.a === a && v.N.length === N.length && v.N.every((o, i) => o === N[i]) && !v.E.some((e) => vb.schwebt(e)) && fern(a, a, 40)) {
-        M1.set(a.id, v);
-        for (const e of v.E) vb.C.set(e.k, e), e.f && l.push(e);
+      if (v && v.a === a && v.N.length === N.length && v.N.every((o, i) => o === N[i]) && gilt(v)) {
+        weiter(v);
         continue;
       }
       const E = [];
