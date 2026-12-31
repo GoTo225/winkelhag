@@ -124,7 +124,7 @@ export function schnitte(E, th, H, bau, geo) {
         const y0 = geo.base(q.b),
           ok = (v, s) => {
             const p = at(v + s * 0.35);
-            return wandhoehe(q.b, y0, ...p) > Math.max(geo.h(...at(v - s * 0.4)), WL + 0.3) + H + 1.85;
+            return wandhoehe(q.b, y0, ...p) > Math.max(geo.h(...at(v - s * 0.4)), WL + 0.3) + (e.h ?? H) + 1.85;
           };
         if ((!hier || ok(m.a, 1)) && (!dort || ok(m.b, -1))) art = 'tuer';
         // das Haus ist zu niedrig: die Mauer geht darüber hinweg, es lehnt auf beiden Seiten an ihr

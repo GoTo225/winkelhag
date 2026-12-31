@@ -8,7 +8,7 @@ import { PLAY } from './terrain.js';
 import { MEHR } from './mass.js';
 import { wallEnd } from './snap.js';
 import { PAL } from './parts.js';
-import { ARTEN, layout, corners, side, segD, isRing } from './fort-plan.js';
+import { ARTEN, layout, corners, side, segD, isRing, hoch } from './fort-plan.js';
 import { fortw, fortt, fortg } from './fort-bau.js';
 import { forta, fortb } from './fort-anbau.js';
 import { forth } from './fort-hof.js';
@@ -442,9 +442,20 @@ function turmPunkt(it, t) {
       return k < 0 ? (P.indexOf(p) ? it.pts.length - 1 : 0) : k; // Ende am Ufer gekürzt
     };
   if (k === undefined) return (t.s0 = find(P[i]));
-  const n = shut && i === P.length - 1 ? it.pts.length - 2 : find(P[i]);
-  it.pts.splice(n + 1, 0, [t.x, t.z, 1, t.ty]);
+  const n = shut && i === P.length - 1 ? it.pts.length - 2 : find(P[i]),
+    dh = it.pts[n][5];
+  it.pts.splice(n + 1, 0, [t.x, t.z, 1, t.ty, ...(dh ? [0, dh] : [])]);
   return (t.s0 = n + 1);
+}
+// Angeklicktes Mauerstück: Nummern seiner beiden Eckpunkte in it.pts
+function stueck(it, q) {
+  const { P, shut } = corners(it.pts),
+    i = +String(q.id).split(':w')[1]?.split('.')[0],
+    a = P[i],
+    b = P[(i + 1) % P.length];
+  if (!a || !b || (!shut && i > P.length - 2)) return null;
+  const n = (p) => it.pts.findIndex((q) => q[0] === p[0] && q[1] === p[1]);
+  return n(a) < 0 || n(b) < 0 ? null : [n(a), n(b)];
 }
 let zug = null; // laufender Griff an einem Turm
 const setz = (it, i, k, v) => {
@@ -504,7 +515,60 @@ export const FORT = {
     },
   },
   handles: {
-    fort: (add, it, { W, ter }) => {
+    fort: (add, it, { W, ter, S }) => {
+      // Das angeklickte Mauerstück lässt sich herausschieben und für sich höher ziehen
+      const w = () => {
+          const q = W.teil && W.virt.get(W.teil.id);
+          return q && q.of === it.id && q.t === 'fortw' && !q.low ? stueck(it, q) : null;
+        },
+        mitte = (d, y) => {
+          const l = w();
+          if (!l) return null;
+          const [a, b] = l.map((i) => it.pts[i]),
+            L = hyp(b[0] - a[0], b[1] - a[1]) || 1,
+            { P, shut } = corners(it.pts),
+            si = side(it, P, shut),
+            x = (a[0] + b[0]) / 2 - ((b[1] - a[1]) / L) * si * d,
+            z = (a[1] + b[1]) / 2 + ((b[0] - a[0]) / L) * si * d;
+          return [x, Math.max(ter.h(x, z), WL) + y, z];
+        };
+      let st = null;
+      const h = add('zug', 'zug', 'Mauerstück verschieben', () => {
+        const p = mitte(1.6, 1.4);
+        if (!p) return null;
+        const [a, b] = [S.schirm(p), S.schirm(mitte(2.6, 1.4))];
+        h.b.firstChild.style.rotate = Math.round((Math.atan2(b[1] - a[1], b[0] - a[0]) * 180) / Math.PI) + 'deg';
+        return p;
+      }, (e, { s, p, p0 }) => {
+        if (!p || !p0) return;
+        if (st?.s !== s) st = { s, l: w() };
+        if (!st.l) return;
+        const [i, j] = st.l,
+          [a, b] = [s.pts[i], s.pts[j]],
+          L = hyp(b[0] - a[0], b[1] - a[1]) || 1,
+          n = [-(b[1] - a[1]) / L, (b[0] - a[0]) / L],
+          t = (p.x - p0.x) * n[0] + (p.z - p0.z) * n[1],
+          P = structuredClone(s.pts),
+          neu = (q) => [+(q[0] + n[0] * t).toFixed(2), +(q[1] + n[1] * t).toFixed(2), ...q.slice(2)];
+        if ([a, b].some((q) => hyp(...neu(q)) > PLAY && hyp(...neu(q)) > hyp(q[0], q[1]))) return;
+        P[i] = neu(a);
+        P[j] = neu(b);
+        if (isRing(s.pts)) for (const k of [i, j]) if (!k) P[P.length - 1] = [...P[0]];
+        // die Stücke daneben brauchen Platz für ihre Türme
+        const m = isRing(P) ? P.length - 1 : P.length,
+          kurz = (k, o) => !isRing(P) && (k < 0 || k >= m) ? false : hyp(P[(k + m) % m][0] - P[o][0], P[(k + m) % m][1] - P[o][1]) < 4;
+        if (kurz(i - 1, i) || kurz(j + 1, j)) return;
+        it.pts = P;
+      }, { tip: 'Dieses Mauerstück nach außen oder innen schieben. Die Mauer daneben geht mit.' });
+      add('', 'high', 'Nur dieses Mauerstück höher oder niedriger', () => {
+        const l = w();
+        return l && mitte(0, hoch(it, it.pts[l[0]]) + 2.2);
+      }, (e, { s, dy }) => {
+        if (st?.s !== s) st = { s, l: w() };
+        if (!st.l) return;
+        const dh = hoehe(hoch(s, s.pts[st.l[0]]) + dy / 34) - it.h;
+        setz(it, st.l[0], 5, dh);
+      }, { what: 'h', tip: 'Nur dieses Mauerstück höher oder niedriger ziehen' });
       const t = () => {
           const q = W.teil && W.virt.get(W.teil.id);
           return q && q.of === it.id && q.t === 'fortt' && !q.low ? q : null;

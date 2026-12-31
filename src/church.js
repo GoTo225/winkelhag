@@ -146,10 +146,13 @@ export function church(it, ctx) {
     q = R(1),
     swap = it.d > it.w,
     L = Math.max(it.w, it.d),
-    D = Math.min(it.w, it.d),
+    D1 = Math.min(it.w, it.d), // samt Querhaus
+    // vom Spieler gezogen, siehe kirche-hand.js. Ohne qh ist alles wie immer
+    arm = it.qh === undefined ? null : clamp(it.qh, 0, (D1 - 2.6) / 2),
     near = ctx.nearPath(it.x, it.z);
   let rot = it.rot + (swap ? Math.PI / 2 : 0);
-  if (near && local({ x: it.x, z: it.z, rot }, near.x, near.z)[0] > 0) rot += Math.PI;
+  const um = it.vr ?? (near && local({ x: it.x, z: it.z, rot }, near.x, near.z)[0] > 0 ? 1 : 0); // vorn ist, wo der Weg vorbeikommt
+  if (um) rot += Math.PI;
   const w1 = R(40),
     f = new Frame(it.x, ctx.y0, it.z, rot),
     // ohne Wahl ist jede Kirche aus Stein, mal Bruchstein, mal Quader
@@ -168,17 +171,21 @@ export function church(it, ctx) {
     p0 = R(42).i(4),
     farbe = (i) => (pal < 0 ? [p0, (p0 + 1) % 5, (p0 + 4) % 5][Math.abs(i) % 3] : pal),
     mot = MOT[it.mo] ?? [0, 2, 1, 4][R(43).i(4)],
-    H = 2.6 + it.h * 0.9;
+    H = 2.6 + it.h * 0.9,
+    D0 = arm === null ? D1 : D1 - 2 * arm, // ohne Querhaus
+    // Eine Kreuzkirche hat rund ums Schiff Platz für ihre Türme
+    D = arm !== null && it.bo === 'kreuz' ? Math.min(D1, D0 / 0.64) : D0;
   const bau = it.bo || (D > 7.5 ? R(44).p(['schiff', 'schiff', 'kreuz']) : R(44).p(['saal', 'kreuz', 'saal'])),
     ts = it.ts || (D > 7 ? R(45).p(['west', 'zwei', 'zwei', 'seite', 'mitte']) : R(45).p(['west', 'west', 'seite', 'reiter'])),
     chor = it.ch || R(46).p(['eck', 'rund', 'gerade']),
     T = ts === 'zwei' ? clamp(D * 0.36, 1.7, 3.6) : ts === 'mitte' ? clamp(D * 0.4, 1.9, 4.2) : clamp(D * (bau === 'schiff' ? 0.46 : 0.56), 2.3, 5),
-    dn = bau === 'schiff' ? D * 0.5 : bau === 'kreuz' ? D * 0.64 : ts === 'seite' ? D - T * 0.6 : ts === 'zwei' ? D * 0.86 : D,
+    dn = bau === 'schiff' ? D * 0.5 : bau === 'kreuz' ? (arm === null ? D * 0.64 : D0) : ts === 'seite' ? D - T * 0.6 : ts === 'zwei' ? D * 0.86 : D,
     sg = R(47).is(0.5) ? 1 : -1,
     zc = bau === 'saal' && ts === 'seite' ? (-sg * (D - dn)) / 2 : 0,
     hn = bau === 'schiff' ? H * 1.45 : H,
     vorn = ts === 'west' ? T * 0.86 : ts === 'zwei' ? 0.35 : 0.1,
-    cd = dn * (chor === 'gerade' ? 0.42 : 0.4),
+    cd0 = dn * (chor === 'gerade' ? 0.42 : 0.4),
+    cd = it.cl === undefined ? cd0 : clamp(it.cl, cd0, Math.max(cd0, L - vorn - 2.4)), // länger gezogen: vor der Rundung kommt ein gerades Stück
     nl = Math.max(2.4, L - vorn - cd),
     cx = -L / 2 + vorn + nl / 2,
     nf = f.sub(cx, 0, zc),
@@ -228,9 +235,11 @@ export function church(it, ctx) {
     return { n, by };
   };
   // ---------- Querhaus: Lage bestimmen, bevor die Schiffswände kommen ----------
-  const kr = bau === 'kreuz',
+  const kr = arm === null ? bau === 'kreuz' : arm > 0,
     kw = clamp(dn * 0.82, 2, nl * 0.5),
-    kx = ts === 'mitte' && !kr ? 0 : nl / 2 - kw / 2 - nl * 0.1,
+    kx0 = ts === 'mitte' && !kr ? 0 : nl / 2 - kw / 2 - nl * 0.1,
+    kl = [Math.min(kx0, -nl / 2 + kw / 2 + (ts === 'seite' ? T : 0) + 0.3), nl / 2 - kw / 2 - 0.3], // so weit lässt es sich verschieben
+    kx = it.qx === undefined ? kx0 : clamp(it.qx * nl, ...kl),
     offen = (m) => (u) => {
       const p = m.at(u, 1, 0);
       return !kr || Math.abs(local({ x: nf.x, z: nf.z, rot: nf.r }, p[0], p[2])[0] - kx) > kw / 2 + 0.45;
@@ -260,13 +269,13 @@ export function church(it, ctx) {
     ]) {
       const m = i ? wallMap(nf, nl / 2, -D / 2, -nl / 2, -D / 2) : wallMap(nf, -nl / 2, D / 2, nl / 2, D / 2),
         c = sd[i],
-        B = bahn(m, 0.95, ha, i, { frei: turmfrei(m), pf: 0.62 });
+        B = bahn(m, 0.95, ha, i, { frei: (u) => offen(m)(u) && turmfrei(m)(u), pf: 0.62 });
       // Obergaden
       const n = B.n,
         w = clamp(0.8 * (it.fw ?? 1), 0.4, B.by - 0.5),
         h2 = hn - hw - 0.75,
         op = [];
-      if (h2 > 0.7) for (let k = 0; k < n; k++) if (turmfrei(c)((k + 0.5) * B.by)) op.push(loch((k + 0.5) * B.by, hw + 0.35, w, Math.max(h2, w * 0.8), e));
+      if (h2 > 0.7) for (let k = 0; k < n; k++) if (offen(c)((k + 0.5) * B.by) && turmfrei(c)((k + 0.5) * B.by)) op.push(loch((k + 0.5) * B.by, hw + 0.35, w, Math.max(h2, w * 0.8), e));
       wall({ ...c, at: c.at }, c.L, ha - 0.2, hn, R(5, 7, i), op);
       op.forEach((k, j) => fenster(g, c, k, R(6, 7, i, j), { fr: lt, form, pal: farbe(j + 1), mot: mot === 2 ? 0 : mot, n: w > 0.95 ? 2 : 1 }));
       // Pultdach
@@ -292,7 +301,7 @@ export function church(it, ctx) {
           const x = s * (-nl / 2 + k * B.by),
             y = hn - 0.55 - (sw + 0.3) * 0.75,
             A = { at: (u, v, o) => nf.p(x + o, y + v * 0.75, s * (dn / 2 + u)) };
-          if (!turmfrei(m)(k * B.by)) continue;
+          if (!offen(m)(k * B.by) || !turmfrei(m)(k * B.by)) continue;
           g.mk = M.stone;
           g.arc(A, 0, 0, sw + 0.1, sw + 0.36, 0, Math.PI / 2, 7, -0.15, 0.15, () => P.stoneC(q, lt, 0.5));
           g.mk = M.box;
@@ -304,9 +313,13 @@ export function church(it, ctx) {
   // ---------- Querhaus ----------
   if (kr) {
     const kf = nf.sub(kx, 0, 0, Math.PI / 2),
-      Q = rectSides(kf, D / 2, kw / 2, 0);
+      Q = rectSides(kf, D1 / 2, kw / 2, 0),
+      vorstand = D1 / 2 - (bau === 'schiff' ? D : dn) / 2;
     sockel(Q, R(4, 1));
-    for (const s of [0, 2]) wall(Q[s], Q[s].L, 0, hn, R(5, 20 + s));
+    // Weit herausgezogen bekommen auch die Seiten der Arme Fenster
+    for (const s of [0, 2])
+      if (arm !== null && vorstand > 2.6) bahn(Q[s], 1.05, hn, 20 + s, { frei: (u) => Math.min(u, D1 - u) < vorstand - 0.5, pf: 0.5 });
+      else wall(Q[s], Q[s].L, 0, hn, R(5, 20 + s));
     for (const s of [1, 3]) {
       const m = Q[s];
       if (kw > 2.6) {
@@ -318,11 +331,12 @@ export function church(it, ctx) {
       rose(g, m, kw / 2, hn + kw * 0.24, clamp(kw * 0.13, 0.28, 0.8), R(12, s), { fr: lt, pal: farbe(s + 1) });
       for (const u of [0.27, m.L - 0.27]) P.pier(g, m, u, 0.54, hn * 0.92, lt, q, 0.6, lim2 - 0.4);
     }
-    const RQ = dach(kf, { L: D, D: kw / 2, y: hn, seed: it.seed + 5 });
-    for (const s of [-1, 1]) zier(g, kf.sub(s * (D / 2 + 0.2), RQ.ridge + 0.05, 0), lt, 1.1);
+    const RQ = dach(kf, { L: D1, D: kw / 2, y: hn, seed: it.seed + 5 });
+    for (const s of [-1, 1]) zier(g, kf.sub(s * (D1 / 2 + 0.2), RQ.ridge + 0.05, 0), lt, 1.1);
   }
   // ---------- Chor ----------
-  const af = nf.sub(nl / 2, 0, 0),
+  const lc = chor === 'gerade' ? 0 : cd - cd0, // gerades Stück vor der Rundung
+    af = nf.sub(nl / 2 + lc, 0, 0),
     hc = Math.min(H * 0.9, hn);
   if (chor === 'gerade') {
     const cw = dn * 0.7,
@@ -331,14 +345,14 @@ export function church(it, ctx) {
       w = clamp(cw * 0.46 * (it.fw ?? 1), 0.6, cw - 0.9),
       k = loch(cw / 2, 1.05, w, clamp((hc - 1.2) * (it.fh ?? 0.92) + 0.25, 1, hc - 1.15), e);
     sockel(C, R(4, 2), { 3: 1 });
-    for (const s of [0, 2]) wall(C[s], C[s].L, 0, hc, R(5, 30 + s));
+    for (const s of [0, 2]) cd > cd0 + 1.2 ? bahn(C[s], 1.05, hc, 30 + s, { pf: 0.5 }) : wall(C[s], C[s].L, 0, hc, R(5, 30 + s));
     wall(C[1], cw, 0, hc, R(5, 31), [k]);
     fenster(g, C[1], k, R(6, 31), { fr: lt, form, pal: farbe(2), mot, n: clamp(Math.round(w / 0.55), 1, 4) });
     rose(g, C[1], cw / 2, hc + cw * 0.24, clamp(cw * 0.12, 0.24, 0.7), R(12, 9), { fr: lt, pal: farbe(1) });
     dach(cf, { L: cd + 0.2, D: cw / 2, y: hc, seed: it.seed + 9, ends: [1, 0] });
     for (const u of [0.27, cw - 0.27]) P.pier(g, C[1], u, 0.5, hc * 0.9, lt, q, 0.6, lim2 - 0.4);
   } else {
-    const ar = cd,
+    const ar = cd0,
       eck = chor === 'eck' || st > 2 || mat === 'putz',
       hr = Math.min(ar * 1.7, (hn + (RF.ridge - hn) * 0.92 - hc)),
       a = (i) => [Math.cos(Math.PI / 2 - (i * Math.PI) / 5) * ar, Math.sin(Math.PI / 2 - (i * Math.PI) / 5) * ar];
@@ -360,6 +374,17 @@ export function church(it, ctx) {
       P.stone(g, am, am.L, 0, hc, [], sc, R(7), { seg: 0.8 });
       for (const t of [0.12, 0.25, 0.38]) P.win(g, am, t * am.L, 1.1, clamp(0.72 * (it.fw ?? 1), 0.4, ar * 0.55), clamp((hc - 1.5) * (it.fh ?? 0.92), 0.8, hc - 1.5), R(8), { kind: e ? 'gothic' : 'arch', frame: lt, lit: 0.3, mull: 0, lead: glas(0.72, farbe((t * 8) | 0), mot) });
       for (let i = 0; i < 14; i++) g.hx(am, (i / 28) * am.L, ((i + 1) / 28) * am.L, hc - 0.2, hc - 0.02, -0.05, 0.17, lt);
+    }
+    if (lc > 0.05) {
+      const cf = nf.sub(nl / 2 + lc / 2 - 0.1, 0, 0),
+        C = rectSides(cf, lc / 2 + 0.1, ar, 0);
+      sockel(C, R(4, 3), { 1: 1, 3: 1 });
+      for (const s of [0, 2]) {
+        lc > 1.3 ? bahn(C[s], 1.05, hc, 40 + s, { pf: 0.5 }) : wall(C[s], C[s].L, 0, hc, R(5, 43 + s));
+        sims(C[s], hc - 0.08, 0, C[s].L);
+      }
+      const p = (hr - 0.05) / (ar + 0.36);
+      dach(cf, { L: lc + 0.2, D: ar, y: hc, p, ox: 0, seed: it.seed + 9, ends: [0, 0] });
     }
     P.coneRoof(g, af, hc - 0.05, ar + 0.36, hr, rk, rc, R(9), { fl: 0.05, poly: eck ? 10 : 0 });
   }
@@ -523,7 +548,7 @@ export function church(it, ctx) {
   for (let i = 0; i < 11; i++) {
     const t = R(15, i),
       s = t.is(0.5) ? 1 : -1,
-      p = nf.p(t.r(-nl / 2, nl / 2), 0, s * (D / 2 + t.r(1.9, 4.4)));
+      p = nf.p(t.r(-nl / 2, nl / 2), 0, s * (D1 / 2 + t.r(1.9, 4.4)));
     if (!ctx.free(p[0], p[2], 0.5)) continue;
     const gy = ctx.h(p[0], p[2]);
     if (gy < -0.2) continue;
@@ -543,6 +568,8 @@ export function church(it, ctx) {
   g.out.first = nf.p(nl * 0.12, RF.ridge + 0.9, 0);
   g.out.turm = tp.p(0, Math.min(top + 1.9, RF.ridge + 1.6), 0); // tief genug, um im Bild zu bleiben
   if (griff) g.out.fen = griff;
+  // Was man herausziehen kann, für die Griffe in kirche-hand.js
+  g.out.zug = { bo: bau, ts, ch: chor, vr: um, qh: kr ? (D1 - (bau === 'schiff' ? D : dn)) / 2 : 0, cl: cd, cl0: cd0, kx: nl ? kx / nl : 0, kl: kl.map((v) => v / nl), kw, nl, vorn };
   return g;
 }
 // Schallöffnung mit schrägen Brettern

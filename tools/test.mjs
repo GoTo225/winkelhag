@@ -1810,6 +1810,82 @@ const TESTS = {
       await ok('damaged wings fall away, the house stays', bad === '0,0,1', bad);
     },
   ],
+  // Church: side wall and choir are pulled out. Town wall: one stretch is pushed out and raised on its own
+  shapes: [
+    {},
+    async (p, ok) => {
+      await p.meadow(60);
+      const put = async (it) => {
+          await p.run((it) => {
+            const { W } = __g;
+            W.items = [];
+            W.sync();
+            W.add(it);
+            W.sync();
+            __g.vil.dirt();
+            __g.setTool(__g.TOOLS[0]);
+            __g.select(W.items[0]);
+          }, it);
+          await rest();
+        },
+        rest = async () => {
+          await p.until(() => !__g.W.queue.length && !__g.W.T.mv, 'everything stands', 60);
+          await p.wait(900);
+        },
+        item = () => p.run(() => __g.W.items[0]),
+        pull = async (name, dx, dy) => {
+          const a = await p.run((n) => {
+            const r = [...document.querySelectorAll(`#handles button[title^="${n}"]`)].map((b) => b.getBoundingClientRect()).filter((r) => r.width).sort((a, b) => b.y - a.y)[0];
+            return r && [r.x + r.width / 2, r.y + r.height / 2];
+          }, name);
+          if (!a) return ok('handle: ' + name, false);
+          await p.move(...a);
+          await p.down();
+          for (let i = 1; i <= 12; i++) await p.move(a[0] + (dx * i) / 12, a[1] + (dy * i) / 12), await p.wait(30);
+          await p.wait(300);
+          await p.up();
+          await rest();
+        };
+      await p.look({ x: 0, z: 0, d: 48, a: 0.5, e: 0.7 }, { t: 12 });
+      for (const o of [{ bo: 'saal', ts: 'west', ch: 'eck', d: 6 }, { bo: 'schiff', ts: 'zwei', ch: 'rund', d: 9 }]) {
+        await put({ t: 'church', x: 0, z: 0, w: 18, h: 3, rot: 0, seed: 11, ...o });
+        await pull('Seitenwand', 25, 70);
+        const a = await item();
+        await ok(o.bo + ': the side wall gives a transept', a.qh > 1 && Math.abs(a.d - o.d - 2 * a.qh) < 0.05, JSON.stringify(a));
+        await pull('Chor', 90, -25);
+        const b = await item();
+        await ok(o.bo + ': the choir grows and the front stays', b.cl > 3 && b.w > 18.5 && Math.abs(b.x - b.w / 2 - (a.x - a.w / 2)) < 0.05, JSON.stringify(b));
+        await p.shot('church-' + o.bo);
+        await undoRedo(p, ok, 'choir');
+        await same(p, ok, 'church ' + o.bo);
+        await p.run(() => __g.select(__g.W.items[0]));
+        await p.look({ x: 0, z: 0, d: 48, a: 0.5, e: 0.7 }, { t: 12 });
+        await p.wait(500);
+        await pull('Seitenwand', -30, -110);
+        await ok(o.bo + ': pushed in, the transept is gone', async () => (await item()).qh === 0, JSON.stringify(await item()));
+      }
+      await p.look({ x: 0, z: 0, d: 62, a: 0.3, e: 0.75 }, { t: 12 });
+      await put({ t: 'fort', h: 4.5, d: 2, seed: 14, pts: [[-14, 9, 1], [13, 10, 1], [14, -11, 1], [-13, -10, 1], [-14, 9, 1]] });
+      const stretch = () => p.run(() => {
+        const { W } = __g;
+        W.teil = [...W.virt.values()].find((v) => v.t === 'fortw' && v.id.includes(':w0.'));
+        __g.select(W.items[0]);
+      });
+      await stretch();
+      await p.wait(400);
+      await pull('Dieses Mauerstück', -15, 60);
+      const w = await item();
+      await ok('a stretch of town wall moves out, the ring stays closed', w.pts[0][1] > 10 && w.pts[1][1] > 11 && w.pts[2][1] === -11 && JSON.stringify(w.pts[0]) === JSON.stringify(w.pts.at(-1)), JSON.stringify(w.pts));
+      await stretch();
+      await p.wait(400);
+      await pull('Nur dieses', 0, -100);
+      const h = await p.run(() => [...__g.W.virt.values()].filter((v) => v.t === 'fortw' && !v.low).map((v) => [v.id.split(':')[1], v.h]));
+      await ok('only this stretch is higher', h.every(([id, h]) => (id.startsWith('w0.') ? h > 6 : h === 4.5)), JSON.stringify(h));
+      await p.shot('wall-stretch');
+      await undoRedo(p, ok, 'stretch');
+      await same(p, ok, 'town wall');
+    },
+  ],
   // The eraser: marks exactly what goes, a click takes it, a drag rubs, one drag is one step
   eraser: [
     {},

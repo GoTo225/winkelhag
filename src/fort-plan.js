@@ -129,6 +129,8 @@ function hoefe(a, b, e, th, bau) {
 }
 // Alle Teile einer Stadtmauer. paths: Wege mit Höhen, items: alles, was herumsteht.
 // geo: { h(x, z) Boden, base(b) Fußboden eines Bauwerks, virt Teile zusammengesetzter Dinge }. Ohne geo steht die Mauer für sich
+// Höhe des Mauerstücks, das am Punkt a beginnt: a[5] mehr oder weniger als die ganze Mauer
+export const hoch = (it, a) => (a[5] ? clamp(it.h + a[5], 2, 9) : it.h);
 export function layout(it, paths, items, pre = '', geo = null) {
   const { P, shut } = corners(it.pts),
     A = ARTEN[it.art] || {};
@@ -147,7 +149,7 @@ export function layout(it, paths, items, pre = '', geo = null) {
   let s0 = 0;
   for (let i = 0; i < (shut ? n : n - 1); i++) {
     const a = P[i], b = P[(i + 1) % n], L = hyp(b[0] - a[0], b[1] - a[1]), tx = (b[0] - a[0]) / L, tz = (b[1] - a[1]) / L;
-    E.push({ a, b, L, tx, tz, nx: -tz * si, nz: tx * si, s0, i });
+    E.push({ a, b, L, tx, tz, nx: -tz * si, nz: tx * si, s0, i, h: hoch(it, a) });
     s0 += L;
   }
   const S = { sd: it.seed, h: it.h, th, st: it.st, sc: it.sc, zf: it.zf, rk: it.rk, rc: it.rc, si, art: it.art, of: it.id, low: low || undefined },
@@ -261,9 +263,16 @@ export function layout(it, paths, items, pre = '', geo = null) {
       l = hyp(nx, nz) || 1,
       bend = e1 && e2 ? e1.tx * e2.tx + e1.tz * e2.tz : 1,
       base = Math.max(1.55, th + 0.75);
+    // Zwei verschieden hohe Stücke: der Turm ist für beide da, wie bei einer fremden Mauer
+    const h = Math.min(e1?.h ?? 99, e2?.h ?? 99),
+      fremd = mehr;
+    if (e1 && e2 && e1.h !== e2.h) {
+      const [x, z] = e1.h > e2.h ? [-e1.tx, -e1.tz] : [e2.tx, e2.tz];
+      mehr = [...(mehr || []), [+Math.atan2(x, z).toFixed(2), Math.max(e1.h, e2.h)]];
+    }
     let ty = pt?.[3] || (it.tt && it.tt !== 'mix' ? it.tt : null);
     if (it.tt === 'ohne' && !pt?.[3]) ty = mehr ? null : 'weg';
-    if (mehr && ['weg', 'knick', 'bastion', 'rondell', 'halb'].includes(ty)) ty = null;
+    if (fremd && ['weg', 'knick', 'bastion', 'rondell', 'halb'].includes(ty)) ty = null;
     if (ty === 'weg') {
       if (bend > 0.985) return;
       ty = 'knick';
@@ -271,12 +280,14 @@ export function layout(it, paths, items, pre = '', geo = null) {
     if (low) ty ??= 'stumpf';
     if (holz) ty = 'holz';
     if (!ty) {
-      const L = mehr ? ['eck', 'eck', 'rund', 'acht'] : A.tt || TYPEN.filter((t) => t !== prev);
+      const L = fremd ? ['eck', 'eck', 'rund', 'acht'] : A.tt || TYPEN.filter((t) => t !== prev);
       for (let i = 0; i < 6 && (!ty || (ty === 'warte' && (i > 4 ? false : cnt % 5 !== 3))); i++) ty = q.p(L);
       if (ty === 'warte' && prev === 'warte') ty = 'eck';
     }
     prev = ty;
     cnt++;
+    // Diese Formen haben nur einen Wehrgang, siehe fortt
+    if (mehr && !fremd && ['weg', 'knick', 'bastion', 'rondell', 'halb'].includes(ty)) ty = 'eck';
     const r = Math.max(mind, Math.min(room, { knick: th + 0.1, bastion: it.art === 'bast' ? 3.9 : 3.1, rondell: 3.3, stumpf: 1.7, warte: base + 0.05, holz: 1.25, eck: base + q.r(0, 0.25), halb: base + q.r(0.15, 0.5) }[ty] ?? base + q.r(0, 0.45))),
       hh = { knick: 0.12, bastion: it.art === 'bast' ? 0.1 : -0.5, rondell: 0.1, stumpf: 0.5, warte: q.r(4.4, 6), holz: 1.6 }[ty] ?? q.p([1.3, 1.8, 2.4, 3]);
     add({
@@ -286,6 +297,7 @@ export function layout(it, paths, items, pre = '', geo = null) {
       seed: (R(id, 9)() * 1e6) | 0,
       x: +x.toFixed(2), z: +z.toFixed(2), r: +r.toFixed(2),
       rot: Math.atan2(nx / l, nz / l),
+      h,
       ty, up: +(hh + (pt?.[4] || 0)).toFixed(2),
       top: A.kr && !it.tk ? q.p(A.kr[ty] || KRONE[ty] || ['zinnen']) : it.tk && KRONE[ty]?.includes(it.tk) ? it.tk : it.tk === 'zinnen' || it.tk === 'kegel' ? (ty === 'eck' && it.tk === 'kegel' ? 'zelt' : it.tk) : q.p(KRONE[ty] || ['zinnen']),
       na: [e1 && [-e1.tx, -e1.tz], e2 && [e2.tx, e2.tz]].filter(Boolean).map((d) => +Math.atan2(d[0], d[1]).toFixed(2)),
@@ -305,6 +317,7 @@ export function layout(it, paths, items, pre = '', geo = null) {
       seed: (R(id, 19)() * 1e6) | 0,
       x: +x.toFixed(2), z: +z.toFixed(2), w: +(2 * a + 0.6).toFixed(2), d: 3.4,
       rot: Math.atan2(nx, nz),
+      h: e.h,
       fo, gw: +g.w.toFixed(2), y: +g.y.toFixed(1), mo: it.mo || undefined, zw: it.zw || A.zw ? 1 : undefined, pw: g.pw,
     }, s);
     return a;
@@ -407,6 +420,7 @@ export function layout(it, paths, items, pre = '', geo = null) {
         ...S,
         id: pre + it.id + ':w' + i + '.' + key,
         t: 'fortw',
+        h: e.h,
         seed: (q() * 1e6) | 0,
         pts: [va, vb].map((p) => p.map((v) => +v.toFixed(2))),
         w: 2 * th,

@@ -4,6 +4,7 @@ import { takt, G, Frame, netz, entlasse, abdruck } from './geo.js';
 import { pieceMat, bauU, SIZE, WL, U } from './shade.js';
 import { BILD, STUFE } from './mass.js';
 import { umkreis, teile as fluegelTeile } from './fluegel.js';
+import { kirchTeile } from './kirche-hand.js';
 import { hyp, inside, half, FOOT, KLEIN, LEICHT, sample, rng, clamp, TAU, hex, local, kenn } from './util.js';
 import { joins, solid, stamp } from './join.js';
 import { house, tower, keep, mill } from './house.js';
@@ -1201,7 +1202,7 @@ export class World {
       if (FOOT[b.t] === 2); // malt seinen Boden selbst, siehe umland-berg.js
       else if (b.t === 'ruin') box(c1, b, 0.3, 'rgb(0,48,0)');
       else if (FOOT[b.t] && !OFFEN[b.t]) {
-        for (const q of b.fluegel ? [b, ...fluegelTeile(b)] : [b]) {
+        for (const q of b.fluegel ? [b, ...fluegelTeile(b)] : b.t === 'church' ? kirchTeile(b, this.M.get(b.id)?.out.zug) : [b]) {
           box(c1, q, 0.9, 'rgb(0,50,0)');
           box(c1, q, 0.5, 'rgb(0,60,0)');
           box(c1, q, 0.1, 'rgb(0,150,0)');

@@ -4,6 +4,9 @@ What is new for the player. Versions follow `MAJOR.MINOR.PATCH`: PATCH repairs o
 
 ## Unreleased
 
+- **Shape a church:** pull its side wall out and it grows a transept, pull its end and the choir gets longer. The transept can be shifted along the nave
+- **Shape a town wall:** click a stretch of wall. Its arrow pushes it outwards or inwards, the other one makes only this stretch higher or lower
+
 ## 1.3.1 (2026-12-31)
 
 - **Pulling and moving houses is smoother:** a house in your hand is rebuilt in the background instead of holding up the picture. This helps with wings most of all

@@ -13,6 +13,7 @@ import { halten } from './zutat-ort.js';
 import { greifbar, festigen, punktZiehen } from './harbor-rast.js';
 import { fluegelGriffe } from './fluegel-hand.js';
 import { fluegel } from './fluegel.js';
+import { kirchGriffe } from './kirche-hand.js';
 // Ding um dx, dz verschieben, s = Zustand vor dem Ziehen
 export const shift = (it, s, dx, dz) => {
   if (it.pts) it.pts = s.pts.map((q) => [q[0] + dx, q[1] + dz, ...q.slice(2)]);
@@ -134,11 +135,14 @@ export function makeHandles(c, S) {
       });
       return;
     }
-    GRIFFE[it.t]?.(add, it, { W, ter, gp, clamp, cam });
+    S.schirm = (p) => (pv.set(...p).project(cam), [pv.x * innerWidth, -pv.y * innerHeight]);
+    GRIFFE[it.t]?.(add, it, { W, ter, gp, clamp, cam, S });
     if (it.pts) {
       const kai = greifbar(it);
       if (kai && festigen(it)) W.sync(it);
       let zug = null; // Merker für einen Zug am Ufer
+      // ein neuer Punkt teilt ein Stück Stadtmauer: beide Hälften bleiben so hoch, wie es war
+      const erbe = (a) => (it.t === 'fort' && a[5] ? [1, null, 0, a[5]] : []);
       const closed = isClosed(it),
         n = it.pts.length,
         drop = (i) => {
@@ -264,14 +268,14 @@ export function makeHandles(c, S) {
             return a && b && gp([(a[0] + b[0]) / 2, 0, (a[1] + b[1]) / 2]);
           },
           (e, { p }) => {
-            if (p) it.pts[i + 1] = [p.x, p.z];
+            if (p) it.pts[i + 1] = [p.x, p.z, ...erbe(it.pts[i])];
           },
           {
             weak: true,
             start: () => {
               const a = it.pts[i],
                 b = it.pts[i + 1];
-              it.pts.splice(i + 1, 0, [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2]);
+              it.pts.splice(i + 1, 0, [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2, ...erbe(a)]);
               made = true;
               for (const h of hs) h.off = h !== self;
             },
@@ -279,7 +283,7 @@ export function makeHandles(c, S) {
               const a = it.pts[i],
                 b = it.pts[i + 1];
               c.mark();
-              it.pts.splice(i + 1, 0, [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2]);
+              it.pts.splice(i + 1, 0, [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2, ...erbe(a)]);
               W.sync(it);
               snd.clack(2);
               c.save();
@@ -306,6 +310,7 @@ export function makeHandles(c, S) {
       );
     if (it.t === 'church') {
       const o = () => W.M.get(it.id)?.out || {};
+      kirchGriffe(add, it, { W, S });
       add('', 'high', 'Turm höher oder niedriger', () => o().turm, (e, { s, dy }) => (it.th = clamp((s.th ?? 1) + dy / 260, 0.45, 2.4)), { what: 'th' });
       // Fensterecke: seitlich breiter, nach oben höher
       add('dot wide', '', 'Fenster größer oder kleiner', () => o().fen, (e, { s, dx, dy }) => {

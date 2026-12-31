@@ -133,6 +133,12 @@ A player pulls a wall out and the house grows a wing. It is saved on the house a
 
 Inside, every wing is a small house of its own (`teile`) with an id between two whole numbers. `join.js` cuts its roof into the house the way it does for two houses standing in each other, so valleys, shared walls and the common look come from there. `fluegel-bau.js` then builds all parts into one model and decides what exists once: the door goes to the part nearest a path, short wings get no chimney. Outside of the building code there is only the one item. Whoever asks for its shape uses `inside`, `umkreis` or `eckpunkte` instead of `w` and `d`; town walls, people, links and outline do so.
 
+### Pulling a church and a stretch of town wall
+
+A church keeps its rectangle: `w` times `d` encloses everything, so neighbors and paths need to know nothing new. `src/kirche-hand.js` saves `qh` (how far the arms of the transept stand in front of the wall, 0 for none), `qx` (their place along the nave), `cl` (length of the choir) and `vr` (where the front is). The first pull also writes down `bo`, `ts` and `ch`, which were thrown from the seed and the size until then. The plan tells the handles its measures in `out.zug`. Without these fields a church is built as before.
+
+A point of a town wall may carry a sixth value: how much higher the stretch that starts there is than the whole wall. `hoch` in `src/fort-plan.js` reads it. The tower between two heights gets the higher one as if another wall arrived there (`nb`).
+
 ## Quays and the shore
 
 `src/harbor-rast.js` finds the shoreline and the ends of neighboring quays and warehouses. It is used while drawing, while pulling handles and while moving.
