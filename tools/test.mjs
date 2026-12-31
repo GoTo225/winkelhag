@@ -1398,6 +1398,77 @@ const TESTS = {
       await ok('after letting go the same connections and roofs as looked up anew', r.links > 5 && !r.wrong && !r.roofs, JSON.stringify(r));
     },
   ],
+  // A house pulled by a handle is rebuilt in the worker, and its shadow moves with it in every frame. Otherwise the picture stutters and
+  // the roof goes dark for single frames. After letting go everything must be as if looked up anew
+  pulledHouse: [
+    {},
+    async (p, ok) => {
+      await p.newMap('dorf-gross-82');
+      const at = await p.run(() => {
+        const b = __g.W.items.filter((i) => i.t === 'house').sort((a, b) => Math.hypot(a.x, a.z) - Math.hypot(b.x, b.z))[0];
+        window.__id = b.id;
+        __g.setTool(__g.TOOLS[0]);
+        __g.select(b);
+        return [b.x, b.z, b.rot || 0];
+      });
+      await p.look({ x: at[0], z: at[1], d: 34, a: at[2] + 0.4, e: 0.7 }, { t: 15 });
+      await p.until(() => !__g.W.queue.length, 'the village stands', 60);
+      await p.wait(1500);
+      for (const [name, grip, du, dv] of [['wing', 'Wand herausziehen', 40, 90], ['house', 'Verschieben', 120, 50]]) {
+        await p.run(() => {
+          const { W, sky } = __g, sh = sky.l.shadow, make = W.make, o = (window.__o = { frames: 0, shadows: 0, here: 0, worker: 0, pops: 0 });
+          let v = false, neu = false;
+          W.make = function (j, f) {
+            make.call(this, j, f);
+            if (j.it.id !== __id || !W.hand) return;
+            f ? o.worker++ : o.here++;
+          };
+          Object.defineProperty(sh, 'needsUpdate', { configurable: true, get: () => v, set: (q) => { v = q; if (q) neu = true; } });
+          requestAnimationFrame(function g() {
+            if (W.hand) o.frames++, neu && o.shadows++, W.M.get(__id)?.gm && o.pops++;
+            neu = false;
+            if (!o.end) return requestAnimationFrame(g);
+            delete W.make;
+            Object.defineProperty(sh, 'needsUpdate', { configurable: true, enumerable: true, writable: true, value: true });
+          });
+        });
+        const a = await p.run((g) => {
+          const r = [...document.querySelectorAll(`#handles button[title^="${g}"]`)].map((b) => b.getBoundingClientRect()).filter((r) => r.width).sort((a, b) => b.y - a.y)[0];
+          return [r.x + r.width / 2, r.y + r.height / 2];
+        }, grip);
+        await p.move(...a);
+        await p.down();
+        for (let i = 1; i <= 60; i++) {
+          await p.move(a[0] + (du * i) / 60, a[1] + dv * Math.sin((i / 60) * 2.2));
+          await p.wait(16);
+        }
+        const r = await p.run(() => __o);
+        await p.up();
+        await p.run(() => void (__o.end = 1));
+        await ok(`${name}: rebuilt in the worker, not in the frame`, r.worker > 3 && r.here <= 1, JSON.stringify(r));
+        await ok(`${name}: the shadow moves along in every frame`, r.frames > 8 && r.shadows >= r.frames - 2, JSON.stringify(r));
+        if (name === 'wing') await ok('the wing follows the hand without popping up', !r.pops, JSON.stringify(r));
+        await p.until(() => !__g.W.queue.length && !__g.W.T.mv && !__g.W.bodenOffen, 'everything stands', 60);
+        await p.wait(700);
+        const d = await p.run(async () => {
+          const { W } = __g, state = () => {
+            const n = W.M.get(__id), g = n.mesh.geometry.attributes.position.array;
+            let h = 7;
+            for (const v of g) h = (Math.imul(h, 31) + Math.round(v * 1000)) | 0;
+            return JSON.stringify([h, n.mesh.position.toArray().map((v) => +v.toFixed(3)), [...W.J].map(([id, q]) => [id, q.key]), W.verbund.L.map((c) => [c.k, c.gap, c.L.weg, c.L.key])]);
+          }, before = state();
+          W.M.get(__id).key = '?';
+          W.tv++;
+          W.sync();
+          for (let i = 0; i < 400 && W.queue.length; i++) await new Promise((f) => setTimeout(f, 50));
+          return before === state() ? '' : before.slice(0, 80) + ' / ' + state().slice(0, 80);
+        });
+        await ok(`${name}: after letting go everything as if looked up anew`, !d, d);
+        await p.run(() => __g.select(__g.W.items.find((i) => i.id === __id)));
+        await p.wait(600);
+      }
+    },
+  ],
   // While a hand pulls something, only the ground around it is painted. It must show the same as painting everything
   groundMask: [
     {},

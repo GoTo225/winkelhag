@@ -363,10 +363,18 @@ export class World {
     // Kai und Weg ändern an Dächern und Verbindungen der Häuser wenig. In der Hand kommen beide darum erst in den Bildern nach dem
     // vollen Abgleich dran, jedes für sich. Beim Loslassen rechnet full = true alles in einem Zug, das Ergebnis ist dasselbe
     const D = act || (full === 'zug' ? this.zugD : null), // ohne act: das Gelände gleitet, während jemand zieht
-      kurz = full !== true && this.hand && !!this.J && (D?.t === 'kai' || D?.t === 'path'),
-      nach = kurz ? (full ? 0 : this.nach || 0) : 3; // 2: Dächer, 1: Verbindungen, 3: beides
+      kurz = full !== true && this.hand && !!this.J && (D?.t === 'kai' || D?.t === 'path');
+    let nach = kurz ? (full ? 0 : this.nach || 0) : 3; // 2: Dächer, 1: Verbindungen, 3: beides
     this.nach = kurz ? (full ? 2 : Math.max(0, nach - 1)) : 0;
     this.zugD = kurz ? D : null;
+    // Ein Haus in der Hand: sein Dach folgt jeder Bewegung, die Verbindungen ringsum kommen alle paar Bilder nach
+    const haus = !kurz && full !== true && this.hand && !!this.J && !!act && !!FOOT[act.t] && !!this.M.get(act.id)?.mesh;
+    if (haus) {
+      nach = !full && performance.now() - (this.vbT || 0) > 90 ? 3 : 2;
+      this.nach = nach === 3 ? 0 : 1;
+      this.zugD = act;
+    }
+    if (nach & 1) this.vbT = performance.now();
     full = !!full;
     this.zu.neu = true;
     stamp(this.items);
@@ -449,9 +457,11 @@ export class World {
     if (act) this.handB = this.zugB;
     // was die Verbindungen noch nicht gesehen haben, null heißt alles
     this.vzOffen = !vz || this.vzOffen === null ? null : [...(this.vzOffen || []), ...vz];
+    this.vzVoll ||= full || kurz; // ein voller Abgleich steckt mit drin
     if (nach & 1) {
-      this.verbund.sync(this.vzOffen, full || kurz ? null : act);
+      this.verbund.sync(this.vzOffen, this.vzVoll ? null : act);
       this.vzOffen = undefined;
+      this.vzVoll = false;
     }
     // beim Ziehen sofort: das Ding selbst und Häuser, deren Anschluss sich gerade ändert
     const jn = (i) => (i.of && this.M.get(i.id)?.pj !== J.get(i.id)) || this.M.get(i.id)?.key === '' || (this.M.get(i.id)?.jk ?? '') !== (this.J.get(i.id)?.key ?? '') || (full && (this.M.get(i.id)?.vk ?? '') !== this.verbund.key(i.id)),
@@ -500,7 +510,7 @@ export class World {
         this.queue = this.queue.filter((q) => q.it.id !== it.id || q.key === key);
         continue;
       }
-      const job = { it, key, sig, hh, nb, act: it === act, pj: it.of && J.get(it.id), J: this.J.get(it.id), vb: this.verbund.V.get(it.id), fla: it.um?.fl?.l, fl: it.gm === undefined && this.T.unruhig(bb(it), 4) };
+      const job = { it, key, sig, hh, nb, act: it === act, pj: it.of && J.get(it.id), J: this.J.get(it.id), vb: this.verbund.V.get(it.id), fla: it.um?.fl?.l, fl: it.gm === undefined && this.T.unruhig(bb(it), 4), form: n0(it), fluegel: JSON.stringify(it.fluegel) };
       if (this.draft.has(it.id) && OFFEN[it.t] !== 2) this.shell(job);
       else if (act && it.of === act.id && performance.now() - t0 < 6 && !(it.t === 'speicher' && m?.mesh && this.faden?.kann(job))) {
         this.make(job);
@@ -512,8 +522,10 @@ export class World {
           if (!this.queue.some((q) => q.it.id === it.id)) this.queue.unshift(job);
           continue;
         }
-        // Kai und Speicher entstehen auch in der Hand im Nebenfaden. Was dort schon läuft, wird fertig und gezeigt, dann folgt der nächste Stand
-        if ((it.t === 'kai' || it.t === 'speicher') && m?.mesh && !m.roh && this.faden?.kann(job)) {
+        // Kai, Speicher und Häuser entstehen auch in der Hand im Nebenfaden. Was dort schon läuft, wird fertig und gezeigt, dann folgt der
+        // nächste Stand. Ein Haus, das nur den Platz wechselt, geht derweil schon mit
+        if (this.hand && FOOT[it.t]) this.mit(m, it);
+        if ((it.t === 'kai' || it.t === 'speicher' || (this.hand && FOOT[it.t])) && m?.mesh && !m.roh && this.faden?.kann(job)) {
           const i = this.queue.findIndex((q) => q.it.id === it.id);
           if (i < 0) this.queue.unshift(job);
           else if (this.queue[i].an) this.folgt = it;
@@ -581,7 +593,13 @@ export class World {
   }
   // Wird etwas nur verschoben, gleitet das fertige Modell mit; neu gebaut wird dabei nur so oft, wie es flüssig bleibt
   glide(m, it, egal) {
-    if (!m?.mesh || m.roh || it.pts || (m.jk ?? '') !== (this.J.get(it.id)?.key ?? '') || n0(it) !== m.shape || (!egal && performance.now() - m.t > Math.max(40, m.cost * 5))) return false;
+    if (!m?.mesh || m.roh || it.pts || (m.jk ?? '') !== (this.J.get(it.id)?.key ?? '') || (!egal && performance.now() - m.t > Math.max(40, m.cost * 5)) || !this.mit(m, it)) return false;
+    this.late = it;
+    return true;
+  }
+  // Steht das Modell nur woanders, geht es mit
+  mit(m, it) {
+    if (!m?.mesh || m.roh || it.pts || n0(it) !== m.shape) return false;
     const y = this.T.h(it.x, it.z) - this.T.h(m.x, m.z);
     m.mesh.position.set(it.x - m.x, y, it.z - m.z);
     for (const [a] of m.anim) a.position.copy(a.userData.p).add(m.mesh.position);
@@ -589,7 +607,7 @@ export class World {
       m.ex.position.copy(m.mesh.position);
       if (m.bau) m.bau.dy = y;
     }
-    this.late = it;
+    this.frisch = true; // der Schatten geht mit, siehe main.js
     return true;
   }
   // Was die Baustelle über ihre Umgebung wissen muss
@@ -711,10 +729,10 @@ export class World {
     if (m?.mesh && !m.roh && !m.lo && !(s && !s.done) && !this.lite.has(it.of) && !this.lite.has(it.id)) return m.ab;
   }
   // Der Neubau sähe aus wie das, was dasteht: stehen lassen und nur den neuen Stand merken
-  gleich({ it, key, sig, hh, nb, vb, pj, J, fla, fl }, ab) {
+  gleich({ it, key, sig, hh, nb, vb, pj, J, fla, fl, form }, ab) {
     const m = this.M.get(it.id);
     if (!ab || this.abVon(it) !== ab) return false;
-    Object.assign(m, { key, sig, hh, nb, vb, pj, fla, fliesst: fl, jk: J?.key, vk: vb?.key, shape: n0(it) });
+    Object.assign(m, { key, sig, hh, nb, vb, pj, fla, fliesst: fl, jk: J?.key, vk: vb?.key, shape: form ?? n0(it) });
     return true;
   }
   // f: fertig gerechnet aus dem Nebenfaden
@@ -751,12 +769,13 @@ export class World {
     }
     n.grow = null;
     n.h = it.h;
-    n.fluegel = JSON.stringify(it.fluegel);
+    n.fluegel = f ? job.fluegel : JSON.stringify(it.fluegel); // im Nebenfaden gebaut heißt: von eben, der Zug ist vielleicht schon weiter
+    n.flT = o && o.fluegel !== n.fluegel ? t0 : o?.flT; // zuletzt am Flügel gezogen
     if (c.roh) n.grow = o ? o.grow : this.now;
     else if (s && mesh) this.raise(n, s, it, c, g, bs, o, f && job);
     else if (!o || o.roh) n.grow = this.now;
     else if (c.lo || o.lo) n.grow = c.lo ? o.grow : null;
-    else if (o.mesh && mesh && (this.stumm.has(it.id) || (act && this.hand && JSON.stringify(it.fluegel) !== o.fluegel))) n.grow = null; // ein Flügel folgt der Hand, statt aufzuploppen
+    else if (o.mesh && mesh && (this.stumm.has(it.id) || (act && t0 - n.flT < 600))) n.grow = null; // ein Flügel folgt der Hand, statt aufzuploppen
     else if (o.grow !== null && !o.new) n.grow = o.grow;
     // nur das Gelände hat sich bewegt: still austauschen
     else if (o.sig === sig && (o.hh !== hh || o.fliesst) && o.grow === null) n.grow = null;
@@ -777,7 +796,7 @@ export class World {
     n.dur = 1.1;
     this.stumm.delete(it.id);
     if (o) this.drop(o);
-    Object.assign(n, { art: it.k, x: f ? f.x : it.x, z: f ? f.z : it.z, shape: n0(it), t: performance.now(), cost: performance.now() - t0 });
+    Object.assign(n, { art: it.k, x: f ? f.x : it.x, z: f ? f.z : it.z, shape: (f && job.form) ?? n0(it), t: performance.now(), cost: performance.now() - t0 });
     this.M.set(it.id, n);
     if (umbau.anders(o, n)) {
       // Bäume weichen dem Umbau, sobald die Hand ruht
@@ -786,7 +805,7 @@ export class World {
     }
     if (f && (n.x !== it.x || n.z !== it.z)) this.glide(n, it, true); // inzwischen weitergezogen
     if (key === '?') this.hot.push(bb(it)); // Umgebung stimmte nicht ganz: beim nächsten Abgleich noch einmal
-    this.dirty = this.zu.neu = this.verbund.offen = true;
+    this.dirty = this.zu.neu = this.verbund.offen = this.frisch = true;
     this.on('built', it, n);
   }
   // Mühlrad, Flügel oder eigenes bewegtes Stück eines Baus: [Mesh, Tempo]

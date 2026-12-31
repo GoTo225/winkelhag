@@ -1816,7 +1816,9 @@ function frame(ms, once) {
     cursor.position.set(br.x, Math.max(ter.h(br.x, br.z), WL) + 0.3, br.z);
     cursor.scale.setScalar(size[tool.id]);
   }
-  if (sm || fr % (STUFE && view.d > 120 ? curQ.n * 2 : curQ.n) === 0 || once || act || fl) sky.l.shadow.needsUpdate = true;
+  // Was sich bewegt oder gerade neu dasteht, stünde sonst ein paar Bilder lang in seinem eigenen alten Schatten
+  if (sm || fr % (STUFE && view.d > 120 ? curQ.n * 2 : curQ.n) === 0 || once || W.hand || fl || W.frisch) sky.l.shadow.needsUpdate = true;
+  W.frisch = false;
   W.nat.view(cam, curQ.leaf, ter.lake || ter.hoch !== null ? wl : null);
   if (lodNew || fr % 90 === 0) {
     lodNew = false;

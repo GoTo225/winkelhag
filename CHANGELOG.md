@@ -4,6 +4,9 @@ What is new for the player. Versions follow `MAJOR.MINOR.PATCH`: PATCH repairs o
 
 ## Unreleased
 
+- **Pulling and moving houses is smoother:** a house in your hand is rebuilt in the background instead of holding up the picture. This helps with wings most of all
+- **Fixed:** the roof of a house no longer flickers dark while you pull its handles. Its shadow now moves along in every frame
+
 ## 1.3.0 (2026-12-31)
 
 - **Houses with wings:** a selected house has a small arrow on each wall. Pull it out and the house grows a wing, push it back in and the wing is gone. Wings can be shifted, widened and lower than the house, one on each side. Roofs, neighbors and town walls adapt
