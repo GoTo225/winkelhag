@@ -1359,12 +1359,16 @@ const TESTS = {
     {},
     async (p, ok) => {
       await p.newMap('dorf-gross-82');
-      const r = await p.run(async () => {
+      for (const what of ['quay', 'town wall']) {
+      const r = await p.run(async (what) => {
         const { W } = __g, V = W.verbund, plain = (L) => JSON.stringify(L.map((c) => [c.k, c.gap, c.a.id, c.b?.id, c.c?.id, c.L.weg, c.L.key])),
           roofs = () => JSON.stringify([...W.J].map(([id, q]) => [id, q.key])),
           b = W.items.filter((i) => i.t === 'house').sort((a, b) => Math.hypot(a.x, a.z) - Math.hypot(b.x, b.z))[0],
           k = { t: 'kai', fest: 1, k: 1, w: 4.6, mat: 'stein', leb: 3, sp: 0, seed: 7, pts: [[b.x - 30, b.z + 9], [b.x - 10, b.z + 10], [b.x + 10, b.z + 9], [b.x + 30, b.z + 10]] },
+          ring = [[b.x - 24, b.z - 20], [b.x - 23, b.z + 21], [b.x + 24, b.z + 22], [b.x + 25, b.z - 19]].map((q) => [...q, 1]),
           out = { frames: 0, looks: 0, links: 0, changed: 0, wrong: 0, roofs: 0 }, s = V.sync;
+        if (what !== 'quay') for (const n of Object.keys(k)) delete k[n];
+        if (what !== 'quay') Object.assign(k, { t: 'fort', h: 4.5, d: 2, seed: 7, pts: [...ring, [...ring[0]]] });
         W.add(k);
         W.sync();
         let last = plain(V.L);
@@ -1392,10 +1396,13 @@ const TESTS = {
           if (plain(V.L) !== now) out.wrong++;
           if (roofs() !== j) out.roofs++;
         }
+        W.items = W.items.filter((i) => i !== k);
+        W.sync();
         return out;
-      });
-      await ok('looked up now and then while the quay is pulled', r.looks >= 8 && r.looks < r.frames * 0.7, JSON.stringify(r));
-      await ok('after letting go the same connections and roofs as looked up anew', r.links > 5 && !r.wrong && !r.roofs, JSON.stringify(r));
+      }, what);
+      await ok('looked up now and then while it is pulled: ' + what, r.looks >= 8 && r.looks < r.frames * 0.7, JSON.stringify(r));
+      await ok('after letting go the same connections and roofs as looked up anew: ' + what, r.links > 5 && !r.wrong && !r.roofs, JSON.stringify(r));
+      }
     },
   ],
   // A house pulled by a handle is rebuilt in the worker, and its shadow moves with it in every frame. Otherwise the picture stutters and
@@ -1863,6 +1870,9 @@ const TESTS = {
         await p.wait(500);
         await pull('Seitenwand', -30, -110);
         await ok(o.bo + ': pushed in, the transept is gone', async () => (await item()).qh === 0, JSON.stringify(await item()));
+        await p.press('#sel [data-k=bo]', 'Kreuz');
+        await rest();
+        await ok(o.bo + ': choosing the cross brings a transept back', () => p.run(() => __g.W.M.get(__g.W.items[0].id).out.zug.qh > 0.4));
       }
       await p.look({ x: 0, z: 0, d: 62, a: 0.3, e: 0.75 }, { t: 12 });
       await put({ t: 'fort', h: 4.5, d: 2, seed: 14, pts: [[-14, 9, 1], [13, 10, 1], [14, -11, 1], [-13, -10, 1], [-14, 9, 1]] });

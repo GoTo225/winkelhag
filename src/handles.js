@@ -310,7 +310,7 @@ export function makeHandles(c, S) {
       );
     if (it.t === 'church') {
       const o = () => W.M.get(it.id)?.out || {};
-      kirchGriffe(add, it, { W, S });
+      kirchGriffe(add, it, { W, S, cam });
       add('', 'high', 'Turm höher oder niedriger', () => o().turm, (e, { s, dy }) => (it.th = clamp((s.th ?? 1) + dy / 260, 0.45, 2.4)), { what: 'th' });
       // Fensterecke: seitlich breiter, nach oben höher
       add('dot wide', '', 'Fenster größer oder kleiner', () => o().fen, (e, { s, dx, dy }) => {

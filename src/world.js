@@ -361,10 +361,10 @@ export class World {
   }
   // full: true alles, false nur das Gezogene, 'zug' alles, aber in der Hand über mehrere Bilder verteilt
   sync(act = null, full = true) {
-    // Kai und Weg ändern an Dächern und Verbindungen der Häuser wenig. In der Hand kommen beide darum erst in den Bildern nach dem
+    // Kai, Weg und Mauer ändern an Dächern und Verbindungen der Häuser wenig. In der Hand kommen beide darum erst in den Bildern nach dem
     // vollen Abgleich dran, jedes für sich. Beim Loslassen rechnet full = true alles in einem Zug, das Ergebnis ist dasselbe
     const D = act || (full === 'zug' ? this.zugD : null), // ohne act: das Gelände gleitet, während jemand zieht
-      kurz = full !== true && this.hand && !!this.J && (D?.t === 'kai' || D?.t === 'path');
+      kurz = full !== true && this.hand && !!this.J && (D?.t === 'kai' || D?.t === 'path' || ((D?.t === 'fort' || D?.t === 'wall') && !!this.seen?.has(D.id))); // eine Mauer, die gerade erst gezeichnet wird, nicht
     let nach = kurz ? (full ? 0 : this.nach || 0) : 3; // 2: Dächer, 1: Verbindungen, 3: beides
     this.nach = kurz ? (full ? 2 : Math.max(0, nach - 1)) : 0;
     this.zugD = kurz ? D : null;

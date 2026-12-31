@@ -23,7 +23,7 @@ export function kirchTeile(it, z) {
 }
 // Was beim Ziehen neben der Maus steht
 export const kiMass = (it, what) => (what === 'kirchchor' ? `Chor ${m1(it.cl || 0)} m lang` : it.qh ? `Querhaus ${m1(it.qh)} m weit` : 'Kein Querhaus');
-export function kirchGriffe(add, it, { W, S }) {
+export function kirchGriffe(add, it, { W, S, cam }) {
   const zug = () => W.M.get(it.id)?.out.zug,
     F = () => ((z) => new Frame(it.x, W.T.h(it.x, it.z), it.z, dreh(it, it.vr ?? z.vr)))(zug()),
     lang = () => Math.max(it.w, it.d),
@@ -49,8 +49,11 @@ export function kirchGriffe(add, it, { W, S }) {
       () => {
         const z = zug();
         if (!z) return null;
+        // Es wächst auf beiden Seiten gleich: der Pfeil auf der abgewandten Seite wäre nur im Weg
         const f = F(),
-          x = -lang() / 2 + z.vorn + z.nl / 2 + z.kx * z.nl;
+          zuKam = local({ x: it.x, z: it.z, rot: f.r }, cam.position.x, cam.position.z)[1];
+        if ((zuKam < 0 ? -1 : 1) !== s && !h.hier) return null;
+        const x = -lang() / 2 + z.vorn + z.nl / 2 + z.kx * z.nl;
         return pfeil(() => h, f.p(x, 1.5, s * (kurz() / 2 + 0.2)), f.p(x, 1.5, s * (kurz() / 2 + 1.2)));
       },
       (e, { s: alt, p, p0 }) => {
@@ -70,7 +73,7 @@ export function kirchGriffe(add, it, { W, S }) {
         if (Math.abs(dx) > 0.8 || alt.qx !== undefined) it.qx = cm(clamp(z0.kx + (Math.abs(dx) > 0.8 ? dx : 0) / z0.nl, ...z0.kl));
         else delete it.qx;
       },
-      { what: 'kirchquer', weak: !(it.qh ?? zug()?.qh), start, tip: 'Seitenwand herausziehen: Hier wächst ein Querhaus. Seitlich ziehen verschiebt es.' },
+      { what: 'kirchquer', weak: !(it.qh ?? zug()?.qh), start: () => ((h.hier = true), start()), tip: 'Seitenwand herausziehen: Hier wächst ein Querhaus. Seitlich ziehen verschiebt es.' },
     );
   }
   const h = add(

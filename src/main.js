@@ -1181,6 +1181,12 @@ $('#sel').onclick = (e) => {
   else sel[b.dataset.k] = v;
   if (b.dataset.k === 'roof') delete sel.rc;
   if (b.dataset.k === 'mat' && sel.t === 'church') delete sel.wc;
+  if (b.dataset.k === 'bo' && sel.t === 'church' && sel.qh !== undefined) {
+    // neue Bauform: das gezogene Querhaus gehört zur alten, das Schiff bleibt so breit, wie es ist
+    if (sel.bo !== 'kreuz') sel[sel.d > sel.w ? 'w' : 'd'] -= 2 * sel.qh;
+    delete sel.qh;
+    delete sel.qx;
+  }
   if (b.dataset.k === 'kind') sel.h = Math.max(1, sel.h);
   W.sync(sel);
   selUI();
