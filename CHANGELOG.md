@@ -14,7 +14,7 @@ What is new for the player. Versions follow `MAJOR.MINOR.PATCH`: PATCH repairs o
 - **Corner turrets** on houses rest on stone corbels or curved timbers, are built from the same material as the house and no longer cut through its windows, dormers and gutters. Those from the decorating mode sit at the eaves instead of halfway up the wall, also on houses you already have
 - **93 new decorations:** craftspeople, knights, animals, harbor, garden, feasts and seasons. The new tab "Made for it" shows the ones that suit the building you are decorating. Castles get armor, guards, tents, thrones and banners in their own color
 - **Draw a staircase:** in the decorating mode, press at the foot of a wall and drag. The staircase follows around corners and winds up round towers, in five kinds. Another one can go on from its door, and villagers use them
-- **Smoother pulling:** while you pull a quay, a path or a wall on a large map, the game computes much less per frame. With a 70 m quay and 780 things on the map, following the mouse now takes about a tenth of the time for quays and paths, and roofs and connections nearby are matched in small steps. Nothing looks different, all details stay
+- **Smoother pulling:** while you pull a quay or a path on a large map, the game computes much less per frame. With a 70 m quay and 780 things on the map, following the mouse now takes about a tenth of the time, and roofs and connections nearby are matched in small steps. Nothing looks different, all details stay
 
 ## 1.2.6 (2026-12-29)
 
