@@ -67,19 +67,34 @@ function festung(it, W) {
       weg = { ...S, t: 'path', id: 'P' + it.id, pts: A.pts.map((p) => [f2(p[0]), f2(p[1]), ...p.slice(2)]), w: A.w, cob: 1, seed: it.seed, gm: Y[0], stufe: 0.5 },
       wp = { id: weg.id, w: A.w, pts: pathHeights(weg, h) },
       wege = [wp, ...ro],
-      // wird je Festung hunderttausendfach gefragt: erst die Achsen vergleichen, die Wurzel nur in der Nähe
+      // wird je Festung hunderttausendfach gefragt: die Wegpunkte liegen in einem Raster, gefragt werden nur die nahen
+      ras = new Map(),
+      wmax = Math.max(...wege.map((w) => w.w)) / 2,
       wo = (x, z, m) => {
-        for (const w of wege) {
-          const r = w.w / 2 + m;
-          for (const q of w.pts) {
-            const dx = q.x - x,
-              dz = q.z - z;
-            if (dx < r && dx > -r && dz < r && dz > -r && hyp(dx, dz) < r) return true;
+        const r0 = wmax + m,
+          i1 = Math.floor((x + r0) / 4),
+          k0 = Math.floor((z - r0) / 4),
+          k1 = Math.floor((z + r0) / 4);
+        for (let i = Math.floor((x - r0) / 4); i <= i1; i++)
+          for (let k = k0; k <= k1; k++) {
+            const l = ras.get(i * 4096 + k);
+            if (!l) continue;
+            for (const q of l) {
+              const r = q.r + m,
+                dx = q.x - x,
+                dz = q.z - z;
+              if (dx < r && dx > -r && dz < r && dz > -r && hyp(dx, dz) < r) return true;
+            }
           }
-        }
         return false;
       },
       haus = [];
+    for (const w of wege)
+      for (const q of w.pts) {
+        const k = Math.floor(q.x / 4) * 4096 + Math.floor(q.z / 4),
+          l = ras.get(k);
+        l ? l.push({ x: q.x, z: q.z, r: w.w / 2 }) : ras.set(k, [{ x: q.x, z: q.z, r: w.w / 2 }]);
+      }
     if (F.G) out.push(...ufer(it, F.G, h, S));
     L.forEach((e, k) => {
       const y = Y[k],
