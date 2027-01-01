@@ -4,6 +4,7 @@ What is new for the player. Versions follow `MAJOR.MINOR.PATCH`: PATCH repairs o
 
 ## Unreleased
 
+- **What is new:** after an update a small card shows what there is to try out. The help keeps the news of earlier versions
 - **Shape a barn:** pull a wall out and the barn grows a wing with a gate of its own, as wide and long as you like
 - **Shape a castle:** add and remove corners, push a stretch of the outer wall or raise it on its own, move the upper castle around the yard, make it bigger or smaller, and pull the keep up
 

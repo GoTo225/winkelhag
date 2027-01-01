@@ -634,6 +634,17 @@ body.touch #handles .plus {
 #guide p {
   margin: 0 0 10px;
 }
+#guide ul {
+  margin: 0 0 12px;
+  padding: 0;
+  list-style: none;
+}
+#guide li + li {
+  margin-top: 8px;
+}
+#guide li strong {
+  display: block;
+}
 #guide .dots {
   display: flex;
   gap: 5px;

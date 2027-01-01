@@ -283,7 +283,7 @@ export async function open({ root = ROOT, path = '', lang = 'de', out = null, vi
     await page.size(...size);
     if (!village)
       await cdp('Page.addScriptToEvaluateOnNewDocument', {
-        source: `try{localStorage['winkelhag.sprache']??='"${lang}"';${guide ? '' : "localStorage['winkelhag.guide']??='true'"}}catch{}`,
+        source: `try{localStorage['winkelhag.sprache']??='"${lang}"';${guide ? '' : "localStorage['winkelhag.guide']??='true';localStorage['winkelhag.neues']??='\"99.0.0\"'"}}catch{}`,
       });
     if (before) await cdp('Page.addScriptToEvaluateOnNewDocument', { source: before });
     // on a busy computer a fresh browser sometimes never answers its first page: ask once more

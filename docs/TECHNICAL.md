@@ -73,6 +73,7 @@ The game renders with WebGPU (three.js 0.188, `WebGPURenderer`). All shaders are
 How to add one, with rules and checks: [`.claude/skills/add-building/SKILL.md`](../.claude/skills/add-building/SKILL.md).
 
 - `src/house.js`: houses. `src/eckturm.js`: their corner turrets. `src/between.js`: connections between houses. `src/join.js`: houses that have grown together
+- `src/neues.js`: what is new for players, newest first. `guide.js` shows the latest as a card until it is clicked away (`neues` in the storage), the help lists all. The entry of the next version has `v: 'neu'`, `tools/version.mjs` puts the number in
 - `src/fluegel.js`: wings of a house, dimensions and outline. `src/fluegel-bau.js`: builds house and wings into one model. `src/fluegel-hand.js`: the handles for them
 - `src/verbund.js`: connections between other near buildings of a kind, see [below](#connections-between-buildings)
 - `src/lines.js`: paths, bridges, walls, gates. `src/props.js`: decorations and fields

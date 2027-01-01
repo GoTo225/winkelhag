@@ -23,10 +23,15 @@ const file = join(ROOT, 'src/version.js'),
   next = now.map((n, i) => (i < step ? n : i === step ? n + 1 : 0)).join('.'),
   news = text.match(/^## Unreleased\r?\n([\s\S]*?)(?=^## |(?![\s\S]))/m);
 if (!news?.[1].trim()) stop('Nothing under "## Unreleased" in CHANGELOG.md. Write there what is new for the player.');
+// What players can try out is told inside the game as well: src/neues.js
+const tell = join(ROOT, 'src/neues.js'),
+  told = readFileSync(tell, 'utf8');
+if (step < 2 && !told.includes("v: 'neu',")) stop("Nothing new for the players in src/neues.js. Add an entry with v: 'neu' at the top, in German, and its English text in src/en.js.");
+writeFileSync(tell, told.replace("v: 'neu',", `v: '${next}',`));
 const d = new Date(),
   day = [d.getFullYear(), d.getMonth() + 1, d.getDate()].map((n) => String(n).padStart(2, '0')).join('-');
 writeFileSync(file, code.replace(now.join('.'), next));
 writeFileSync(log, text.replace(/^## Unreleased.*$/m, `## Unreleased\n\n## ${next} (${day})`));
-git('add', 'src/version.js', 'CHANGELOG.md');
+git('add', 'src/version.js', 'src/neues.js', 'CHANGELOG.md');
 git('-c', 'user.name=GoTo225', '-c', 'user.email=10572430+GoTo225@users.noreply.github.com', 'commit', '-q', '-m', 'Version ' + next);
 console.log(`${now.join('.')} -> ${next}. Now: node tools/publish.mjs --push`);

@@ -27,7 +27,7 @@ A version is **green** when `tools/test.mjs` passes, the pictures look right, an
 
 5. **Measure, if the change runs in every frame or while building:** use the `find-stutter` skill.
 
-6. **Give it a number**, if the player notices anything new. Write what is new under `## Unreleased` in `CHANGELOG.md`, in plain words from the player's view, and commit. Then `patch` for repairs and speed, `minor` for something new to build or do, `major` only when the player asks for it:
+6. **Give it a number**, if the player notices anything new. Write what is new under `## Unreleased` in `CHANGELOG.md`, in plain words from the player's view. What players can try out also goes into `src/neues.js` with `v: 'neu'`, two or three short entries, so the game itself tells them. Commit. Then `patch` for repairs and speed, `minor` for something new to build or do, `major` only when the player asks for it:
    ```
    node tools/version.mjs minor
    ```

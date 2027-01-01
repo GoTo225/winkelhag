@@ -4,6 +4,8 @@ import { MEHR, FACH, PLAY } from './mass.js';
 import { WL } from './shade.js';
 import { streetAt } from './snap.js';
 import { txt } from './sprache.js';
+import { seit, STAND } from './neues.js';
+import { VERSION } from './version.js';
 const $ = (s) => document.querySelector(s);
 export function guide(c) {
   const { W, E, store } = c,
@@ -118,12 +120,32 @@ export function guide(c) {
       if (i >= 0) go(i + 1);
     }, 900);
   };
+  let mehr = null; // Knopf auf der Karte mit Neuigkeiten
   el.onclick = (e) => {
     const a = e.target.closest('button')?.dataset.a;
+    if (a === 'mehr' || a === 'gut') {
+      el.hidden = true;
+      c.layout();
+      store.set('neues', STAND);
+      if (a === 'mehr') mehr();
+    }
     if (a === 'end') stop();
     if (a === 'next') go(i + 1);
   };
   return {
+    // Nach einem Update: die Neuigkeiten auf einer Karte, bis sie jemand wegklickt. false, wenn es nichts Neues gibt
+    neues(zeig) {
+      const l = seit(store.get('neues')),
+        [n] = l;
+      if (!n) return false;
+      mehr = zeig;
+      el.innerHTML = `<small>Winkelhag ${n.v === 'neu' ? VERSION : n.v}</small><b>${txt('Das ist neu')}</b><ul>${n.l.map(([t, p]) => `<li><strong>${txt(t)}</strong> ${txt(p)}</li>`).join('')}</ul><button data-a="gut">${txt('Alles klar')}</button><button data-a="mehr">${txt('Mehr Neues')}</button>`;
+      el.hidden = false;
+      c.layout();
+      return true;
+    },
+    // wer neu anfängt, kennt nichts Altes
+    frisch: () => store.set('neues', STAND),
     start() {
       clearInterval(tick);
       tick = setInterval(check, 350);

@@ -39,6 +39,7 @@ import { detail } from './detail.js';
 import { abbild } from './zutat.js';
 import { txt, uhr, EN, wechsleSprache } from './sprache.js';
 import { VERSION } from './version.js';
+import { NEUES } from './neues.js';
 const $ = (s) => document.querySelector(s),
   cv = $('#c'),
   store = {
@@ -841,6 +842,15 @@ const ask = (h, p, b, f, no, noText = 'Abbrechen') => {
   if ($('#no')) $('#no').onclick = () => dlg.close();
   if (!dlg.open) dlg.showModal();
 };
+// Die letzten Fassungen zum Nachlesen. zu: was nach dem Schließen kommt
+const neuigkeiten = (zu) => {
+  dlg.onclose = null;
+  dlg.innerHTML = `<h2>${txt('Was ist neu?')}</h2>${NEUES.map((n) => `<h4>${n.v === 'neu' ? VERSION : n.v}</h4><dl>${n.l.map(([a, b]) => `<dt>${txt(a)}</dt><dd>${txt(b)}</dd>`).join('')}</dl>`).join('')}<button class="ok" id="ok">${txt('Losbauen')}</button>${zu ? ` <button class="ok no" id="no">${txt('Zur Hilfe')}</button>` : ''}`;
+  if (!dlg.open) dlg.showModal();
+  dlg.scrollTop = 0;
+  $('#ok').onclick = () => dlg.close();
+  if (zu) $('#no').onclick = zu;
+};
 const help = () => {
   const dl = (l) => `<dl>${l.map(([a, b]) => `<dt>${txt(a)}</dt><dd>${txt(b)}</dd>`).join('')}</dl>`;
   dlg.onclose = null;
@@ -885,8 +895,8 @@ const help = () => {
     ['N, O', 'Neue Karte, alle Karten'],
     ['F, M', 'Fotomodus, Ton'],
     ['F11', 'Vollbild. Esc lange halten beendet es auch'],
-  ])}${zier}</section></div><h4>${txt('Probier das aus')}</h4><p>${txt('Zieh unter Land einen Fluss quer über eine Straße: Die Brücke baut sich von selbst. Klick ihn später an, um seinen Lauf und seine Breite zu ändern. Hügel ziehst du mit gedrückter Maus aus dem Boden. Das Mausrad ändert dabei die Größe. Brücken über Täler gibt es unter Wege.')}</p><p>${txt('Zieh einen Weg durch ein Haus, durch eine Burgmauer und über einen Fluss. Stell ein Haus ans Wasser. Setz Häuser dicht an eine Straße, dann ziehen Bäcker, Schmied oder Wirt ein. Doppelklick auf einen Punkt entfernt ihn aus der Linie.')}</p><button class="ok" id="ok">${txt('Losbauen')}</button> <button class="ok no" id="tour">${txt('Erste Schritte zeigen')}</button> <button class="ok no" id="rand"></button> <button class="ok no" id="sprache" lang="${EN ? 'de' : 'en'}">${EN ? 'Deutsch' : 'English'}</button>`;
-  dlg.showModal();
+  ])}${zier}</section></div><h4>${txt('Probier das aus')}</h4><p>${txt('Zieh unter Land einen Fluss quer über eine Straße: Die Brücke baut sich von selbst. Klick ihn später an, um seinen Lauf und seine Breite zu ändern. Hügel ziehst du mit gedrückter Maus aus dem Boden. Das Mausrad ändert dabei die Größe. Brücken über Täler gibt es unter Wege.')}</p><p>${txt('Zieh einen Weg durch ein Haus, durch eine Burgmauer und über einen Fluss. Stell ein Haus ans Wasser. Setz Häuser dicht an eine Straße, dann ziehen Bäcker, Schmied oder Wirt ein. Doppelklick auf einen Punkt entfernt ihn aus der Linie.')}</p><button class="ok" id="ok">${txt('Losbauen')}</button> <button class="ok no" id="tour">${txt('Erste Schritte zeigen')}</button> <button class="ok no" id="neues">${txt('Was ist neu?')}</button> <button class="ok no" id="rand"></button> <button class="ok no" id="sprache" lang="${EN ? 'de' : 'en'}">${EN ? 'Deutsch' : 'English'}</button>`;
+  if (!dlg.open) dlg.showModal();
   dlg.scrollTop = 0;
   $('#ok').onclick = () => dlg.close();
   const rand = () => ($('#rand').textContent = txt(E.rand === false ? 'Karte am Rand schieben: aus' : 'Karte am Rand schieben: an'));
@@ -896,6 +906,7 @@ const help = () => {
     store.set('env', E);
     rand();
   };
+  $('#neues').onclick = () => neuigkeiten(help);
   $('#sprache').onclick = () => vil.neuLaden(wechsleSprache);
   $('#tour').onclick = () => {
     dlg.close();
@@ -1933,7 +1944,10 @@ function frame(ms, once) {
       }
       $('#load').classList.add('off');
       ende();
-      if (tour) gui.start();
+      if (tour) {
+        gui.frisch();
+        gui.start();
+      } else if (gui.neues(neuigkeiten)) soon.length || hint('');
       else if (!soon.length) hint(document.body.classList.contains('touch') ? 'Willkommen in Winkelhag. Zwei Finger bewegen die Ansicht.' : 'Willkommen in Winkelhag. Mausrad drücken und ziehen dreht die Ansicht, am Fensterrand schiebt sich die Karte. H zeigt die Hilfe.', 8000);
       soon.splice(0).forEach((f) => f());
     }

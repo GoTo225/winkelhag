@@ -1985,6 +1985,36 @@ const TESTS = {
       await ok('damaged shapes are dropped, the castle stays', bad === '', bad);
     },
   ],
+  // News: once after an update as a card, always in the help, never for someone who starts fresh
+  news: [
+    {},
+    async (p, ok) => {
+      const card = () => p.run(() => (document.querySelector('#guide').hidden ? '' : document.querySelector('#guide').textContent)),
+        seen = (v) => p.run((v) => (v ? localStorage.setItem('winkelhag.neues', JSON.stringify(v)) : localStorage.removeItem('winkelhag.neues')), v);
+      await ok('nothing new, no card', (await card()) === '', await card());
+      await seen('1.0.0');
+      await p.reload();
+      await ok('after an update the card shows the news', (await card()).includes('Das ist neu'), await card());
+      await p.shot('news-card');
+      await p.size(390, 800);
+      await p.wait(600);
+      await p.shot('news-card-390');
+      await p.size(1600, 900);
+      await p.press('#guide [data-a=mehr]');
+      const n = await p.run(() => [document.querySelectorAll('#help[open] h4').length, document.querySelectorAll('#help dt').length]);
+      await ok('the button opens the news of all versions', n[0] > 3 && n[1] > n[0], JSON.stringify(n));
+      await p.shot('news');
+      await p.press('#ok');
+      await p.reload();
+      await ok('once seen, it stays away', (await card()) === '', await card());
+      await p.key('h');
+      await p.press('#neues');
+      await ok('the help leads to the news and back', () => p.run(() => document.querySelector('#help h2').textContent === 'Was ist neu?'));
+      await p.press('#no');
+      await p.wait(200);
+      await ok('back in the help', () => p.run(() => !!document.querySelector('#help[open] #neues')));
+    },
+  ],
   // The eraser: marks exactly what goes, a click takes it, a drag rubs, one drag is one step
   eraser: [
     {},
@@ -3045,6 +3075,11 @@ const TESTS = {
       await p.key('h');
       await ok('help shows the version', () => p.run((v) => document.querySelector('#help[open] h2')?.textContent.includes(v), version));
       await p.shot('help');
+      await p.key('Escape');
+      await p.key('h');
+      await p.press('#neues');
+      await p.wait(300);
+      await p.shot('english-news');
       await p.key('Escape');
       const groups = await p.run(() => __g.TOOLS.length);
       for (let i = 0; i < groups; i++) await p.run((i) => __g.setTool(__g.TOOLS[i]), i), await p.wait(200);
