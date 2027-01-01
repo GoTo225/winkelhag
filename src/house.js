@@ -163,14 +163,17 @@ function haus(it, ctx) {
   if (!acc.pass.length && !door && !ohne) door = { s: fs, u: S0[fs].L * dr.r(0.3, 0.7) };
   if (door) {
     const l = S0[door.s].L;
-    door = { ...door, u: clamp(door.u, 0.95, l - 0.95) };
-    const good = (s, u) => frei(s, u) && !ctx.hit(...S0[s].at(u, 1, 0.7));
+    // neben den Flügeln einer Scheune muss das ganze Tor Platz haben, sonst steht es halb im Flügel
+    const weit = barn && ctx.bau,
+      rand = weit ? 1.6 : 0.95;
+    door = { ...door, u: clamp(door.u, rand, l - rand) };
+    const good = (s, u) => (weit ? S0[s].L > 3.1 && frei(s, u, 2.9, 0, 2.4) && [-1.4, 0, 1.4].every((d) => !ctx.hit(...S0[s].at(u + d, 1, 0.5))) : frei(s, u) && !ctx.hit(...S0[s].at(u, 1, 0.7)));
     if (!good(door.s, door.u)) {
       let b = null;
       for (let k = 0; k < 4; k++)
         for (const t of [0.5, 0.25, 0.75, 0.12, 0.88]) {
           const s = (door.s + k) % 4,
-            u = clamp(S0[s].L * t, 0.95, S0[s].L - 0.95),
+            u = clamp(S0[s].L * t, rand, S0[s].L - rand),
             c = k * 3 + (k ? Math.abs(t - 0.5) : Math.abs(u - door.u) / 5);
           if ((!b || c < b.c) && good(s, u)) b = { c, s, u };
         }

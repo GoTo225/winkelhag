@@ -1958,6 +1958,12 @@ const TESTS = {
       await pull('Nur dieses', 0, -90);
       const h = await p.run(() => [...__g.W.virt.values()].filter((v) => v.t === 'fortw' && v.stufe < 1).map((v) => v.h));
       await ok('castle: only this stretch is higher', Math.max(...h) > 5 && h.filter((x) => x === 3.4).length >= h.length / 2, JSON.stringify(h));
+      await p.run(() => {
+        const { W } = __g;
+        W.teil = [...W.virt.values()].find((v) => v.t === 'festm' && v.id.includes(':1.'));
+        __g.select(W.items[0]);
+      });
+      await p.wait(400);
       await pull('Obere Burg im', 40, 10);
       const o = await plan();
       await ok('castle: the upper castle moves and keeps its levels', Math.hypot(o.c[0] - m.c[0], o.c[1] - m.c[1]) > 0.5 && o.ebenen === v.ebenen, JSON.stringify([m.c, o.c]));
@@ -1966,6 +1972,10 @@ const TESTS = {
       await pull('Bergfried', 0, 90);
       await ok('castle: the keep is lower', async () => (await plan()).kern < v.kern, JSON.stringify([v.kern, await plan()]));
       await p.shot('castle');
+      const g = await item();
+      await pull('Größe ändern', 40, 0);
+      const G = await item();
+      await ok('castle: the size handle scales the reshaped outline', G.r > g.r && Math.abs(G.out[0][0] / g.out[0][0] - G.r / g.r) < 0.02, JSON.stringify([g.r, G.r, g.out[0], G.out[0]]));
       await undoRedo(p, ok, 'keep');
       await same(p, ok, 'castle');
       const bad = await p.run(async (o) => {

@@ -359,8 +359,14 @@ export function makeHandles(c, S) {
         '',
         'Größe ändern',
         () => gp([it.x + it.r, 0, it.z]),
-        (e, { p }) => {
+        (e, { p, s }) => {
           if (p) it.r = clamp(hyp(p.x - it.x, p.z - it.z), ...({ flower: [1, 9], lake: [2.5, 24], platz: [2.5, 22], hill: [3, 30], fest: [6, 32], schloss: [7, 29] }[it.t] || [1.2, 4.5]));
+          // eine umgeformte Festung wächst als Ganzes mit
+          if (p && it.t === 'fest' && s.out) {
+            const k = it.r / s.r;
+            it.out = s.out.map((q) => [+(q[0] * k).toFixed(2), +(q[1] * k).toFixed(2), ...q.slice(2)]);
+            if (s.iv) it.iv = s.iv.map((v) => +(v * k).toFixed(2));
+          }
         },
       );
     if (it.t === 'house' || it.t === 'barn') fluegelGriffe(add, it, { W, S, cam });

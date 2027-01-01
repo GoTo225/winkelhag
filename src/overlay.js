@@ -6,6 +6,7 @@ import { half, sample, TAU, KLEIN } from './util.js';
 import { Frame } from './geo.js';
 import { FREI } from './extra.js';
 import { eckpunkte } from './fluegel.js';
+import { ebenen, weiter } from './castle-plan.js';
 const KINDS = ['over', 'gone', 'fill', 'ghost', 'high', 'sel', 'dock', 'band'];
 export class Overlay {
   constructor(svg, cam, ter) {
@@ -91,6 +92,7 @@ export class Overlay {
       return;
     }
     if (it.t === 'platz') return this.line(kind, umriss(it).map((q) => [q.x, q.z]), true);
+    if (it.t === 'fest') return this.line(kind, weiter(ebenen(it)[0].P, 0.8 + m).flatMap((p, i, P) => [0, 0.25, 0.5, 0.75].map((t) => [0, 1].map((k) => p[k] + (P[(i + 1) % P.length][k] - p[k]) * t))), true);
     if (!it.w) return this.ring(kind, it.x, it.z, (it.r || (it.t === 'tree' ? 0.9 * (it.s || 1) : 1.1)) + m);
     this.line(kind, this.rect(it, m), true);
   }

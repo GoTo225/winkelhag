@@ -518,7 +518,8 @@ export const FORT = {
     fort: (add, it, { W, ter, S }) => {
       // Das angeklickte Mauerstück lässt sich herausschieben und für sich höher ziehen
       const w = () => {
-          const q = W.teil && W.virt.get(W.teil.id);
+          const k = W.klick?.of === it.id ? W.klick : W.teil,
+            q = k && W.virt.get(k.id);
           return q && q.of === it.id && q.t === 'fortw' && !q.low ? stueck(it, q) : null;
         },
         mitte = (d, y) => {
@@ -570,7 +571,8 @@ export const FORT = {
         setz(it, st.l[0], 5, dh);
       }, { what: 'h', tip: 'Nur dieses Mauerstück höher oder niedriger ziehen' });
       const t = () => {
-          const q = W.teil && W.virt.get(W.teil.id);
+          const k = W.klick?.of === it.id ? W.klick : W.teil,
+            q = k && W.virt.get(k.id);
           return q && q.of === it.id && q.t === 'fortt' && !q.low ? q : null;
         },
         oben = (q, d) => [q.x, (W.M.get(q.id)?.out.mitte?.y ?? ter.h(q.x, q.z) + it.h) + d, q.z];

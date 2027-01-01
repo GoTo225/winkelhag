@@ -44,7 +44,7 @@ export function burgGriffe(add, it, { W, ter, gp, S, cam, c }) {
     // Zahl der Ecken hat sich geändert: Griffe neu aufstellen
     fertig = () => {
       W.sync(it);
-      W.teil = null;
+      W.teil = W.klick = null;
       c().snd.clack(2);
       c().save();
       c().select(it);
@@ -57,13 +57,20 @@ export function burgGriffe(add, it, { W, ter, gp, S, cam, c }) {
       if (!setze(it, P)) return c().hint(txt('Ohne diese Ecke bleibt zu wenig Platz.'));
       fertig();
     };
+  // Griffe der oberen Burg nur, wenn sie angeklickt ist, sonst die der äußeren Mauer. Alle zugleich wären zu viele
+  const teil = () => {
+      const k = W.klick?.of === it.id ? W.klick : W.teil;
+      return k && W.virt.get(k.id);
+    },
+    oben = () => teil()?.of === it.id && teil().stufe >= 1 && L().length > 1,
+    nurOben = (f) => () => (oben() ? f() : null);
   let tipp = [-1, 0];
   umriss(it).forEach((_, i, alle) => {
     neu(
       'dot',
       '',
       'Ecke verschieben',
-      () => ((q) => q && gp([q[0], 0, q[1]]))(L()[0].P[i]),
+      () => (oben() ? null : ((q) => q && gp([q[0], 0, q[1]]))(L()[0].P[i])),
       (e, { p, s }) => {
         if (p) setze(it, umriss(s).map((q, j) => (j === i ? [p.x, p.z, q[2]] : q)), ebenen(s).length);
       },
@@ -91,6 +98,7 @@ export function burgGriffe(add, it, { W, ter, gp, S, cam, c }) {
         'plus',
         'Ecke einfügen',
         () => {
+          if (oben()) return null;
           const P = L()[0].P,
             a = P[i],
             b = P[(i + 1) % P.length];
@@ -115,7 +123,7 @@ export function burgGriffe(add, it, { W, ter, gp, S, cam, c }) {
   });
   // Das angeklickte Stück der äußeren Mauer, auch wenn sein Turm oder sein Fuß getroffen wurde
   const kante = () => {
-    const q = W.teil && W.virt.get(W.teil.id);
+    const q = teil();
     if (!q || q.of !== it.id || (q.t !== 'fortw' && q.t !== 'festm') || !q.pts) return null;
     const a = q.pts[0],
       b = q.pts.at(-1),
@@ -174,13 +182,13 @@ export function burgGriffe(add, it, { W, ter, gp, S, cam, c }) {
       '',
       'move',
       'Obere Burg verschieben',
-      () => {
+      nurOben(() => {
         // auf einer Ecke vor der Kamera, in der Mitte sitzt schon der Griff für die ganze Festung
         const e = L()[1];
         if (!e) return null;
         const q = e.P.reduce((a, b) => (hyp(b[0] - cam.position.x, b[1] - cam.position.z) < hyp(a[0] - cam.position.x, a[1] - cam.position.z) ? b : a));
         return [q[0], y0() + e.h + 3, q[1]];
-      },
+      }),
       (e, { p, p0, s }) => {
         if (!p || !p0) return;
         const a = lokal(s, p.x, p.z),
@@ -196,12 +204,12 @@ export function burgGriffe(add, it, { W, ter, gp, S, cam, c }) {
       'dot wide',
       '',
       'Obere Burg größer oder kleiner',
-      () => {
+      nurOben(() => {
         const e = L()[1];
         if (!e) return null;
         const p = e.P.reduce((a, b) => (b[0] > a[0] ? b : a));
         return [p[0], y0() + e.h + 0.4, p[1]];
-      },
+      }),
       (e, { p, p0, s }) => {
         if (!p || !p0) return;
         const m = ebenen(s)[1].c,

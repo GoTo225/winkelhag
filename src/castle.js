@@ -766,7 +766,7 @@ export const CASTLE = {
           txt('Ebene {k} höher oder niedriger', { k: k + 1 }),
           () => {
             const e = L()[k];
-            if (!e) return null;
+            if (!e || (L().length > 1 && !k === ((q) => q?.of === it.id && W.virt.get(q.id)?.stufe >= 1)(W.klick?.of === it.id ? W.klick : W.teil))) return null;
             const p = e.P.reduce((a, b) => (b[0] < a[0] ? b : a));
             return [p[0], y0() + e.h + 0.3, p[1]];
           },

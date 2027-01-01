@@ -548,6 +548,7 @@ export function input(c) {
   let tippT = 0,
     tippE = null;
   S.tipp = (e, it) => {
+    W.klick = W.teil; // W.teil wandert beim Zeigen weiter, die Griffe bleiben beim angeklickten Stück
     const t = e.timeStamp,
       zwei = tippE && it && tippE.it === it && t - tippT < 450 && hyp(e.clientX - tippE.x, e.clientY - tippE.y) < 12;
     tippT = t;
