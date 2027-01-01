@@ -4,7 +4,7 @@
 import { VERSION } from './version.js';
 export const NEUES = [
   {
-    v: 'neu',
+    v: '1.5.0',
     l: [
       ['Scheunen formen', 'Wähl eine Scheune aus und zieh am Pfeil einer Wand. Der neue Flügel bekommt ein eigenes Tor.'],
       ['Festungen umbauen', 'Klick ein Stück Mauer an, dann schiebst du es oder ziehst es höher. Ein Plus setzt eine neue Ecke.'],
