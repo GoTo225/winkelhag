@@ -35,7 +35,8 @@ export function mitFluegeln(it, ctx, haus) {
           J: p,
           y0: p.y0,
           wet: !i && ctx.wet,
-          bau: { tuer: i === vorn, kamin: !i || F[i - 1].l > 4.2, voll: [0, 1, 2, 3].map((s) => !i && voll[p.swap ? (s + 1) % 4 : s]) },
+          // eine Scheune hat in jedem Flügel ein Tor
+          bau: { tuer: i === vorn || it.t === 'barn', kamin: !i || F[i - 1].l > 4.2, voll: [0, 1, 2, 3].map((s) => !i && voll[p.swap ? (s + 1) % 4 : s]) },
           hit: (x, y, z) => ctx.hit(x, y, z) || andere.some((o) => solid(o, x, y, z, 0.05)),
           free: (x, z, m = 0.15, self) => ctx.free(x, z, m, self) && !andere.some((o) => solid(o, x, o.y0, z, m + 0.15)),
         };
@@ -48,7 +49,7 @@ export function mitFluegeln(it, ctx, haus) {
       return [d, top];
     },
     R = P.map((_, i) => bau(i));
-  out.door = R.find((r) => r[0])?.[0] || null;
+  out.door = R[vorn][0] || R.find((r) => r[0])?.[0] || null;
   out.top = Math.max(...R.map((r) => r[1]));
   return g;
 }

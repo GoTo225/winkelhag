@@ -226,6 +226,11 @@ export function checkItems(l, soft) {
   const punkt = (p) => Array.isArray(p) && p.length === 3 && p.every(num);
   for (const o of g) {
     if (o.t === 'church') for (const k of ['qh', 'qx', 'cl', 'vr']) if (o[k] !== undefined && !num(o[k])) delete o[k];
+    if (o.t === 'fest') {
+      if (o.out !== undefined && !(Array.isArray(o.out) && o.out.length > 2 && o.out.every((p) => Array.isArray(p) && num(p[0]) && num(p[1]) && (p[2] === undefined || num(p[2]))))) delete o.out;
+      if (o.iv !== undefined && !(Array.isArray(o.iv) && num(o.iv[0]) && num(o.iv[1]))) delete o.iv;
+      for (const k of ['ig', 'kh']) if (o[k] !== undefined && !(num(o[k]) && o[k] > 0)) delete o[k];
+    }
     if (o.t === 'fort') for (const p of o.pts) if (p[5] !== undefined && !num(p[5])) p.length = 5;
     if (o.fluegel !== undefined) {
       const f = Array.isArray(o.fluegel) ? o.fluegel.filter((f) => f && num(f.s) && num(f.l) && num(f.b) && ['k', 'h'].every((k) => f[k] == null || num(f[k]))) : [];

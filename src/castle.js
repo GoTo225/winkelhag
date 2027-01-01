@@ -13,6 +13,7 @@ import { pathHeights } from './lines.js';
 import { grund, stock, ebenen, stufen, aufgang, sd, segD, geh, kanten, punkt, memo, area, welt, lokal } from './castle-plan.js';
 import { festm, festk, festh, festd } from './castle-bau.js';
 import { SCHLOSS, teile, bemalen } from './castle-schloss.js';
+import { burgGriffe, buMass } from './burg-hand.js';
 import { bruecken } from './castle-bridge.js';
 import { fortw, fortt, fortg } from './fort-bau.js';
 const seed = () => (Math.random() * 1e6) | 0,
@@ -154,6 +155,8 @@ function ecken(it, e, k, n) {
     m = e.P.length,
     o = r.i(m),
     l = e.P.map((p, i) => [f2(p[0]), f2(p[1]), 1, ...(k && (i + o) % m % 2 ? ['knick'] : k && k === n - 1 && n > 2 && r.is(0.4) ? ['warte'] : [])]);
+  // einzelne Stücke der äußeren Mauer sind höher gezogen
+  if (!k && it.out) l.forEach((q, i) => it.out[i]?.[2] && q.push(null, 0, it.out[i][2]));
   return [...l, [...l[0]]];
 }
 // Was auf Ebene k im Hof steht: an die Mauern gerückt, Wege und Tore bleiben frei
@@ -192,7 +195,7 @@ function hof(it, L, k, y, wo, tore, S, lo, R, A) {
     },
     rein = (b, H, pl) => {
       const id = `H${it.id}:${k}.${o.length}`;
-      o.push(lo ? { ...S, t: 'festh', id, seed: b.seed, x: b.x, z: b.z, w: b.w, d: b.d, rot: b.rot, H, pl, gm: y } : { id, of: it.id, gm: y, ...b });
+      o.push(lo ? { ...S, t: 'festh', id, seed: b.seed, x: b.x, z: b.z, w: b.w, d: b.d, rot: b.rot, H, pl, gm: y, ...(b.kern && { kern: 1, h: b.h }) } : { id, of: it.id, gm: y, ...b });
     },
     // an die Mauer stellen, je Versuch etwas kleiner
     wand = (w, d, b, H, pl) => {
@@ -243,7 +246,7 @@ function hof(it, L, k, y, wo, tore, S, lo, R, A) {
       }
     if (best) {
       const g = clamp(Math.round(2.4 + it.r / 9 + q.r(-0.3, 0.6)), 3, 5);
-      rein({ ...best, t: 'keep', h: g, roof: dach === 'schindel' ? 'schiefer' : dach, seed: it.seed + 5, ...(it.rc && dach !== 'schindel' ? { rc: it.rc } : {}) }, g * 2.7);
+      rein({ ...best, t: 'keep', kern: 1, h: it.kh ?? g, roof: dach === 'schindel' ? 'schiefer' : dach, seed: it.seed + 5, ...(it.rc && dach !== 'schindel' ? { rc: it.rc } : {}) }, (it.kh ?? g) * 2.7);
     } else {
       // zu eng: ein schlanker runder Bergfried
       const r = R(k, 29);
@@ -255,7 +258,7 @@ function hof(it, L, k, y, wo, tore, S, lo, R, A) {
         b = h;
         break;
       }
-      if (b) lo ? rein({ ...b, seed: it.seed }, 14) : o.push({ id: `H${it.id}:${k}.k`, of: it.id, gm: y, t: 'tower', x: b.x, z: b.z, r: f2(b.w / 2), rot: b.rot, h: 5, top: r.p(['kegel', 'stube', 'zinnen']), mat: 'stein', roof: dach, seed: it.seed + 5 });
+      if (b) lo ? rein({ ...b, seed: it.seed, kern: 1, h: it.kh ?? 5 }, (it.kh ?? 5) * 2.8) : o.push({ id: `H${it.id}:${k}.k`, of: it.id, gm: y, t: 'tower', x: b.x, z: b.z, r: f2(b.w / 2), rot: b.rot, kern: 1, h: it.kh ?? 5, top: r.p(['kegel', 'stube', 'zinnen']), mat: 'stein', roof: dach, seed: it.seed + 5 });
     }
   }
   if (k === 0) {
@@ -672,7 +675,7 @@ export const CASTLE = {
   },
   kinds,
   parts: { fest: festung, schloss, terr: terrasse, moat: graben },
-  measure: { fest: text, schloss: text, terr: text, moat: text },
+  measure: { fest: (it, w) => buMass(it, w) ?? text(it), schloss: text, terr: text, moat: text },
   paint: {
     fest(it, { c1, line, pflaster }) {
       const F = formOf(it.id);
@@ -752,7 +755,7 @@ export const CASTLE = {
     },
   },
   handles: {
-    fest: (add, it, { ter, gp }) => {
+    fest: (add, it, { W, ter, gp, S, cam }) => {
       const L = () => ebenen(it),
         y0 = () => formOf(it.id)?.y.fuss ?? ter.h(it.x, it.z);
       // Höhe je Ebene
@@ -787,27 +790,7 @@ export const CASTLE = {
         },
         { tip: 'Tor versetzen. Eine Straße durch die Mauer bekommt immer ihr eigenes Tor.' },
       );
-      // Umriss
-      L()[0].P.forEach((_, i) =>
-        add(
-          'dot',
-          '',
-          'Ecke verschieben',
-          () => {
-            const q = L()[0].P[i];
-            return q && gp([q[0], 0, q[1]]);
-          },
-          (e, { p, s }) => {
-            if (!p || hyp(p.x, p.z) > PLAY - 1) return;
-            const c = Math.cos(it.rot || 0),
-              q = Math.sin(it.rot || 0),
-              P = ebenen(s)[0]
-                .P.map((a, j) => (j === i ? [p.x, p.z] : a))
-                .map((a) => [f2((a[0] - it.x) * c - (a[1] - it.z) * q), f2((a[0] - it.x) * q + (a[1] - it.z) * c)]);
-            if (Math.abs(area(P)) > 60) it.out = P;
-          },
-        ),
-      );
+      burgGriffe(add, it, { W, ter, gp, S, cam, c: () => CASTLE.c });
     },
     schloss: (add, it) =>
       add(

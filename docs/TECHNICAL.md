@@ -137,6 +137,8 @@ Inside, every wing is a small house of its own (`teile`) with an id between two 
 
 A church keeps its rectangle: `w` times `d` encloses everything, so neighbors and paths need to know nothing new. `src/kirche-hand.js` saves `qh` (how far the arms of the transept stand in front of the wall, 0 for none), `qx` (their place along the nave), `cl` (length of the choir) and `vr` (where the front is). The first pull also writes down `bo`, `ts` and `ch`, which were thrown from the seed and the size until then. The plan tells the handles its measures in `out.zug`. Without these fields a church is built as before.
 
+Barns use the wings of houses, with wider limits (`schmal`) and a gate in every part. A castle is shaped by `src/burg-hand.js`: `out` is its outline `[[u, v, dh?]]` in its own coordinates, `dh` the extra height of the stretch up to the next corner, `iv` and `ig` the offset and size of the upper levels, `kh` the floors of the keep. `setze` refuses outlines that cross themselves or squeeze out an upper level. The test `shapesYard` plays both.
+
 A point of a town wall may carry a sixth value: how much higher the stretch that starts there is than the whole wall. `hoch` in `src/fort-plan.js` reads it. The tower between two heights gets the higher one as if another wall arrived there (`nb`).
 
 ## Quays and the shore

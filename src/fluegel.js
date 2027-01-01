@@ -1,24 +1,25 @@
-// Flügel eines Hauses: der Spieler zieht eine Wand heraus. Gemerkt am Haus als it.fluegel = [{ s, l, b, k?, h? }], höchstens einer je Seite:
+// Flügel eines Hauses oder einer Scheune: der Spieler zieht eine Wand heraus. Gemerkt am Haus als it.fluegel = [{ s, l, b, k?, h? }], höchstens einer je Seite:
 // s Seite (0 vorn, 1 rechts, 2 hinten, 3 links), l Länge vor der Wand, b Breite, k Platz auf der Wand (-1 linkes Ende, 0 Mitte, 1 rechtes Ende),
 // h Stockwerke, wenn weniger als das Haus. Jeder Flügel ist innen ein eigener Bauplan, der im Haus steckt: join.js verschneidet die Dächer
 // genau wie bei zwei Häusern, die ineinander stehen. Nach außen bleibt es ein Ding. Hier stehen nur die Maße.
 import { local, hyp, clamp } from './util.js';
 export const KURZ = 1, // darunter verschwindet der Flügel wieder
   LANG = 12,
-  SCHMAL = 2.4;
+  // schmaler geht es nicht, in den Anbau einer Scheune muss ein Tor passen
+  schmal = (it) => (it.t === 'barn' ? 3.6 : 2.4);
 const gut = (f) => f && [0, 1, 2, 3].includes(f.s) && [f.l, f.b].every(Number.isFinite);
 // Länge der Wand auf Seite s, und wie weit sie von der Mitte steht
 export const wand = (it, s) => (s % 2 ? it.d : it.w);
 const tief = (it, s) => (s % 2 ? it.w : it.d) / 2;
 // Breiter als das Haus tief ist wird kein Flügel, sonst ragte sein First über den des Hauses
-export const breit = (it, s) => Math.max(Math.min(SCHMAL, wand(it, s)), Math.min(wand(it, s), Math.min(it.w, it.d) * 1.08));
+export const breit = (it, s) => Math.max(Math.min(schmal(it), wand(it, s)), Math.min(wand(it, s), Math.min(it.w, it.d) * 1.08));
 // Flügel mit gültigen Maßen: u Mitte längs der Wand (nach rechts, von außen gesehen), t0 und t1 von der Hausmitte nach außen
 export function fluegel(it) {
-  if (it.t !== 'house' || !it.w || !Array.isArray(it.fluegel)) return [];
+  if ((it.t !== 'house' && it.t !== 'barn') || !it.w || !Array.isArray(it.fluegel)) return [];
   const o = [];
   for (const f of it.fluegel) {
     if (!gut(f) || o.some((q) => q.s === f.s)) continue;
-    const b = clamp(f.b, Math.min(SCHMAL, wand(it, f.s)), breit(it, f.s)),
+    const b = clamp(f.b, Math.min(schmal(it), wand(it, f.s)), breit(it, f.s)),
       l = clamp(f.l, KURZ, LANG),
       T = tief(it, f.s),
       // vor der Traufe bis unter den First, vor dem Giebel nur ein Stück hinein

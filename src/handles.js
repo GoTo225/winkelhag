@@ -363,7 +363,7 @@ export function makeHandles(c, S) {
           if (p) it.r = clamp(hyp(p.x - it.x, p.z - it.z), ...({ flower: [1, 9], lake: [2.5, 24], platz: [2.5, 22], hill: [3, 30], fest: [6, 32], schloss: [7, 29] }[it.t] || [1.2, 4.5]));
         },
       );
-    if (it.t === 'house') fluegelGriffe(add, it, { W, S, cam });
+    if (it.t === 'house' || it.t === 'barn') fluegelGriffe(add, it, { W, S, cam });
     if (it.w && !FREI[it.t])
       for (const [a, b] of [
         [1, 1],

@@ -121,7 +121,7 @@ export const memo = (k, f) => {
   }
   return v;
 };
-const formKey = (it) => JSON.stringify([it.x, it.z, it.r, it.rot, it.lv, it.seed, it.hs, it.out]);
+const formKey = (it) => JSON.stringify([it.x, it.z, it.r, it.rot, it.lv, it.seed, it.hs, it.out, it.iv, it.ig]);
 // [{P Mauerlinie, h Höhe über dem Boden, th halbe Dicke, E Kanten}], außen zuerst
 export function ebenen(it) {
   if (it.t === 'schloss')
@@ -156,10 +156,10 @@ export function ebenen(it) {
     for (let k = 1; k < n; k++) {
       const f = TEIL[n][k],
         w = R(3, k),
-        c = [c0[0] + lat * r0 * (1 - f), c0[1] - back * r0 * (1 - f)],
+        c = [c0[0] + lat * r0 * (1 - f) + (it.iv?.[0] || 0), c0[1] - back * r0 * (1 - f) + (it.iv?.[1] || 0)], // iv, ig: vom Spieler versetzt, siehe burg-hand.js
         out = L[k - 1].P,
         eng = k === n - 1 ? 4.7 : 5.2,
-        S = stern(w.p([5, 6, 6, 7]), r0 * f, w, -1);
+        S = stern(w.p([5, 6, 6, 7]), r0 * f * (it.ig || 1), w, -1);
       let P = an(c, S);
       // überall Platz zur Mauer davor lassen
       for (let g = 0; g < 60; g++) {

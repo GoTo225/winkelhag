@@ -159,6 +159,41 @@ const COUNTER = `{
 
 // Each test: options for the browser, then (page, ok). ok(what, passed, detail) notes a result.
 // passed may be a function: it is asked again for a few seconds, because a busy computer answers late
+// Helpers for tests that shape one building with its handles
+function shaper(p, ok) {
+  const put = async (it) => {
+      await p.run((it) => {
+        const { W } = __g;
+        W.items = [];
+        W.sync();
+        W.add(it);
+        W.sync();
+        __g.vil.dirt();
+        __g.setTool(__g.TOOLS[0]);
+        __g.select(W.items[0]);
+      }, it);
+      await rest();
+    },
+    rest = async () => {
+      await p.until(() => !__g.W.queue.length && !__g.W.T.mv, 'everything stands', 60);
+      await p.wait(900);
+    },
+    item = () => p.run(() => __g.W.items[0]),
+    pull = async (name, dx, dy) => {
+      const a = await p.run((n) => {
+        const r = [...document.querySelectorAll(`#handles button[title^="${n}"]`)].map((b) => b.getBoundingClientRect()).filter((r) => r.width).sort((a, b) => b.y - a.y)[0];
+        return r && [r.x + r.width / 2, r.y + r.height / 2];
+      }, name);
+      if (!a) return ok('handle: ' + name, false);
+      await p.move(...a);
+      await p.down();
+      for (let i = 1; i <= 12; i++) await p.move(a[0] + (dx * i) / 12, a[1] + (dy * i) / 12), await p.wait(30);
+      await p.wait(300);
+      await p.up();
+      await rest();
+    };
+  return { put, rest, item, pull };
+}
 const TESTS = {
   // Decorating buildings from close by. Reads the catalogs, so new parts are covered without a change here
   // What the player is offered suits the thing: no front door for a maypole, no plaster color for bare stone
@@ -1840,37 +1875,7 @@ const TESTS = {
     {},
     async (p, ok) => {
       await p.meadow(60);
-      const put = async (it) => {
-          await p.run((it) => {
-            const { W } = __g;
-            W.items = [];
-            W.sync();
-            W.add(it);
-            W.sync();
-            __g.vil.dirt();
-            __g.setTool(__g.TOOLS[0]);
-            __g.select(W.items[0]);
-          }, it);
-          await rest();
-        },
-        rest = async () => {
-          await p.until(() => !__g.W.queue.length && !__g.W.T.mv, 'everything stands', 60);
-          await p.wait(900);
-        },
-        item = () => p.run(() => __g.W.items[0]),
-        pull = async (name, dx, dy) => {
-          const a = await p.run((n) => {
-            const r = [...document.querySelectorAll(`#handles button[title^="${n}"]`)].map((b) => b.getBoundingClientRect()).filter((r) => r.width).sort((a, b) => b.y - a.y)[0];
-            return r && [r.x + r.width / 2, r.y + r.height / 2];
-          }, name);
-          if (!a) return ok('handle: ' + name, false);
-          await p.move(...a);
-          await p.down();
-          for (let i = 1; i <= 12; i++) await p.move(a[0] + (dx * i) / 12, a[1] + (dy * i) / 12), await p.wait(30);
-          await p.wait(300);
-          await p.up();
-          await rest();
-        };
+      const { put, rest, item, pull } = shaper(p, ok);
       await p.look({ x: 0, z: 0, d: 48, a: 0.5, e: 0.7 }, { t: 12 });
       for (const o of [{ bo: 'saal', ts: 'west', ch: 'eck', d: 6 }, { bo: 'schiff', ts: 'zwei', ch: 'rund', d: 9 }]) {
         await put({ t: 'church', x: 0, z: 0, w: 18, h: 3, rot: 0, seed: 11, ...o });
@@ -1912,6 +1917,62 @@ const TESTS = {
       await p.shot('wall-stretch');
       await undoRedo(p, ok, 'stretch');
       await same(p, ok, 'town wall');
+    },
+  ],
+  // Barn: wings with gates. Castle: corners, one stretch of wall, upper castle and keep
+  shapesYard: [
+    {},
+    async (p, ok) => {
+      await p.meadow(60);
+      const { put, rest, item, pull } = shaper(p, ok);
+      await p.look({ x: 0, z: 0, d: 34, a: 0.4, e: 0.6 }, { t: 12 });
+      await put({ t: 'barn', h: 1, x: 0, z: 0, w: 9, d: 6.5, rot: 0, seed: 47 });
+      await pull('Wand herausziehen', 20, 90);
+      const b = await item();
+      await ok('barn: the wall gives a wing wide enough for a gate', b.fluegel?.length === 1 && b.fluegel[0].l > 2 && b.fluegel[0].b >= 3.6, JSON.stringify(b));
+      await p.shot('barn');
+      await undoRedo(p, ok, 'wing of a barn');
+      await same(p, ok, 'barn with a wing');
+      await p.look({ x: 0, z: 0, d: 74, a: 0.4, e: 0.75 }, { t: 12 });
+      await put({ t: 'fest', x: 0, z: 0, r: 17, rot: 0.3, ga: 0, seed: 21 });
+      const teil = (k) => p.run((k) => {
+          const { W } = __g;
+          W.teil = [...W.virt.values()].find((v) => v.t === 'festm' && v.id.endsWith(':0.' + k));
+          __g.select(W.items[0]);
+        }, k),
+        plan = () => p.run(async () => {
+          const { ebenen } = await import('/src/castle-plan.js'), { W } = __g, L = ebenen(W.items[0]);
+          return { n: L[0].P.length, ebenen: L.length, c: L[1].c, a: L[1].P.length, kern: [...W.virt.values()].find((v) => v.kern)?.h, tief: L[0].P };
+        });
+      const v = await plan();
+      await pull('Ecke einfügen', 0, 45);
+      const e = await plan();
+      await ok('castle: a corner is added', e.n === v.n + 1 && e.ebenen === v.ebenen, JSON.stringify([v.n, e.n]));
+      await teil(0);
+      await p.wait(400);
+      await pull('Dieses Mauerstück', 30, 60);
+      const m = await plan();
+      await ok('castle: a stretch of wall moves with both its corners', m.tief.filter((q, i) => Math.hypot(q[0] - e.tief[i][0], q[1] - e.tief[i][1]) > 0.4).length === 2, JSON.stringify([e.tief, m.tief]));
+      await teil(0);
+      await p.wait(400);
+      await pull('Nur dieses', 0, -90);
+      const h = await p.run(() => [...__g.W.virt.values()].filter((v) => v.t === 'fortw' && v.stufe < 1).map((v) => v.h));
+      await ok('castle: only this stretch is higher', Math.max(...h) > 5 && h.filter((x) => x === 3.4).length >= h.length / 2, JSON.stringify(h));
+      await pull('Obere Burg im', 40, 10);
+      const o = await plan();
+      await ok('castle: the upper castle moves and keeps its levels', Math.hypot(o.c[0] - m.c[0], o.c[1] - m.c[1]) > 0.5 && o.ebenen === v.ebenen, JSON.stringify([m.c, o.c]));
+      await p.look({ x: 0, z: 0, d: 110, a: 0.4, e: 0.6 });
+      await p.wait(500);
+      await pull('Bergfried', 0, 90);
+      await ok('castle: the keep is lower', async () => (await plan()).kern < v.kern, JSON.stringify([v.kern, await plan()]));
+      await p.shot('castle');
+      await undoRedo(p, ok, 'keep');
+      await same(p, ok, 'castle');
+      const bad = await p.run(async (o) => {
+        const { checkItems } = await import('/src/saves.js');
+        return checkItems([{ ...o, out: [[1, 'x']], iv: 3, ig: 'a', kh: null }]).map((i) => ['out', 'iv', 'ig', 'kh'].filter((k) => k in i).join())[0];
+      }, await item());
+      await ok('damaged shapes are dropped, the castle stays', bad === '', bad);
     },
   ],
   // The eraser: marks exactly what goes, a click takes it, a drag rubs, one drag is one step

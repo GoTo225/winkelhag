@@ -3,7 +3,7 @@ import * as T from '../vendor/three.webgpu.js';
 import { Frame } from './geo.js';
 import { clamp, hyp, local } from './util.js';
 import { PLAY } from './terrain.js';
-import { fluegel, wand, breit, ort, KURZ, LANG, SCHMAL } from './fluegel.js';
+import { fluegel, wand, breit, ort, KURZ, LANG, schmal } from './fluegel.js';
 const cm = (v) => Math.round(v * 100) / 100,
   m1 = (v) => (Math.round(v * 10) / 10).toLocaleString('de-DE'),
   von = (it, s) => fluegel(it).find((f) => f.s === s),
@@ -28,7 +28,7 @@ const cm = (v) => Math.round(v * 100) / 100,
 // Was beim Ziehen neben der Maus steht
 export const flMass = (it, what) => {
   const f = von(it, +what.at(-1));
-  return f ? `Flügel ${m1(f.b)} × ${m1(f.l)} m · ${f.h === 1 ? '1 Stockwerk' : f.h + ' Stockwerke'}` : 'Kein Flügel';
+  return f ? `Flügel ${m1(f.b)} × ${m1(f.l)} m${it.t === 'barn' ? '' : ' · ' + (f.h === 1 ? '1 Stockwerk' : f.h + ' Stockwerke')}` : 'Kein Flügel';
 };
 // Wand s um dt herausziehen (oder den Flügel dort weiter), du seitlich
 export function ziehen(it, alt, s, du, dt, snap = true) {
@@ -37,7 +37,7 @@ export function ziehen(it, alt, s, du, dt, snap = true) {
     andere = fluegel(alt).filter((q) => q.s !== s),
     l = (f?.l || 0) + dt;
   if (l < 0.7) return setze(it, alt, s, null);
-  const b = f?.b ?? clamp(W * 0.48, Math.min(SCHMAL + 0.6, W), Math.min(4.4, breit(it, s))),
+  const b = f?.b ?? clamp(W * 0.48, Math.min(schmal(it) + 0.6, W), Math.min(4.4, breit(it, s))),
     r = (W - b) / 2,
     u = clamp((f?.u || 0) + du, -r, r),
     n = { s, b, h: f?.h ?? it.h };
@@ -57,7 +57,7 @@ export function ecke(it, alt, s, du, dt, snap = true) {
     andere = fluegel(alt).filter((q) => q.s !== s);
   let b = (2 * (sg * (f.u + (sg * f.b) / 2 + du) + (K * W) / 2)) / (1 + K);
   if (snap) b = rast(b, [max, ...andere.map((q) => q.b)], 0.3);
-  setze(it, alt, s, { ...f, b: clamp(b, Math.min(SCHMAL, W), max), l: clamp(f.l + dt, KURZ, LANG) });
+  setze(it, alt, s, { ...f, b: clamp(b, Math.min(schmal(it), W), max), l: clamp(f.l + dt, KURZ, LANG) });
 }
 export function fluegelGriffe(add, it, { W, S, cam }) {
   const v = new T.Vector3(),
