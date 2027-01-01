@@ -7,6 +7,9 @@
 import * as T from '../vendor/three.webgpu.js';
 import { Fn, If, abs, atomicAdd, atomicStore, instanceIndex, int, storage, uint, uniform, vec4 } from '../vendor/three.tsl.js';
 const MAX = 64; // Züge je Sicht
+// main.js setzt an, solange das Ladebild steht: nimmt ein Promise und wartet mit dem Zeigen darauf.
+// Übersetzt die Grafikkarte ein Programm, auf das ein Bild wartet, zeigt der Browser so lange gar nichts Neues, auch das Ladebild steht
+export const laden = { an: null };
 export class Sicht {
   constructor(name) {
     this.name = name;
@@ -72,7 +75,15 @@ export class Sicht {
     return k;
   }
   rechne(R) {
-    if (this.n) R.compute(this.knoten);
+    if (!this.n || this.offen) return;
+    // hinter dem Ladebild entstehen die Programme nebenher, bis dahin ist nichts zu sehen
+    if (this.offen === undefined && laden.an) {
+      this.offen = true;
+      const f = () => (this.offen = false);
+      return void laden.an(R.compileComputeAsync(this.knoten).then(f, f));
+    }
+    this.offen = false;
+    R.compute(this.knoten);
   }
   // Nur zum Messen: Instanzen und Dreiecke je Zug
   async liste(R) {

@@ -7,6 +7,7 @@ import { World, buildAny, freeCtx } from './world.js';
 import { Sky } from './sky.js';
 import { Post } from './post.js';
 import { Lod } from './lod.js';
+import { laden } from './sieb.js';
 import { Weit } from './weit.js';
 import { ruhe, ruhig } from './ruhe.js';
 import { Life } from './life.js';
@@ -582,6 +583,16 @@ async function thumbs() {
     zeichne(e);
     R.setRenderTarget(null);
   };
+  if (oben) {
+    // das große Programm der Baustoffe nebenher übersetzen, sonst steht so lange auch das Ladebild
+    const me = new T.Mesh(buildAny({ t: 'house', seed: 5, rot: 0, x: 0, z: 0, w: 5, d: 5, h: 1 }, f).geometry(), m);
+    sc.add(me);
+    R.setRenderTarget(rt);
+    const p = R.compileAsync(sc, c);
+    R.setRenderTarget(null);
+    await p.catch((e) => console.warn('Bildchen', e));
+    entlasse(me);
+  }
   for (const t of TOOLS) if (!t.icon) einzeln(t.list[0]);
   await Promise.all(lauf).catch((e) => console.error('Bildchen', e));
   // Der Rest kommt nach dem Start, eins nach dem anderen und nie, während die Hand etwas zieht. Die offene Gruppe zuerst
@@ -1914,6 +1925,7 @@ function frame(ms, once) {
     }
     if (!n && !(W.zu.offen && ms - leer < 9000) && ((glatt > 8 && durch) || ms - leer > 9000)) {
       booting = false;
+      laden.an = null;
       W.nebenher();
       if (document.body.classList.contains('probe')) {
         select(null);
@@ -1971,6 +1983,10 @@ let zugleich = false,
       }
     };
 }
+laden.an = (p) => {
+  wart++;
+  p.finally(() => wart--);
+};
 let glatt = 0, // flüssige Bilder in Folge beim Laden
   leer = 0, // seit wann alles gebaut ist
   durch = false, // die Grafikkarte hat alles abgearbeitet

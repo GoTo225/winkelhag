@@ -8,6 +8,7 @@ import { Frame } from './geo.js';
 import { PAL } from './parts.js';
 import { topOf } from './world.js';
 import { Birds } from './birds.js';
+import { laden } from './sieb.js';
 import { F, FX, ID, noShadow, smokeMat, burstMat, airMat, critterMat, mistMat, topMat } from './fx-shade.js';
 export { F, FX }; // Uniforms und Hilfsfunktionen für andere Wesen in der Luft
 const N = STUFE ? 1024 : 512, // Kantenlänge der Dachkarte
@@ -494,10 +495,29 @@ export class Fx {
     for (const m of [...this.W.M.values(), ...this.W.btw.M.values(), ...this.W.fuge.M.values(), ...this.W.verbund.M.values(), ...this.W.zu.da]) if (m.mesh) l.push(m.mesh);
     this.job = { l, i: 0, rt: this.rt[F.uTop.value === this.rt[0].texture ? 1 : 0] };
   }
+  probe() {
+    return (this.proben ??= this.W.steine.map((s) => {
+      const e = new T.Mesh(s.geometry, this.tm);
+      e.frustumCulled = e.matrixAutoUpdate = false;
+      e.matrixWorld.makeScale(0, 0, 0); // hinterlässt keinen Punkt auf der Karte
+      return e;
+    }));
+  }
   chart() {
     const j = this.job,
       R = this.R;
-    if (!j) return;
+    if (!j || this.offen) return;
+    // hinter dem Ladebild entsteht das Programm nebenher, siehe sieb.js
+    if (laden.an && !this.proben && this.W.steine && R.backend.isWebGPUBackend) {
+      const old = R.getRenderTarget(),
+        f = () => (this.offen = false);
+      this.offen = true;
+      this.ts.children = this.probe();
+      R.setRenderTarget(j.rt);
+      laden.an(R.compileAsync(this.ts, this.tc).then(f, f));
+      R.setRenderTarget(old);
+      return;
+    }
     const ac = R.autoClear,
       cc = R.getClearColor(new T.Color()),
       ca = R.getClearAlpha(),
@@ -519,15 +539,10 @@ export class Fx {
     }
     this.ts.children = this.tp.slice(0, k);
     // Steinchen aus world.js einmal mitzeichnen, sie halten auch hier die Programme aller Eckenformate fest
-    if (!this.proben && this.W.steine)
-      this.ts.children.push(
-        ...(this.proben = this.W.steine.map((s) => {
-          const e = new T.Mesh(s.geometry, this.tm);
-          e.frustumCulled = e.matrixAutoUpdate = false;
-          e.matrixWorld.makeScale(0, 0, 0); // hinterlässt keinen Punkt auf der Karte
-          return e;
-        })),
-      );
+    if (!this.gehalten && this.W.steine) {
+      this.gehalten = true;
+      this.ts.children.push(...this.probe());
+    }
     R.setRenderTarget(j.rt);
     R.render(this.ts, this.tc);
     R.setRenderTarget(old);

@@ -7,6 +7,7 @@ What is new for the player. Versions follow `MAJOR.MINOR.PATCH`: PATCH repairs o
 - **Shape a church:** pull its side wall out and it grows a transept, pull its end and the choir gets longer. The transept can be shifted along the nave
 - **Shape a town wall:** click a stretch of wall. Its arrow pushes it outwards or inwards, the other one makes only this stretch higher or lower
 - **Smoother walls:** pulling a town wall through a large village computes much less per frame
+- **Fixed:** the picture on the loading screen no longer freezes for seconds while the graphics card gets ready
 - **Fixed:** on a very busy computer the game could stumble over the views of distant buildings while it was starting
 
 ## 1.3.1 (2026-12-31)

@@ -1,5 +1,6 @@
 // Bild: Szene in HDR, Umgebungsschatten, Leuchten, Tiefenunschärfe, Farbstimmung. Alles in TSL, läuft auf WebGPU und WebGL 2
 import * as T from '../vendor/three.webgpu.js';
+import { laden } from './sieb.js';
 import {
   Fn,
   If,
@@ -215,6 +216,7 @@ export class Post {
       ziel = B.get(this.z.texture)?.texture,
       tief = B.get(this.main.depthTexture)?.texture;
     if (!f?.msaaTexture || !f.texture || !ziel || !tief || f.msaaTexture.sampleCount !== 4 || tief.sampleCount !== 4) return false;
+    if (this.offen) return true;
     const G = (this.G ??= (() => {
       d.pushErrorScope('validation');
       const module = d.createShaderModule({
@@ -227,13 +229,25 @@ for(var i=0;i<4;i++){let x=textureLoad(c,q,i).rgb;let w=1./(1.+max(x.r,max(x.g,x
 let z=n[0].x*n[0].y/(n[0].y-textureLoad(t,q,i)*(n[0].y-n[0].x));if(i==0){z0=z;}co+=clamp((abs(z-n[1].x)-n[1].x*.26)/(n[1].x*.95),0.,1.)*select(1.,.5,z>1200.);}
 return A(vec4f(s.rgb/s.w,co*.25*n[1].y),z0);}`,
       });
+      const wie = { layout: 'auto', vertex: { module }, fragment: { module, targets: [{ format: 'rgba16float' }, { format: 'r32float' }] } };
+      if (laden.an) {
+        // hinter dem Ladebild nebenher, die Bilder bis dahin sieht niemand
+        this.offen = true;
+        laden.an(
+          d.createRenderPipelineAsync(wie).then(
+            (p) => ((this.G.p = p), (this.offen = false)),
+            (e) => ((this.offen = false), this.einfach(e.message)),
+          ),
+        );
+      }
       const g = {
-        p: d.createRenderPipeline({ layout: 'auto', vertex: { module }, fragment: { module, targets: [{ format: 'rgba16float' }, { format: 'r32float' }] } }),
+        p: laden.an ? null : d.createRenderPipeline(wie),
         b: d.createBuffer({ size: 32, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST }),
       };
       d.popErrorScope().then((e) => e && this.einfach(e.message));
       return g;
     })());
+    if (this.offen) return true;
     if (G.t !== f.msaaTexture) {
       G.t = f.msaaTexture;
       G.g = d.createBindGroup({

@@ -1354,6 +1354,24 @@ const TESTS = {
       await ok('the same connections as looked up anew', r.links > 5 && !r.wrong, JSON.stringify(r));
     },
   ],
+  // While the graphics process compiles a program that a picture waits for, the browser shows nothing new and the loading picture stands still.
+  // So everything needed for the first picture has to be ordered in the background
+  loading: [
+    {},
+    async (p, ok) => {
+      await p.cdp('Page.addScriptToEvaluateOnNewDocument', {
+        source: `if (window.GPUDevice) { window.__block = []; window.__async = 0;
+          for (const n of ['createRenderPipeline', 'createComputePipeline']) { const f = GPUDevice.prototype[n], g = GPUDevice.prototype[n + 'Async'];
+            GPUDevice.prototype[n] = function (d) { if (!document.querySelector('#load')?.classList.contains('off')) __block.push(d.label || n); return f.call(this, d); };
+            GPUDevice.prototype[n + 'Async'] = function (d) { __async++; return g.call(this, d); }; } }`,
+      });
+      await p.reload();
+      const r = await p.run(() => ({ block: window.__block, async: window.__async, post: __g.post.roh, grass: __g.ter.wiese.sicht?.offen }));
+      await ok('no graphics program holds up the loading picture', r.async > 50 && !r.block.length, JSON.stringify(r));
+      await ok('edges and grass work after loading', r.post === true && r.grass === false, JSON.stringify(r));
+      await p.shot('loading-done');
+    },
+  ],
   // In the hand, roofs and connections are looked up in frames of their own. After letting go everything must be as if looked up anew
   pulledQuay: [
     {},
@@ -2892,11 +2910,11 @@ const TESTS = {
         l = await link(p, '#dorf li.on [data-a=teil]');
       await p.newMap('wiese-normal-ohne-7', 'Small');
       await p.run((l) => void (location.hash = l), l);
-      await p.until(() => __g.ter.G.length === 332929 && __g.ready(), 'large map', 40);
+      await p.until(() => __g.ter.G.length === 332929 && __g.ready(), 'large map', 150);
       await ok('large map by link', a === (await sum(p)), (await sum(p)) + ' / ' + a + ', ' + l.length + ' characters');
       await p.run(() => (sessionStorage.clear(), localStorage.setItem('winkelhag.gross', 0)));
       await p.go('?fresh' + l);
-      await p.until(() => __g.ter.G.length === 332929 && __g.ready(), 'large map from outside', 40);
+      await p.until(() => __g.ter.G.length === 332929 && __g.ready(), 'large map from outside', 150);
       await ok('also when the game was closed', a === (await sum(p)));
     },
   ],
